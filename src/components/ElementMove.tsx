@@ -41,6 +41,7 @@ import {
   layerCopyDocument,
   saveFrameHtml,
   styledCopies,
+  styledCopy,
   type WorldRect,
 } from '../lib/layerEdits'
 import { currentPageCanvas } from '../lib/pages'
@@ -651,10 +652,10 @@ export function useElementMove(frame: Frame, layoutZoom: number) {
     let drawingDrop: LayoutDrop | null = null
     let dropAsk: { x: number; y: number } | null = null
     let dropAsking = false
-    function drawingDropQuery(point: { x: number; y: number }) {
+    function drawingDropQuery(point: { x: number; y: number }, selector = hit!.selector) {
       const pointer = frameDesignPoint(point, frame)
       const corner = frameDesignPoint({ x: rect!.x, y: rect!.y }, frame)
-      return elementMoveTarget(frame.id, hit!.selector, pointer.x - contentOffset.x, pointer.y - contentOffset.y, {
+      return elementMoveTarget(frame.id, selector, pointer.x - contentOffset.x, pointer.y - contentOffset.y, {
         x: corner.x - contentOffset.x,
         y: corner.y - contentOffset.y,
         width: rect!.width,
@@ -693,14 +694,37 @@ export function useElementMove(frame: Frame, layoutZoom: number) {
     /* ⌥ held at the release: the drawing stays where it was and a copy lands
        where landDrawing would have moved it — into the box under the
        pointer, a spot in its own or another frame, or onto the canvas */
-    async function copyDrawing(moved: DrawingRect): Promise<string | undefined> {
+    async function copyDrawing(start: DrawingRect, moved: DrawingRect): Promise<string | undefined> {
       if (target?.id === frame.id && dropAsk) {
-        const result = await drawingDropQuery(dropAsk)
-        if (result?.drop && !result.free && sourceUnchanged())
-          return dropLayerCopy(frame, hit!.selector, result.drop.target, result.drop.styles) ? frame.id : undefined
+        const point = dropAsk
+        const result = await drawingDropQuery(point)
+        if (result?.drop && !result.free && sourceUnchanged()) {
+          /* a flow drop is hit-tested again only once the copy really takes
+             room in the document, as the picked-layer branch does: a same-tag
+             copy shifts later siblings' nth-of-type paths, and dropLayerCopy
+             resolves its target in the document that holds the copy */
+          const duplicated = styledCopy(frame.html, hit!.selector)
+          if (!duplicated) return undefined
+          noteFrameDocument(frame.id, null)
+          if (!(await showFrameHtml(frame.id, duplicated.html))) return undefined
+          noteFrameDocument(frame.id, duplicated.html)
+          if (!sourceUnchanged()) return undefined
+          const rehit = await drawingDropQuery(point, duplicated.selector)
+          const onto = rehit?.drop ?? result.drop
+          if (sourceUnchanged() && dropLayerCopy(frame, hit!.selector, onto.target, onto.styles)) return frame.id
+          if (sourceUnchanged()) {
+            noteFrameDocument(frame.id, null)
+            void showFrameHtml(frame.id, frame.html).then((ok) => {
+              if (ok && sourceUnchanged()) noteFrameDocument(frame.id, frame.html)
+            })
+          }
+          return undefined
+        }
       }
       const into = target ?? undefined
-      return (await copyLayerOut(frame, hit!.selector, moved, into)) ? into?.id : undefined
+      return (await copyLayerOut(frame, hit!.selector, turnedDropRect(start, moved, frame, into), into))
+        ? into?.id
+        : undefined
     }
     /* a standalone shape left on the canvas moves its own frame by the
        drag's world travel; a drawing written into a frame's document goes
@@ -732,7 +756,7 @@ export function useElementMove(frame: Frame, layoutZoom: number) {
       const landed =
         !layer && hit && complete && rect && bounds
           ? altHeld
-            ? copyDrawing(rect)
+            ? copyDrawing(bounds, rect)
             : landDrawing(bounds, rect)
           : undefined
       cancel(complete && !!layer, landed?.then(shown))

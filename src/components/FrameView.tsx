@@ -887,14 +887,31 @@ export const FrameView = memo(function FrameView({
             results.forEach((result, i) => {
               const d = dropping[i]!
               if (result.status === 'fulfilled') {
-                created.push(result.value)
-                /* the new frame first, then its stand-in out: one repaint */
-                now.upsertFrame(result.value)
+                if (now.canvas?.id === d.srcFrame.canvasId) {
+                  created.push(result.value)
+                  /* the new frame first, then its stand-in out: one repaint */
+                  now.upsertFrame(result.value)
+                }
                 dropTemp(d.temp)
               } else {
-                /* a copy that failed leaves the gesture a plain move for its frame */
+                /* a copy that failed leaves the gesture a plain move for its
+                   frame, unless the original changed or disappeared while the
+                   create was in flight */
                 console.error(result.reason)
                 dropTemp(d.temp)
+                if (now.canvas?.id !== d.srcFrame.canvasId) return
+                const current = now.canvas.frames.find((f) => f.id === d.g.id)
+                const untouched =
+                  !!current &&
+                  !current.locked &&
+                  !current.hidden &&
+                  current.x === d.g.orig.x &&
+                  current.y === d.g.orig.y &&
+                  current.width === d.g.orig.width &&
+                  current.height === d.g.orig.height &&
+                  current.rotation === d.srcFrame.rotation &&
+                  current.updatedAt === d.srcFrame.updatedAt
+                if (!untouched) return
                 now.patchFrameLocal(d.g.id, d.rect)
                 sendDrag(d.g.id, { id: d.g.id, ...d.rect })
                 trackSave(api.updateFrame(d.g.id, d.rect).catch(console.error))

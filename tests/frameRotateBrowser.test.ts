@@ -45,6 +45,7 @@ describe.skipIf(!findBrowserPath())('frame rotate zones', () => {
   let copies: Frame[] = []
   /* while set, a create waits for it: a copy still on its way */
   let createHeld: Promise<void> | null = null
+  let failCreate = false
   let deletes: string[] = []
   const errors: string[] = []
 
@@ -101,6 +102,7 @@ describe.skipIf(!findBrowserPath())('frame rotate zones', () => {
     saves = 0
     copies = []
     createHeld = null
+    failCreate = false
     deletes = []
     page = await pages.open()
     page.setDefaultTimeout(5_000)
@@ -117,6 +119,10 @@ describe.skipIf(!findBrowserPath())('frame rotate zones', () => {
         await request.respond({ status: 200, contentType: 'application/json', body: '{}' })
       } else if (new URL(request.url()).pathname === '/api/canvases/c/frames' && request.method() === 'POST') {
         if (createHeld) await createHeld
+        if (failCreate) {
+          await request.respond({ status: 500, contentType: 'application/json', body: '{"error":"create failed"}' })
+          return
+        }
         const copy = { ...saved, rotation: undefined, ...JSON.parse(request.postData()!), id: `copy-${copies.length}` }
         copies.push(copy)
         await request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(copy) })
@@ -503,6 +509,23 @@ describe.skipIf(!findBrowserPath())('frame rotate zones', () => {
     const after = await storeFrames()
     expect(after.find((f) => f.id === 'f')?.x).toBe(300)
     expect(after.filter((f) => f.id.startsWith('dup-'))).toEqual([])
+  })
+
+  it('keeps a newer edit of the original when a delayed copy fails', async () => {
+    await reset()
+    const patches = saves
+    const release = holdCreates()
+    failCreate = true
+    await altDrag(80, 40)
+    await page.mouse.up()
+    await page.keyboard.up('Alt')
+    await page.evaluate(() => window.commentPositionStore.getState().patchFrameLocal('f', { x: 300 }))
+    release()
+    await expect.poll(async () => (await storeFrames()).filter((f) => f.id.startsWith('dup-')).length).toBe(0)
+    await new Promise((r) => setTimeout(r, 200))
+    const after = await storeFrames()
+    expect(after.find((f) => f.id === 'f')?.x).toBe(300)
+    expect(saves).toBe(patches)
   })
 
   it('waits for a pending copy before an undo, then undoes the copy', async () => {

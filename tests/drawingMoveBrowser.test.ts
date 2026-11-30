@@ -708,6 +708,59 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     },
   )
 
+  it('copies an unpicked drawing from a turned frame onto the canvas where the pointer drops it', async () => {
+    const source: Frame = {
+      ...layerFrame(
+        '<div id="rect" data-doop-drawing="rectangle" style="position:absolute;left:40px;top:40px;width:100px;height:80px;background:coral"></div>',
+      ),
+      rotation: 90,
+    }
+    source.html = source.html.replace('<!doctype html>', '<!doctype html>\n')
+    await seedFrames([source])
+    await page.evaluate(() => window.drawingHarness.viewport({ x: 40, y: 20, zoom: 1 }))
+    await visibleDrawing('Layers', '#rect')
+    /* the 700×500 frame at (70,50) turned 90° puts the drawing's centre (90,80)
+       at world (590,40), screen (630,60); pressing ⌥ mid-drag copies it 450px right */
+    await page.mouse.move(630, 60)
+    await page.mouse.down()
+    await page.mouse.move(700, 60, { steps: 3 })
+    await page.keyboard.down('Alt')
+    await page.mouse.move(1080, 60, { steps: 4 })
+    await page.mouse.up()
+    await page.keyboard.up('Alt')
+    await expect.poll(() => saved.length).toBe(2)
+    expect(saved[1]).toMatchObject({ x: 990, y: 0, width: 100, height: 80 })
+    expect(saved.find((f) => f.id === 'layers')!.html).toBe(source.html)
+  })
+
+  it('copies an unpicked drawing into a later id-less same-tag sibling box', async () => {
+    const source = layerFrame(
+      `<div data-doop-drawing="rectangle" data-role="orig" style="position:absolute;left:20px;top:20px;width:80px;height:60px;background:coral"></div>
+      <div data-role="middle" style="position:absolute;left:20px;top:140px;width:120px;height:60px;background:#ddd"></div>
+      <div data-role="target" style="position:absolute;left:240px;top:20px;display:flex;flex-direction:column;padding:20px;width:200px;height:140px;background:#eef">
+        <span style="display:block;height:30px">Inside</span>
+      </div>`,
+    )
+    await seedFrames([source])
+    await page.evaluate(() => window.drawingHarness.viewport({ x: 0, y: 0, zoom: 1 }))
+    const orig = await visibleDrawing('Layers', '[data-role="orig"]')
+    const target = await visibleDrawing('Layers', '[data-role="target"]')
+    await page.mouse.move(orig.x + 40, orig.y + 30)
+    await page.mouse.down()
+    await page.mouse.move(orig.x + 60, orig.y + 60, { steps: 3 })
+    await page.keyboard.down('Alt')
+    await page.mouse.move(target.x + 80, target.y + 80, { steps: 6 })
+    await page.waitForSelector('[data-element-drop-indicator], [data-element-drop-target]')
+    await page.mouse.up()
+    await page.keyboard.up('Alt')
+    await expect.poll(() => patchRequests).toBe(1)
+    const iframe = (await (await page.$('iframe[title="Layers"]'))!.contentFrame())!
+    await iframe.waitForSelector('[data-role="target"] > [data-doop-drawing]')
+    expect(await iframe.$$eval('[data-role="target"] > [data-doop-drawing]', (els) => els.length)).toBe(1)
+    expect(await iframe.$$eval('[data-role="middle"] [data-doop-drawing]', (els) => els.length)).toBe(0)
+    expect(await iframe.$$eval('[data-doop-drawing]', (els) => els.length)).toBe(2)
+  })
+
   it('⌥-drags copies of picked layers that each keep the rules styling their own original', async () => {
     /* the ids rules hang on are renamed in the copies, so each copy carries
        its rules; the dark section's colour is #rect's alone */
