@@ -348,13 +348,13 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     await page.evaluate(() => window.drawingHarness.viewport({ x: 40, y: 20, zoom: 1 }))
     const before = await visibleDrawing('Layers', '#rect')
     const sibling = await visibleDrawing('Layers', '#sibling')
-    // ⌥ once the drag is under way: the exact delta, with no snap to the sibling
+    // Ctrl once the drag is under way: the exact delta, with no snap to the sibling
     await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2)
     await page.mouse.down()
-    await page.keyboard.down('Alt')
+    await page.keyboard.down('Control')
     await page.mouse.move(before.x + before.width / 2 + 60, before.y + before.height / 2 + 35, { steps: 5 })
     await page.mouse.up()
-    await page.keyboard.up('Alt')
+    await page.keyboard.up('Control')
     await expect.poll(() => patchRequests).toBe(1)
     const after = await visibleDrawing('Layers', '#rect')
     expect(after.x - before.x).toBeCloseTo(60, 0)
@@ -364,7 +364,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     expect(saved[0]!.html).toContain('transform: rotate(10deg)')
   })
 
-  it('⌥⇧-drags a copy of the picked layer, leaving the original, as one undo step', async () => {
+  it('⌥-drags a copy of the picked layer, leaving the original, as one undo step', async () => {
     const source = layerFrame(
       '<div id="rect" data-doop-id="keep" style="position:absolute;left:40px;top:40px;width:100px;height:80px;background:coral"></div>',
     )
@@ -373,10 +373,8 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     await page.evaluate(() => window.drawingHarness.pick({ frameId: 'layers', selector: '#rect' }))
     const before = await visibleDrawing('Layers', '#rect')
     await page.keyboard.down('Alt')
-    await page.keyboard.down('Shift')
-    // 2px short of the frame's centre line: the copy snaps onto it, ⌥ held or not
+    // 2px short of the frame's centre line: the copy snaps onto it, ⌥ held or not — it no longer bypasses
     await drag([before.x + 50, before.y + 40], [before.x + 308, before.y + 140])
-    await page.keyboard.up('Shift')
     await page.keyboard.up('Alt')
     await expect.poll(() => patchRequests).toBe(1)
     expect(saved).toHaveLength(1)
@@ -385,7 +383,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
       return divs.map((el) => ({ id: el.id, doopId: el.getAttribute('data-doop-id'), style: el.getAttribute('style') }))
     }, saved[0]!.html)
     expect(original).toMatchObject({ id: 'rect', doopId: 'keep' })
-    expect(original!.style).toContain('left:40px')
+    expect(original!.style).toMatch(/left:\s*40px/)
     expect(copy).toMatchObject({ id: 'rect-copy', doopId: null })
     const moved = await visibleDrawing('Layers', '#rect-copy')
     expect(moved.x - before.x).toBeCloseTo(260, 0)
@@ -398,7 +396,113 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     await expect.poll(() => saved[0]!.html).toBe(source.html)
   })
 
-  it('⌥⇧-drags a copy of every picked layer together, leaving the originals, as one undo step', async () => {
+  it('⌥⇧-drags a copy of the picked layer too, Shift adding nothing to the chord', async () => {
+    const source = layerFrame(
+      '<div id="rect" data-doop-id="keep" style="position:absolute;left:40px;top:40px;width:100px;height:80px;background:coral"></div>',
+    )
+    await seedFrames([source])
+    await page.evaluate(() => window.drawingHarness.viewport({ x: 40, y: 20, zoom: 1 }))
+    await page.evaluate(() => window.drawingHarness.pick({ frameId: 'layers', selector: '#rect' }))
+    const before = await visibleDrawing('Layers', '#rect')
+    await page.keyboard.down('Alt')
+    await page.keyboard.down('Shift')
+    await drag([before.x + 50, before.y + 40], [before.x + 250, before.y + 140])
+    await page.keyboard.up('Shift')
+    await page.keyboard.up('Alt')
+    await expect.poll(() => patchRequests).toBe(1)
+    expect(saved).toHaveLength(1)
+    expect(saved[0]!.html).toContain('data-doop-id="keep"')
+    expect(saved[0]!.html.match(/data-doop-id/g)).toHaveLength(1)
+    /* the original never moved; the copy took the drag's travel */
+    expect(await visibleDrawing('Layers', '#rect')).toEqual(before)
+    const moved = await visibleDrawing('Layers', '#rect-copy')
+    expect(moved.x).not.toBeCloseTo(before.x, 0)
+  })
+
+  it('copies when ⌥ is pressed mid-drag, the copy at the origin before the release and nothing saved yet', async () => {
+    const source = layerFrame(
+      '<div id="rect" data-doop-id="keep" style="position:absolute;left:40px;top:40px;width:100px;height:80px;background:coral"></div>',
+    )
+    await seedFrames([source])
+    await page.evaluate(() => window.drawingHarness.viewport({ x: 40, y: 20, zoom: 1 }))
+    await page.evaluate(() => window.drawingHarness.pick({ frameId: 'layers', selector: '#rect' }))
+    const before = await visibleDrawing('Layers', '#rect')
+    const patches = patchRequests
+    await page.mouse.move(before.x + 50, before.y + 40)
+    await page.mouse.down()
+    await page.mouse.move(before.x + 150, before.y + 90, { steps: 3 })
+    await page.keyboard.down('Alt')
+    await page.mouse.move(before.x + 250, before.y + 140, { steps: 3 })
+    /* the stand-in shows at the origin, and nothing has been written */
+    await page.waitForSelector('iframe[title="Copy at origin"]', { timeout: 3000 })
+    expect(patchRequests).toBe(patches)
+    await page.mouse.up()
+    await page.keyboard.up('Alt')
+    await expect.poll(() => patchRequests).toBe(patches + 1)
+    expect(saved).toHaveLength(1)
+    expect(saved[0]!.html).toContain('data-doop-id="keep"')
+    expect(saved[0]!.html.match(/data-doop-id/g)).toHaveLength(1)
+    expect(await visibleDrawing('Layers', '#rect')).toEqual(before)
+    const moved = await visibleDrawing('Layers', '#rect-copy')
+    expect(moved.x).not.toBeCloseTo(before.x, 0)
+  })
+
+  it('is a plain move when ⌥ is let go before the release, leaving no copy in the document', async () => {
+    const source = layerFrame(
+      '<div id="rect" data-doop-id="keep" style="position:absolute;left:40px;top:40px;width:100px;height:80px;background:coral"></div>',
+    )
+    await seedFrames([source])
+    await page.evaluate(() => window.drawingHarness.viewport({ x: 40, y: 20, zoom: 1 }))
+    await page.evaluate(() => window.drawingHarness.pick({ frameId: 'layers', selector: '#rect' }))
+    const before = await visibleDrawing('Layers', '#rect')
+    const patches = patchRequests
+    await page.mouse.move(before.x + 50, before.y + 40)
+    await page.keyboard.down('Alt')
+    await page.mouse.down()
+    await page.mouse.move(before.x + 150, before.y + 90, { steps: 2 })
+    await page.waitForSelector('iframe[title="Copy at origin"]', { timeout: 3000 })
+    await page.keyboard.up('Alt')
+    await page.mouse.move(before.x + 250, before.y + 140, { steps: 3 })
+    /* the stand-in goes with the chord */
+    await expect.poll(async () => await page.$('iframe[title="Copy at origin"]')).toBeNull()
+    await page.mouse.up()
+    await expect.poll(() => patchRequests).toBe(patches + 1)
+    expect(saved).toHaveLength(1)
+    /* one element, moved: no copy, and the original's id went with the drag */
+    const ids = await page.evaluate(
+      (html) => [...new DOMParser().parseFromString(html, 'text/html').querySelectorAll('div')].map((el) => el.id),
+      saved[0]!.html,
+    )
+    expect(ids).toEqual(['rect'])
+    expect(saved[0]!.html).toContain('data-doop-id="keep"')
+    const moved = await visibleDrawing('Layers', '#rect')
+    expect(moved.x).not.toBeCloseTo(before.x, 0)
+  })
+
+  it('leaves nothing behind when Escape ends an ⌥ layer drag', async () => {
+    const source = layerFrame(
+      '<div id="rect" data-doop-id="keep" style="position:absolute;left:40px;top:40px;width:100px;height:80px;background:coral"></div>',
+    )
+    await seedFrames([source])
+    await page.evaluate(() => window.drawingHarness.viewport({ x: 40, y: 20, zoom: 1 }))
+    await page.evaluate(() => window.drawingHarness.pick({ frameId: 'layers', selector: '#rect' }))
+    const before = await visibleDrawing('Layers', '#rect')
+    const patches = patchRequests
+    await page.mouse.move(before.x + 50, before.y + 40)
+    await page.keyboard.down('Alt')
+    await page.mouse.down()
+    await page.mouse.move(before.x + 250, before.y + 140, { steps: 4 })
+    await page.keyboard.press('Escape')
+    await page.mouse.up()
+    await page.keyboard.up('Alt')
+    await new Promise((r) => setTimeout(r, 400))
+    expect(patchRequests).toBe(patches)
+    expect(await visibleDrawing('Layers', '#rect')).toEqual(before)
+    const iframe = (await (await page.$('iframe[title="Layers"]'))!.contentFrame())!
+    expect(await iframe.$$eval('#rect-copy', (els) => els.length)).toBe(0)
+  })
+
+  it('⌥-drags a copy of every picked layer together, leaving the originals, as one undo step', async () => {
     const source = layerFrame(
       '<div id="rect" data-doop-id="keep" style="position:absolute;left:40px;top:40px;width:100px;height:80px;background:coral"></div>' +
         '<div id="box" style="position:absolute;left:300px;top:60px;width:120px;height:90px;background:teal"></div>',
@@ -412,10 +516,8 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     const rect = await visibleDrawing('Layers', '#rect')
     const box = await visibleDrawing('Layers', '#box')
     await page.keyboard.down('Alt')
-    await page.keyboard.down('Shift')
     /* a travel that lines neither copy up with an edge, so nothing snaps */
     await drag([box.x + 30, box.y + 30], [box.x + 67, box.y + 153])
-    await page.keyboard.up('Shift')
     await page.keyboard.up('Alt')
     await expect.poll(() => patchRequests).toBe(1)
     expect(saved).toHaveLength(1)
@@ -445,7 +547,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     await expect.poll(() => saved[0]!.html).toBe(source.html)
   })
 
-  it('⌥⇧-drags copies of picked layers that each keep the rules styling their own original', async () => {
+  it('⌥-drags copies of picked layers that each keep the rules styling their own original', async () => {
     /* the ids rules hang on are renamed in the copies, so each copy carries
        its rules; the dark section's colour is #rect's alone */
     const source = layerFrame(
@@ -463,9 +565,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     })
     const box = await visibleDrawing('Layers', '#box')
     await page.keyboard.down('Alt')
-    await page.keyboard.down('Shift')
     await drag([box.x + 60, box.y + 60], [box.x + 97, box.y + 183])
-    await page.keyboard.up('Shift')
     await page.keyboard.up('Alt')
     await expect.poll(() => patchRequests).toBe(1)
     const iframe = (await (await page.$('iframe[title="Layers"]'))!.contentFrame())!
@@ -482,7 +582,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     expect(new Set(scopes).size).toBe(2)
   })
 
-  it('⌥⇧-drags no copy of a pick that holds a locked layer', async () => {
+  it('⌥-drags no copy of a pick that holds a locked layer', async () => {
     const source = layerFrame(
       '<div id="rect" data-doop-locked style="position:absolute;left:40px;top:40px;width:100px;height:80px;background:coral"></div>' +
         '<div id="box" style="position:absolute;left:300px;top:60px;width:120px;height:90px;background:teal"></div>',
@@ -495,9 +595,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     })
     const box = await visibleDrawing('Layers', '#box')
     await page.keyboard.down('Alt')
-    await page.keyboard.down('Shift')
     await drag([box.x + 30, box.y + 30], [box.x + 67, box.y + 153])
-    await page.keyboard.up('Shift')
     await page.keyboard.up('Alt')
     await new Promise((resolve) => setTimeout(resolve, 500))
     expect(patchRequests).toBe(0)
@@ -506,7 +604,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     expect(await visibleDrawing('Layers', '#box')).toEqual(box)
   })
 
-  it('⌥⇧-drags a copy of a layer pressed inside another picked layer off its frame', async () => {
+  it('⌥-drags a copy of a layer pressed inside another picked layer off its frame', async () => {
     const source = layerFrame(
       '<div id="card" style="position:absolute;left:40px;top:40px;width:200px;height:160px;background:teal">' +
         '<div id="rect" style="position:absolute;left:20px;top:20px;width:100px;height:80px;background:coral"></div></div>',
@@ -519,7 +617,6 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     })
     const rect = await visibleDrawing('Layers', '#rect')
     await page.keyboard.down('Alt')
-    await page.keyboard.down('Shift')
     await page.mouse.move(rect.x + 50, rect.y + 40)
     await page.mouse.down()
     await page.mouse.move(rect.x + 803, rect.y + 70, { steps: 8 })
@@ -528,14 +625,13 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
       .then(() => true)
       .catch(() => false)
     await page.mouse.up()
-    await page.keyboard.up('Shift')
     await page.keyboard.up('Alt')
     expect(floating).toBe(true)
     await expect.poll(() => saved.length).toBe(2)
     expect(saved.find((f) => f.id === 'layers')!.html).toBe(source.html)
   })
 
-  it.each(['canvas', 'frame'])('⌥⇧-drags a copy of the picked layer off its frame onto the %s', async (onto) => {
+  it.each(['canvas', 'frame'])('⌥-drags a copy of the picked layer off its frame onto the %s', async (onto) => {
     /* a source rule with !important, carried along, must not beat the drop's placement */
     const source = layerFrame(
       '<style>.card { position:absolute !important; left:40px !important }</style><div id="rect" class="card" data-doop-id="keep" style="position:absolute;left:40px;top:40px;width:100px;height:80px;background:coral"></div>',
@@ -555,7 +651,6 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     await page.evaluate(() => window.drawingHarness.pick({ frameId: 'layers', selector: '#rect' }))
     const before = await visibleDrawing('Layers', '#rect')
     await page.keyboard.down('Alt')
-    await page.keyboard.down('Shift')
     await page.mouse.move(before.x + 50, before.y + 40)
     await page.mouse.down()
     // world x 110 → 863: clear of every edge, so nothing snaps
@@ -564,7 +659,6 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
       onto === 'frame' ? '[data-drawing-drop-target="other"]' : 'iframe[title="Moving drawing"]',
     )
     await page.mouse.up()
-    await page.keyboard.up('Shift')
     await page.keyboard.up('Alt')
     if (onto === 'canvas') {
       await expect.poll(() => saved.length).toBe(2)
@@ -593,13 +687,16 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     else await expect.poll(() => saved.find((f) => f.id === 'other')!.html).toBe(other.html)
   })
 
-  it('⌥⇧-drags a copy out of a turned frame from where the layer shows', async () => {
+  it('⌥-drags a copy out of a turned frame from where the layer shows', async () => {
     const source: Frame = {
       ...layerFrame(
         '<div id="rect" style="position:absolute;left:40px;top:40px;width:100px;height:80px;background:coral"></div>',
       ),
       rotation: 90,
     }
+    /* as the runtime's own serialization shapes it: the echo of a freshly
+       parsed document is then no change, and cannot call the drag off */
+    source.html = source.html.replace('<!doctype html>', '<!doctype html>\n')
     await seedFrames([source])
     await page.evaluate(() => window.drawingHarness.viewport({ x: 40, y: 20, zoom: 1 }))
     await page.evaluate(() => window.drawingHarness.pick({ frameId: 'layers', selector: '#rect' }))
@@ -607,16 +704,14 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
        centre (90, 80) in it shows at (590, 40) on the canvas, screen (630, 60) */
     await visibleDrawing('Layers', '#rect')
     await page.keyboard.down('Alt')
-    await page.keyboard.down('Shift')
     await drag([630, 60], [1080, 60])
-    await page.keyboard.up('Shift')
     await page.keyboard.up('Alt')
     await expect.poll(() => saved.length).toBe(2)
     /* unturned, centred where it was let go: 450px right of where it showed */
     expect(saved[1]).toMatchObject({ x: 990, y: 0, width: 100, height: 80 })
   })
 
-  it('⌥⇧-drags a copy that keeps the rules styling the original by its id', async () => {
+  it('⌥-drags a copy that keeps the rules styling the original by its id', async () => {
     const source = layerFrame(
       '<style>#rect { position:absolute; left:40px; top:40px; width:100px; height:80px; background:coral }</style><div id="rect"></div>',
     )
@@ -625,9 +720,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     await page.evaluate(() => window.drawingHarness.pick({ frameId: 'layers', selector: '#rect' }))
     const before = await visibleDrawing('Layers', '#rect')
     await page.keyboard.down('Alt')
-    await page.keyboard.down('Shift')
     await drag([before.x + 50, before.y + 40], [before.x + 250, before.y + 140])
-    await page.keyboard.up('Shift')
     await page.keyboard.up('Alt')
     await expect.poll(() => patchRequests).toBe(1)
     /* styled from the start, the copy moves freely to where it was let go */
@@ -640,7 +733,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     expect(await iframe.$eval('#rect-copy', (el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 127, 80)')
   })
 
-  it('⌥⇧-drags a copy of a flow layer onto the room it takes below the original', async () => {
+  it('⌥-drags a copy of a flow layer onto the room it takes below the original', async () => {
     const source = layerFrame(`<style>body { display:flex; flex-direction:column; padding:40px }</style>
       <h1 data-doop-id="keep" style="margin:0;font-size:40px">Title</h1><p style="margin:0">Lede</p>`)
     await seedFrames([source])
@@ -648,9 +741,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     await page.evaluate(() => window.drawingHarness.pick({ frameId: 'layers', selector: 'body > h1' }))
     const title = await visibleDrawing('Layers', 'body > h1')
     await page.keyboard.down('Alt')
-    await page.keyboard.down('Shift')
     await drag([title.x + 20, title.y + 10], [title.x + 20, title.y + 10 + title.height])
-    await page.keyboard.up('Shift')
     await page.keyboard.up('Alt')
     await expect.poll(() => patchRequests).toBe(1)
     const [original, copy] = await page.evaluate((html) => {
@@ -664,7 +755,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     )
   })
 
-  it('⌥⇧-drags a copy of a flow layer into another box, and Escape leaves nothing behind', async () => {
+  it('⌥-drags a copy of a flow layer into another box, and Escape leaves nothing behind', async () => {
     const source = layerFrame(flowBoxes)
     await seedFrames([source])
     await page.evaluate(() => window.drawingHarness.viewport({ x: 0, y: 0, zoom: 1 }))
@@ -673,7 +764,6 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     const into = await visibleDrawing('Layers', '#into')
     const iframe = (await (await page.$('iframe[title="Layers"]'))!.contentFrame())!
     await page.keyboard.down('Alt')
-    await page.keyboard.down('Shift')
     await page.mouse.move(photo.x + 30, photo.y + 20)
     await page.mouse.down()
     await page.mouse.move(into.x + 50, into.y + 40, { steps: 5 })
@@ -683,7 +773,6 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     await expect.poll(() => iframe.$$eval('img', (imgs) => imgs.length)).toBe(1)
     expect(patchRequests).toBe(0)
     await drag([photo.x + 30, photo.y + 20], [into.x + 50, into.y + 40])
-    await page.keyboard.up('Shift')
     await page.keyboard.up('Alt')
     await expect.poll(() => patchRequests).toBe(1)
     await iframe.waitForSelector('#into > img')

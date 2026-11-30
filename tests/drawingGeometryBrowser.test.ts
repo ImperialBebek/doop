@@ -48,18 +48,18 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
         const beforeHtml = saved.map((f) => f.html).join()
         const from: [number, number] = [current.x + current.width / 2, current.y + current.height / 2]
         /* a standalone element is moved like a frame: live, and snapping to
-           the frames around it — ⌥ keeps this leg at the pointer's own spot,
-           which the geometry below is measured against */
+           the frames around it — Ctrl keeps this leg at the pointer's own
+           spot, which the geometry below is measured against */
         const standalone = at === 'Rectangle'
-        if (standalone) await page.keyboard.down('Alt')
         await page.mouse.move(...from)
         await page.mouse.down()
+        if (standalone) await page.keyboard.down('Control')
         await page.mouse.move(...to, { steps: 5 })
         /* a layer inside a frame travels as a preview; a standalone element
            is moved itself, so it is measured live */
         const preview = await visibleDrawing(standalone ? 'Rectangle' : 'Moving drawing')
         await page.mouse.up()
-        if (standalone) await page.keyboard.up('Alt')
+        if (standalone) await page.keyboard.up('Control')
         at = title
         expect(preview.width).toBeCloseTo(initial.width, 1)
         expect(preview.height).toBeCloseTo(initial.height, 1)

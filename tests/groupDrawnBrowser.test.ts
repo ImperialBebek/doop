@@ -127,10 +127,10 @@ describe.skipIf(!findBrowserPath())('grouping drawn layers', { timeout: 30_000 }
     const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
     await page.mouse.move(x, y)
     await page.mouse.down()
-    await page.keyboard.down('Alt') // no snapping: the drop lands where it was let go
+    await page.keyboard.down('Control') // no snapping: the drop lands where it was let go
     await page.mouse.move(x + by[0], y + by[1], { steps: 6 })
     await page.mouse.up()
-    await page.keyboard.up('Alt')
+    await page.keyboard.up('Control')
     return box
   }
 
@@ -212,12 +212,12 @@ describe.skipIf(!findBrowserPath())('grouping drawn layers', { timeout: 30_000 }
     const [x, y] = [dot.x + 20, dot.y + 20]
     await page.mouse.move(x, y)
     await page.mouse.down()
-    await page.keyboard.down('Alt')
+    await page.keyboard.down('Control')
     /* just under #d: the slot between #d and #c */
     await page.mouse.move(d.x + 25, d.y + d.height + 6, { steps: 8 })
     await page.waitForSelector('[data-element-drop-indicator]')
     await page.mouse.up()
-    await page.keyboard.up('Alt')
+    await page.keyboard.up('Control')
     await expect.poll(html).toMatch(/<div id="d"[^>]*><\/div>\s*<div id="dot"[^>]*><\/div>\s*<div id="c"/)
     const style = /<div id="dot" [^>]*style="([^"]*)"/.exec(html())![1]!
     expect(style).toBe(

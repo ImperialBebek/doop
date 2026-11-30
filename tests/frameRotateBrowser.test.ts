@@ -107,6 +107,8 @@ describe.skipIf(!findBrowserPath())('frame rotate zones', () => {
         saves += 1
         saved = { ...saved, ...JSON.parse(request.postData()!) }
         await request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(saved) })
+      } else if (request.method() === 'DELETE' && new URL(request.url()).pathname.startsWith('/api/frames/')) {
+        await request.respond({ status: 200, contentType: 'application/json', body: '{}' })
       } else if (new URL(request.url()).pathname === '/api/canvases/c/frames' && request.method() === 'POST') {
         const copy = { ...saved, rotation: undefined, ...JSON.parse(request.postData()!), id: `copy-${copies.length}` }
         copies.push(copy)
@@ -292,7 +294,7 @@ describe.skipIf(!findBrowserPath())('frame rotate zones', () => {
     expect(saved.rotation).toBe(30)
   })
 
-  it('keeps the rotation on the copy left behind by Alt+Shift-drag', async () => {
+  it('⌥-drag leaves the original at its origin unsaved and lands the copy where the drag ended', async () => {
     await reset()
     saved = { ...saved, rotation: 30, updatedAt: saved.updatedAt + 1 }
     await page.evaluate((frame) => window.elementPanelHarness.seed(frame), saved)
@@ -300,17 +302,137 @@ describe.skipIf(!findBrowserPath())('frame rotate zones', () => {
     const title = await box('[data-frame-title]')
     const from = { x: title.left + title.width / 2, y: title.top + title.height / 2 }
     const before = copies.length
+    const patches = saves
     await page.mouse.move(from.x, from.y)
     await page.keyboard.down('Alt')
-    await page.keyboard.down('Shift')
     await page.mouse.down()
     await page.mouse.move(from.x + 80, from.y + 40, { steps: 4 })
     await page.mouse.up()
-    await page.keyboard.up('Shift')
     await page.keyboard.up('Alt')
     await expect.poll(() => copies.length).toBe(before + 1)
-    expect(copies[before]).toMatchObject({ rotation: 30, x: 40, y: 60, width: 600, height: 500 })
-    await expect.poll(() => saved.x).not.toBe(40)
-    expect(saved.rotation).toBe(30)
+    /* the copy takes the drag's travel and keeps the rotation and size; the
+       original never moves: no PATCH for it at all */
+    expect(copies[before]).toMatchObject({ rotation: 30, x: 120, y: 100, width: 600, height: 500 })
+    expect(saves).toBe(patches)
+    expect(saved).toMatchObject({ x: 40, y: 60 })
+    /* the original is put back at its origin once the copy is in */
+    await expect
+      .poll(
+        async () =>
+          (await page.evaluate(() => window.commentPositionStore.getState().canvas?.frames ?? [])).find(
+            (f) => f.id === 'f',
+          )?.x,
+      )
+      .toBe(40)
+    /* one undo step takes the copy away */
+    await page.evaluate(() => window.elementPanelHarness.undo())
+    await expect
+      .poll(async () => (await page.evaluate(() => window.commentPositionStore.getState().canvas?.frames ?? [])).length)
+      .toBe(1)
+  })
+
+  it('shows the copy at the origin when ⌥ is pressed mid-drag, writing nothing before the release', async () => {
+    const traffic: string[] = []
+    page.on('request', (r) => traffic.push(`${r.method()} ${r.url()}`))
+    await reset()
+    const title = await box('[data-frame-title]')
+    const from = { x: title.left + title.width / 2, y: title.top + title.height / 2 }
+    const before = copies.length
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move(from.x + 40, from.y + 20, { steps: 2 })
+    await page.keyboard.down('Alt')
+    await page.mouse.move(from.x + 80, from.y + 40, { steps: 3 })
+    /* the stand-in is at the origin already, and no create request has gone out */
+    await expect
+      .poll(async () => (await page.evaluate(() => window.commentPositionStore.getState().canvas?.frames ?? [])).length)
+      .toBe(2)
+    const frames = await page.evaluate(() => window.commentPositionStore.getState().canvas?.frames ?? [])
+    expect(frames.some((f) => f.id !== 'f' && f.x === 40 && f.y === 60)).toBe(true)
+    expect(copies.length).toBe(before)
+    await page.mouse.up()
+    await page.keyboard.up('Alt')
+    await expect.poll(() => copies.length).toBe(before + 1)
+    expect(copies[before]).toMatchObject({ x: 120, y: 100, width: 600, height: 500 })
+    expect(saved).toMatchObject({ x: 40, y: 60 })
+    /* the stand-in is never written anywhere: no request names it */
+    expect(traffic.filter((t) => t.includes('dup-'))).toEqual([])
+  })
+
+  it('is a plain move when ⌥ is let go before the release, leaving no copy behind', async () => {
+    await reset()
+    const title = await box('[data-frame-title]')
+    const from = { x: title.left + title.width / 2, y: title.top + title.height / 2 }
+    const before = copies.length
+    const patches = saves
+    await page.mouse.move(from.x, from.y)
+    await page.keyboard.down('Alt')
+    await page.mouse.down()
+    await page.mouse.move(from.x + 40, from.y + 20, { steps: 2 })
+    await page.keyboard.up('Alt')
+    await page.mouse.move(from.x + 80, from.y + 40, { steps: 3 })
+    /* the stand-in at the origin is gone again */
+    await expect
+      .poll(async () => (await page.evaluate(() => window.commentPositionStore.getState().canvas?.frames ?? [])).length)
+      .toBe(1)
+    await page.mouse.up()
+    await expect.poll(() => saves).toBe(patches + 1)
+    expect(copies.length).toBe(before)
+    expect(saved).toMatchObject({ x: 120, y: 100 })
+    const frames = await page.evaluate(() => window.commentPositionStore.getState().canvas?.frames ?? [])
+    expect(frames).toHaveLength(1)
+  })
+
+  it('leaves no stand-in behind when ⌥ is let go over another frame', async () => {
+    await reset()
+    const other = { ...saved, id: 'other', x: 500, y: 300 }
+    await page.evaluate((frame) => window.elementPanelHarness.seed(frame), saved)
+    await page.evaluate((frame) => {
+      const store = window.commentPositionStore.getState()
+      if (store.canvas) store.setCanvas({ ...store.canvas, frames: [...store.canvas.frames, frame] })
+    }, other)
+    await page.evaluate(() => window.elementPanelHarness.selectFrame())
+    const title = await box('[data-frame-title]')
+    const from = { x: title.left + title.width / 2, y: title.top + title.height / 2 }
+    await page.mouse.move(from.x, from.y)
+    await page.keyboard.down('Alt')
+    await page.mouse.down()
+    await page.mouse.move(from.x + 460, from.y + 250, { steps: 4 })
+    /* the stand-in shows while ⌥ is held */
+    await expect
+      .poll(async () => (await page.evaluate(() => window.commentPositionStore.getState().canvas?.frames ?? [])).length)
+      .toBe(3)
+    await page.mouse.up()
+    await page.keyboard.up('Alt')
+    /* and once the copy is created, no stand-in frame is left in the store */
+    await expect
+      .poll(
+        async () =>
+          (await page.evaluate(() => window.commentPositionStore.getState().canvas?.frames ?? [])).filter((f) =>
+            f.id.startsWith('dup-'),
+          ).length,
+      )
+      .toBe(0)
+  })
+
+  it('creates nothing when Escape ends an ⌥ drag, the frame back at its origin', async () => {
+    await reset()
+    const title = await box('[data-frame-title]')
+    const from = { x: title.left + title.width / 2, y: title.top + title.height / 2 }
+    const before = copies.length
+    const patches = saves
+    await page.mouse.move(from.x, from.y)
+    await page.keyboard.down('Alt')
+    await page.mouse.down()
+    await page.mouse.move(from.x + 80, from.y + 40, { steps: 4 })
+    await page.keyboard.press('Escape')
+    await page.mouse.up()
+    await page.keyboard.up('Alt')
+    await new Promise((r) => setTimeout(r, 300))
+    expect(copies.length).toBe(before)
+    expect(saves).toBe(patches)
+    const frames = await page.evaluate(() => window.commentPositionStore.getState().canvas?.frames ?? [])
+    expect(frames).toHaveLength(1)
+    expect(frames[0]).toMatchObject({ x: 40, y: 60 })
   })
 })

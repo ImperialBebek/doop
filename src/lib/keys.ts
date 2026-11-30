@@ -125,3 +125,30 @@ export function reorderShortcut(e: Chord): ReorderMove | null {
   if (e.altKey) return right ? 'front' : 'back'
   return right ? 'forward' : 'backward'
 }
+
+/** ⌘ held on a Mac, Ctrl elsewhere — mid-drag, the move snaps to nothing.
+ *  Read on each pointermove, never at press, so ⌃/⌘-click keeps its
+ *  press-time meaning (the link chord); ⌥ means duplicate on a move now,
+ *  so the bypass that was its is the mod key's. */
+export function snapBypassHeld(e: Pick<MouseEvent, 'metaKey' | 'ctrlKey'>): boolean {
+  return MOD_KEY === '⌘' ? e.metaKey : e.ctrlKey
+}
+
+/** The mouse is usually let go before ⌥: the drag's own keyup listener is
+ *  already gone by then, and a bare Alt keyup toggles the menu bar on Linux
+ *  Firefox/WebKitGTK. After a gesture that saw ⌥, swallow the next one. */
+export function swallowAltKeyupOnce() {
+  const off = () => {
+    window.removeEventListener('keyup', onKey, true)
+    window.removeEventListener('pointerdown', off, true)
+    clearTimeout(timer)
+  }
+  const onKey = (ev: KeyboardEvent) => {
+    if (ev.key !== 'Alt') return
+    ev.preventDefault()
+    off()
+  }
+  const timer = setTimeout(off, 2000)
+  window.addEventListener('keyup', onKey, true)
+  window.addEventListener('pointerdown', off, true)
+}

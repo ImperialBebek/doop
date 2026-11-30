@@ -68,13 +68,13 @@ describe.skipIf(!findBrowserPath())('rulers and guides', { timeout: 30_000 }, ()
     return req.continue()
   }
 
-  async function drag(from: [number, number], to: [number, number], { alt = false } = {}) {
+  async function drag(from: [number, number], to: [number, number], { mod = false } = {}) {
     await page.mouse.move(...from)
     await page.mouse.down()
-    if (alt) await page.keyboard.down('Alt')
+    if (mod) await page.keyboard.down('Control')
     await page.mouse.move(...to, { steps: 6 })
     await page.mouse.up()
-    if (alt) await page.keyboard.up('Alt')
+    if (mod) await page.keyboard.up('Control')
   }
   async function toggleRulers() {
     await page.keyboard.down('Shift')
@@ -204,7 +204,7 @@ describe.skipIf(!findBrowserPath())('rulers and guides', { timeout: 30_000 }, ()
     expect((await state()).guides).toEqual([{ id: expect.any(String), pageId: 'first', axis: 'v', at: 300 }])
   })
 
-  it('snaps a moved frame onto the guide, and Alt moves it freely', async () => {
+  it('snaps a moved frame onto the guide, and Ctrl moves it freely', async () => {
     await addGuide()
     /* the title sits just above the frame; 46px right puts the right edge at
        296, inside the snap distance of the guide at 300 */
@@ -214,10 +214,10 @@ describe.skipIf(!findBrowserPath())('rulers and guides', { timeout: 30_000 }, ()
     expect((await state()).frames[0]!.x).toBe(100)
     expect(await page.$$('[data-guide]')).toHaveLength(1)
 
-    /* 6px left leaves the right edge within reach of the guide: only Alt
-       keeps it there */
+    /* 6px left leaves the right edge within reach of the guide: only the mod
+       key held mid-drag keeps it there */
     const moved = screen(120, 40)
-    await drag(moved, [moved[0] - 6, moved[1]], { alt: true })
+    await drag(moved, [moved[0] - 6, moved[1]], { mod: true })
     await expect.poll(() => frame.x).toBe(94)
     const snapBack = screen(114, 40)
     await drag(snapBack, [snapBack[0] + 5, snapBack[1]])

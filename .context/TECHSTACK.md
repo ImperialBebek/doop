@@ -1239,7 +1239,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   several picked layers (or inside one) moves them all: the rest ride the gesture as `followers`
   (`styleGesture` `begin`), each translated by the pressed layer's delta, put back on Escape and
   saved with it as one step; a multi-pick never takes a layout drop, and the pressed layer
-  becomes the pick's primary. ⌥⇧ on such a drag copies every picked layer instead
+  becomes the pick's primary. ⌥ on such a drag copies every picked layer instead
   (`styledCopies`, each copy right after its original and in a carried-style scope of its own):
   the copies are the gesture and its followers, the originals stay, and the copies become the
   pick. A locked layer in the pick stops the copy, as it stops ⌘D. Only a single copy can be
@@ -1358,7 +1358,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `MAX_GUIDES`), a deleted page drops its guides and page undo/redo puts them back. Writes to
   one guide run in order, and a failed one rolls back only when no newer edit follows. Visible
   guides join `snapFrame` (frame move/resize, element moves), element resize and drawing points
-  at the same 8-screen-px tolerance; Alt bypasses. Tests: `rulers.test.ts`, `snapGuides.test.ts`,
+  at the same 8-screen-px tolerance; the mod key (⌘/Ctrl) bypasses it on a move, Alt on a resize or a drawing point (a frame resize takes either). Tests: `rulers.test.ts`, `snapGuides.test.ts`,
   `guides.test.ts`, `guideEdits.test.ts`, `rulersBrowser.test.ts`.
 - SVG import (`src/lib/svgPath.ts`, `src/lib/svgImport.ts`): an SVG pasted, dropped or pasted as
   markup lands as editable vector layers, not an `<img>`, the way Figma imports one. Every
