@@ -73,6 +73,7 @@ import {
   unrotatePoint,
 } from '../../shared/frameRotation'
 import { framePageId } from '../../shared/pages'
+import { frontOf } from '../../shared/frameStack'
 import { sizeLabel, type ResizeHandle } from '../lib/elementResize'
 import { withFontFaces } from '../../shared/fonts'
 import { withWebFontLinks } from '../../shared/webFonts'
@@ -708,7 +709,9 @@ export const FrameView = memo(function FrameView({
       window.addEventListener('keydown', onKey, true)
       window.addEventListener('keyup', onKey, true)
     }
-    if (standaloneMove) {
+    /* every move can leave stand-ins: a cancelled pointer or a page change
+       ends any of them, not only a standalone element's */
+    if (mode === 'move') {
       window.addEventListener('pointercancel', cancel)
       unsubscribe = useStore.subscribe((state) => {
         if (state.activePageId !== pageId || state.canvas?.id !== frame.canvasId) cancel()
@@ -834,65 +837,85 @@ export const FrameView = memo(function FrameView({
           return
         }
       }
-      /* ⌥ held at release: the drag was a duplicate. The originals go back
-         to their origins without a write and the copies are created where
-         the drag ended, as one undo step. The local stand-ins stay until the
-         created frames are in the store, and the dragged frames stay where
-         they are until the same moment — identical boxes trading places, so
-         nothing blinks */
+      /* ⌥ held at release: the drag was a duplicate. At once, each original
+         goes back to its origin and its stand-in takes the place the drag
+         ended at — identical boxes trading places, so nothing blinks, and
+         the original is never written to again by this gesture. The copies
+         are created there as one undo step, each replacing its stand-in */
       if (mode === 'move' && altHeld && moved) {
+        const store = useStore.getState()
+        const front = frontOf(live)
         const dropping = group.flatMap((g) => {
           const cur = live.find((x) => x.id === g.id)
           const srcFrame = frames.find((f) => f.id === g.id)
-          return cur && srcFrame ? [{ g, cur, srcFrame }] : []
+          if (!cur || !srcFrame) return []
+          const rect = { x: cur.x, y: cur.y, width: cur.width, height: cur.height }
+          const temp = `dup-${dupTag}-${g.id}`
+          if (!tempCopies.includes(temp)) {
+            tempCopies.push(temp)
+            ephemeralFrames.add(temp)
+          }
+          store.upsertFrame({ ...cur, id: temp, ...rect, z: front })
+          store.patchFrameLocal(g.id, g.orig)
+          sendDrag(g.id, { id: g.id, ...g.orig })
+          return [{ g, rect, srcFrame, temp }]
         })
-        const temps = tempCopies.splice(0)
-        void Promise.allSettled(
-          dropping.map(({ cur, srcFrame }) =>
-            api.createFrame(srcFrame.canvasId, {
-              name: srcFrame.name,
-              html: srcFrame.html,
-              ...(srcFrame.rotation ? { rotation: srcFrame.rotation } : {}),
-              x: cur.x,
-              y: cur.y,
-              width: cur.width,
-              height: cur.height,
-            }),
-          ),
-        ).then((results) => {
-          const store = useStore.getState()
-          const created: Frame[] = []
-          const fallbacks: { frameId: string; before: typeof orig; after: typeof orig }[] = []
-          results.forEach((result, i) => {
-            const d = dropping[i]!
-            if (result.status === 'fulfilled') {
-              created.push(result.value)
-              /* the new frame first, then the original back: one repaint */
-              store.upsertFrame(result.value)
-              store.patchFrameLocal(d.g.id, d.g.orig)
-              sendDrag(d.g.id, { id: d.g.id, ...d.g.orig })
-            } else {
-              /* a copy that failed leaves the gesture a plain move for its frame */
-              console.error(result.reason)
-              const after = { x: d.cur.x, y: d.cur.y, width: d.cur.width, height: d.cur.height }
-              trackSave(api.updateFrame(d.g.id, after).catch(console.error))
-              fallbacks.push({ frameId: d.g.id, before: d.g.orig, after })
+        tempCopies.splice(0)
+        /* a newer selection or page leaves the user where they went */
+        const pageAtRelease = store.activePageId
+        const selectionAtRelease = store.selectedIds
+        const dropTemp = (id: string) => {
+          ephemeralFrames.delete(id)
+          useStore.getState().removeFrame(id)
+        }
+        /* tracked whole, through the history entry: an undo pressed while
+           the copies are still on their way waits for them, then undoes them */
+        trackSave(
+          Promise.allSettled(
+            dropping.map(({ rect, srcFrame }) =>
+              api.createFrame(srcFrame.canvasId, {
+                name: srcFrame.name,
+                html: srcFrame.html,
+                ...(srcFrame.rotation ? { rotation: srcFrame.rotation } : {}),
+                ...rect,
+              }),
+            ),
+          ).then((results) => {
+            const now = useStore.getState()
+            const created: Frame[] = []
+            const fallbacks: { frameId: string; before: typeof orig; after: typeof orig }[] = []
+            results.forEach((result, i) => {
+              const d = dropping[i]!
+              if (result.status === 'fulfilled') {
+                created.push(result.value)
+                /* the new frame first, then its stand-in out: one repaint */
+                now.upsertFrame(result.value)
+                dropTemp(d.temp)
+              } else {
+                /* a copy that failed leaves the gesture a plain move for its frame */
+                console.error(result.reason)
+                dropTemp(d.temp)
+                now.patchFrameLocal(d.g.id, d.rect)
+                sendDrag(d.g.id, { id: d.g.id, ...d.rect })
+                trackSave(api.updateFrame(d.g.id, d.rect).catch(console.error))
+                fallbacks.push({ frameId: d.g.id, before: d.g.orig, after: d.rect })
+              }
+            })
+            if (created.length) {
+              posthog.capture('frame_duplicated', { via: 'drag' })
+              recordCreates(created)
+              const after = useStore.getState()
+              const sameSelection =
+                after.selectedIds.length === selectionAtRelease.length &&
+                after.selectedIds.every((id, i) => id === selectionAtRelease[i])
+              if (after.activePageId === pageAtRelease && sameSelection) after.selectMany(created.map((f) => f.id))
             }
-          })
-          for (const id of temps) {
-            ephemeralFrames.delete(id)
-            store.removeFrame(id)
-          }
-          if (created.length) {
-            posthog.capture('frame_duplicated', { via: 'drag' })
-            recordCreates(created)
-            store.selectMany(created.map((f) => f.id))
-          }
-          const [only, ...more] = fallbacks
-          if (only && !more.length) recordUpdate(only.frameId, only.before, only.after)
-          else if (more.length) recordUpdates(fallbacks)
-        })
-        if (moved && mode === 'move') closeElementPopovers()
+            const [only, ...more] = fallbacks
+            if (only && !more.length) recordUpdate(only.frameId, only.before, only.after)
+            else if (more.length) recordUpdates(fallbacks)
+          }),
+        )
+        closeElementPopovers()
         return
       }
       /* ⌥ off at release: the copies were never real, and the stand-ins go */

@@ -19,6 +19,7 @@ import {
   editElementGeometry,
   elementMoveTarget,
   frameShows,
+  inspectElement,
   noteFrameDocument,
   requestFrame,
   styleGesture,
@@ -38,6 +39,7 @@ import {
   dropLayerCopy,
   isLayerLocked,
   layerCopyDocument,
+  saveFrameHtml,
   styledCopies,
   type WorldRect,
 } from '../lib/layerEdits'
@@ -53,8 +55,14 @@ interface Preview {
   owner: object
   /** the drawing in its frame, hidden once this copy has painted */
   selector: string
-  /** the static stand-in for the copy at the origin, not the drag's own preview */
-  copyOrigin?: boolean
+}
+
+/* the copies an ⌥ drag leaves at the origin while ⌥ is held, one per
+   dragged layer, each a document of its own */
+interface OriginCopies {
+  owner: object
+  world: Element
+  items: { rect: DrawingRect; document: string }[]
 }
 
 type Press = ReactPointerEvent<HTMLDivElement>
@@ -80,6 +88,7 @@ export function useElementMove(frame: Frame, layoutZoom: number) {
   /* a document of its own: the canvas's token values and component styles go in */
   const previewHtml = preview?.html
   const previewDocument = useMemo(() => (previewHtml ? composeFrame(previewHtml) : ''), [previewHtml])
+  const [originCopies, setOriginCopies] = useState<OriginCopies | null>(null)
   /* the gesture under way: its element's outline, grips and size badge stay
      hidden until it lands, so only the element itself shows */
   const [movingOwner, setMovingOwner] = useState<object | null>(null)
@@ -255,30 +264,61 @@ export function useElementMove(frame: Frame, layoutZoom: number) {
       ...(rects ?? []).map((r) => ({ ...r, x: frame.x + r.x, y: frame.y + r.y })),
     ]
 
-    /* while ⌥ is held the copy shows at the layer's origin as a floating
-       copy of its own — the document itself is never touched for it, so it
-       comes and goes with the chord without disturbing the gesture */
-    const dupOwner = {}
+    /* while ⌥ is held a copy of every dragged layer shows at its origin, each
+       a floating copy of its own — the document itself is never touched for
+       them, so they come and go with the chord without disturbing the
+       gesture. A drawing dragged as one is simply shown again where it was */
     let dupOverlay = false
+    /* the picked followers' boxes and copies, read once at the press */
+    let followerOrigins: OriginCopies['items'] = []
+    let drawingShown = false
     function syncDupOverlay() {
+      if (hit && !layer) {
+        const show = altHeld && moved && !closed
+        if (show && !drawingShown && hiddenBy.current === owner) {
+          drawingShown = true
+          hiddenBy.current = null
+          void requestFrame(frame.id, 'doop:drawing-moving', { selector: null })
+        } else if (!show && drawingShown && !closed) {
+          drawingShown = false
+          hideDrawing(owner, hit.selector)
+        }
+        return
+      }
       const want = altHeld && !!layer && !!bounds && moved && !dropOut && !closed
       if (want && !dupOverlay) {
         const doc = layerCopyDocument(frame.html, layer!.selector)
         if (!doc) return
         dupOverlay = true
-        setPreview({
-          rect: bounds!,
-          html: doc,
-          target: null,
+        setOriginCopies({
+          owner,
           world: world!,
-          owner: dupOwner,
-          selector: '[data-doop-origin-copy]',
-          copyOrigin: true,
+          items: [{ rect: bounds!, document: composeFrame(doc) }, ...followerOrigins],
         })
       } else if (!want && dupOverlay) {
         dupOverlay = false
-        setPreview((current) => (current?.owner === dupOwner ? null : current))
+        setOriginCopies((current) => (current?.owner === owner ? null : current))
       }
+    }
+    function readFollowerOrigins() {
+      if (!followers.length) return
+      void Promise.all(followers.map((selector) => inspectElement(frame.id, selector))).then((infos) => {
+        followerOrigins = infos.flatMap((info, i) => {
+          const doc = info ? layerCopyDocument(frame.html, followers[i]!) : null
+          return info && doc
+            ? [
+                {
+                  rect: { ...info.rect, x: frame.x + info.rect.x, y: frame.y + info.rect.y },
+                  document: composeFrame(doc),
+                },
+              ]
+            : []
+        })
+        if (dupOverlay) {
+          dupOverlay = false
+          syncDupOverlay()
+        }
+      })
     }
     function setAlt(held: boolean) {
       if (held === altHeld) return
@@ -393,6 +433,8 @@ export function useElementMove(frame: Frame, layoutZoom: number) {
       if (altSeen) swallowAltKeyupOnce()
       if (landed) void landed.then(() => endPreview(owner))
       else endPreview(owner)
+      dupOverlay = false
+      setOriginCopies((current) => (current?.owner === owner ? null : current))
       setLayoutDrop(null)
       useStore.getState().setSnapGuides([])
       // Finish after the asynchronous begin, even if a flick or Escape beat it.
@@ -420,30 +462,36 @@ export function useElementMove(frame: Frame, layoutZoom: number) {
              is called off and the copy is the only thing written */
           if (dupAtRelease && final && sourceUnchanged() && result) {
             const planned = planCopy()
-            if (!planned) {
-              /* a locked layer in the pick refuses the copy, as it does ⌘D —
-                 and the drag comes to nothing at all */
-              updateLayer(await styleGesture(frame.id, selector, 'cancel'))
-              return
-            }
-            if (result.free) {
-              const inserted = await insertCopy()
-              if (!inserted || !sourceUnchanged()) {
-                updateLayer(await styleGesture(frame.id, selector, 'cancel'))
-                return
-              }
-              /* the original's move is called off first — a begin would
-                 commit whatever gesture is open — and only then is the copy
-                 taken where the drag ended, inside a gesture of its own so
-                 its followers ride and the commit is the one undo step */
-              updateLayer(await styleGesture(frame.id, selector, 'cancel'))
-              await styleGesture(frame.id, planned.selector, 'begin', planned.followers)
-              await editElementGeometry(frame.id, planned.selector, { kind: 'move', x: final.x, y: final.y })
-              const done = sourceUnchanged() ? await styleGesture(frame.id, planned.selector, 'commit') : null
+            /* the original's move is called off before the copies' document
+               goes in: the gesture holds its followers as live nodes, which
+               that document's morph would hand to the copies, and a cancel
+               would then restore another layer's styles onto them. A locked
+               layer in the pick refuses the copy, as it does ⌘D — and the
+               drag comes to nothing at all */
+            updateLayer(await styleGesture(frame.id, selector, 'cancel'))
+            if (!planned || !sourceUnchanged()) return
+            const pickCopies = () => {
               /* the copies are the pick, the pressed layer's copy its primary */
               if (planned.followers.length)
                 useStore.getState().pickElements(frame.id, [...planned.followers, planned.selector])
               else useStore.getState().pickElement({ frameId: frame.id, selector: planned.selector })
+            }
+            if (result.free) {
+              /* let go where it started: the copies sit on their originals,
+                 which is the copies' document as it is, and a gesture with
+                 nothing to move would save nothing */
+              if (final.x === layer!.rect.x && final.y === layer!.rect.y) {
+                saveFrameHtml(frame, planned.html)
+                pickCopies()
+                return
+              }
+              if (!(await insertCopy()) || !sourceUnchanged()) return
+              /* the copy taken where the drag ended, inside a gesture of its
+                 own so its followers ride and the commit is the one undo step */
+              await styleGesture(frame.id, planned.selector, 'begin', planned.followers)
+              await editElementGeometry(frame.id, planned.selector, { kind: 'move', x: final.x, y: final.y })
+              const done = sourceUnchanged() ? await styleGesture(frame.id, planned.selector, 'commit') : null
+              pickCopies()
               updateLayer(done)
               return
             }
@@ -451,14 +499,12 @@ export function useElementMove(frame: Frame, layoutZoom: number) {
               /* a flow drop is hit-tested again only once the copies really
                  take room in the document: the room a copy vacates for itself
                  shifts everything below it, and dropLayerCopy reads a target
-                 found in the document that holds the copy */
-              const inserted = await insertCopy()
-              if (!inserted || !sourceUnchanged()) {
-                updateLayer(await styleGesture(frame.id, selector, 'cancel'))
-                return
-              }
-              updateLayer(await styleGesture(frame.id, selector, 'cancel'))
-              const hit = await elementMoveTarget(frame.id, planned.selector, final.pointerX, final.pointerY)
+                 found in the document that holds the copy. The copy sits by
+                 its original there, so a group placing its layers by hand is
+                 told where the drag drew it */
+              if (!(await insertCopy()) || !sourceUnchanged()) return
+              const at = { x: final.x, y: final.y, width: layer!.rect.width, height: layer!.rect.height }
+              const hit = await elementMoveTarget(frame.id, planned.selector, final.pointerX, final.pointerY, at)
               const onto = hit?.drop ?? result.drop
               dropLayerCopy(frame, pressed, onto.target, onto.styles)
               return
@@ -533,7 +579,7 @@ export function useElementMove(frame: Frame, layoutZoom: number) {
           /* nothing to put back when the drag never moved inside its frame —
              and no gesture to ride either, without which the edit would save
              itself out from under the drag */
-          const queue = layerWork ?? layerReady
+          const queue = layerReady ? layerWork : null
           if (queue) {
             const restore = layer!.selector
             const at = layer!.rect
@@ -644,6 +690,18 @@ export function useElementMove(frame: Frame, layoutZoom: number) {
       }
       return moveDrawing(frame, hit!.selector, dropRect(start, moved), target?.id, hit!)
     }
+    /* ⌥ held at the release: the drawing stays where it was and a copy lands
+       where landDrawing would have moved it — into the box under the
+       pointer, a spot in its own or another frame, or onto the canvas */
+    async function copyDrawing(moved: DrawingRect): Promise<string | undefined> {
+      if (target?.id === frame.id && dropAsk) {
+        const result = await drawingDropQuery(dropAsk)
+        if (result?.drop && !result.free && sourceUnchanged())
+          return dropLayerCopy(frame, hit!.selector, result.drop.target, result.drop.styles) ? frame.id : undefined
+      }
+      const into = target ?? undefined
+      return (await copyLayerOut(frame, hit!.selector, moved, into)) ? into?.id : undefined
+    }
     /* a standalone shape left on the canvas moves its own frame by the
        drag's world travel; a drawing written into a frame's document goes
        through the turns of the frame it left and the frame it lands in */
@@ -671,7 +729,12 @@ export function useElementMove(frame: Frame, layoutZoom: number) {
         )
         return
       }
-      const landed = !layer && hit && complete && rect && bounds ? landDrawing(bounds, rect) : undefined
+      const landed =
+        !layer && hit && complete && rect && bounds
+          ? altHeld
+            ? copyDrawing(rect)
+            : landDrawing(bounds, rect)
+          : undefined
       cancel(complete && !!layer, landed?.then(shown))
       // A Shift press remains a selection toggle until it actually drags.
       if (!complete && press.shiftKey) {
@@ -777,6 +840,7 @@ export function useElementMove(frame: Frame, layoutZoom: number) {
           bounds = { ...layer.rect, x: frame.x + layer.rect.x, y: frame.y + layer.rect.y }
           snapTargets = toSnapTargets(layer.snapRects)
           if (!press.shiftKey) pickHit()
+          readFollowerOrigins()
           syncDupOverlay()
           if (lastMove) onMove(lastMove)
           if (released) onUp(released)
@@ -868,7 +932,7 @@ export function useElementMove(frame: Frame, layoutZoom: number) {
                     density in Chromium, undone elsewhere), so the drawing lays out
                     at the width it has in its frame and stays as sharp */}
                 <iframe
-                  title={preview.copyOrigin ? t('stage.copyOrigin') : t('stage.movingDrawing')}
+                  title={t('stage.movingDrawing')}
                   sandbox=""
                   srcDoc={previewDocument}
                   onLoad={() => hideDrawing(preview.owner, preview.selector)}
@@ -885,6 +949,34 @@ export function useElementMove(frame: Frame, layoutZoom: number) {
               </div>
             </div>,
             preview.world,
+          )}
+        {originCopies &&
+          createPortal(
+            <div className="pointer-events-none absolute inset-0 z-30">
+              {originCopies.items.map((item, i) => (
+                <div
+                  key={i}
+                  className="absolute"
+                  style={{ left: item.rect.x, top: item.rect.y, width: item.rect.width, height: item.rect.height }}
+                >
+                  <iframe
+                    title={t('stage.copyOrigin')}
+                    sandbox=""
+                    srcDoc={item.document}
+                    className="block border-0 bg-transparent"
+                    style={{
+                      width: item.rect.width,
+                      height: item.rect.height,
+                      ...(FRAME_DOCUMENTS_TAKE_ZOOM_AS_DENSITY
+                        ? null
+                        : { zoom: counterZoom(layoutZoom), transform: `scale(${layoutZoom})` }),
+                      transformOrigin: '0 0',
+                    }}
+                  />
+                </div>
+              ))}
+            </div>,
+            originCopies.world,
           )}
       </>
     ),

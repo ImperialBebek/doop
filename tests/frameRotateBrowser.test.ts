@@ -43,6 +43,9 @@ describe.skipIf(!findBrowserPath())('frame rotate zones', () => {
   let saved: Frame
   let saves = 0
   let copies: Frame[] = []
+  /* while set, a create waits for it: a copy still on its way */
+  let createHeld: Promise<void> | null = null
+  let deletes: string[] = []
   const errors: string[] = []
 
   const box = (selector: string) =>
@@ -97,6 +100,8 @@ describe.skipIf(!findBrowserPath())('frame rotate zones', () => {
   beforeEach(async () => {
     saves = 0
     copies = []
+    createHeld = null
+    deletes = []
     page = await pages.open()
     page.setDefaultTimeout(5_000)
     page.on('pageerror', (error) => errors.push(String(error)))
@@ -108,8 +113,10 @@ describe.skipIf(!findBrowserPath())('frame rotate zones', () => {
         saved = { ...saved, ...JSON.parse(request.postData()!) }
         await request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(saved) })
       } else if (request.method() === 'DELETE' && new URL(request.url()).pathname.startsWith('/api/frames/')) {
+        deletes.push(new URL(request.url()).pathname)
         await request.respond({ status: 200, contentType: 'application/json', body: '{}' })
       } else if (new URL(request.url()).pathname === '/api/canvases/c/frames' && request.method() === 'POST') {
+        if (createHeld) await createHeld
         const copy = { ...saved, rotation: undefined, ...JSON.parse(request.postData()!), id: `copy-${copies.length}` }
         copies.push(copy)
         await request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(copy) })
@@ -433,6 +440,98 @@ describe.skipIf(!findBrowserPath())('frame rotate zones', () => {
     expect(saves).toBe(patches)
     const frames = await page.evaluate(() => window.commentPositionStore.getState().canvas?.frames ?? [])
     expect(frames).toHaveLength(1)
+    expect(frames[0]).toMatchObject({ x: 40, y: 60 })
+  })
+
+  const storeFrames = () => page.evaluate(() => window.commentPositionStore.getState().canvas?.frames ?? [])
+  /** hold every create until the returned function is called */
+  const holdCreates = () => {
+    let release = () => {}
+    createHeld = new Promise<void>((r) => (release = r))
+    return () => {
+      createHeld = null
+      release()
+    }
+  }
+  async function altDrag(dx: number, dy: number) {
+    const title = await box('[data-frame-title]')
+    const from = { x: title.left + title.width / 2, y: title.top + title.height / 2 }
+    await page.mouse.move(from.x, from.y)
+    await page.keyboard.down('Alt')
+    await page.mouse.down()
+    await page.mouse.move(from.x + dx, from.y + dy, { steps: 4 })
+    return from
+  }
+
+  it('is a plain move when ⌥ is let go over another frame with the pointer still down', async () => {
+    await reset()
+    const other = { ...saved, id: 'other', x: 500, y: 300 }
+    await page.evaluate((frame) => {
+      const store = window.commentPositionStore.getState()
+      if (store.canvas) store.setCanvas({ ...store.canvas, frames: [...store.canvas.frames, frame] })
+    }, other)
+    await page.evaluate(() => window.elementPanelHarness.selectFrame())
+    const before = copies.length
+    const patches = saves
+    const from = await altDrag(460, 250)
+    await expect.poll(async () => (await storeFrames()).length).toBe(3)
+    await page.keyboard.up('Alt')
+    await page.mouse.move(from.x + 470, from.y + 255, { steps: 2 })
+    await page.mouse.up()
+    await expect.poll(() => saves).toBe(patches + 1)
+    expect(saved).toMatchObject({ x: 40 + 470, y: 60 + 255 })
+    await new Promise((r) => setTimeout(r, 200))
+    expect(copies.length).toBe(before)
+    expect((await storeFrames()).filter((f) => f.id.startsWith('dup-'))).toEqual([])
+  })
+
+  it('puts the original back at once on release, so a slow copy never undoes a newer edit', async () => {
+    await reset()
+    const release = holdCreates()
+    await altDrag(80, 40)
+    await page.mouse.up()
+    await page.keyboard.up('Alt')
+    /* the original is home and its stand-in holds the drop, before the copy exists */
+    const frames = await storeFrames()
+    expect(frames.find((f) => f.id === 'f')).toMatchObject({ x: 40, y: 60 })
+    expect(frames.find((f) => f.id.startsWith('dup-'))).toMatchObject({ x: 120, y: 100 })
+    /* a newer edit of the original meanwhile */
+    await page.evaluate(() => window.commentPositionStore.getState().patchFrameLocal('f', { x: 300 }))
+    release()
+    await expect.poll(() => copies.length).toBe(1)
+    await expect.poll(async () => (await storeFrames()).some((f) => f.id === 'copy-0')).toBe(true)
+    const after = await storeFrames()
+    expect(after.find((f) => f.id === 'f')?.x).toBe(300)
+    expect(after.filter((f) => f.id.startsWith('dup-'))).toEqual([])
+  })
+
+  it('waits for a pending copy before an undo, then undoes the copy', async () => {
+    await reset()
+    const release = holdCreates()
+    await altDrag(80, 40)
+    await page.mouse.up()
+    await page.keyboard.up('Alt')
+    await page.evaluate(() => {
+      void window.elementPanelHarness.undo()
+    })
+    release()
+    await expect.poll(() => deletes).toContain('/api/frames/copy-0')
+    await expect.poll(async () => (await storeFrames()).map((f) => f.id)).toEqual(['f'])
+    expect(saved).toMatchObject({ x: 40, y: 60 })
+  })
+
+  it('takes the stand-ins away when the pointer is cancelled mid-drag', async () => {
+    await reset()
+    const before = copies.length
+    await altDrag(80, 40)
+    await expect.poll(async () => (await storeFrames()).length).toBe(2)
+    await page.evaluate(() => window.dispatchEvent(new PointerEvent('pointercancel')))
+    await page.mouse.up()
+    await page.keyboard.up('Alt')
+    await new Promise((r) => setTimeout(r, 200))
+    expect(copies.length).toBe(before)
+    const frames = await storeFrames()
+    expect(frames.map((f) => f.id)).toEqual(['f'])
     expect(frames[0]).toMatchObject({ x: 40, y: 60 })
   })
 })
