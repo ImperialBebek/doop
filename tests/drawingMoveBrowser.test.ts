@@ -761,6 +761,46 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     expect(await iframe.$$eval('[data-doop-drawing]', (els) => els.length)).toBe(2)
   })
 
+  it('restores the saved document when a tool switch aborts a drawing flow copy, so later drags still work', async () => {
+    const source = layerFrame(
+      `<div data-doop-drawing="rectangle" data-role="orig" style="position:absolute;left:20px;top:20px;width:80px;height:60px;background:coral"></div>
+      <div data-role="target" style="position:absolute;left:240px;top:20px;display:flex;flex-direction:column;padding:20px;width:200px;height:140px;background:#eef">
+        <span style="display:block;height:30px">Inside</span>
+      </div>`,
+    )
+    await seedFrames([source])
+    await page.evaluate(() => window.drawingHarness.viewport({ x: 0, y: 0, zoom: 1 }))
+    const orig = await visibleDrawing('Layers', '[data-role="orig"]')
+    const target = await visibleDrawing('Layers', '[data-role="target"]')
+    await page.mouse.move(orig.x + 40, orig.y + 30)
+    await page.mouse.down()
+    await page.mouse.move(orig.x + 60, orig.y + 60, { steps: 3 })
+    await page.keyboard.down('Alt')
+    await page.mouse.move(target.x + 80, target.y + 80, { steps: 6 })
+    await page.waitForSelector('[data-element-drop-indicator], [data-element-drop-target]')
+    /* switch to Hand right as the temporary copy finishes painting in the iframe */
+    await page.evaluate(() => {
+      const onMessage = (ev: MessageEvent) => {
+        if (ev.data?.type !== 'doop:html-result') return
+        window.removeEventListener('message', onMessage)
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true }))
+      }
+      window.addEventListener('message', onMessage)
+    })
+    await page.mouse.up()
+    await page.keyboard.up('Alt')
+    await expect.poll(() => page.evaluate(() => window.drawingHarness.state().tool)).toBe('hand')
+    const iframe = (await (await page.$('iframe[title="Layers"]'))!.contentFrame())!
+    /* the temporary copy is cleared and nothing was saved */
+    await expect.poll(() => iframe.$$eval('[data-doop-drawing]', (els) => els.length)).toBe(1)
+    expect(patchRequests).toBe(0)
+    /* switching back to Select allows a later drag without frameShows blocking */
+    await page.keyboard.press('v')
+    await expect.poll(() => page.evaluate(() => window.drawingHarness.state().tool)).toBe('select')
+    await drag([orig.x + 40, orig.y + 30], [orig.x + 120, orig.y + 130])
+    await expect.poll(() => patchRequests).toBe(1)
+  })
+
   it('⌥-drags copies of picked layers that each keep the rules styling their own original', async () => {
     /* the ids rules hang on are renamed in the copies, so each copy carries
        its rules; the dark section's colour is #rect's alone */

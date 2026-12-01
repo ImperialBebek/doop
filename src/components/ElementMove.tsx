@@ -364,6 +364,19 @@ export function useElementMove(frame: Frame, layoutZoom: number) {
       if (info && layer && live?.html === frame.html && state.selectedElement?.selector === layer.selector)
         onLayerHit({ ...layer, rect: info.rect })
     }
+    /** Put the saved document back in the iframe when a temporary copy
+     *  document was shown and the gesture aborted without saving: if the
+     *  store's HTML never changed, FrameView will not push it again on its
+     *  own, so leaving the temporary copy in place would block later drags */
+    async function restoreSavedDocument() {
+      const live = useStore.getState().canvas?.frames.find((f) => f.id === frame.id)
+      if (!live || live.html !== frame.html) return
+      noteFrameDocument(frame.id, null)
+      if (await showFrameHtml(frame.id, live.html)) {
+        const current = useStore.getState().canvas?.frames.find((f) => f.id === frame.id)
+        if (current?.html === live.html) noteFrameDocument(frame.id, live.html)
+      }
+    }
     /** Put a copy of the layer right after it in the live document only: the
      *  store keeps the original until the gesture commits, so the copy and
      *  its move land as one undo step, and a cancelled drag leaves nothing */
@@ -371,7 +384,10 @@ export function useElementMove(frame: Frame, layoutZoom: number) {
       const planned = planCopy()
       if (!planned) return null
       noteFrameDocument(frame.id, null)
-      if (!(await showFrameHtml(frame.id, planned.html))) return null
+      if (!(await showFrameHtml(frame.id, planned.html))) {
+        await restoreSavedDocument()
+        return null
+      }
       noteFrameDocument(frame.id, planned.html)
       return planned.selector
     }
@@ -486,12 +502,21 @@ export function useElementMove(frame: Frame, layoutZoom: number) {
                 pickCopies()
                 return
               }
-              if (!(await insertCopy()) || !sourceUnchanged()) return
+              if (!(await insertCopy())) return
+              if (!sourceUnchanged()) {
+                await restoreSavedDocument()
+                return
+              }
               /* the copy taken where the drag ended, inside a gesture of its
                  own so its followers ride and the commit is the one undo step */
               await styleGesture(frame.id, planned.selector, 'begin', planned.followers)
               await editElementGeometry(frame.id, planned.selector, { kind: 'move', x: final.x, y: final.y })
-              const done = sourceUnchanged() ? await styleGesture(frame.id, planned.selector, 'commit') : null
+              if (!sourceUnchanged()) {
+                await styleGesture(frame.id, planned.selector, 'cancel')
+                await restoreSavedDocument()
+                return
+              }
+              const done = await styleGesture(frame.id, planned.selector, 'commit')
               pickCopies()
               updateLayer(done)
               return
@@ -503,11 +528,16 @@ export function useElementMove(frame: Frame, layoutZoom: number) {
                  found in the document that holds the copy. The copy sits by
                  its original there, so a group placing its layers by hand is
                  told where the drag drew it */
-              if (!(await insertCopy()) || !sourceUnchanged()) return
+              if (!(await insertCopy())) return
+              if (!sourceUnchanged()) {
+                await restoreSavedDocument()
+                return
+              }
               const at = { x: final.x, y: final.y, width: layer!.rect.width, height: layer!.rect.height }
               const hit = await elementMoveTarget(frame.id, planned.selector, final.pointerX, final.pointerY, at)
               const onto = hit?.drop ?? result.drop
-              dropLayerCopy(frame, pressed, onto.target, onto.styles)
+              if (!sourceUnchanged() || !dropLayerCopy(frame, pressed, onto.target, onto.styles))
+                await restoreSavedDocument()
               return
             }
           }
@@ -706,18 +736,19 @@ export function useElementMove(frame: Frame, layoutZoom: number) {
           const duplicated = styledCopy(frame.html, hit!.selector)
           if (!duplicated) return undefined
           noteFrameDocument(frame.id, null)
-          if (!(await showFrameHtml(frame.id, duplicated.html))) return undefined
+          if (!(await showFrameHtml(frame.id, duplicated.html))) {
+            await restoreSavedDocument()
+            return undefined
+          }
           noteFrameDocument(frame.id, duplicated.html)
-          if (!sourceUnchanged()) return undefined
+          if (!sourceUnchanged()) {
+            await restoreSavedDocument()
+            return undefined
+          }
           const rehit = await drawingDropQuery(point, duplicated.selector)
           const onto = rehit?.drop ?? result.drop
           if (sourceUnchanged() && dropLayerCopy(frame, hit!.selector, onto.target, onto.styles)) return frame.id
-          if (sourceUnchanged()) {
-            noteFrameDocument(frame.id, null)
-            void showFrameHtml(frame.id, frame.html).then((ok) => {
-              if (ok && sourceUnchanged()) noteFrameDocument(frame.id, frame.html)
-            })
-          }
+          await restoreSavedDocument()
           return undefined
         }
       }
