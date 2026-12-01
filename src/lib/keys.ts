@@ -126,12 +126,32 @@ export function reorderShortcut(e: Chord): ReorderMove | null {
   return right ? 'forward' : 'backward'
 }
 
-/** ⌘ held on a Mac, Ctrl elsewhere — mid-drag, the move snaps to nothing.
- *  Read on each pointermove, never at press, so ⌃/⌘-click keeps its
- *  press-time meaning (the link chord); ⌥ means duplicate on a move now,
- *  so the bypass that was its is the mod key's. */
-export function snapBypassHeld(e: Pick<MouseEvent, 'metaKey' | 'ctrlKey'>): boolean {
-  return MOD_KEY === '⌘' ? e.metaKey : e.ctrlKey
+/** Ctrl held, on every platform (⌃ on a Mac, as in Figma) — mid-drag, the
+ *  move snaps to nothing. Read while the drag runs, never at press: ⌃-click
+ *  is the context menu on a Mac and the link chord elsewhere. ⌥ means
+ *  duplicate on a move now, so the bypass that was its is Ctrl's. */
+export function snapBypassHeld(e: Pick<MouseEvent, 'ctrlKey'>): boolean {
+  return e.ctrlKey
+}
+
+/** The drag's last pointer position again, with the modifiers a key press
+ *  just changed: Ctrl pressed or let go mid-drag takes the snap, and the
+ *  guide it shows, away or back at once, without waiting for the pointer
+ *  to move. */
+export function replayWithKeys(
+  at: Pick<PointerEvent, 'pointerId' | 'clientX' | 'clientY'>,
+  key: KeyboardEvent,
+): PointerEvent {
+  return new PointerEvent('pointermove', {
+    pointerId: at.pointerId,
+    isPrimary: true,
+    clientX: at.clientX,
+    clientY: at.clientY,
+    altKey: key.altKey,
+    shiftKey: key.shiftKey,
+    ctrlKey: key.ctrlKey,
+    metaKey: key.metaKey,
+  })
 }
 
 /** The mouse is usually let go before ⌥: the drag's own keyup listener is

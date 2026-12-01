@@ -339,6 +339,32 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     expect(state.selectedElements).toEqual(['#loose'])
   })
 
+  it('lets go of the snap and its guide while Ctrl is down mid-drag, the pointer still', async () => {
+    const source = layerFrame(
+      '<div id="rect" style="position:absolute;left:40px;top:40px;width:100px;height:80px;background:coral"></div>',
+    )
+    await seedFrames([source])
+    await page.evaluate(() => window.drawingHarness.viewport({ x: 40, y: 20, zoom: 1 }))
+    const before = await visibleDrawing('Layers', '#rect')
+    const guides = async () => (await page.evaluate(() => window.drawingHarness.state())).snapGuides.length
+    /* 36px left leaves the layer 4px off the frame's left edge, inside the
+       snap distance: held there, it sits on the edge with the guide showing */
+    await page.mouse.move(before.x + 50, before.y + 40)
+    await page.mouse.down()
+    await page.mouse.move(before.x + 14, before.y + 40, { steps: 5 })
+    await expect.poll(async () => (await visibleDrawing('Layers', '#rect')).x - before.x).toBeCloseTo(-40, 0)
+    expect(await guides()).toBeGreaterThan(0)
+    await page.keyboard.down('Control')
+    await expect.poll(async () => (await visibleDrawing('Layers', '#rect')).x - before.x).toBeCloseTo(-36, 0)
+    expect(await guides()).toBe(0)
+    await page.keyboard.up('Control')
+    await expect.poll(async () => (await visibleDrawing('Layers', '#rect')).x - before.x).toBeCloseTo(-40, 0)
+    expect(await guides()).toBeGreaterThan(0)
+    await page.mouse.up()
+    await expect.poll(() => patchRequests).toBe(1)
+    expect(saved[0]!.html).toContain('left: 0px')
+  })
+
   it('moves a transformed layer in screen space without changing its transform or siblings', async () => {
     const source =
       layerFrame(`<section style="position:absolute;left:100px;top:80px;transform:rotate(20deg) scale(1.2);transform-origin:0 0">

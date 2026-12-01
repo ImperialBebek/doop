@@ -31,7 +31,7 @@ import { iframeBleed } from '../lib/frameBleed'
 import { FRAME_DOCUMENTS_TAKE_ZOOM_AS_DENSITY, counterZoom } from '../lib/layoutZoom'
 import { visibleGuides } from '../lib/guides'
 import { snapFrame } from '../lib/snap'
-import { snapBypassHeld, swallowAltKeyupOnce } from '../lib/keys'
+import { replayWithKeys, snapBypassHeld, swallowAltKeyupOnce } from '../lib/keys'
 import { useT } from '../lib/i18n'
 import {
   copyLayerOut,
@@ -588,10 +588,10 @@ export function useElementMove(frame: Frame, layoutZoom: number) {
       rect = { ...start, x: start.x + point.x - origin.x, y: start.y + point.y - origin.y }
       /* off its frame, the copy lines up with the frames on the page */
       const targets = outside ? (currentPageCanvas()?.frames.filter((f) => !f.hidden) ?? []) : snapTargets
-      /* edges and center pull onto the ruler guides (the mod key — ⌘ on a
-         Mac, Ctrl elsewhere — held mid-drag moves freely; ⌥ is the duplicate
-         chord now, so the bypass is no longer its); an axis Shift holds
-         still stays held */
+      /* edges and center pull onto the ruler guides (Ctrl — on a Mac too, as
+         in Figma — held mid-drag moves freely; ⌥ is the duplicate chord now,
+         so the bypass is no longer its); an axis Shift holds still stays
+         held */
       const snapped = snapBypassHeld(ev)
         ? null
         : snapFrame('move', rect, targets, useStore.getState().viewport.zoom, visibleGuides())
@@ -833,6 +833,12 @@ export function useElementMove(frame: Frame, layoutZoom: number) {
       if (!released) onCancel(ev)
     }
     function onKey(ev: KeyboardEvent) {
+      /* Ctrl pressed or let go mid-drag frees or snaps the layer at once,
+         its guide going or coming back with it, as in Figma */
+      if (ev.key === 'Control') {
+        if (!ev.repeat && moved && lastMove && !released) onMove(replayWithKeys(lastMove, ev))
+        return
+      }
       if (ev.key === 'Alt') {
         /* a release heard for itself: without this the menu bar takes it */
         ev.preventDefault()

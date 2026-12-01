@@ -17,6 +17,7 @@ declare global {
         guides: CanvasGuide[]
         selectedGuideId: string | null
         viewport: { x: number; y: number; zoom: number }
+        snapGuides: unknown[]
       }
       undo: () => Promise<void>
       redo: () => Promise<void>
@@ -221,6 +222,28 @@ describe.skipIf(!findBrowserPath())('rulers and guides', { timeout: 30_000 }, ()
     await expect.poll(() => frame.x).toBe(94)
     const snapBack = screen(114, 40)
     await drag(snapBack, [snapBack[0] + 5, snapBack[1]])
+    await expect.poll(() => frame.x).toBe(100)
+  })
+
+  it('drops the snap and its guide the moment Ctrl goes down mid-drag, and takes them back when it comes up', async () => {
+    await addGuide()
+    /* 46px right puts the right edge at 296, inside the snap distance of the
+       guide at 300: held there, the frame sits on it with the guide showing */
+    const title = screen(70, 40)
+    await page.mouse.move(...title)
+    await page.mouse.down()
+    await page.mouse.move(title[0] + 46, title[1], { steps: 6 })
+    await expect.poll(async () => (await state()).frames[0]!.x).toBe(100)
+    expect((await state()).snapGuides).not.toHaveLength(0)
+    /* Ctrl alone, the pointer still: the frame lets go of the guide and goes
+       where the pointer put it, and the guide line goes with the snap */
+    await page.keyboard.down('Control')
+    await expect.poll(async () => (await state()).frames[0]!.x).toBe(96)
+    expect((await state()).snapGuides).toHaveLength(0)
+    await page.keyboard.up('Control')
+    await expect.poll(async () => (await state()).frames[0]!.x).toBe(100)
+    expect((await state()).snapGuides).not.toHaveLength(0)
+    await page.mouse.up()
     await expect.poll(() => frame.x).toBe(100)
   })
 

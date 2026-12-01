@@ -26,6 +26,7 @@ declare global {
         selectedIds: string[]
         selectedElement: { frameId: string; selector: string } | null
         selectedElements: string[]
+        snapGuides: unknown[]
       }
       undo: () => Promise<void>
       redo: () => Promise<void>

@@ -1358,7 +1358,7 @@ data-doop-webfonts>` for the roster families the frame names and does not load i
   `MAX_GUIDES`), a deleted page drops its guides and page undo/redo puts them back. Writes to
   one guide run in order, and a failed one rolls back only when no newer edit follows. Visible
   guides join `snapFrame` (frame move/resize, element moves), element resize and drawing points
-  at the same 8-screen-px tolerance; the mod key (⌘/Ctrl) bypasses it on a move, Alt on a resize or a drawing point (a frame resize takes either). Tests: `rulers.test.ts`, `snapGuides.test.ts`,
+  at the same 8-screen-px tolerance; Ctrl (⌃ on a Mac too, as in Figma) bypasses it on a move, and pressed or let go mid-drag drops or restores the snap and its guide at once; Alt bypasses it on a resize or a drawing point (a frame resize takes either). Tests: `rulers.test.ts`, `snapGuides.test.ts`,
   `guides.test.ts`, `guideEdits.test.ts`, `rulersBrowser.test.ts`.
 - SVG import (`src/lib/svgPath.ts`, `src/lib/svgImport.ts`): an SVG pasted, dropped or pasted as
   markup lands as editable vector layers, not an `<img>`, the way Figma imports one. Every

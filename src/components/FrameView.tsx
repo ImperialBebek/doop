@@ -34,7 +34,7 @@ import { sendWs } from '../lib/ws'
 import { throttle } from '../lib/throttle'
 import { getIdentity } from '../lib/identity'
 import { FRAME_BOOTSTRAP } from '../lib/frameRuntime'
-import { MOD_KEY, snapBypassHeld, swallowAltKeyupOnce } from '../lib/keys'
+import { MOD_KEY, replayWithKeys, snapBypassHeld, swallowAltKeyupOnce } from '../lib/keys'
 import { FRAME_DOCUMENTS_TAKE_ZOOM_AS_DENSITY, counterZoom } from '../lib/layoutZoom'
 import { recordCreates, recordUpdate, recordUpdates, trackSave } from '../lib/history'
 import { snapFrame } from '../lib/snap'
@@ -698,17 +698,20 @@ export const FrameView = memo(function FrameView({
       setDropTarget(null)
     }
     const onKey = (ev: KeyboardEvent) => {
+      /* Ctrl pressed or let go mid-drag frees or snaps the frame at once, its
+         guide going or coming back with it, as in Figma */
+      if (ev.key === 'Control' && !ev.repeat && moved)
+        onMove(replayWithKeys({ pointerId: e.pointerId, clientX: last.x, clientY: last.y }, ev))
+      if (mode !== 'move') return
       if (ev.key === 'Escape') cancel()
-      if (mode === 'move' && ev.key === 'Alt') {
+      if (ev.key === 'Alt') {
         /* a release heard for itself: without this the menu bar takes it */
         ev.preventDefault()
         setAlt(ev.type === 'keydown')
       }
     }
-    if (mode === 'move') {
-      window.addEventListener('keydown', onKey, true)
-      window.addEventListener('keyup', onKey, true)
-    }
+    window.addEventListener('keydown', onKey, true)
+    window.addEventListener('keyup', onKey, true)
     /* every move can leave stand-ins: a cancelled pointer or a page change
        ends any of them, not only a standalone element's */
     if (mode === 'move') {
@@ -751,8 +754,8 @@ export const FrameView = memo(function FrameView({
               turn,
             )
       /* edges pull onto neighbouring frames' edges/centers and the page's
-         ruler guides; the mod key (⌘ on a Mac, Ctrl elsewhere) held mid-drag
-         drags free — ⌥ is the duplicate chord on a move now, so the bypass
+         ruler guides; Ctrl (on a Mac too, as in Figma) held mid-drag drags
+         free — ⌥ is the duplicate chord on a move now, so the bypass
          is no longer its — and a resize still answers to ⌥ as well. Frames
          riding along in the group are not neighbours, and neither is a
          hidden frame — there is nothing on the stage to line up with. */
