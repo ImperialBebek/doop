@@ -6,7 +6,7 @@ import { Client, sharedServer, type Server } from './harness.ts'
  * A signed-out visitor on a share link watches the canvas as a guest:
  * view only, silent in the room and without the team's conversation. A
  * private or missing canvas refuses the join alike (4401), and REST stays
- * behind sign-in.
+ * behind sign-in, but for the frames of the canvas they watch.
  */
 
 let server: Server
@@ -34,18 +34,20 @@ class Room {
     ws.on('error', () => {}) // the close code carries the verdict
   }
 
-  static open(canvasId: string, client?: Client): Room {
+  static open(canvasId: string, client?: Client, asks: object = {}): Room {
     const headers = client ? { Cookie: client.header() } : {}
     const ws = new WebSocket(`ws://localhost:${server.port}/ws`, { headers })
     const room = new Room(ws)
     ws.on('open', () =>
-      ws.send(JSON.stringify({ type: 'join', canvasId, clientId: room.clientId, name: 'guest', kind: 'user' })),
+      ws.send(
+        JSON.stringify({ type: 'join', canvasId, clientId: room.clientId, name: 'guest', kind: 'user', ...asks }),
+      ),
     )
     return room
   }
 
-  static async join(canvasId: string, client?: Client): Promise<Room> {
-    const room = Room.open(canvasId, client)
+  static async join(canvasId: string, client?: Client, asks?: object): Promise<Room> {
+    const room = Room.open(canvasId, client, asks)
     await room.waitFor((m) => m.type === 'init')
     return room
   }
@@ -204,8 +206,59 @@ describe('signed-out guests on a share link', () => {
     expect(await guest.waitForClose()).toBe(4403)
   })
 
-  it('keeps REST behind sign-in', async () => {
+  it('keeps the rest of REST behind sign-in', async () => {
     expect((await setLink('view')).status).toBe(200)
-    expect((await fetch(`${server.base}/api/canvases/${canvasId}`)).status).toBe(401)
+    for (const path of ['', '/frame-statuses', '/components', '/activity'])
+      expect((await fetch(`${server.base}/api/canvases/${canvasId}${path}`)).status).toBe(401)
+    expect((await fetch(`${server.base}/api/frames/${frameId}/versions`)).status).toBe(401)
+  })
+
+  describe('reading frames in batches', () => {
+    const views = { pagesOnDemand: true, composesFrames: true, frameViews: { mode: 'source', version: 1 } }
+    const read = (canvas = canvasId, frame = frameId) =>
+      fetch(`${server.base}/api/canvases/${canvas}/frame-views?frameId=${frame}&mode=source&version=1&renderer=worker`)
+    const write = (text: string) =>
+      owner.patch(`/api/frames/${frameId}`, { html: `<!doctype html><html><body><h1>${text}</h1></body></html>` })
+
+    it('sends a guest the canvas without frame HTML, which they read apart', async () => {
+      expect((await setLink('view')).status).toBe(200)
+      expect((await write('First')).status).toBe(200)
+      const guest = await Room.join(canvasId, undefined, views)
+      expect(guest.init.frameViews).toEqual({ mode: 'source', version: 1 })
+      expect(guest.init.loadedPageIds).toEqual([])
+      expect(guest.init.comments).toEqual([])
+      const { frames } = guest.init.canvas as { frames: { id: string; html?: string }[] }
+      expect(frames.map((frame) => frame.id)).toContain(frameId)
+      expect(frames.every((frame) => frame.html === undefined)).toBe(true)
+
+      const first = await read()
+      expect(first.status).toBe(200)
+      expect(first.headers.get('cache-control')).toContain('no-store')
+      expect(await first.json()).toMatchObject({ views: [{ frameId, html: expect.stringContaining('<h1') }] })
+
+      /* a write is announced without its HTML, and the next read has it */
+      expect((await write('Second')).status).toBe(200)
+      const told = await guest.waitFor((m) => m.type === 'frame:updated')
+      expect((told.frame as { html?: string }).html).toBeUndefined()
+      expect(JSON.stringify(await (await read()).json())).toContain('Second')
+      guest.close()
+    })
+
+    it('answers only for a canvas they may watch, and a private one like a missing one', async () => {
+      const other = await (await owner.post('/api/canvases', { name: 'Private' })).json()
+      const secret = await (await owner.post(`/api/canvases/${other.id}/frames`, { name: 'Secret' })).json()
+      expect((await setLink('comment')).status).toBe(200)
+      expect((await read()).status).toBe(200)
+      /* a frame of a private canvas is no part of the shared one */
+      expect(await (await read(canvasId, secret.id)).json()).toMatchObject({
+        views: [{ frameId: secret.id, kind: 'missing' }],
+      })
+
+      expect((await setLink('none')).status).toBe(200)
+      const refusals = await Promise.all([read(), read(other.id, secret.id), read('no-such-canvas')])
+      expect(refusals.map((refusal) => refusal.status)).toEqual([401, 401, 401])
+      const bodies = await Promise.all(refusals.map((refusal) => refusal.text()))
+      expect(new Set(bodies).size).toBe(1)
+    })
   })
 })

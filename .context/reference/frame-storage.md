@@ -256,8 +256,10 @@ page: [INDEX.md](INDEX.md).
   lossless references and supply expanded HTML on demand. Each verified view keeps its
   length, empty state and design sync marker for canvas summaries and preview cards.
   A deferred component refresh measures them on its first successful render. Larger, mixed and recovered
-  frames keep the compatible view. A supported signed-in client can negotiate metadata
-  in the room and page documents from `GET /api/canvases/:id/frame-views`. The editor
+  frames keep the compatible view. A supported client, a signed-out visitor on a share link included,
+  can negotiate metadata in the room and page documents from `GET /api/canvases/:id/frame-views`
+  (`server/routes/frameViews.ts`, ahead of the session gate: `requireReader` answers a guest the same 401
+  for a private canvas and a missing one). The editor
   loads the active page in batches of up to 12 frames, prioritizing explicit reads and
   frames near the current view. When at least 24 mounted iframes are waiting for their first
   document acknowledgement, automatic reads pause so browser startup work does not pile up

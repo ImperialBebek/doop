@@ -125,7 +125,8 @@ function approverFrom(person: PersonAccess | undefined, canvas: CanvasAccess | u
 /** What a signed-out visitor may do: look, at most, and only at a canvas
  *  the owner shared by link (any level; the link's comment and edit rights
  *  need an account). An ownerless legacy canvas is left out, since anyone
- *  signed in can claim it. Only the room grants this: REST and MCP still
+ *  signed in can claim it. Only the room and the frames it names (`GET
+ *  /api/canvases/:id/frame-views`) grant this: the rest of REST and MCP
  *  need a session. */
 function guestRoleFrom(canvas: CanvasAccess | undefined): 'view' | null {
   if (!canvas?.ownerId) return null
@@ -173,7 +174,7 @@ export async function canvasAccessFor(
 }
 
 /** A signed-out visitor's role on the canvas (guestRoleFrom). */
-export async function guestCanvasRole(canvas: Canvas): Promise<'view' | null> {
+export async function guestCanvasRole(canvas: Pick<Canvas, 'id'>): Promise<'view' | null> {
   return guestRoleFrom(await canvasAccess(canvas))
 }
 

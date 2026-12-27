@@ -32,6 +32,7 @@ import { mountAgentMcpRoutes, mountMcpConsentRoutes, mountMcpRoutes } from './ro
 import { mountIngestRoutes, mountSyncRoutes } from './routes/sync.ts'
 import { mountMeRoutes } from './routes/me.ts'
 import { mountCanvasResourceRoutes, mountCanvasRoutes } from './routes/canvases.ts'
+import { mountFrameViewRoutes } from './routes/frameViews.ts'
 import { mountAgentSettingsRoutes, mountAgentConnectionRoutes } from './routes/agentSettings.ts'
 import { mountCanvasMemberRoutes } from './routes/canvasMembers.ts'
 import { mountGithubRoutes } from './routes/github.ts'
@@ -84,6 +85,7 @@ export function createApp(trackRequests: express.RequestHandler): express.Expres
      the gate looks at that session (shared/desktopConnect.ts) */
   app.get('/api/integrations/:provider/callback', relayDesktopCallback)
   app.use('/api/live-activities', logLiveActivityRequests)
+  mountFrameViewRoutes(app)
   app.use('/api', requireSession)
   mountEditorSessionRoutes(app)
   mountCliSessionRoutes(app)

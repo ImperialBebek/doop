@@ -1,7 +1,7 @@
 import type express from 'express'
 import { NO_PAGES, store } from '../store.ts'
 import * as actions from '../actions.ts'
-import { canEditCanvas, canvasRole, hasDurableCanvasAccess } from '../access.ts'
+import { canEditCanvas, canvasRole, guestCanvasRole, hasDurableCanvasAccess } from '../access.ts'
 import { roleAllows, type CanvasRole } from '../../shared/canvasRole.ts'
 import { mentionedRole } from '../../shared/agents.ts'
 import { rosterFor } from '../customAgents.ts'
@@ -42,6 +42,16 @@ export async function requireCanvas(req: express.Request, res: express.Response,
   const current = store.getCanvas(canvasId)
   if (!current) res.status(404).json({ error: 'not found' })
   return current ?? null
+}
+
+/** `requireCanvas` for a read that a signed-out visitor may make too (`optionalSession`): they see what a share
+ *  link shows them, decided before the canvas is opened. A private canvas and a missing one are the same 401. */
+export async function requireReader(req: express.Request, res: express.Response, canvasId: string) {
+  if (req.user) return requireCanvas(req, res, canvasId, 'view')
+  const canvas = (await guestCanvasRole({ id: canvasId })) && (await openForResponse(res, canvasId))
+  if (canvas) return canvas
+  res.status(401).json({ error: 'unauthorized' })
+  return null
 }
 
 /** The canvas opened (store.open) and kept in memory until the response is done. */

@@ -117,9 +117,7 @@ function open() {
       kind: 'user',
       pagesOnDemand: true,
       composesFrames: true,
-      ...(!joinedAsGuest && !viewReadsOff.has(canvasId)
-        ? { frameViews: { mode: 'source' as const, version: 1, ifEnabled: true } }
-        : {}),
+      ...(viewReadsOff.has(canvasId) ? {} : { frameViews: { mode: 'source' as const, version: 1, ifEnabled: true } }),
       /* on a canvas its actor writes, frames' HTML is read there (src/lib/actorReads.ts) */
       ...(actorReadsOff.has(canvasId) ? {} : { actorReads: true }),
       ...openingPage(canvasId),

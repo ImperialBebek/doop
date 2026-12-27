@@ -22,12 +22,28 @@ declare global {
   }
 }
 
+async function readSession(req: Pick<express.Request, 'headers' | 'user' | 'impersonatedBy'>) {
+  const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) })
+  if (!session) return
+  req.user = session.user
+  req.impersonatedBy = (session.session as { impersonatedBy?: string | null }).impersonatedBy ?? undefined
+}
+
+/** For a read a signed-out visitor may make too, mounted ahead of the gate: `req.user` is unset for them, and the
+ *  route decides what they may see (`requireReader`). */
+export async function optionalSession<P>(req: express.Request<P>, _res: express.Response, next: express.NextFunction) {
+  try {
+    await readSession(req)
+    next()
+  } catch (err) {
+    next(err)
+  }
+}
+
 export const requireSession: express.RequestHandler = async (req, res, next) => {
   try {
-    const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) })
-    if (!session) return res.status(401).json({ error: 'unauthorized' })
-    req.user = session.user
-    req.impersonatedBy = (session.session as { impersonatedBy?: string | null }).impersonatedBy ?? undefined
+    await readSession(req)
+    if (!req.user) return res.status(401).json({ error: 'unauthorized' })
     /* Viewing as someone else is read-only, full stop. Every doop mutation is
        a non-GET REST call — the websocket after `join` carries only cursor,
        editing and frame:drag — so this single rule covers the whole surface.

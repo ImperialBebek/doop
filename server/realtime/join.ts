@@ -19,7 +19,7 @@ import { colorFor, type Canvas, type ClientMessage, type ElementComment, type Pr
 import { isActorCanvas } from '../actorFrames.ts'
 import { pendingSeed } from '../actorCanvases.ts'
 import { rememberTokens, type SentFrames } from '../legacyFrames.ts'
-import { room, connectionFor, joinConnection } from './rooms.ts'
+import { room, connectionFor, joinConnection, type Conn } from './rooms.ts'
 import { send } from './delivery.ts'
 import { joinMark } from './access.ts'
 import { guestPresence, broadcast, canvasForInit, readyFrames } from './broadcast.ts'
@@ -86,12 +86,10 @@ async function loadForJoin(
 
 async function joinAsGuest(
   ws: WebSocket,
-  canvasId: string,
-  clientId: string,
+  { canvasId, clientId }: Pick<Extract<ClientMessage, { type: 'join' }>, 'canvasId' | 'clientId'>,
   canvas: Canvas | undefined,
   pageId: string | undefined,
-  onDemand: boolean,
-  composes: boolean,
+  { onDemand, composes, frameViews }: Pick<Conn, 'onDemand' | 'composes' | 'frameViews'>,
 ) {
   const changes = joinMark(canvasId)
   const role = canvas && (await guestCanvasRole(canvas))
@@ -100,7 +98,7 @@ async function joinAsGuest(
     return
   }
   /* the last wait before `init`: nothing changes between it and the frames `init` gathers */
-  const opens = onDemand ? pageId : 'all'
+  const opens = frameViews ? 'none' : onDemand ? pageId : 'all'
   const ready = await readyFrames(canvas.id, opens, composes, () => ws.readyState !== WebSocket.OPEN)
   if (ws.readyState !== WebSocket.OPEN) return
   canvas = store.getCanvas(canvasId)
@@ -115,8 +113,8 @@ async function joinAsGuest(
   }
   const presence: Presence = { clientId, name: '', color: colorFor(clientId), kind: 'user', activeFrameId: null }
   const sent: SentFrames = new Map()
-  if (!composes) rememberTokens(canvas)
-  const opened = canvasForInit(canvas, opens, { composes, sent, canvasId: canvas.id }, ready)
+  if (!composes && !frameViews) rememberTokens(canvas)
+  const opened = canvasForInit(canvas, opens, { composes, sent, canvasId: canvas.id, frameViews }, ready)
   joinConnection({
     ws,
     canvasId,
@@ -129,8 +127,9 @@ async function joinAsGuest(
     shown: new Set([pageId]),
     onDemand,
     composes,
-    /* a guest gets no ticket for the actor: the room sends it frames' HTML */
+    /* a guest gets no ticket for the actor: it reads frame views, or the room sends it frames' HTML */
     actorReads: false,
+    frameViews,
     sent,
   })
   const { guidelines: _guidelines, memberIds: _memberIds, memberRoles: _memberRoles, ...shown } = opened.canvas
@@ -144,6 +143,7 @@ async function joinAsGuest(
       frameStatuses: frameStatusesOf(canvas.workspaceId),
     },
     loadedPageIds: opened.loadedPageIds,
+    ...(frameViews ? { frameViews: { mode: frameViews, version: 1 as const } } : {}),
     presences: [
       ...[...room(canvasId)].filter((c) => c.ws !== ws && !c.silent).map((c) => guestPresence(c.presence)),
       ...agentsInRoom(canvasId).map(guestPresence),
@@ -181,21 +181,19 @@ export async function joinRoom(
     const session = await sessionPromise
     let canvas = await store.open(msg.canvasId)
     if (canvas) release = store.hold(msg.canvasId, NO_PAGES)
-    // Guests use the existing room transport. The bounded REST endpoint
-    // requires a session, so a guest could not retrieve a negotiated view.
-    const frameViews = session && msg.frameViews ? viewMode(msg.frameViews) : undefined
+    const frameViews = msg.frameViews && viewMode(msg.frameViews)
     const onDemand = !!frameViews || msg.pagesOnDemand === true
     const composes = frameViews ? frameViews === 'source' : msg.composesFrames === true
     if (!session) {
-      /* only a canvas the guest may open is loaded for them, and only the page it opens on */
+      /* only a canvas the guest may open is loaded for them, and no more of it than they are sent */
       let pageId: string | undefined
       if (canvas && (await guestCanvasRole(canvas))) {
-        pageId = (await loadForJoin(ws, canvas, msg, onDemand, false))?.pageId
+        pageId = (await loadForJoin(ws, canvas, msg, onDemand, false, !!frameViews))?.pageId
         if (pageId === undefined) return
         canvas = store.getCanvas(msg.canvasId)
       }
       if (ws.readyState !== WebSocket.OPEN) return
-      await joinAsGuest(ws, msg.canvasId, msg.clientId, canvas, pageId, onDemand, composes)
+      await joinAsGuest(ws, msg, canvas, pageId, { onDemand, composes, frameViews })
       return
     }
     if (!canvas) {
