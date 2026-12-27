@@ -95,7 +95,10 @@ export interface LibraryAdoption {
   added: ComponentDef[]
 }
 
-export function contextFor(store: FrameWriteStore, adoption?: LibraryAdoption): EngineContext {
+/** What the engine is told of a canvas: enough to read its frames. */
+type ReadStore = Pick<FrameWriteStore, 'components' | 'iconOrigin' | 'missingComponent'>
+
+export function contextFor(store: ReadStore, adoption?: LibraryAdoption): EngineContext {
   const local = contextOfDefs(() => store.components())
   const issues = local.issues
   const hosted = <T extends { template: string }>(def: T | undefined): T | undefined =>

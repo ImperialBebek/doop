@@ -1,20 +1,19 @@
-import { inspectFrameInstances, inspectInstances } from '../../agentPropertyEdits.ts'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { store } from '../../store.ts'
-import { composedHtml } from '../../frameCompose.ts'
+import { inspectFrameInstances, readFrame } from '../../frameRead.ts'
+import { inspectInstances } from '../../instanceInspection.ts'
 import { TOOL_SHAPES } from '../../agentToolShapes.ts'
 import { runCanvasWrite } from '../../canvasWrites.ts'
 import { FIT_NEEDS_HTML, updateFrameMetaWithFit } from '../../frameFit.ts'
 import { imagesForFrames } from '../../assets.ts'
 import { COMPOSE_CHECK } from '../../guide.ts'
-import { compactFrameHtml, frameEditProblem, unbalancedProblem, instancesIn } from '../../componentActions.ts'
+import { frameEditProblem, unbalancedProblem } from '../../componentActions.ts'
 import { frameSummary } from '../../canvasOverview.ts'
 import { createDocument, saveDocument } from '../../agentDocuments.ts'
 import { streamChunkNotes } from '../../frameReview.ts'
 import { loadedHtmlLength } from '../../frameHtml.ts'
 import { componentSystemPlan } from '../../reuseNotes.ts'
-import { DOOP_ATTR } from '../../../shared/doopAttrs.ts'
 import {
   text,
   textWithNudge,
@@ -122,19 +121,20 @@ export function registerFrameTools(server: McpServer, ctx: ToolContext): void {
       if (!f) return noFrame(frame_id)
       arrive(f.canvasId, agent_name)
       if (inspect_instances) {
-        const read = inspectFrameInstances(f, inspect_instances)
+        const read = await inspectFrameInstances(f, inspect_instances)
         if (read.error) return err(read.error)
         return withFeedbackNotice(text(read), f.canvasId, agent_name ? actorFrom(agent_name) : undefined)
       }
-      const instances = f.html.includes(DOOP_ATTR.instance) ? instancesIn(f) : []
       const images = (await imagesForFrames([f.id])).get(f.id)
+      const summary = frameSummary(f, images)
+      /* the full form is the document as rendered: the canvas's component stylesheets
+         and token values composed in (server/frameCompose.ts) */
+      const { html, instances } = await readFrame(f, { rendered: expand_components, instances: true })
       return await withFeedbackNotice(
         text({
-          ...frameSummary(f, images),
-          /* the full form is the document as rendered: the canvas's component stylesheets
-             and token values composed in (server/frameCompose.ts) */
-          html: expand_components ? composedHtml(f.canvasId, f.html) : compactFrameHtml(f),
-          ...(instances.length ? { instances } : {}),
+          ...summary,
+          html,
+          ...(instances?.length ? { instances } : {}),
         }),
         f.canvasId,
         agent_name ? actorFrom(agent_name) : undefined,

@@ -24,7 +24,7 @@ import {
   type UpdateInput,
   type UpdateResult,
 } from '../shared/componentCommands.ts'
-import { describeInstances, type AgentInstance } from '../shared/agentFrame.ts'
+import { agentDocument, describeInstances, type AgentInstance } from '../shared/agentFrame.ts'
 import { editInForms, frameForms, type FrameEdit, type FrameForms } from '../shared/frameCommands.ts'
 import type { Actor, Canvas, Frame } from '../shared/types.ts'
 import { decodeQuotes, familyKey, fontFaceRule, usesFamily, type CustomFont } from '../shared/fonts.ts'
@@ -33,7 +33,7 @@ import * as actions from './actions.ts'
 import { contextFor, writeStoreFor } from './components.ts'
 import { componentStoreFor } from './componentCommandStore.ts'
 import { withIdStream } from '../shared/elementId.ts'
-import { compactDocument, tagBalance, BALANCED_TAGS, type BalancedTag, type TagCount } from './componentEngine.ts'
+import { tagBalance, BALANCED_TAGS, type BalancedTag, type TagCount } from './componentEngine.ts'
 import {
   findInLibraries,
   libraryOrigin,
@@ -58,7 +58,6 @@ import { NOT_PLACED, placementsOf } from './componentPlacements.ts'
 import { instancesOf, usageOf } from './componentUsage.ts'
 import { RetryLaterError } from './retryLater.ts'
 import { store } from './store.ts'
-import { sourceHtml } from './frameCompose.ts'
 import { readAgentFrame } from './framePatch.ts'
 import { mayPublishLibrary } from './workspaces.ts'
 
@@ -295,7 +294,8 @@ export function componentDetail(canvas: Canvas, def: ComponentDef, placements = 
  *  lean storage still carries one): agents write `var(--name)` and never the block. */
 export function compactFrameHtml(frame: Frame): string {
   const read = readAgentFrame(frame)
-  return read ? read.html : sourceHtml(frame.canvasId, compactDocument(frame.html, contextFor(frame.canvasId)))
+  if (read) return read.html
+  return agentDocument(frame.html, contextFor(frame.canvasId), store.getCanvas(frame.canvasId)?.components ?? [])
 }
 
 /**

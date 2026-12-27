@@ -1,4 +1,3 @@
-import { inspectFrameInstances } from '../agentPropertyEdits.ts'
 import { env } from '../env.ts'
 import type Anthropic from '@anthropic-ai/sdk'
 import { store } from '../store.ts'
@@ -6,6 +5,9 @@ import { layerExport } from '../layerExport.ts'
 import { fontsForCanvas } from '../fonts.ts'
 import { describeLibrary, MAX_FONT_BYTES } from '../../shared/fonts.ts'
 import { addCanvasFont, uploadedFontResult } from '../canvasFontUpload.ts'
+import type { Frame } from '../../shared/types.ts'
+import { rendersOnRead } from '../frameHtml.ts'
+import { inspectFrameInstances, readFrame } from '../frameRead.ts'
 import { inlineDataRefusal, storedHtmlOf } from '../inlineData.ts'
 import { webFontFamilies } from '../../shared/webFonts.ts'
 import * as actions from '../actions.ts'
@@ -22,7 +24,7 @@ import * as backgrounds from '../backgrounds.ts'
 import { viewWebsite } from '../website.ts'
 import { createImportedWebpageFrame, findImportedWebpageFrame } from '../webpageImport.ts'
 import { z } from 'zod'
-import { compactFrameHtml, findComponent, frameEditProblem, unbalancedProblem, usageOf } from '../componentActions.ts'
+import { findComponent, frameEditProblem, unbalancedProblem, usageOf } from '../componentActions.ts'
 import { getUserName } from '../auth.ts'
 import { settleForRead } from '../propagation.ts'
 import {
@@ -76,6 +78,9 @@ const MAX_HTML_READ_CHARS = 30_000
 
 /* enough for a hero plus a retry or two; a run that wants more is looping */
 const MAX_IMAGES_PER_RUN = 4
+
+/** Has the frame no HTML to read? One held as its references has, and asking for it would write it out. */
+const htmlMissing = (frame: Frame) => !rendersOnRead(frame) && typeof frame.html !== 'string'
 
 /** Whether a frame shows a component now: it holds its main, or an instance of it. */
 function frameShows(canvasId: string, frameId: string, componentId: string): boolean {
@@ -195,15 +200,15 @@ export async function runResidentTool(
       case 'get_frame_html': {
         const f = readableFrame(input.frame_id)
         if (!f) return fail(FRAME_NOT_READABLE)
-        if (typeof f.html !== 'string') return fail('frame HTML is unavailable; retry after the frame reloads')
+        if (htmlMissing(f)) return fail('frame HTML is unavailable; retry after the frame reloads')
         const raw = block.input as { query?: string; offset?: number; limit?: number; inspect_instances?: unknown }
         if (raw.inspect_instances !== undefined) {
-          const read = inspectFrameInstances(f, raw.inspect_instances)
+          const read = await inspectFrameInstances(f, raw.inspect_instances)
           return read.error ? fail(read.error) : ok(JSON.stringify(read))
         }
         const approval = `Status: ${JSON.stringify({ ...actions.frameStatusView(f), approval: f.approval ?? null })}`
         /* instances read as <doop-use>: a long way down from their full markup */
-        const source = compactFrameHtml(f)
+        const { html: source } = await readFrame(f)
         const query = String(raw.query || '').trim()
         const limit = Math.max(1000, Math.min(Number(raw.limit) || 20_000, MAX_HTML_READ_CHARS))
         if (query) {
@@ -242,7 +247,7 @@ export async function runResidentTool(
       case 'edit_frame_html': {
         const f = store.getFrame(input.frame_id)
         if (!f || f.canvasId !== canvasId) return fail('frame not found on this canvas')
-        if (typeof f.html !== 'string') return fail('frame HTML is unavailable; retry after the frame reloads')
+        if (htmlMissing(f)) return fail('frame HTML is unavailable; retry after the frame reloads')
         const find = input.old_str
         const replace = input.new_str
         if (typeof find !== 'string' || !find) return fail('old_str must be a non-empty exact HTML string')

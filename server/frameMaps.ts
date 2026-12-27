@@ -82,12 +82,18 @@ export function mapAtHand(frame: Frame): boolean {
   return htmlAtHand(frame, MAX_PARSE_HERE) && renderedAtHand(map && readers.get(map), MAX_PARSE_HERE)
 }
 
+/** Is the frame still what its map says, with these definitions? Then nothing of either has to be read to tell. */
+export function mapStands(frame: Frame, defs: readonly ComponentDef[]): boolean {
+  const map = standingMap(frame)
+  return !!map && rendersFrom(map, defs)
+}
+
 /** The map of a loaded frame's HTML as it stands, moved along by what was written since the one
  *  it has. Undefined where only converting the whole frame can tell. */
 export function currentFrameMap(frame: Frame, defs: readonly ComponentDef[]): FrameMap | undefined {
   const held = frameMaps.get(frame)
   if (!held) return undefined
-  if (standingMap(frame) && rendersFrom(held, defs)) return held
+  if (mapStands(frame, defs)) return held
   try {
     const map = moveFrameMap(held, frame.html, defs, { maxParse: MAX_PARSE_HERE })
     if (map && map !== held) keepFrameMap(frame, map)

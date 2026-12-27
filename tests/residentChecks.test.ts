@@ -172,7 +172,7 @@ it('reads agent instance IDs and one binding, refusing a mixed property edit wit
 })
 
 it('distinguishes component markers from text and URLs when inspecting a property', async () => {
-  const { inspectFrameInstances } = await import('../server/agentPropertyEdits.ts')
+  const { inspectFrameInstances } = await import('../server/frameRead.ts')
   const frame = store.getFrame(bookedId)!
   const instance_id = instancesIn(frame)[0]!.instance_id
   const inspect = (html: string) => inspectFrameInstances({ ...frame, html }, { instance_id, property: 'label' })
@@ -180,37 +180,37 @@ it('distinguishes component markers from text and URLs when inspecting a propert
     const value = 'Try ' + marker + '=here'
     const label = frame.html.replace('>Add<', '>' + value + '<').replace('&quot;Add&quot;', '&quot;' + value + '&quot;')
     expect(label).not.toBe(frame.html)
-    expect(inspect(label)).toMatchObject({ binding: { instance_id, value } })
-    expect(inspect(frame.html + '<a href="/?' + marker + '=foo">Demo</a>')).toMatchObject({
+    expect(await inspect(label)).toMatchObject({ binding: { instance_id, value } })
+    expect(await inspect(frame.html + '<a href="/?' + marker + '=foo">Demo</a>')).toMatchObject({
       binding: { instance_id },
     })
-    expect(inspect(frame.html + '<template>' + value + '</template>')).toMatchObject({ binding: { instance_id } })
+    expect(await inspect(frame.html + '<template>' + value + '</template>')).toMatchObject({ binding: { instance_id } })
   }
   for (const marker of ['data-doop-overrides', 'data-doop-lost-use']) {
     const real = '<p ' + marker + ' = "real">Example</p>'
-    expect(inspect(frame.html + real).error).toBeTruthy()
-    expect(inspect(frame.html + '<template><template>' + real + '</template></template>').error).toBeTruthy()
+    expect((await inspect(frame.html + real)).error).toBeTruthy()
+    expect((await inspect(frame.html + '<template><template>' + real + '</template></template>')).error).toBeTruthy()
   }
   const inert = frame.html + '<template><p data-doop-instance="other" data-doop-id="abc123"></p></template>'
-  expect(inspect(inert).error).toBeTruthy()
-  expect(inspectFrameInstances({ ...frame, html: inert }, {})).toEqual(inspectFrameInstances(frame, {}))
+  expect((await inspect(inert)).error).toBeTruthy()
+  expect(await inspectFrameInstances({ ...frame, html: inert }, {})).toEqual(await inspectFrameInstances(frame, {}))
 })
 
 it('allows property inspection beside a main but refuses a placement inside it', async () => {
-  const { inspectFrameInstances } = await import('../server/agentPropertyEdits.ts')
+  const { inspectFrameInstances } = await import('../server/frameRead.ts')
   const frame = store.getFrame(bookedId)!
   const { instance_id, component_id } = instancesIn(frame)[0]!
   const inspect = (html: string) => inspectFrameInstances({ ...frame, html }, { instance_id, property: 'label' })
   const main = `<section data-doop-component="${component_id}">Book</section>`
   for (const sibling of [main, '<template><template>' + main + '</template></template>']) {
-    expect(inspect(frame.html.replace('</body>', sibling + '</body>'))).toMatchObject({
+    expect(await inspect(frame.html.replace('</body>', sibling + '</body>'))).toMatchObject({
       binding: { instance_id, value: 'Add' },
     })
   }
   const inside = frame.html
     .replace('<body>', '<body><section data-doop-component="owner">')
     .replace('</body>', '</section></body>')
-  expect(inspect(inside)).toMatchObject({ error: 'Edit this placement through its main.' })
+  expect(await inspect(inside)).toMatchObject({ error: 'Edit this placement through its main.' })
 })
 
 it('requires one screenshot on the first acknowledged retry, even after a lost reply', async () => {

@@ -1,8 +1,7 @@
+import { editAgentProperty, hasGuardedEdit } from './agentPropertyEdits.ts'
 import {
   childSwap,
   partEdit,
-  editAgentProperty,
-  hasGuardedEdit,
   instanceReset,
   instanceDetach,
   slotOwnerReset,
@@ -10,7 +9,7 @@ import {
   partReset,
   propertyEdit,
   slotEdit,
-} from './agentPropertyEdits.ts'
+} from './instanceInspection.ts'
 import { z } from 'zod'
 import { keyed } from '../shared/schemaFields.ts'
 import { activeComponents, PROP_TYPES, USE_TAG, type ComponentDef } from '../shared/components.ts'

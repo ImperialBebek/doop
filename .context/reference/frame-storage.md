@@ -82,6 +82,15 @@ page: [INDEX.md](INDEX.md).
   (`htmlLoaded`, `carriesHtml`) must know all three ways: plain, a small frame's getter and a large one's. Tests:
   `framesInMemory.test.ts` (one measures the heap), `largeFrameRoom.server.test.ts` (what open clients are sent),
   `frameCompaction.test.ts`, `propagation.test.ts`.
+- One frame read by an agent (`readFrame`, `inspectFrameInstances`; `server/frameRead.ts`): MCP `get_frame`, the
+  Doop Agent's `get_frame_html` and `GET /api/v1/frames/:id/html` read a frame through these alone, never `frame.html`.
+  A small frame is read on the request thread, and so is a large one whose answer is at hand: its map tells it without
+  the HTML being written out or much of it parsed (`agentFrameAtHand`, `server/framePatch.ts`), or its HTML is in
+  memory and the composed document is asked for. Anything else is a job (`server/frameChange/readFrame.ts`): a frame
+  with a component's main in it, one whose slots have to be read from HTML that is not in memory, and every inspection
+  of a large frame's instances (`server/instanceInspection.ts`). The answer is of the frame as it was at the call,
+  whatever is written to it meanwhile, so a caller takes the version it answers with (the `ETag`) at the call too. The
+  HTML a job had to write out is kept for the next reader. Tests: `frameRead.test.ts`, `largeFrameSaves.server.test.ts`.
 - Many frames' HTML at once (`writtenFrames`, `server/writeOut.ts`): what sends a page or a canvas whole
   first has its frames written out on a worker, and then reads each through `whole(frame)`. Read one after
   another they are written out on the request thread, every one of them on a canvas larger than `largeViews`

@@ -10,9 +10,8 @@ import { captureThrottled } from './analytics.ts'
 import { getUserName, isBanned } from './auth.ts'
 import { createDocument, saveDocument, type DocumentSaved } from './agentDocuments.ts'
 import { FrameVersionConflict } from './canvasWrites.ts'
-import { compactFrameHtml } from './componentActions.ts'
 import { RetryLaterError } from './retryLater.ts'
-import { composedHtml } from './frameCompose.ts'
+import { readFrame } from './frameRead.ts'
 import { describeFeedback, mcpAgentKey } from './mcp.ts'
 import { store } from './store.ts'
 import { withArgsCanvases } from './toolLoads.ts'
@@ -218,8 +217,8 @@ export function mountAgentApi(app: express.Express): void {
         if (!frame) return fail(res, 404, 'not_found', 'no frame with that id accessible to this account')
         actions.heartbeatAgent(frame.canvasId, agentOf(res).actor)
         const headers = headersOf(frame)
-        const body = req.query.form === 'rendered' ? composedHtml(frame.canvasId, frame.html) : compactFrameHtml(frame)
-        return (): void => void res.set(headers).type('html').send(body)
+        const read = await readFrame(frame, { rendered: req.query.form === 'rendered' })
+        return (): void => void res.set(headers).type('html').send(read.html)
       },
     ),
   )

@@ -1,5 +1,5 @@
 import { signalsEnabled } from '../glassray.ts'
-import { inspectInstances } from '../agentPropertyEdits.ts'
+import { inspectInstances } from '../instanceInspection.ts'
 import { MAX_DECISION_CHARS } from '../../shared/designDecisions.ts'
 import type Anthropic from '@anthropic-ai/sdk'
 import { FIT_ON } from '../frameFit.ts'

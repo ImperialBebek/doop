@@ -3,7 +3,7 @@ import type { ComponentDef } from '../shared/components.ts'
 import type { Canvas, Frame } from '../shared/types.ts'
 import { Client, startServer, type Server } from './harness.ts'
 
-/* Saving and creating large frames, from every place that does. The harness makes it an error for one of these to
+/* Reading, saving and creating large frames, from every place that does. The harness makes it an error for one of these to
    write out or parse a large frame on the main thread (DOOP_WRITE_OUT_GUARD, server/writeOutGuard.ts), where it
    would hold up everyone else on the server. */
 
@@ -167,6 +167,45 @@ it('over MCP', async () => {
   expect((await frameNow(id)).html).toContain('<h1>Set</h1>')
   expect(await tool('set_frame_html', { frame_id: id, html: screen('Set again') })).not.toContain('REUSE')
   expect((await frameNow(id)).html).toContain('<h1>Set again</h1>')
+})
+
+/** What MCP answered, as the agent reads it. */
+const answerOf = <T>(response: string): T => {
+  const line = response.startsWith('{') ? response : /^data: (.*)$/m.exec(response)![1]!
+  return JSON.parse((JSON.parse(line) as { result: { content: { text: string }[] } }).result.content[0]!.text) as T
+}
+
+it.each([
+  ['of components alone', screen('Read')],
+  ['holding a component’s main', screen('Read', '<header class="own" data-doop-id="own001"><h2>Own</h2></header>')],
+  ['with no component in it', plain('Read')],
+])('read by agents, %s', async (_what, html) => {
+  const { id } = await made(html)
+  if (html.includes('own001')) {
+    const input = { name: 'Own', frameId: id, element: 'own001' }
+    expect((await owner.post(`/api/canvases/${canvas.id}/components`, input)).status).toBe(200)
+  }
+  const { html: shown, updatedAt } = await frameNow(id)
+  interface Read {
+    html: string
+    instances?: { instance_id: string }[]
+  }
+  const read = answerOf<Read>(await tool('get_frame', { frame_id: id }))
+  const full = answerOf<Read>(await tool('get_frame', { frame_id: id, expand_components: true }))
+  expect(read.html).toContain('<h1>Read</h1>')
+  expect(full.html.length).toBeGreaterThan(300_000)
+  expect(full.instances).toEqual(read.instances)
+  expect(read.instances?.length ?? 0).toBe(html.includes(ROW) ? 190 : 0)
+  const file = await fetch(`${server.base}/api/v1/frames/${id}/html`, { headers: { Authorization: `Bearer ${key}` } })
+  expect(file.headers.get('etag')).toBe(`"${updatedAt}"`)
+  expect(await file.text()).toBe(read.html)
+  expect((await api('GET', `/frames/${id}/html?form=rendered`)).text).toBe(full.html)
+  expect(shown).toContain('<h1>Read</h1>')
+  const { instances } = answerOf<Read>(await tool('get_frame', { frame_id: id, inspect_instances: {} }))
+  expect(instances).toHaveLength(html.includes(ROW) ? 20 : 0)
+  if (!instances?.length) return
+  const inspect_instances = { instance_id: read.instances![0]!.instance_id, reset_instance: true }
+  expect(await tool('get_frame', { frame_id: id, inspect_instances })).toContain('overrides_json')
 })
 
 it('streamed over MCP, section by section', async () => {

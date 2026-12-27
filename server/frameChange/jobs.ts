@@ -9,6 +9,7 @@ import {
 import { changeInstances, insertInstance } from './changeInstances.ts'
 import { editFrame } from './editFrame.ts'
 import { prepareProperty, showProperty } from './editProperty.ts'
+import { inspectInstances, readFrame } from './readFrame.ts'
 import { restoreFrame, showVersion } from './restoreFrame.ts'
 import { restyleFrames } from './restyleFrames.ts'
 import { reviewFrame } from './reviewFrame.ts'
@@ -25,7 +26,9 @@ export const jobs = {
   editFrame,
   holdsElement,
   insertInstance,
+  inspectInstances,
   prepareProperty,
+  readFrame,
   restoreFrame,
   restoreRevision,
   restyleFrames,

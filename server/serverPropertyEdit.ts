@@ -17,7 +17,7 @@ import { versionCanvas } from './db/writes/versionQueue.ts'
 import { editedByMap, editedView } from './frameChange/editProperty.ts'
 import { jobOutput, laneOf, type Lane } from './frameChange/run.ts'
 import { htmlLoaded } from './frameHtml.ts'
-import { currentFrameMap, keepFrameMap } from './frameMaps.ts'
+import { currentFrameMap, keepFrameMap, mapAtHand } from './frameMaps.ts'
 import { WORKER_THRESHOLD } from './frameThread.ts'
 import { detached, transaction } from './journal.ts'
 import { holdPropertyCommit, pendingPropertyCommit } from './propertyCommit.ts'
@@ -54,7 +54,8 @@ export async function writeServerProperty(frame: Frame, input: unknown, actor: A
   if (!htmlLoaded(frame)) return { kind: 'pending' } as const
   const html = frame.html
   const components = [...store.getComponents(canvasId)]
-  const standing = currentFrameMap(frame, components)
+  /* just after a write its map can be of HTML that is no longer in memory: the worker reads the frame then */
+  const standing = mapAtHand(frame) ? currentFrameMap(frame, components) : undefined
   const lane = laneOf(actor)
   const source = (await loadFrameHtml([frameId])).get(frameId) as SourceHtml | undefined
   if (source === undefined) return { kind: 'pending' } as const

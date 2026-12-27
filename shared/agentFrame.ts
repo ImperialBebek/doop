@@ -1,8 +1,16 @@
 import { indexOfAscii } from './asciiSearch.ts'
-import { attrOf, compactEdits, escapeAttr, findMarked, readInstance, type EngineContext } from './componentEngine.ts'
+import {
+  attrOf,
+  compactDocument,
+  compactEdits,
+  escapeAttr,
+  findMarked,
+  readInstance,
+  type EngineContext,
+} from './componentEngine.ts'
 import { USE_TAG, isDeleted, type ComponentDef } from './components.ts'
 import { DOOP_ATTR } from './doopAttrs.ts'
-import { componentClosure } from './frameCompose.ts'
+import { componentClosure, sourceOf } from './frameCompose.ts'
 import type { FrameForm, FrameMap } from './frameMap.ts'
 
 /**
@@ -26,36 +34,52 @@ export interface AgentInstance {
   overridden_parts: string[]
 }
 
+/** What `agentFrame` may do to tell. */
+export interface ReadLimits {
+  /** the most characters it may parse */
+  maxParse?: number
+  /** may it read the map's view, which can have to be written out? */
+  readsView?: boolean
+}
+
 /* each map's instances as agents read them. The rest of the text is the frame's own */
 const kept = new WeakMap<FrameMap, { texts: string[]; instances: AgentInstance[] }>()
 
-/** Undefined for a frame only its whole view tells about: one with a component's main, whose
- *  instances keep their place in it, or one still storing what the canvas supplies. */
-export function agentFrame(map: FrameMap, ctx: EngineContext): AgentFrame | undefined {
+/** Undefined for a frame only its whole view tells about (`agentDocument`): one with a component's main, whose
+ *  instances keep their place in it, one still storing what the canvas supplies, or one past the limits. */
+export function agentFrame(map: FrameMap, ctx: EngineContext, limits?: ReadLimits): AgentFrame | undefined {
   const { source, spans } = map
   const known = kept.get(map)
   if (known) return { ...joined(source, spans, known.texts), instances: known.instances }
-  const read = readInstances(map, source, ctx)
+  const read = readInstances(map, source, ctx, limits)
   if (!read) return undefined
   kept.set(map, read)
   return { ...joined(source, spans, read.texts), instances: read.instances }
 }
 
-function readInstances({ view, spans, defs }: FrameMap, source: string, ctx: EngineContext) {
+function readInstances(
+  map: FrameMap,
+  source: string,
+  ctx: EngineContext,
+  { maxParse = Infinity, readsView = true }: ReadLimits = {},
+) {
+  const { spans, defs } = map
   if (
     [DOOP_ATTR.component, DOOP_ATTR.componentHead, DOOP_ATTR.tokens].some((attr) => indexOfAscii(source, attr) !== -1)
   )
     return undefined
   const plain = plainComponents(defs)
-  const pieces: { text: string; instance?: AgentInstance }[] = spans.map((span) => {
-    const reference = source.slice(span.start, span.end)
-    return renamed(reference, plain) ?? { text: view.slice(span.viewStart, span.viewEnd) }
-  })
+  const names = spans.map((span) => renamed(source.slice(span.start, span.end), plain))
+  if (!readsView && names.includes(undefined)) return undefined
+  const pieces: { text: string; instance?: AgentInstance }[] = spans.map(
+    (span, at) => names[at] ?? { text: map.view.slice(span.viewStart, span.viewEnd) },
+  )
   const drawn = joined(
     source,
     spans,
     pieces.map(({ text }) => text),
   )
+  if (drawn.html.length > maxParse && drawn.html.includes(DOOP_ATTR.instance)) return undefined
   const edits = compactEdits(drawn.html, ctx)
   const waiting = pieces.flatMap(({ instance }, at) => (instance ? [] : [at]))
   if (edits.length !== waiting.length) return undefined
@@ -90,7 +114,13 @@ export function describeInstance(
 
 /** Every instance in a document, as `describeInstance` puts it. */
 export function describeInstances(html: string, ctx: EngineContext): AgentInstance[] {
+  if (!html.includes(DOOP_ATTR.instance)) return []
   return findMarked(html, DOOP_ATTR.instance).flatMap(({ el }) => describeInstance(el, ctx) ?? [])
+}
+
+/** A whole document as agents read it: its source, with instances in the short form. */
+export function agentDocument(html: string, ctx: EngineContext, defs: readonly ComponentDef[]): string {
+  return sourceOf(compactDocument(html, ctx), defs)
 }
 
 /** The names of the components with no slot in them, at any depth, by id. */

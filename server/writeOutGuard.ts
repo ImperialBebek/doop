@@ -11,8 +11,8 @@ const MAX_FRAME_CHARS = 128 * 1024
 /** The operations that leave a large frame to a worker, by name (server/workBudget.ts). Writing one out or parsing
  *  one here again is a step back. The others join as they are moved. */
 const ON_WORKERS: readonly RegExp[] = [
-  /^mcp (?:api frame\.(?:write|create)|set_frame_html|create_frame|append_frame_html)$/,
-  /^resident (?:set_frame_html|create_frame|commit_frame_rewrite)$/,
+  /^mcp (?:api frame\.(?:read|write|create)|get_frame|set_frame_html|create_frame|append_frame_html)$/,
+  /^resident (?:get_frame_html|set_frame_html|create_frame|commit_frame_rewrite)$/,
   /^(?:design sync|website import|Meta pull|POST \/ingest\/[^/]+)$/,
   /^(?:POST \/api\/canvases\/[^/]+\/frames|PATCH \/api\/frames\/[^/]+)$/,
   /^(?:POST \/api\/frames\/[^/]+\/append|settle stream of frame .*)$/,
