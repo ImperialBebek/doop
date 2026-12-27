@@ -15,7 +15,8 @@ import type { BillingInterval, WorkspaceStatus } from '../shared/billing.ts'
  * workspace row mirrors that subscription. Two things write the mirror:
  * the webhook (the durable path) and the post-checkout sync the browser
  * asks for when it lands back from Stripe (so local development works
- * without a tunnel). Both go through the same subscriptionPatch().
+ * without a tunnel). Both only say which subscription to look at; what
+ * lands in the row is what Stripe answers for it then (readSubscription).
  */
 
 const SECRET_KEY = env.STRIPE_SECRET_KEY
@@ -67,12 +68,19 @@ export interface SubscriptionPatch {
   stripeSubscriptionId: string | null
   currentPeriodEnd: number | null
   cancelAtPeriodEnd: boolean
-  /** when Stripe emitted this state (event.created, or now for a direct
-   *  read) — the ordering guard against late deliveries */
-  billingEventAt: number
 }
 
-function subscriptionPatch(sub: Stripe.Subscription, at = Math.floor(Date.now() / 1000)): SubscriptionPatch {
+/** A subscription as Stripe has it now. */
+interface CurrentSubscription {
+  id: string
+  /** undefined for one made by hand in Stripe's dashboard */
+  workspaceId: string | undefined
+  /** when it was bought (epoch s) */
+  createdAt: number
+  patch: SubscriptionPatch
+}
+
+function subscriptionPatch(sub: Stripe.Subscription): SubscriptionPatch {
   const item = sub.items.data[0]
   const interval = item?.price.recurring?.interval
   /* current_period_end moved from the subscription to its items in the
@@ -88,7 +96,6 @@ function subscriptionPatch(sub: Stripe.Subscription, at = Math.floor(Date.now() 
     stripeSubscriptionId: sub.id,
     currentPeriodEnd: periodEnd ? periodEnd * 1000 : null,
     cancelAtPeriodEnd: sub.cancel_at_period_end,
-    billingEventAt: at,
   }
 }
 
@@ -154,25 +161,32 @@ export async function createPortal(ws: BillableWorkspace & { stripeCustomerId: s
   return session.url
 }
 
-/** Re-read the subscription: after checkout (by the session the browser
- *  came back with) or on demand (by the id the row already holds). */
-export async function fetchSubscription(
-  ws: BillableWorkspace,
-  checkoutSessionId?: string,
-): Promise<SubscriptionPatch | null> {
-  let subscriptionId = ws.stripeSubscriptionId
-  if (checkoutSessionId) {
-    const session = await stripe().checkout.sessions.retrieve(checkoutSessionId)
-    /* a session for another workspace proves nothing about this one */
-    if (session.metadata?.workspaceId !== ws.id) return null
-    const sub = session.subscription
-    subscriptionId = typeof sub === 'string' ? sub : (sub?.id ?? subscriptionId)
+/** Ask Stripe for a subscription; null for one it does not know. */
+export async function readSubscription(id: string): Promise<CurrentSubscription | null> {
+  try {
+    const sub = await stripe().subscriptions.retrieve(id)
+    return {
+      id: sub.id,
+      workspaceId: sub.metadata?.workspaceId,
+      createdAt: sub.created,
+      patch: subscriptionPatch(sub),
+    }
+  } catch (err) {
+    if (isUnknownToStripe(err)) return null
+    throw err
   }
-  if (!subscriptionId) return null
-  const sub = await stripe().subscriptions.retrieve(subscriptionId)
-  if (sub.metadata?.workspaceId && sub.metadata.workspaceId !== ws.id) return null
-  return subscriptionPatch(sub)
 }
+
+const isUnknownToStripe = (err: unknown) => err instanceof Stripe.errors.StripeError && err.code === 'resource_missing'
+
+/** The subscription a checkout ended in; undefined when the session is another workspace's, which
+ *  proves nothing about this one. */
+export async function subscriptionOfCheckout(ws: BillableWorkspace, sessionId: string): Promise<string | undefined> {
+  const session = await stripe().checkout.sessions.retrieve(sessionId)
+  return session.metadata?.workspaceId === ws.id ? idOf(session.subscription) : undefined
+}
+
+const idOf = (object: string | { id: string } | null) => (typeof object === 'string' ? object : object?.id)
 
 /** Keep the billed quantity equal to the member count. An added seat is
  *  invoiced and charged at once for the rest of the period; a removed seat
@@ -207,7 +221,7 @@ export async function cancelSubscriptionById(id: string): Promise<void> {
     await stripe().subscriptions.cancel(id)
   } catch (err) {
     /* already gone on Stripe's side is the outcome we wanted */
-    if (!(err instanceof Stripe.errors.StripeError && err.code === 'resource_missing')) throw err
+    if (!isUnknownToStripe(err)) throw err
   }
 }
 
@@ -222,31 +236,25 @@ export function webhookConfigured(): boolean {
   return !!SECRET_KEY && !!WEBHOOK_SECRET
 }
 
-/** The subscription an event is about, with the workspace it belongs to.
- *  checkout.session.completed needs one round-trip to Stripe for the
- *  subscription object; the subscription.* events carry it inline. */
-export async function subscriptionFromEvent(
-  event: Stripe.Event,
-): Promise<{ workspaceId: string; patch: SubscriptionPatch } | null> {
-  let sub: Stripe.Subscription | null = null
+/** Which subscription an event is about, and whose it is. Not what the event says of it: Stripe
+ *  does not promise to deliver events in order. */
+export function subscriptionOfEvent(event: Stripe.Event): { workspaceId: string; subscriptionId: string } | null {
   switch (event.type) {
     case 'customer.subscription.created':
     case 'customer.subscription.updated':
     case 'customer.subscription.deleted':
-      sub = event.data.object
-      break
-    case 'checkout.session.completed': {
-      const session = event.data.object
-      const id = typeof session.subscription === 'string' ? session.subscription : session.subscription?.id
-      if (id) sub = await stripe().subscriptions.retrieve(id)
-      break
-    }
+      return ofWorkspace(event.data.object.metadata, event.data.object.id)
+    case 'checkout.session.completed':
+      return ofWorkspace(event.data.object.metadata, idOf(event.data.object.subscription))
     default:
       return null
   }
-  const workspaceId = sub?.metadata?.workspaceId
-  if (!sub || !workspaceId) return null
-  return { workspaceId, patch: subscriptionPatch(sub, event.created) }
+}
+
+/** Both the subscription and the Checkout Session carry the workspace's id (createCheckout). */
+function ofWorkspace(metadata: Stripe.Metadata | null, subscriptionId: string | undefined) {
+  const workspaceId = metadata?.workspaceId
+  return workspaceId && subscriptionId ? { workspaceId, subscriptionId } : null
 }
 
 /* ------------------------------------------------------------------ */

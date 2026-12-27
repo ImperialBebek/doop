@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import Stripe from 'stripe'
 import { Client, startServer, type Server } from './harness.ts'
 import { ttf } from './fontFiles.ts'
+import { changeSubscription, startStripe, type StripeStandIn } from './stripeStandIn.ts'
 import { FREE_FONT_FAMILIES, FREE_UPLOAD_BYTES } from '../shared/billing.ts'
 
 /**
@@ -12,23 +12,22 @@ import { FREE_FONT_FAMILIES, FREE_UPLOAD_BYTES } from '../shared/billing.ts'
  * suites run on such a server.)
  */
 
-const WEBHOOK_SECRET = 'whsec_test_plan_limits'
-
 let server: Server
+let stripe: StripeStandIn
 let owner: Client
 let canvasId: string
 
 beforeAll(async () => {
-  server = await startServer({
-    STRIPE_SECRET_KEY: 'sk_test_doop_fake',
-    STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET,
-    STRIPE_PRICE_TEAM_MONTHLY: 'price_month',
-  })
+  stripe = await startStripe()
+  server = await startServer(stripe.env)
   owner = await new Client(server).signUp('limits-owner@test.dev', 'Owner')
   canvasId = (await (await owner.post('/api/canvases', { name: 'Mine' })).json()).id
 }, 70_000)
 
-afterAll(() => server?.stop())
+afterAll(async () => {
+  await server?.stop()
+  stripe?.stop()
+})
 
 function uploadFont(bytes: Buffer, fileName: string) {
   return owner.req('/api/fonts', {
@@ -46,45 +45,6 @@ function png(bytes: number) {
     method: 'POST',
     headers: { 'Content-Type': 'image/png' },
     body: new Uint8Array(buf),
-  })
-}
-
-function activate(workspaceId: string) {
-  const payload = JSON.stringify({
-    id: 'evt_limits_1',
-    object: 'event',
-    type: 'customer.subscription.updated',
-    created: Math.floor(Date.now() / 1000),
-    data: {
-      object: {
-        id: 'sub_limits_1',
-        object: 'subscription',
-        status: 'active',
-        customer: 'cus_limits_1',
-        cancel_at_period_end: false,
-        metadata: { workspaceId },
-        items: {
-          object: 'list',
-          data: [
-            {
-              id: 'si_limits_1',
-              object: 'subscription_item',
-              quantity: 1,
-              price: { id: 'price_month', object: 'price', recurring: { interval: 'month' } },
-            },
-          ],
-        },
-      },
-    },
-  })
-  const signature = new Stripe('sk_test_doop_fake').webhooks.generateTestHeaderString({
-    payload,
-    secret: WEBHOOK_SECRET,
-  })
-  return fetch(`${server.base}/stripe/webhook`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'stripe-signature': signature },
-    body: payload,
   })
 }
 
@@ -130,7 +90,9 @@ describe('the Free plan', () => {
 describe('on Pro', () => {
   beforeAll(async () => {
     const ws = await (await owner.post('/api/workspaces', { name: 'Pro Co' })).json()
-    const res = await activate(ws.id)
+    const paid = { workspaceId: ws.id, status: 'active', seats: 1 }
+    const now = Math.floor(Date.now() / 1000)
+    const res = await changeSubscription(stripe, server, 'evt_1', 'customer.subscription.created', now, paid)
     expect(res.status, await res.clone().text()).toBe(200)
     expect((await (await owner.get('/api/me')).json()).plan).toBe('team')
   })

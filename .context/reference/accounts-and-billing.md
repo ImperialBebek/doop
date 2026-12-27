@@ -307,13 +307,19 @@ page: [INDEX.md](INDEX.md).
   changes nothing and answers 503 `not_saved`; the webhook answers 500, so Stripe sends the event again.
   - Checkout stores the Stripe customer and the seats before it opens. `ensureCustomer` sends an idempotency key made
     from the workspace id, email and name, so asking again (a write that failed, two checkouts at once) gives the same
-    customer, and a rename asks for a new one. Two open checkouts can both be paid; the later subscription then
-    replaces the earlier (below).
+    customer, and a rename asks for a new one. Two open checkouts can both be paid; the one bought first is then
+    cancelled (below).
   - A seat change asks Stripe first and writes the row second (`chooseSeats`): a refusal (502) leaves the old number in
     the row, and a row that cannot be written gives Stripe its old quantity back. If the server stops between the two,
     or Stripe cannot be given its quantity back (`billing.seats_put_back` in the error reports), Stripe bills the new
     number until the owner tries again or the next member change sets it to what the row says.
-  - A subscription event older than the last one applied is ignored, and so is the end of a subscription other than
-    the live one on file. A live subscription that replaces another live one cancels it.
+  - The row mirrors Stripe, which is the truth. A webhook event only says which subscription to look at: what lands in
+    the row is what Stripe answers for it then (`readSubscription`), so late or reordered events do no harm. The
+    post-checkout sync does the same (`applySubscription`), one at a time per workspace, together with seat changes.
+    When another server stored one between the question and the write (`billing_event_at` moved), nothing is stored and
+    Stripe's next delivery asks again.
+  - A workspace keeps one subscription. When Stripe reports another than the one on file, the live one stays, and of
+    two live ones the one bought last. The other is cancelled before the row is written: if Stripe refuses that, the
+    webhook answers 500 and the event's next delivery tries again.
   - Tests: `billing.server.test.ts`, with Stripe's API stood in for on the same machine (`tests/stripeStandIn.ts`, through
     `STRIPE_API_URL`), and `billingCheckout.test.ts`.

@@ -1,16 +1,15 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import Stripe from 'stripe'
 import { Client, startServer, type Server } from './harness.ts'
+import { changeSubscription, startStripe, type StripeStandIn } from './stripeStandIn.ts'
 
 /**
  * The workspace library behind billing: with Stripe configured a library needs
- * a workspace whose plan is live. The subscription arrives as a signed webhook,
- * built with Stripe's own test-signature helper, so nothing touches the network.
+ * a workspace whose plan is live. The subscription arrives as a signed webhook, from
+ * a stand-in for Stripe on this machine (stripeStandIn.ts).
  */
 
-const WEBHOOK_SECRET = 'whsec_test_doop'
-
 let server: Server
+let stripe: StripeStandIn
 let owner: Client
 let workspaceId: string
 let libraryId: string
@@ -20,48 +19,8 @@ const t0 = Math.floor(Date.now() / 1000)
 
 const json = async <T>(res: Response) => (await res.json()) as T
 
-function subscription(id: string, created: number, status: 'active' | 'canceled') {
-  const payload = JSON.stringify({
-    id,
-    object: 'event',
-    type: status === 'active' ? 'customer.subscription.updated' : 'customer.subscription.deleted',
-    created,
-    data: {
-      object: {
-        id: 'sub_test_1',
-        object: 'subscription',
-        status,
-        customer: 'cus_test_1',
-        cancel_at_period_end: false,
-        metadata: { workspaceId },
-        items: {
-          object: 'list',
-          data:
-            status === 'active'
-              ? [
-                  {
-                    id: 'si_test_1',
-                    object: 'subscription_item',
-                    quantity: 1,
-                    current_period_end: created + 30 * 86_400,
-                    price: { id: 'price_month', object: 'price', recurring: { interval: 'month' } },
-                  },
-                ]
-              : [],
-        },
-      },
-    },
-  })
-  const signature = new Stripe('sk_test_doop_fake').webhooks.generateTestHeaderString({
-    payload,
-    secret: WEBHOOK_SECRET,
-  })
-  return fetch(`${server.base}/stripe/webhook`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'stripe-signature': signature },
-    body: payload,
-  })
-}
+const subscription = (id: string, created: number, status: 'active' | 'canceled') =>
+  changeSubscription(stripe, server, id, 'customer.subscription.updated', created, { workspaceId, status, seats: 1 })
 
 interface LibraryBody {
   billing: boolean
@@ -78,17 +37,16 @@ const offered = async (id: string) =>
   )
 
 beforeAll(async () => {
-  server = await startServer({
-    STRIPE_SECRET_KEY: 'sk_test_doop_fake',
-    STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET,
-    STRIPE_PRICE_TEAM_MONTHLY: 'price_month',
-    STRIPE_PRICE_TEAM_YEARLY: 'price_year',
-  })
+  stripe = await startStripe()
+  server = await startServer(stripe.env)
   owner = await new Client(server).signUp('library-plan@test.dev', 'Owner')
   workspaceId = (await json<{ id: string }>(await owner.post('/api/workspaces', { name: 'Team' }))).id
 }, 70_000)
 
-afterAll(() => server?.stop())
+afterAll(async () => {
+  await server?.stop()
+  stripe?.stop()
+})
 
 describe('workspace library behind a plan', () => {
   it('tells a personal canvas that a library is a workspace thing, with billing on', async () => {
