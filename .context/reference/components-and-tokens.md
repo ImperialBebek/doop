@@ -233,7 +233,10 @@ page: [INDEX.md](INDEX.md).
   (`library_components`, migration `0053_library_components`, mirrored in memory) and every other
   canvas of the workspace can use them, unless it sits in a private folder (top-level `access`
   `none`): then only the canvases under that folder (`serves`), and the Libraries pane lists it to
-  the people who can open it. Using one adds a linked definition with no main
+  the people who can open it. `serves` is asked in the middle of a frame write, which cannot wait for Postgres,
+  so a workspace's folders are read with a canvas's content (`libraryFolders`, through `store.keepPerCanvas`, once
+  any library is published) and read again once 10 s have passed or an access change was stored; a library whose
+  folder was not read serves nobody. Using one adds a linked definition with no main
   (`source.library`), by `import_component`, by a click in the Components panel, or by a write
   naming it (`contextFor`'s `LibraryAdoption` in `prepareFrameHtml` / `prepareChunk`); the tokens it
   names come along (`actions.announceAdopted`). A publish or withdrawal tells the open canvases of the

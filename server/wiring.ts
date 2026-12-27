@@ -1,4 +1,4 @@
-import { contentReachOf, openWorkspaceLibraries } from './componentLibrary.ts'
+import { contentReachOf, libraryFolders, openWorkspaceLibraries } from './componentLibrary.ts'
 import { store } from './store.ts'
 import * as actions from './actions.ts'
 import { onCanvasEvent } from './events.ts'
@@ -30,6 +30,8 @@ export function wireServices(): void {
   readHtmlForRefsThrough(async (frame) => (await store.renderableFrame(frame.id))?.html)
   /* reading a canvas's components reaches into its libraries: their content is loaded with it */
   store.setContentReach(contentReachOf, openWorkspaceLibraries)
+  /* and which of them serve it goes by its workspace's folders */
+  store.keepPerCanvas(libraryFolders)
   /* frames rest as references into their canvas's components (server/frameRest.ts); a canvas
      on an actor keeps its frames' HTML there, rendered, and is stored as given */
   persist.restFramesThrough((canvasId) => {

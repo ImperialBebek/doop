@@ -60,9 +60,9 @@ page: [INDEX.md](INDEX.md).
   `notSaved` handler in `server/middleware/errors.ts`, import routes included; no `Retry-After`, which would make the
   browser send it again), to an agent the same sentence as its tool call's error, over MCP and in a Doop Agent run. It
   comes last in its operation: the journal undoes memory, not a stored row. Shutdown and `settleWrites` wait for it.
-  Billing uses it, and access writes through `accessWrite`, whose `AccessNotSaved` keeps the code `access_not_saved`
-  ([accounts-and-billing.md](accounts-and-billing.md)). Tests: `notSaved.test.ts`, `routeRejections.test.ts`,
-  `sharedToolHandlers.test.ts`.
+  Billing and the names of folders and groups use it, and access writes through `accessWrite`, whose
+  `AccessNotSaved` keeps the code `access_not_saved` ([accounts-and-billing.md](accounts-and-billing.md)).
+  Tests: `notSaved.test.ts`, `routeRejections.test.ts`, `sharedToolHandlers.test.ts`.
 - Canvas writes (`server/canvasWrites.ts`): a frame's
   HTML and metadata are written through one entry, `runCanvasWrite(canvasId, command)`, which first takes
   every U+0000 out of the command's strings (`shared/nulBytes.ts`: Postgres stores none, so a frame holding

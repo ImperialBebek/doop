@@ -19,8 +19,8 @@ user groups hold the people, and a folder is shared with people and groups the w
   approvers.
 - **User groups** (`user_groups`, `user_group_members`) are named sets of a workspace's members. Someone added to or
   removed from a group gains or loses what it was given. Deleting a group deletes its grants.
-- Folders, grants and groups live in memory next to workspace membership (`canvasRole` runs on every request, room
-  message and MCP call) and are written through once the operation commits (`server/journal.ts`).
+- Folders, grants and groups live in Postgres alone. A change is stored before it is answered, and `canvasRole` reads
+  what reaches a person from there, kept for at most 10 s (`server/accessReads.ts`).
 
 ## Who may do what on a canvas
 

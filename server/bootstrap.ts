@@ -8,7 +8,6 @@ import { hydrateFonts } from './fonts.ts'
 import { initAuth, syncAdmins } from './auth.ts'
 import { hydrateInstanceSettings } from './instanceSettings.ts'
 import * as workspaces from './workspaces.ts'
-import * as folders from './folders.ts'
 import * as billing from './billing.ts'
 import { initDb } from './db/index.ts'
 import * as persist from './db/persist.ts'
@@ -40,7 +39,6 @@ export async function bootstrap(): Promise<persist.Hydrated> {
   const imported = firstRun && (await persist.importLegacyJson()) !== null
   if (imported) data = await persist.hydrate()
   await workspaces.hydrateWorkspaces() // before the first request: canvasRole reads membership
-  await folders.hydrateFolders() // and folders and groups
   await hydrateInstanceSettings() // the sign-in policy, read on every signup
   await webhooks.hydrateWebhooks()
   await hydrateFonts() // before the first request: frame writes add the faces they use

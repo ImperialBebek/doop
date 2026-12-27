@@ -35,12 +35,8 @@ export function registerFolderTools(server: McpServer, ctx: ToolContext): void {
   const noFolder = (id: string) => err(`no folder with id ${id} accessible to this account`)
 
   /** The folder, when this account may see it. */
-  const visibleFolder = async (folderId: string) => {
-    const found = folders.getFolder(folderId)
-    if (!found || !(await folderRoleFor(ownerId, found.id))) return undefined
-    /* the folder as it is once access was read */
-    return folders.getFolder(folderId)
-  }
+  const visibleFolder = async (folderId: string) =>
+    (await folderRoleFor(ownerId, folderId)) ? folders.getFolder(folderId) : undefined
 
   /** A folder as `list_folders` lists it, for this account. */
   const listed = async (folder: folders.FolderRecord) => {
@@ -82,10 +78,9 @@ export function registerFolderTools(server: McpServer, ctx: ToolContext): void {
         if (parent.workspaceId !== ws.id) return err(`folder ${parent.id} is not in workspace ${ws.id}`)
         if (!folderRoleAllows(await folderRoleFor(ownerId, parent.id), 'edit'))
           return err(`this account may only view the folder "${parent.name}": it cannot add folders there`)
-        if (folders.depthOf(parent.id) >= MAX_FOLDER_DEPTH)
-          return err(`folders go ${MAX_FOLDER_DEPTH} levels deep at most`)
       }
       const folder = await folders.createFolder(ws.id, name, parent?.id ?? null, ownerId)
+      if (folder === 'too_deep') return err(`folders go ${MAX_FOLDER_DEPTH} levels deep at most`)
       /* the new folder is stored before this account's access to it is read */
       checkpoint()
       return text(await listed(folder))
@@ -109,8 +104,8 @@ export function registerFolderTools(server: McpServer, ctx: ToolContext): void {
       if (!folder) return noFolder(folder_id)
       if (!(await canManageFolder(ownerId, folder.id)))
         return err(`this account cannot rename the folder "${folder.name}": ${WHO_MANAGES}`)
-      if (name !== folder.name) folders.renameFolder(folder, name)
-      return text(await listed(folder))
+      const renamed = name === folder.name ? folder : await folders.renameFolder(folder, name)
+      return renamed ? text(await listed(renamed)) : noFolder(folder_id)
     },
   )
 
@@ -131,7 +126,7 @@ export function registerFolderTools(server: McpServer, ctx: ToolContext): void {
         return err(`this account cannot delete the folder "${folder.name}": ${WHO_MANAGES}`)
       /* emptied first, so nothing in it is ever shown to more people by accident */
       const canvases = (await countFolderCanvases([folder.id])).get(folder.id) ?? 0
-      if (canvases || folders.hasSubfolders(folder.id))
+      if (canvases || (await folders.hasSubfolders(folder.id)))
         return err(
           `the folder "${folder.name}" is not empty${canvases ? ` (${canvases} canvas${canvases === 1 ? '' : 'es'})` : ' (it has subfolders)'}: move or delete what is in it first. Nothing was deleted.`,
         )

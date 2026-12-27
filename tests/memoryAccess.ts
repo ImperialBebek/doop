@@ -1,13 +1,13 @@
 /* What the access gate reads from the database (server/accessReads.ts), taken from the server's
-   memory instead, for a unit test that runs with no database: a person's workspaces, folders and
-   grants from server/workspaces.ts and server/folders.ts (real or mocked by the test), and each
-   canvas as the store's copy has it, every workspace sharing by link and approving as editors.
+   memory instead, for a unit test that runs with no database: a person's workspaces from
+   server/workspaces.ts (real or mocked by the test), and each canvas as the store's copy has it,
+   every workspace sharing by link and approving as editors. No workspace has folders: they are
+   only in the database.
 
      vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
 */
-import type { CanvasAccess, FolderNode, ListedCanvas, PersonAccess } from '../server/accessReads.ts'
+import type { CanvasAccess, ListedCanvas, PersonAccess, WorkspaceFolders } from '../server/accessReads.ts'
 import { toLinkAccess } from '../shared/canvasRole.ts'
-import type { FolderRole } from '../shared/folders.ts'
 import type { WorkspaceRole } from '../shared/types.ts'
 
 /** a module the test mocked may leave a function out: that part of the person is empty */
@@ -19,14 +19,14 @@ function tried<T>(read: () => T, fallback: T): T {
   }
 }
 
-/* read when asked, not when this module loads: those modules import the one this stands in for.
+/* read when asked, not when this module loads: that module imports the one this stands in for.
    Imported once: two dynamic imports of a mocked module racing each other can be handed the
    real one */
-let modules: Promise<[typeof import('../server/workspaces.ts'), typeof import('../server/folders.ts')]> | undefined
+let workspacesModule: Promise<typeof import('../server/workspaces.ts')> | undefined
 
 async function person(userId: string): Promise<PersonAccess> {
-  modules ??= Promise.all([import('../server/workspaces.ts'), import('../server/folders.ts')])
-  const [workspaces, folders] = await modules
+  workspacesModule ??= import('../server/workspaces.ts')
+  const workspaces = await workspacesModule
   const { store } = await import('../server/store.ts')
   /* the workspaces they are in: as the module lists them, or as a mock answers for its canvases */
   const candidates = new Set(tried(() => workspaces.workspaceIdsFor(userId), [] as string[]))
@@ -42,15 +42,11 @@ async function person(userId: string): Promise<PersonAccess> {
         : 'member'
     roles.set(id, role)
   }
-  const nodes = new Map<string, FolderNode>()
-  const grants = new Map<string, FolderRole>()
-  for (const id of roles.keys())
-    for (const folder of tried(() => folders.foldersIn(id), [])) {
-      nodes.set(folder.id, folder)
-      const granted = tried(() => folders.grantedRole(folder.id, userId), null)
-      if (granted) grants.set(folder.id, granted)
-    }
-  return { userId, workspaces: roles, folders: nodes, grants }
+  return { userId, workspaces: roles, folders: new Map(), grants: new Map() }
+}
+
+export async function readWorkspaceFolders(): Promise<WorkspaceFolders> {
+  return { folders: new Map(), current: () => true }
 }
 
 /* the canvas as the store holds it, undefined when it does not */

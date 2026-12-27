@@ -86,10 +86,10 @@ page: [INDEX.md](INDEX.md).
     `workspaces.sharing_policy|delete|set_role|remove_member`, `billing.webhook`, `billing.webhook_crashed`,
     `ingest`, `mcp.request`, `agent_allowance.read`, `agent_runners.list`, `agent_runners.set_default`,
     `image_model.read`, `model_account.read`, `model_account.models`, and for rows that were not stored
-    `db.write`, `db.components.write_lost`, `db.<table>.write_lost`, `access.write` and `billing.write` (`mustSave`), and
-    `billing.seats_put_back`. A new route that answers 500 from its own
-    catch calls `reportError` there; other `console.error` lines (a retry that will run again, a read that
-    falls back, an agent run's failure, which the card and Glassray carry) stay logs.
+    `db.write`, `db.components.write_lost`, `db.<table>.write_lost`, `access.write`, `billing.write` and, for a
+    folder's or group's name, `folders.write` (`mustSave`), and `billing.seats_put_back`. A new route that
+    answers 500 from its own catch calls `reportError` there; other `console.error` lines (a retry that will
+    run again, a read that falls back, an agent run's failure, which the card and Glassray carry) stay logs.
   - Browser: the request helper (`reportedFetch` behind `req` in `src/lib/api.ts`) sends `api_request_failed`
     with `method`, `route` (`routePattern`: every value as `:id`, so `/api/canvases/:id/pages/:id/duplicate` and
     `/api/agents/:id`; no query),

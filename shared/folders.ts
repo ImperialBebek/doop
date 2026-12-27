@@ -27,6 +27,20 @@ export function isFolderAccess(value: unknown): value is FolderAccess {
 /** How deep folders nest under a top-level folder, the top one counted. */
 export const MAX_FOLDER_DEPTH = 10
 
+/** The top-level folder a folder sits under (itself when it is one). Undefined for a folder that
+ *  is gone or a chain that does not end, so access fails closed. */
+export function topFolder<Folder extends { parentId: string | null }>(
+  folders: ReadonlyMap<string, Folder>,
+  id: string,
+): Folder | undefined {
+  let folder = folders.get(id)
+  for (let depth = 0; folder && depth < MAX_FOLDER_DEPTH; depth++) {
+    if (!folder.parentId) return folder
+    folder = folders.get(folder.parentId)
+  }
+  return undefined
+}
+
 export const MAX_FOLDER_NAME = 80
 
 const RANK: Record<FolderRole, number> = { view: 0, comment: 1, edit: 2, approve: 3 }

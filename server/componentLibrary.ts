@@ -16,10 +16,10 @@ import {
   snapshotMatches,
   type LibraryOrigin,
 } from '../shared/libraryCommands.ts'
-import { workspaceCanvasIds } from './accessReads.ts'
+import { topFolder } from '../shared/folders.ts'
+import { readWorkspaceFolders, workspaceCanvasIds, type WorkspaceFolders } from './accessReads.ts'
 import * as persist from './db/persist.ts'
 import { afterCommit, recordUndo } from './journal.ts'
-import * as folders from './folders.ts'
 import { store } from './store.ts'
 import { getWorkspace, isActive } from './workspaces.ts'
 
@@ -56,6 +56,35 @@ export async function hydrateLibraries(): Promise<void> {
     if (list) list.push(snapshot)
     else published.set(snapshot.canvasId, [snapshot])
   }
+}
+
+/** The folders of each workspace with a canvas open, by its id. Which libraries serve a canvas
+ *  (`serves`) is asked in the middle of a frame write, which cannot wait for Postgres, so the
+ *  folders are read before it, where the canvas is opened, and read again by the next opening
+ *  once 10 s have passed or an access change was stored (`WorkspaceFolders.current`). */
+const workspaceFolders = new Map<string, WorkspaceFolders>()
+
+/** Undefined when what is held may still be used, else its read. */
+function loadWorkspaceFolders(workspaceId: string): Promise<void> | undefined {
+  if (workspaceFolders.get(workspaceId)?.current()) return undefined
+  return readWorkspaceFolders(workspaceId).then((read) => {
+    /* one that began before an access change never replaces one that began after it */
+    if (read.current() || !workspaceFolders.get(workspaceId)?.current()) workspaceFolders.set(workspaceId, read)
+  })
+}
+
+/** Wired by server/wiring.ts: a canvas's workspace's folders are read with its content, on a server
+ *  with a library to serve it, and let go once no canvas of the workspace is in memory
+ *  (store.keepPerCanvas). */
+export const libraryFolders = {
+  load(canvasId: string): Promise<void> | undefined {
+    const workspaceId = store.canvasIfLoaded(canvasId)?.workspaceId
+    return workspaceId && published.size ? loadWorkspaceFolders(workspaceId) : undefined
+  },
+  evict() {
+    const open = new Set([...store.canvases.values()].map((canvas) => canvas.workspaceId))
+    for (const workspaceId of workspaceFolders.keys()) if (!open.has(workspaceId)) workspaceFolders.delete(workspaceId)
+  },
 }
 
 /** What a canvas has published, whether or not anyone may use it right now. */
@@ -104,7 +133,7 @@ export async function openWorkspaceLibraries(canvas: Pick<Canvas, 'workspaceId'>
  *  canvases asked whether they use one of its libraries (server/componentActions.ts
  *  `libraryConsumers`). One whose actor is away has no components to show, so it uses nothing. */
 export async function workspaceCanvases(workspaceId: string): Promise<Canvas[]> {
-  const ids = await workspaceCanvasIds(workspaceId)
+  const [ids] = await Promise.all([workspaceCanvasIds(workspaceId), loadWorkspaceFolders(workspaceId)])
   const unavailable = await store.loadOthers(ids, { tolerant: true })
   return ids.flatMap((id) => (unavailable.has(id) ? [] : (store.getCanvas(id) ?? [])))
 }
@@ -140,9 +169,11 @@ export interface Library {
 type LibraryUser = Pick<Canvas, 'id' | 'workspaceId' | 'folderId'>
 
 /** The top-level folder a canvas is filed under: null on its workspace's top
- *  level, undefined when its folder is gone. */
-function rootOf(canvas: Pick<Canvas, 'folderId'>) {
-  return canvas.folderId ? folders.rootFolder(canvas.folderId) : null
+ *  level, undefined when its folder is gone or was never read. */
+function rootOf(canvas: Pick<Canvas, 'workspaceId' | 'folderId'>) {
+  if (!canvas.folderId) return null
+  const held = workspaceFolders.get(canvas.workspaceId ?? '')
+  return held && topFolder(held.folders, canvas.folderId)
 }
 
 /** Does this library canvas serve that one? Only inside one workspace, and

@@ -174,10 +174,15 @@ page: [INDEX.md](INDEX.md).
   their access from their top-level folder: an `access` level for the workspace's other members
   (`none` hides it) plus grants to people and groups at view, comment, edit or approve. Groups are
   named sets of members (Workspace → Groups). Any member adds folders; admins decide who sees them
-  and manage groups; only an empty folder is deleted. A change refreshes every open room in the
-  workspace and pings its members' dashboards (`folders.onAccessChanged`); one that can take access away
-  (a folder's access, a grant, a group member or a group removed) is saved before it answers, so a failed
-  save is a 500 and a restart never brings the access back. `canvasesFor` lists only
+  and manage groups; only an empty folder is deleted. The server keeps no copy: every read of a folder,
+  grant or group is a query (a list is one, whatever its length), so a row changed in the database shows in the
+  next answer, and only who may open what follows the 10 s above. Every change, a rename included, is stored
+  before it answers and before anyone hears of it. One Postgres refuses changes nothing and answers 503:
+  `not_saved` for a rename, `access_not_saved` for the rest, except that changing a folder's access or a grant,
+  deleting a group and taking someone out of one answer a 500 that says what failed. What two requests at once
+  could break is decided inside the write's transaction: a group's name is taken once per workspace, a folder
+  nests ten deep at most, and none is deleted with something in it. A change of access refreshes every open room
+  in the workspace and pings its members' dashboards (`folders.onAccessChanged`). `canvasesFor` lists only
   canvases a person has for good, and comment mail and @mentions follow that durable access (a share
   link only keeps a visitor who wrote in the thread on it). An owner's own powers (link access, the
   Community listing) need durable edit too (`ownsCanvas`); inviting and removing people is
@@ -186,7 +191,7 @@ page: [INDEX.md](INDEX.md).
   in the rail and as tiles, with a folder view, its Share dialog and "Move to folder…"; MCP has
   `list_folders`, `create_canvas { folder_id }`, and in `server/mcp/tools/folders.ts` `create_folder`,
   `update_folder`, `delete_folder`, `duplicate_canvas`, `move_canvas` and `delete_canvas` (which takes the canvas's name too). Spec: `.context/specs/folders-and-groups.md`.
-  Tests: `folders.server.test.ts`.
+  Tests: `folders.server.test.ts`, `folderWrites.server.test.ts`.
 - Workspace admins can change frame statuses in Settings. Each status belongs to draft, review, approved
   or done (`shared/frameStatuses.ts`). Approved and done sign off the current design. Editing it returns
   the frame to review. The canvas room sends status list changes to open editors. See `tests/frameStatuses.server.test.ts`.

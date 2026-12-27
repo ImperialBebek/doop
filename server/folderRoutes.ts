@@ -53,13 +53,12 @@ function summaryOf(
 ): FolderSummary | null {
   const role = theirs.role(folder.id)
   if (!role) return null
-  const root = folders.rootFolder(folder.id)
   return {
     id: folder.id,
     workspaceId: folder.workspaceId,
     ...(folder.parentId ? { parentId: folder.parentId } : {}),
     name: folder.name,
-    access: root?.access ?? 'none',
+    access: theirs.root(folder.id)?.access ?? 'none',
     role,
     manage: theirs.manages(folder.id),
     canvasCount,
@@ -72,8 +71,9 @@ async function detailOf(folder: folders.FolderRecord, viewerId: string): Promise
   const [theirs, counts] = await Promise.all([folderAccess(viewerId), countFolderCanvases([folder.id])])
   const summary = summaryOf(folder, theirs, counts.get(folder.id) ?? 0)
   if (!summary) return null
-  const root = folders.rootFolder(folder.id)
-  const list = root ? folders.grantsOn(root.id) : []
+  const root = theirs.root(folder.id)
+  const list = root ? await folders.grantsOn(root.id) : []
+  const groups = await folders.getGroups(list.filter((g) => g.principalType === 'group').map((g) => g.principalId))
   const userIds = list.filter((g) => g.principalType === 'user').map((g) => g.principalId)
   const rows = userIds.length
     ? await db
@@ -89,9 +89,9 @@ async function detailOf(folder: folders.FolderRecord, viewerId: string): Promise
   const people = new Map(rows.map((r) => [r.id, r]))
   const grants = list.flatMap((g): FolderGrant[] => {
     if (g.principalType === 'group') {
-      const group = folders.getGroup(g.principalId)
+      const group = groups.get(g.principalId)
       if (!group) return []
-      return [{ ...g, name: group.name, memberCount: folders.groupMemberIds(group.id).length }]
+      return [{ ...g, name: group.name, memberCount: group.memberIds.length }]
     }
     const person = people.get(g.principalId)
     return [
@@ -113,7 +113,7 @@ function groupOf(group: folders.GroupRecord): UserGroup {
     id: group.id,
     workspaceId: group.workspaceId,
     name: group.name,
-    memberIds: folders.groupMemberIds(group.id),
+    memberIds: group.memberIds,
     createdAt: group.createdAt,
     updatedAt: group.updatedAt,
   }
@@ -121,22 +121,17 @@ function groupOf(group: folders.GroupRecord): UserGroup {
 
 /** The folder, when it is in this workspace and the caller may see it; else a 404. */
 async function requireFolder(req: express.Request, res: express.Response, workspaceId: string, folderId: string) {
-  const found = folders.getFolder(folderId)
-  if (!found || found.workspaceId !== workspaceId || !(await folderRoleFor(req.user!.id, found.id))) {
-    res.status(404).json({ error: 'folder not found' })
-    return null
-  }
-  /* the folder as it is once access was read */
-  const folder = folders.getFolder(folderId)
-  if (!folder) {
+  const role = await folderRoleFor(req.user!.id, folderId)
+  const folder = role ? await folders.getFolder(folderId) : undefined
+  if (folder?.workspaceId !== workspaceId) {
     res.status(404).json({ error: 'folder not found' })
     return null
   }
   return folder
 }
 
-function requireGroup(res: express.Response, workspaceId: string, groupId: string) {
-  const group = folders.getGroup(groupId)
+async function requireGroup(res: express.Response, workspaceId: string, groupId: string) {
+  const group = await folders.getGroup(groupId)
   if (!group || group.workspaceId !== workspaceId) {
     res.status(404).json({ error: 'group not found' })
     return null
@@ -149,7 +144,7 @@ function requireGroup(res: express.Response, workspaceId: string, groupId: strin
 folderRouter.get('/:id/folders', async (req, res) => {
   const ws = requireWorkspace(req, res, req.params.id)
   if (!ws) return
-  const inWorkspace = folders.foldersIn(ws.id)
+  const inWorkspace = await folders.foldersIn([ws.id])
   const [theirs, counts] = await Promise.all([
     folderAccess(req.user!.id),
     countFolderCanvases(inWorkspace.map((f) => f.id)),
@@ -167,14 +162,14 @@ folderRouter.post('/:id/folders', async (req, res) => {
   if (parentId !== null && typeof parentId !== 'string')
     return res.status(400).json({ error: 'parentId must be a folder id or null' })
   if (parentId) {
-    const parent = folders.getFolder(parentId)
+    const parent = await folders.getFolder(parentId)
     const role = parent?.workspaceId === ws.id ? await folderRoleFor(req.user!.id, parent.id) : null
     if (!parent || !role) return res.status(404).json({ error: 'folder not found' })
     if (!folderRoleAllows(role, 'edit')) return res.status(403).json({ error: 'you cannot add folders there' })
-    if (folders.depthOf(parent.id) >= MAX_FOLDER_DEPTH)
-      return res.status(400).json({ error: `folders go ${MAX_FOLDER_DEPTH} levels deep at most` })
   }
   const folder = await folders.createFolder(ws.id, name, parentId, req.user!.id)
+  if (folder === 'too_deep')
+    return res.status(400).json({ error: `folders go ${MAX_FOLDER_DEPTH} levels deep at most` })
   /* the new folder is stored before the viewer's access to it is read */
   checkpoint()
   res.json(summaryOf(folder, await folderAccess(req.user!.id), 0))
@@ -201,20 +196,22 @@ folderRouter.patch('/:id/folders/:folderId', async (req, res) => {
   if (name === undefined && access === undefined) return res.status(400).json({ error: 'nothing to change' })
   if (!(await canManageFolder(req.user!.id, folder.id)))
     return res.status(403).json({ error: 'only workspace admins can change this folder' })
+  let changed: folders.FolderRecord | undefined = folder
   if (access !== undefined) {
     if (folder.parentId) return res.status(400).json({ error: 'a subfolder is shared like the folder it is in' })
     if (!hasRole(ws.id, req.user!.id, 'admin'))
       return res.status(403).json({ error: 'only workspace admins can change who sees a folder' })
     if (access !== folder.access) {
       try {
-        await folders.setFolderAccess(folder, access)
+        changed = await folders.setFolderAccess(folder, access, name)
       } catch (err) {
         return writeFailed(res, err, 'could not change who sees this folder')
       }
     }
   }
-  if (name !== undefined && name !== folder.name) folders.renameFolder(folder, name)
-  res.json(await detailOf(folder, req.user!.id))
+  if (changed && name !== undefined && name !== changed.name) changed = await folders.renameFolder(changed, name)
+  if (!changed) return res.status(404).json({ error: 'folder not found' })
+  res.json(await detailOf(changed, req.user!.id))
 })
 
 folderRouter.delete('/:id/folders/:folderId', async (req, res) => {
@@ -225,7 +222,7 @@ folderRouter.delete('/:id/folders/:folderId', async (req, res) => {
   if (!(await canManageFolder(req.user!.id, folder.id)))
     return res.status(403).json({ error: 'only workspace admins can delete this folder' })
   /* emptied first, so nothing in it is ever shown to more people by accident */
-  if ((await countFolderCanvases([folder.id])).get(folder.id) || folders.hasSubfolders(folder.id))
+  if ((await countFolderCanvases([folder.id])).get(folder.id) || (await folders.hasSubfolders(folder.id)))
     return res.status(409).json({ error: 'folder_not_empty', message: 'move or delete what is in it first' })
   /* and again as it is deleted: something filed in it meanwhile keeps it */
   if (!(await folders.deleteFolder(folder)))
@@ -250,7 +247,7 @@ folderRouter.put('/:id/folders/:folderId/grants', async (req, res) => {
   const known =
     principalType === 'user'
       ? isWorkspaceMember(ws.id, principalId)
-      : folders.getGroup(principalId)?.workspaceId === ws.id
+      : (await folders.getGroup(principalId))?.workspaceId === ws.id
   if (!known)
     return res.status(404).json({ error: `no ${principalType === 'user' ? 'member' : 'group'} with that id here` })
   try {
@@ -263,10 +260,10 @@ folderRouter.put('/:id/folders/:folderId/grants', async (req, res) => {
 
 /* ---- groups ---- */
 
-folderRouter.get('/:id/groups', (req, res) => {
+folderRouter.get('/:id/groups', async (req, res) => {
   const ws = requireWorkspace(req, res, req.params.id)
   if (!ws) return
-  res.json({ groups: folders.groupsIn(ws.id).map(groupOf) })
+  res.json({ groups: (await folders.groupsIn(ws.id)).map(groupOf) })
 })
 
 folderRouter.post('/:id/groups', async (req, res) => {
@@ -274,28 +271,28 @@ folderRouter.post('/:id/groups', async (req, res) => {
   if (!ws) return
   const name = cleanName(req.body?.name, MAX_GROUP_NAME)
   if (!name) return res.status(400).json({ error: 'name required' })
-  if (folders.groupsIn(ws.id).some((g) => g.name.toLowerCase() === name.toLowerCase()))
-    return res.status(409).json({ error: 'a group with that name exists' })
-  res.json(groupOf(await folders.createGroup(ws.id, name, req.user!.id)))
+  const group = await folders.createGroup(ws.id, name, req.user!.id)
+  if (group === 'name_taken') return res.status(409).json({ error: 'a group with that name exists' })
+  res.json(groupOf(group))
 })
 
-folderRouter.patch('/:id/groups/:groupId', (req, res) => {
+folderRouter.patch('/:id/groups/:groupId', async (req, res) => {
   const ws = requireWorkspace(req, res, req.params.id, 'admin')
   if (!ws) return
-  const group = requireGroup(res, ws.id, req.params.groupId)
+  const group = await requireGroup(res, ws.id, req.params.groupId)
   if (!group) return
   const name = cleanName(req.body?.name, MAX_GROUP_NAME)
   if (!name) return res.status(400).json({ error: 'name required' })
-  if (folders.groupsIn(ws.id).some((g) => g.id !== group.id && g.name.toLowerCase() === name.toLowerCase()))
-    return res.status(409).json({ error: 'a group with that name exists' })
-  folders.renameGroup(group, name)
-  res.json(groupOf(group))
+  const renamed = await folders.renameGroup(group, name)
+  if (renamed === 'name_taken') return res.status(409).json({ error: 'a group with that name exists' })
+  if (!renamed) return res.status(404).json({ error: 'group not found' })
+  res.json(groupOf(renamed))
 })
 
 folderRouter.delete('/:id/groups/:groupId', async (req, res) => {
   const ws = requireWorkspace(req, res, req.params.id, 'admin')
   if (!ws) return
-  const group = requireGroup(res, ws.id, req.params.groupId)
+  const group = await requireGroup(res, ws.id, req.params.groupId)
   if (!group) return
   try {
     await folders.deleteGroup(group)
@@ -308,24 +305,25 @@ folderRouter.delete('/:id/groups/:groupId', async (req, res) => {
 folderRouter.put('/:id/groups/:groupId/members/:userId', async (req, res) => {
   const ws = requireWorkspace(req, res, req.params.id, 'admin')
   if (!ws) return
-  const group = requireGroup(res, ws.id, req.params.groupId)
+  const group = await requireGroup(res, ws.id, req.params.groupId)
   if (!group) return
   if (!isWorkspaceMember(ws.id, req.params.userId))
     return res.status(404).json({ error: 'not a member of this workspace' })
-  await folders.addGroupMember(group, req.params.userId, req.user!.id)
-  res.json(groupOf(group))
+  const joined = await folders.addGroupMember(group, req.params.userId, req.user!.id)
+  if (!joined) return res.status(404).json({ error: 'group not found' })
+  res.json(groupOf(joined))
 })
 
 folderRouter.delete('/:id/groups/:groupId/members/:userId', async (req, res) => {
   const ws = requireWorkspace(req, res, req.params.id, 'admin')
   if (!ws) return
-  const group = requireGroup(res, ws.id, req.params.groupId)
+  const group = await requireGroup(res, ws.id, req.params.groupId)
   if (!group) return
   try {
-    if (!(await folders.removeGroupMember(group, req.params.userId)))
-      return res.status(404).json({ error: 'not in this group' })
+    const left = await folders.removeGroupMember(group, req.params.userId)
+    if (!left) return res.status(404).json({ error: 'not in this group' })
+    res.json(groupOf(left))
   } catch (err) {
     return writeFailed(res, err, 'could not take them out of the group')
   }
-  res.json(groupOf(group))
 })
