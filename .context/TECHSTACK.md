@@ -85,7 +85,8 @@ One line each; the reference page has the detail.
 - Browser saves and imports move new base64 images and fonts to asset URLs (`server/frameAssets.ts`).
   What can't move stays in a person's own save and is refused from anyone else (`shared/inlineData.ts`).
   [reference/frame-storage.md](reference/frame-storage.md)
-- A canvas with `frame_store = 'actor'` keeps its frames in its actor, which writes it from its birth.
+- A canvas with `frame_store = 'actor'` keeps its frames in its actor, which writes it from its birth. Server code
+  does not check which kind it has: load and save through `server/canvasBackend.ts`, write through `runCanvasWrite`.
   [reference/canvas-actors.md](reference/canvas-actors.md), [reference/actor-writes.md](reference/actor-writes.md)
 - UI strings go through `useT()` with English in `src/lib/i18n/en/` and typed `pt-BR`, `zh-CN` and `ru` catalogs.
   See [reference/app-shell.md](reference/app-shell.md).

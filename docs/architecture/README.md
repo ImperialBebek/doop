@@ -85,6 +85,10 @@ flowchart TB
   Registration order matters. Webhooks that need raw bytes run before the JSON parser. Signed-in API routes
   follow the [session check](../../server/middleware/session.ts). Canvas routes also use
   [loading](../../server/middleware/canvasLoading.ts) and [role checks](../../server/middleware/canvasAccess.ts).
+- Code that works on a canvas does not check where it is kept. Writes go through
+  [canvasWrites.ts](../../server/canvasWrites.ts); loading and saving go through the canvas's
+  [backend](../../server/canvasBackend.ts), which is [Postgres](../../server/postgresBackend.ts) or
+  [its actor](../../server/actorBackend.ts).
 - For WebSocket changes, start with [message handling](../../server/realtime/server.ts),
   [joining a room](../../server/realtime/join.ts) or [broadcasts](../../server/realtime/broadcast.ts).
   [Access checks](../../server/realtime/access.ts) pause delivery while a member’s permissions are being checked.
