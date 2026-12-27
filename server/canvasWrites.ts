@@ -16,7 +16,7 @@ import { actorFeeding, applyCommittedWrite, catchUpTo, runOnActor } from './acto
 import { onActorMade, onActorOpened } from './actorLoad.ts'
 import { wireEditSettings } from './actorEditSettings.ts'
 import { requireFeeder } from './actorWriters.ts'
-import { deliverBrowserCommit, editPropertyThroughActor } from './actorBrowserEdits.ts'
+import { deliverBrowserCommit, editPropertyThroughActor, editThroughActor } from './actorBrowserEdits.ts'
 import { browserEditSettingsFor } from './actorDryRun.ts'
 import type { ComponentDef } from '../shared/components.ts'
 import {
@@ -767,6 +767,10 @@ const local = {
   [Type in CanvasWrite['type']]: (canvasId: string, command: Extract<CanvasWrite, { type: Type }>) => unknown
 }
 
+/** Every write command. Each is implemented twice, here and for the actor (server/actorHostCommands.ts):
+ *  tests/actorHost.test.ts fails for one it has not run on both kinds of canvas. */
+export const WRITE_COMMANDS = Object.keys(local)
+
 /** What each command answers, as its handler answers it. `undefined` is "no such frame (or
  *  canvas)", as the actions say it; `restore-version`'s `null` is "no such version". */
 export type CanvasWriteResults = { [Type in keyof typeof local]: Awaited<ReturnType<(typeof local)[Type]>> }
@@ -783,6 +787,26 @@ type MayCheckInline<C> = 'inline' extends keyof C
 export type CanvasWriteResult<C extends CanvasWrite> =
   MayCheckInline<C> extends true ? CanvasWriteResults[C['type']] : Exclude<CanvasWriteResults[C['type']], InlineRefusal>
 
+/** Who writes this canvas now: its actor, or this server. Undefined for one made on an actor by the
+ *  operation still running: its actor is followed and seeded once that commits, and writes it from
+ *  then on, this server never. */
+function writerOf(canvasId: string): 'actor' | 'server' | undefined {
+  if (isActorCanvas(canvasId)) return 'actor'
+  return store.getCanvas(canvasId)?.frameStore === 'actor' ? undefined : 'server'
+}
+
+/** A browser's edit sent to its canvas's actor whose answer was lost, sent again through the app API
+ *  under the request id it had: how to hand it to the actor, which answers one it committed already
+ *  as committed. Its version is the actor's to check, never the caller's, or a retry of one's own
+ *  edit would be refused for the version that edit moved on. Undefined where no actor writes the
+ *  frame's canvas: the edit is a save like any other. */
+export function retriedBrowserEdit(frameId: string, requestId: string) {
+  const frame = store.getFrame(frameId)
+  if (!frame || writerOf(frame.canvasId) !== 'actor') return undefined
+  return (target: Frame, body: Record<string, unknown>, actor: Actor) =>
+    editThroughActor(target.canvasId, target.id, body, requestId, actor)
+}
+
 /** Direct edits carry strict intent and a stable principal, not a document
  * or a set of client-supplied definitions. Never sanitize or reroute an ID
  * into a different operation on retry. */
@@ -794,10 +818,9 @@ export async function runPropertyWrite(frame: Frame, input: unknown, actor: Acto
   if (revisions) await revisions
   const seed = pendingSeed(canvasId)
   if (seed) await seed
-  const canvas = store.getCanvas(canvasId)
-  if (!canvas || store.getFrame(frame.id) !== frame || isActorCanvas(canvasId) !== (canvas.frameStore === 'actor'))
-    return { kind: 'conflict', reason: 'The canvas or writer changed.' } as const
-  return isActorCanvas(canvasId)
+  const writer = store.getCanvas(canvasId) && store.getFrame(frame.id) === frame ? writerOf(canvasId) : undefined
+  if (!writer) return { kind: 'conflict', reason: 'The canvas or writer changed.' } as const
+  return writer === 'actor'
     ? editPropertyThroughActor(frame, input, actor, principal)
     : writeServerProperty(frame, input, actor, principal)
 }
@@ -832,19 +855,16 @@ export function runCanvasWrite<const C extends CanvasWrite>(
        a revision: the canvas's components' earlier revisions are read first, once */
     const revisions = store.revisionsGate(canvasId)
     if (revisions) return revisions.then(() => runCanvasWrite(canvasId, command))
-    /* made on an actor by the operation still running: its actor is followed and seeded once
-       that commits, and written from then on, never here */
-    const onActor = isActorCanvas(canvasId)
-    if (!onActor && store.getCanvas(canvasId)?.frameStore === 'actor')
-      throw new Error(`canvas ${canvasId} is on an actor: write it once the operation that made it commits`)
+    const writer = writerOf(canvasId)
+    if (!writer) throw new Error(`canvas ${canvasId} is on an actor: write it once the operation that made it commits`)
     if ((command.type === 'create-frame' || command.type === 'write-frame') && !command.inline) {
-      const pending = prepareFrameWrite(canvasId, command, onActor)
+      const pending = prepareFrameWrite(canvasId, command, writer === 'actor')
       if (pending) return pending as Promise<CanvasWriteResult<C>>
     }
     /* canvas-actors: a canvas kept in an actor is written there, once a new one's seed is in,
        and memory is fed from what it committed (server/actorHost.ts); the
        answer is the local host's, read after */
-    if (onActor) {
+    if (writer === 'actor') {
       const seed = pendingSeed(canvasId)
       if (seed) return seed.then(() => runCanvasWrite(canvasId, command))
       return runOnActor(canvasId, command) as Promise<CanvasWriteResult<C>>

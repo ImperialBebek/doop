@@ -42,7 +42,11 @@ page: [INDEX.md](INDEX.md).
   canvas names its actor from the start and is Postgres's until the operation that makes it commits; `runCanvasWrite`
   refuses to write its design meanwhile. The store loads and closes by the name, as such a canvas is open on its actor
   before the commit. Tests: `tests/canvasBackend.test.ts`, `tests/actorLoad.test.ts`.
-- The write commands do not go through the backend yet: they check the canvas themselves.
+- `readStreams` answers which frames an agent is still streaming into, by what the actor has stored: a restarted server
+  has forgotten its streams. Postgres stores none.
+- Write commands do not go through the backend: `writerOf` in `server/canvasWrites.ts` says who runs one, this server
+  or the canvas's actor. A command is implemented once for each, and `tests/actorHost.test.ts` runs every command on
+  both kinds of canvas and compares what they leave. Its last test fails for a new command it does not run yet.
 
 ## Rendered frames
 

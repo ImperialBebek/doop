@@ -20,8 +20,8 @@ import { postgresBackend } from './postgresBackend.ts'
  * same for both stays with the caller: the canvas's row, a frame's other fields, its versions,
  * pages, comments and history are in Postgres for every canvas (server/db/persist.ts).
  *
- * It covers making, loading, saving, copying, closing and deleting a canvas. The write commands still
- * look at the kind of canvas themselves (server/canvasWrites.ts). The store and persist.ts call the
+ * It covers making, loading, saving, copying, closing and deleting a canvas. Who runs a write command
+ * is the write entry's to say (`writerOf`, server/canvasWrites.ts). The store and persist.ts call the
  * backends, so a backend imports neither: it reads a canvas into the memory it is handed
  * (`CanvasMemory`).
  */
@@ -51,6 +51,12 @@ export interface CanvasBackend {
     canvasId: string,
     frameIds: readonly string[],
   ): Promise<{ rows: readonly Frame[]; revision: number }> | undefined
+  /** Which of these frames an agent is still streaming into, as stored, and the revision that was read
+   *  at. Undefined when streams are not stored: the ones this process knows are all there are. */
+  readStreams(
+    canvasId: string,
+    frameIds: readonly string[],
+  ): Promise<{ streaming: readonly string[]; revision: number }> | undefined
 
   /** Do the canvas's frame rows say what this backend holds? What is stored about its frames in
    *  Postgres (the canvas's preview) waits until they do. */

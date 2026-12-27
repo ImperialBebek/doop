@@ -3,8 +3,8 @@ import { DOOP_ATTR } from '../shared/doopAttrs.ts'
 import { sharedDependencies } from '../shared/frameCompose.ts'
 import type { Canvas } from '../shared/types.ts'
 import { isFrameMidStream } from './actions/playback.ts'
-import { readActorStreams } from './actorFrames.ts'
 import { appliedRevision } from './actorWriters.ts'
+import { backendNamed } from './canvasBackend.ts'
 import { resourcesOf } from './frameCompose.ts'
 import { htmlLoaded } from './frameHtml.ts'
 import { pendingFrames } from './propagation.ts'
@@ -30,7 +30,7 @@ export async function tokenImpact(canvasId: string, name: string, after?: string
   const page = index && windowOf(index, after)
   if (!page) return invalid('The canvas or cursor is no longer available. Restart the preview.')
   const canvas = await store.loadPages(canvasId, [], page.ids)
-  const streams = canvas?.frameStore === 'actor' ? await readActorStreams(canvasId, page.ids) : undefined
+  const streams = canvas && (await backendNamed(canvas.frameStore).readStreams(canvasId, page.ids))
   if (streams && streams.revision !== appliedRevision(canvasId))
     return invalid('The canvas is still catching up. Retry the preview.')
   if (

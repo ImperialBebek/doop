@@ -273,8 +273,8 @@ export async function revokeUserActorAccess(userId: string, reachable: readonly 
   revokeActorAccess(...known, ...visits)
 }
 
-export async function readActorStreams(canvasId: string, ids: string[]) {
-  return withTimeout(stub(canvasId).frameStreams(ids), LOAD_TIMEOUT_MS)
+export async function readActorStreams(canvasId: string, ids: readonly string[]) {
+  return withTimeout(stub(canvasId).frameStreams([...ids]), LOAD_TIMEOUT_MS)
 }
 
 /** A bounded standalone view read. Use the actor's own sizes and

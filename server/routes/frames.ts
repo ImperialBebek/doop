@@ -10,9 +10,8 @@ import * as actions from '../actions.ts'
 import { captureFeature } from '../featureEvents.ts'
 import { canApproveCanvas } from '../access.ts'
 import * as persist from '../db/persist.ts'
-import { isActorCanvas } from '../actorFrames.ts'
-import { ActorUnavailableError, RETRY_AFTER_S, editThroughActor, recoverPropertyVersion } from '../actorBrowserEdits.ts'
-import { FRAME_CHANGED, runCanvasWrite } from '../canvasWrites.ts'
+import { ActorUnavailableError, RETRY_AFTER_S, recoverPropertyVersion } from '../actorBrowserEdits.ts'
+import { FRAME_CHANGED, retriedBrowserEdit, runCanvasWrite } from '../canvasWrites.ts'
 import { carriesHtml, frameMeta, loadedHtmlLength } from '../frameHtml.ts'
 import { receivedDocument } from '../framePatch.ts'
 import { versionAsShown } from '../frameRestore.ts'
@@ -75,21 +74,17 @@ export function mountFrameEditRoutes(app: express.Express): void {
   })
 
   app.patch('/api/frames/:id', async (req, res) => {
-    /* canvas-actors: a browser's edit sent to its canvas's actor whose answer was lost, under the
-       request id it was sent with. On a canvas its actor writes the actor is handed it under
-       that id (server/actorBrowserEdits.ts), and answers one it committed already as committed:
-       its version is the actor's to check, never this route's, or a retry of one's own edit
-       would be refused for the version that edit moved on */
     const requestId = typeof req.body?.requestId === 'string' ? req.body.requestId : undefined
-    const edited = requestId ? store.getFrame(req.params.id) : undefined
-    if (requestId && edited && isActorCanvas(edited.canvasId)) {
+    /* its version is the actor's to check, so not this route's (`retriedBrowserEdit`) */
+    const retry = requestId ? retriedBrowserEdit(req.params.id, requestId) : undefined
+    if (retry) {
       const target = await requireFrame(req, res, req.params.id, 'edit')
       if (!target) return
       const body = validated(res, framePatchSchema, req.body)
       if (!body) return
-      let through: Awaited<ReturnType<typeof editThroughActor>>
+      let through: Awaited<ReturnType<typeof retry>>
       try {
-        through = await editThroughActor(target.canvasId, req.params.id, body, requestId, userActor(req))
+        through = await retry(target, body, userActor(req))
       } catch (error) {
         if (!(error instanceof ActorUnavailableError)) throw error
         /* the browser tries again after `Retry-After` under the same id (src/lib/api.ts): a

@@ -44,8 +44,9 @@ import type { CanvasSkills } from '../../shared/skills.ts'
 import { activeAgentTasks } from '../../shared/agentActivity.ts'
 import { ACTIVITY_SHOWN, colorFor, type Frame } from '../../shared/types.ts'
 import { recordActorVisitor } from '../accessReads.ts'
-import { readActorStreams, actorFrameGrant, isActorCanvas, noteActorTicket } from '../actorFrames.ts'
+import { actorFrameGrant, isActorCanvas, noteActorTicket } from '../actorFrames.ts'
 import { actorCanvasReady } from '../actorLoad.ts'
+import { backendNamed } from '../canvasBackend.ts'
 import * as userEvents from '../userEvents.ts'
 import { userActor, requireCanvas, ROLE_DENIED } from '../middleware/canvasAccess.ts'
 import { agentsInRoom } from '../realtime/presence.ts'
@@ -216,7 +217,7 @@ export function mountCanvasRoutes(app: express.Express): void {
     // A restart loses the in-process playback map. Only the actor knows
     // whether these documents are complete. Never promote a partial
     // document to editable HTML when the two reads straddle a write.
-    const durable = canvas.frameStore === 'actor' ? await readActorStreams(canvas.id, ids) : undefined
+    const durable = await backendNamed(canvas.frameStore).readStreams(canvas.id, ids)
     const isStreaming = (id: string) => actions.isFrameStreaming(id) || !!durable?.streaming.includes(id)
     const { whole, ready } = await writtenFrames(
       canvas.id,

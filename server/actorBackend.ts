@@ -5,6 +5,7 @@ import { loadActorContent } from './actorContent.ts'
 import {
   destroyActorCanvas,
   loadActorFrameOneHtml,
+  readActorStreams,
   resumeActorCleanups as resumeActorDestroys,
   seedActorCanvas,
 } from './actorFrames.ts'
@@ -52,6 +53,8 @@ export const actorBackend: CanvasBackend = {
   readHtml: readActorPage,
   readFrameHtml: loadActorFrameOneHtml,
   readUnopened: (canvasId, frameIds) => (isActorOpen(canvasId) ? undefined : readUnopenedActor(canvasId, frameIds)),
+  /* a stream outlives the server that began it: its actor keeps it */
+  readStreams: readActorStreams,
   rowsCurrent: actorRowsAligned,
   /* they come with the components from the actor, whose copy is compared with memory's whole history */
   revisionsStored: () => false,

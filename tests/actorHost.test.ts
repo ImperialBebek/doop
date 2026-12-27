@@ -1,6 +1,7 @@
 import { activityOf, saveActivity } from './support/activityLog.ts'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Actor, Frame } from '../shared/types.ts'
+import type { PageCopy } from '../server/store.ts'
 
 /* What the server files: version rows, and the component and token rows, kept to compare */
 type Version = {
@@ -22,6 +23,7 @@ vi.mock('../server/db/persist.ts', () => ({
   refreshAssetRefs: () => {},
   saveFrame: () => {},
   saveFrameNow: async () => {},
+  savePageCopy: async () => {},
   adoptActorFrame: () => {},
   saveFrameVersion: (version: Version) => void versions.push(version),
   deleteFrame: () => {},
@@ -68,7 +70,8 @@ vi.mock('../server/workspaces.ts', async (original) => ({
 const { actors } = await import('../server/actorClient.ts')
 const actions = await import('../server/actions.ts')
 const { store } = await import('../server/store.ts')
-const { runCanvasWrite, settleIdleStreams, wireCanvasWrites } = await import('../server/canvasWrites.ts')
+const { runCanvasWrite, settleIdleStreams, wireCanvasWrites, WRITE_COMMANDS } =
+  await import('../server/canvasWrites.ts')
 const propagation = await import('../server/propagation.ts')
 const { createComponentFromHtml, publishToLibrary, updateComponent } = await import('../server/componentActions.ts')
 const { seedFromMemory } = await import('./support/actorSeed.ts')
@@ -91,6 +94,10 @@ const user = { id: 'u1', name: 'Ada' }
 
 type Sent = { canvasId: string; type: string }
 const sent: Sent[] = []
+
+/** The write commands run on both kinds of canvas and compared: `both` notes the ones it is given, a
+ *  test the ones the queue or the clock ran for it. The last test asks for every command there is. */
+const compared = new Set<string>()
 
 describe.skipIf(!ACTORS)('the actor host of an actor canvas', { timeout: 120_000 }, () => {
   const local = store.createCanvas('local host', 'ada')
@@ -133,8 +140,10 @@ describe.skipIf(!ACTORS)('the actor host of an actor canvas', { timeout: 120_000
       const sentBefore = sent.length
       let result: T | undefined
       let error: unknown
+      const command = make(side, frames)
+      compared.add(command.type)
       try {
-        result = (await runOperation('test', canvasId, () => runCanvasWrite(canvasId, make(side, frames)))) as T
+        result = (await runOperation('test', canvasId, () => runCanvasWrite(canvasId, command))) as T
       } catch (caught) {
         error = caught
       }
@@ -432,10 +441,15 @@ describe.skipIf(!ACTORS)('every command family on the actor host', { timeout: 24
   ])
   /** A value as both hosts should leave it: frame and component ids by name, the element ids
    *  and part keys a write minted itself set aside (a command the caller gave no seed draws
-   *  them at random on either host), and clocks. */
+   *  them at random on either host), and clocks. No approval is null or not there: a copied
+   *  frame's is null from the local host and left out by the actor. */
   function norm(side: Side, value: unknown): unknown {
     if (value === undefined) return undefined
-    let text = JSON.stringify(value, (key, inner: unknown) => (CLOCKS.has(key) ? undefined : inner))
+    let text = JSON.stringify(value, (key, inner: unknown) =>
+      CLOCKS.has(key) || (key === 'approval' && inner === null) ? undefined : inner,
+    )
+    /* a canvas's first page is named after it */
+    text = text.replaceAll(pair[side].canvasId, '<canvas>')
     for (const [name, id] of Object.entries(pair[side].frames)) text = text.replaceAll(id, `<${name}>`)
     for (const def of store.getComponents(pair[side].canvasId))
       if (!def.id.startsWith('cmp-')) text = text.replaceAll(def.id, `<${def.name}>`)
@@ -456,8 +470,10 @@ describe.skipIf(!ACTORS)('every command family on the actor host', { timeout: 24
       const rowsBefore = rows.length
       let result: T | undefined
       let error: unknown
+      const command = make(side, frames)
+      compared.add(command.type)
       try {
-        result = (await runOperation('test', canvasId, () => runCanvasWrite(canvasId, make(side, frames)))) as T
+        result = (await runOperation('test', canvasId, () => runCanvasWrite(canvasId, command))) as T
       } catch (caught) {
         error = caught
       }
@@ -650,6 +666,8 @@ describe.skipIf(!ACTORS)('every command family on the actor host', { timeout: 24
       })),
     )
     expect(store.getFrame(pair.actor.frames.Other!)!.html).toContain('Fresh')
+    /* by the queue, a turn for each frame */
+    compared.add('propagate-frame')
     /* a queue turn on the claimed canvas renders memory alone: nothing is sent to its actor */
     const actor = actors.CanvasActor.get(claimed.id)
     const revision = (await actor.index()).revision
@@ -766,6 +784,7 @@ describe.skipIf(!ACTORS)('every command family on the actor host', { timeout: 24
     for (const side of sides)
       for (const name of ['Screen', 'Other'])
         expect(store.getFrame(pair[side].frames[name]!)!.html).not.toContain('data-doop-instance="cmp-Badge-0"')
+    compared.add('detach-frame')
     await same()
   })
 
@@ -863,8 +882,69 @@ describe.skipIf(!ACTORS)('every command family on the actor host', { timeout: 24
       ]),
     ) as Record<Side, Run<unknown>>
     alike(settled)
+    compared.add('settle-stream')
     expect(actions.isFrameMidStream(pair.actor.frames.Other!)).toBe(false)
     expect(store.getFrame(pair.actor.frames.Other!)!.html).toBe(store.getFrame(pair.local.frames.Other!)!.html)
+    await same()
+  })
+
+  it('closes a stream whose settling failed, and leaves one that went on alone', async () => {
+    alike(
+      await both((_side, frames) => ({
+        type: 'append-frame-html',
+        frameId: frames.Other!,
+        chunk: '<!doctype html><html><head></head><body><main><h1>Cut off',
+        actor: doop,
+        start: true,
+        inline: 'mcp',
+      })),
+    )
+    const lastActivity = (side: Side) =>
+      actions.idleStreams(Date.now() + 60_000).find((stream) => stream.frameId === pair[side].frames.Other)!
+        .lastActivity
+    const close = (since: number) =>
+      both((side, frames) => ({
+        type: 'close-stream',
+        frameId: frames.Other!,
+        lastActivity: lastActivity(side) + since,
+      }))
+    const wentOn = await close(-1)
+    alike(wentOn)
+    expect(wentOn.actor.result).toBe(false)
+    expect(actions.isFrameMidStream(pair.actor.frames.Other!)).toBe(true)
+    const closed = await close(0)
+    alike(closed)
+    expect(closed.actor.result).toBe(true)
+    expect(actions.isFrameMidStream(pair.actor.frames.Other!)).toBe(false)
+    await same()
+  })
+
+  it('copies a page, its links pointing at the copies', async () => {
+    alike(
+      await both((_side, frames) => ({
+        type: 'write-frame',
+        frameId: frames.Screen!,
+        patch: { html: page(`<main><a data-doop-action="navigate:${frames.Other!}">Next</a></main>`) },
+        actor: ada,
+        replace: true,
+      })),
+    )
+    const copies = await both<PageCopy>((_side, frames) => ({
+      type: 'copy-page',
+      pageId: store.getFrame(frames.Screen!)!.pageId!,
+      actor: ada,
+    }))
+    for (const side of sides) {
+      const { page: copy, frames } = copies[side].result!
+      pair[side].frames['Page copy'] = copy.id
+      for (const frame of frames) pair[side].frames[`${frame.name} copy`] = frame.id
+      expect(frames.find((frame) => frame.name === 'Screen')!.html).toContain(
+        `navigate:${pair[side].frames['Other copy']}`,
+      )
+    }
+    /* an actor's copies follow from its commit, after the page and its activity line (`adoptCopiedPage`) */
+    for (const side of sides) copies[side].sent.sort()
+    alike(copies)
     await same()
   })
 
@@ -897,4 +977,8 @@ describe.skipIf(!ACTORS)('every command family on the actor host', { timeout: 24
     )
     await same()
   })
+})
+
+it.skipIf(!ACTORS)('has run every write command on both kinds of canvas', () => {
+  expect(WRITE_COMMANDS.filter((type) => !compared.has(type))).toEqual([])
 })
