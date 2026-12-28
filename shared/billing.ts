@@ -35,7 +35,7 @@ export function billedSeats(seatsBought: number, memberCount: number): number {
 }
 
 /* The paid plan is sold as Pro; its id stays 'team', which Stripe metadata,
-   the workspaces table and /api/me already carry. */
+   the workspace_subscriptions table and /api/me already carry. */
 export const PLANS: readonly Plan[] = [
   { id: 'free', name: 'Free' },
   { id: 'team', name: 'Pro', seatPrice: TEAM_SEAT_PRICE },

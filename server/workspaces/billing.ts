@@ -3,21 +3,23 @@ import { env } from '../env.ts'
 import express from 'express'
 import { routesOn, signedIn } from '../http/apiRoute.ts'
 import Stripe from 'stripe'
-import { PLANS, isBillingInterval, workspaceStatusFrom } from '../../shared/billing.ts'
-import type { BillingInterval, WorkspaceStatus } from '../../shared/billing.ts'
+import { PLANS, isBillingInterval } from '../../shared/billing.ts'
+import type { BillingInterval } from '../../shared/billing.ts'
+import type { stripeSubscriptions } from '../db/schema.ts'
 
 /**
  * The Stripe seam. Everything that talks to Stripe lives here; everything
- * that decides what a subscription MEANS lives in server/workspaces/workspaceBilling.ts.
+ * that decides what a subscription MEANS, and stores it, lives in
+ * server/workspaces/workspaceBilling.ts.
  *
  * Off by default: without STRIPE_SECRET_KEY there is nothing to buy and
  * every workspace is active — the self-hosting default. With it, a
- * workspace is a Stripe subscription (per seat, monthly or yearly) and the
- * workspace row mirrors that subscription. Two things write the mirror:
- * the webhook (the durable path) and the post-checkout sync the browser
- * asks for when it lands back from Stripe (so local development works
- * without a tunnel). Both only say which subscription to look at; what
- * lands in the row is what Stripe answers for it then (readSubscription).
+ * workspace is a Stripe subscription (per seat, monthly or yearly), which
+ * Postgres keeps a copy of. Two things write the copy: the webhook (the
+ * durable path) and the post-checkout sync the browser asks for when it
+ * lands back from Stripe (so local development works without a tunnel).
+ * Both only say which subscription to look at; what is stored is what
+ * Stripe answers for it then (readSubscription).
  */
 
 const SECRET_KEY = env.STRIPE_SECRET_KEY
@@ -59,29 +61,18 @@ export function reportBillingConfig(): void {
   }
 }
 
-/** What the workspace row learns from a subscription. */
-interface SubscriptionPatch {
-  status: WorkspaceStatus
-  plan: 'team' | null
-  interval: BillingInterval | null
-  seats: number
-  stripeCustomerId: string | null
-  stripeSubscriptionId: string | null
-  currentPeriodEnd: number | null
-  cancelAtPeriodEnd: boolean
-}
-
 /** A subscription as Stripe has it now. */
-interface CurrentSubscription {
-  id: string
+export interface CurrentSubscription {
   /** undefined for one made by hand in Stripe's dashboard */
   workspaceId: string | undefined
-  /** when it was bought (epoch s) */
-  createdAt: number
-  patch: SubscriptionPatch
+  customerId: string
+  /** epoch ms */
+  boughtAt: number
+  /** what is stored of it */
+  row: typeof stripeSubscriptions.$inferInsert
 }
 
-function subscriptionPatch(sub: Stripe.Subscription): SubscriptionPatch {
+function currentSubscription(sub: Stripe.Subscription): CurrentSubscription {
   const item = sub.items.data[0]
   const interval = item?.price.recurring?.interval
   /* current_period_end moved from the subscription to its items in the
@@ -89,14 +80,17 @@ function subscriptionPatch(sub: Stripe.Subscription): SubscriptionPatch {
   const periodEnd =
     item?.current_period_end ?? (sub as unknown as { current_period_end?: number }).current_period_end ?? null
   return {
-    status: workspaceStatusFrom(sub.status),
-    plan: 'team',
-    interval: isBillingInterval(interval) ? interval : null,
-    seats: item?.quantity ?? 0,
-    stripeCustomerId: typeof sub.customer === 'string' ? sub.customer : sub.customer.id,
-    stripeSubscriptionId: sub.id,
-    currentPeriodEnd: periodEnd ? periodEnd * 1000 : null,
-    cancelAtPeriodEnd: sub.cancel_at_period_end,
+    workspaceId: sub.metadata?.workspaceId,
+    customerId: typeof sub.customer === 'string' ? sub.customer : sub.customer.id,
+    boughtAt: sub.created * 1000,
+    row: {
+      id: sub.id,
+      status: sub.status,
+      interval: isBillingInterval(interval) ? interval : null,
+      quantity: item?.quantity ?? 0,
+      currentPeriodEnd: periodEnd ? periodEnd * 1000 : null,
+      cancelAtPeriodEnd: sub.cancel_at_period_end,
+    },
   }
 }
 
@@ -158,13 +152,7 @@ export async function createPortal(workspaceId: string, customer: string): Promi
 /** Ask Stripe for a subscription; null for one it does not know. */
 export async function readSubscription(id: string): Promise<CurrentSubscription | null> {
   try {
-    const sub = await stripe().subscriptions.retrieve(id)
-    return {
-      id: sub.id,
-      workspaceId: sub.metadata?.workspaceId,
-      createdAt: sub.created,
-      patch: subscriptionPatch(sub),
-    }
+    return currentSubscription(await stripe().subscriptions.retrieve(id))
   } catch (err) {
     if (isUnknownToStripe(err)) return null
     throw err

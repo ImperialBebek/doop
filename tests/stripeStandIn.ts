@@ -31,6 +31,7 @@ interface StandInSubscription {
   workspaceId: string
   status: string
   quantity: number
+  customer?: string
   /** epoch seconds */
   created?: number
   periodEnd?: number
@@ -174,7 +175,7 @@ function subscriptionObject(id: string, sub: StandInSubscription) {
     object: 'subscription',
     created: sub.created ?? 0,
     status: sub.status,
-    customer: 'cus_test_1',
+    customer: sub.customer ?? 'cus_test_1',
     cancel_at_period_end: false,
     metadata: { workspaceId: sub.workspaceId },
     items: { object: 'list', data: sub.quantity ? [item] : [] },

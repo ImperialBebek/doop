@@ -298,9 +298,13 @@ describe('workspaces (self-hosted, billing off)', () => {
 
   it('survives a restart', async () => {
     const billing = { status: 'active', plan: 'team', interval: 'year', seats: 5, seatsBought: 4 }
+    await server.sql(`update workspaces set seats_bought = 4 where id = '${workspaceId}'`)
     await server.sql(
-      `update workspaces set status = 'active', plan = 'team', interval = 'year', seats = 5, seats_bought = 4
-       where id = '${workspaceId}'`,
+      `insert into stripe_subscriptions (id, status, interval, quantity) values ('sub_1', 'active', 'year', 5)`,
+    )
+    await server.sql(
+      `insert into workspace_subscriptions (workspace_id, plan, stripe_subscription_id, created_at)
+       values ('${workspaceId}', 'team', 'sub_1', 1)`,
     )
     await server.stop({ keepData: true })
     server = await startServer({}, server.dataDir)

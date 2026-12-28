@@ -45,7 +45,8 @@ change made in the database, only after a restart, and a table loaded at start g
 - **D.** So are comments, decisions, tasks, feedback, tokens, style guides, library listings and the canvas row: they
   go to Postgres with the operation that made them ([canvas-writes.md](../reference/canvas-writes.md)).
 - **E.** Folders and groups are read from Postgres.
-- **A2, first part.** So is a workspace's plan (`server/workspaces/workspaceBilling.ts`).
+- **A2.** So is what a workspace pays for, from tables of its own (`server/workspaces/workspaceBilling.ts`). Left: drop
+  the old billing columns of `workspaces`, one release later.
 - **F, reading.** So are workspaces, their settings and their members (`server/workspaces/workspaces.ts`,
   `workspaceMembers.ts`). An open canvas holds what it needs of its workspace (`server/canvas/heldWorkspaces.ts`).
 
@@ -74,16 +75,6 @@ change made in the database, only after a restart, and a table loaded at start g
 - All checks green, `addons / combined` included: the add-ons may use what the package changes.
 
 ## Packages
-
-### A2. What a workspace pays for (medium)
-
-- **Problem:** the plan is columns on the workspace's row. Only the last subscription is kept, and a plan without
-  Stripe has no place.
-- **Do:** three tables. `stripe_customers` and `stripe_subscriptions` copy what Stripe says, a row for each of its
-  objects. `workspace_subscriptions` says which plan a workspace has; its link to a Stripe subscription is optional, so
-  a plan can be given by hand. A migration copies the columns, which stay for one release.
-- **Self-hosting:** without a Stripe key every workspace is active and nothing has to be set up.
-- **Tests:** `billing.server.test.ts`, `planLimits`, `libraryPlan`, and the migration on a filled database.
 
 ### B. Comments and design memory (medium)
 
@@ -128,12 +119,11 @@ change made in the database, only after a restart, and a table loaded at start g
 
 ## Order
 
-| Wave | Packages | Why then                                                      |
-| ---- | -------- | ------------------------------------------------------------- |
-| 1    | A2       | it takes billing out of `workspaces.ts`, which F then changes |
-| 2    | F, B     | F is small; B is the most changed and touches `join.ts`       |
-| 3    | C, G     | C after B (both change `work.ts` and `join.ts`)               |
-| 4    | H        | holds what a canvas needs, as `heldWorkspaces.ts` does        |
+| Wave | Packages | Why then                                                |
+| ---- | -------- | ------------------------------------------------------- |
+| 1    | F, B     | F is small; B is the most changed and touches `join.ts` |
+| 2    | C, G     | C after B (both change `work.ts` and `join.ts`)         |
+| 3    | H        | holds what a canvas needs, as `heldWorkspaces.ts` does  |
 
 ## Queries in one place
 

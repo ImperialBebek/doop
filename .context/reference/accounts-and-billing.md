@@ -325,7 +325,7 @@ page: [INDEX.md](INDEX.md).
 
 - Plans and the way to Pro (`shared/billing.ts`, `server/workspaces/entitlements.ts`, `src/lib/upgrade.ts`,
   `src/lib/planFeatures.ts`, `src/components/PlanCards.tsx`): the paid plan is sold as Pro (its id
-  stays `team`: Stripe metadata, the workspaces table and `/api/me` carry it); plan copy lives in the
+  stays `team`: Stripe metadata, `workspace_subscriptions` and `/api/me` carry it); plan copy lives in the
   `plans` catalog, the import/export lines in `tools`. Pro still lives in a workspace,
   and its perks follow the person (a member of a live paid workspace, `planFor`) or the canvas (in
   one): uploads up to 100 MB on Pro and 25 MB on Free (`uploadCap` covers browser uploads, the `/u/`
@@ -347,9 +347,17 @@ page: [INDEX.md](INDEX.md).
   first. Checkout (`createCheckout` in `server/workspaces/billing.ts`) requires a billing address and offers a tax id
   field to business buyers, and saves both onto the Stripe customer for later invoices and the portal. "Team API keys for CLI and CI" is listed as Soon: not built. Tests: `planLimits.server.test.ts`,
   `upgradeModal.test.tsx`.
-- Billing fields (`server/workspaces/workspaceBilling.ts`): everything that asks for a workspace's plan reads its row
-  in Postgres (`readBilling`, `workspaceActive`, `planFor`), so a plan changed there counts from the next request, and
-  every change goes through `changeBilling`: one transaction on the locked row, awaited before anything answers. A
+- What a workspace pays for (`server/workspaces/workspaceBilling.ts`) is in three tables. `stripe_customers` and
+  `stripe_subscriptions` copy what Stripe says. `workspace_subscriptions` has a row for each plan a workspace has had:
+  one per Stripe subscription, or one given by hand, which has no `stripe_subscription_id` and lasts until the row is
+  deleted (`insert into workspace_subscriptions (workspace_id, plan, granted_by, created_at) values (…, 'team', …)`,
+  the time in ms). A live one counts before one that ended, and one on Stripe before one given by hand. The billing
+  columns of `workspaces` other than `seats_bought` are neither read nor written; they go in a later release.
+  Without `STRIPE_SECRET_KEY` billing is off and none of this is needed; when somebody pays through Stripe all the
+  same, the server reports it at start (`billing.key_missing`).
+  Everything that asks for a plan reads it from Postgres (`readBilling`, `workspaceActive`, `planFor`), so a plan
+  changed there counts from the next request, and every change goes through `changeBilling`: one transaction with the
+  workspace's row locked, awaited before anything answers. A
   write that fails changes nothing and answers 503 `not_saved`; the webhook answers 500, so Stripe sends the event
   again. The plan a canvas's libraries go by is held with its workspace's folders
   ([components-and-tokens.md](components-and-tokens.md)).
@@ -361,13 +369,11 @@ page: [INDEX.md](INDEX.md).
     the row, and a row that cannot be written gives Stripe its old quantity back. If the server stops between the two,
     or Stripe cannot be given its quantity back (`billing.seats_put_back` in the error reports), Stripe bills the new
     number until the owner tries again or the next member change sets it to what the row says.
-  - The row mirrors Stripe, which is the truth. A webhook event only says which subscription to look at: what lands in
-    the row is what Stripe answers for it then (`readSubscription`), so late or reordered events do no harm. The
-    post-checkout sync does the same (`applySubscription`), one at a time per workspace, together with seat changes.
-    When another server stored one between the question and the write (`billing_event_at` moved), nothing is stored and
-    Stripe's next delivery asks again.
-  - A workspace keeps one subscription. When Stripe reports another than the one on file, the live one stays, and of
-    two live ones the one bought last. The other is cancelled before the row is written: if Stripe refuses that, the
-    webhook answers 500 and the event's next delivery tries again.
-  - Tests: `billing.server.test.ts`, with Stripe's API stood in for on the same machine (`tests/stripeStandIn.ts`, through
+  - Stripe is the truth. A webhook event only says which subscription to look at: what is stored is what Stripe answers
+    for it then (`readSubscription`), so late or reordered events do no harm. The post-checkout sync does the same
+    (`applySubscription`), one at a time per workspace, together with seat changes. When another server stored one
+    between the question and the write (a row's `xmin` changed), nothing is stored and Stripe's next delivery asks again.
+  - Of two live subscriptions of a workspace the one bought last stays. The other is cancelled before either is stored:
+    if Stripe refuses that, the webhook answers 500 and the event's next delivery tries again.
+  - Tests: `workspaceBilling.test.ts` (the reads, and the copy of the old columns), `billing.server.test.ts`, with Stripe's API stood in for on the same machine (`tests/stripeStandIn.ts`, through
     `STRIPE_API_URL`), and `billingCheckout.test.ts`.

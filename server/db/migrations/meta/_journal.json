@@ -638,6 +638,13 @@
       "when": 1798033821342,
       "tag": "0090_content_safety",
       "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1798472687169,
+      "tag": "0091_stripe_tables",
+      "breakpoints": true
     }
   ]
 }
