@@ -22,7 +22,7 @@ their pull requests are worked out when the step starts, against the new baselin
 ## Steps
 
 1. **The benchmark.** `bun run bench:canvas` compares two builds of the editor in a real browser and prints one
-   table. One pull request, with its entry in [../TECHSTACK.md](../TECHSTACK.md) beside
+   table. Done; how it works is in [../reference/operations.md](../reference/operations.md) beside
    `bun run bench`. Not part of `bun run test` or CI.
    - **Two builds:** the working tree and a git ref (`origin/main` by default), each with its own production build
      and server, on free ports and a throwaway database, never `data/pg`.

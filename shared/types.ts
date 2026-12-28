@@ -724,7 +724,7 @@ export type ClientMessage =
        *  a component's stylesheet change */
       composesFrames?: boolean
       /** the browser reads frames' HTML from the canvas's actor itself (src/lib/actorReads.ts,
-       *  .context/plans/actor-owns-writes.md step 7a). On a canvas kept in an actor, a
+       *  .context/reference/actor-writes.md). On a canvas kept in an actor, a
        *  signed-in browser that composes and reads pages on demand is then sent frames'
        *  metadata alone (and the HTML of a frame mid-stream on a page it shows); `init` says
        *  whether it was taken (`actorReads`). Anywhere else it changes nothing */

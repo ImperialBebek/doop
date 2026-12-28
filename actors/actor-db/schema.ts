@@ -81,7 +81,7 @@ export const writeRequests = sqliteTable('write_requests', {
   answer: text().notNull(),
 })
 
-/** The browser edits the actor ran as commands while it writes the canvas (step 5b), by the
+/** The browser edits the actor ran as commands while it writes the canvas, by the
  *  browser's request id: a retry of one whose answer was lost, on the socket or through the app
  *  API, is answered as committed and not run again. Apart from `write_requests`, so a busy
  *  browser never pushes the server's own ids out. A bounded few, pruned on every insert. */
@@ -97,8 +97,8 @@ export const browserEdits = sqliteTable('browser_edits', {
   event: text().notNull(),
 })
 
-/** The stored HTML each browser edit replaced, by the revision it committed at and the frame
- *  (step 5b): what the server files the edit's version from when the frame's HTML is not in its
+/** The stored HTML each browser edit replaced, by the revision it committed at and the
+ *  frame: what the server files the edit's version from when the frame's HTML is not in its
  *  memory, since the committed-write event carries no document. A bounded few, the newest kept
  *  by count and characters, pruned on every insert. */
 export const replacedHtml = sqliteTable(

@@ -2,7 +2,7 @@
    canvas feels in the browser, the working tree against a git ref, in a real Chrome window. Runs alternate between
    the two builds (base, branch, branch, base, …) so a busy machine slows both alike; each row prints the median of
    the rounds and their range, and a branch row whose range does not meet the base's is marked better or worse. Full mode plays
-   every canvas, --quick one canvas, three rounds each. Not part of `bun run test` or CI. See .context/TECHSTACK.md, Canvas bench. */
+   every canvas, --quick one canvas, three rounds each. Not part of `bun run test` or CI. See .context/reference/operations.md, Canvas bench. */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { cpus } from 'node:os'
 import path from 'node:path'

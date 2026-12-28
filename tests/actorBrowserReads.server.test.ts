@@ -10,8 +10,8 @@ import { viewDigest } from '../shared/viewDigest'
 import { actors } from '../server/canvas/actor/actorClient.ts'
 import { until } from './support/until'
 
-/* Browsers that read frames from the canvas's actor (.context/plans/actor-owns-writes.md, step
-   7a), end to end on a real server and a local actor runtime (`bun run test:actors`; skipped
+/* Browsers that read frames from the canvas's actor (.context/reference/actor-writes.md),
+   end to end on a real server and a local actor runtime (`bun run test:actors`; skipped
    without one): on a canvas kept in an actor, a join that says `actorReads` gets frames
    without their HTML, a read ticket reads them from the actor, a write by someone else reaches
    the actor's socket as a small event and the room as metadata, a component change renders the

@@ -1,5 +1,7 @@
 # DESIGN - doop
 
+Read on demand (not auto-imported): open it, with [COMPONENTS.md](COMPONENTS.md), before changing anything people see.
+
 Design tokens live in `src/styles.css` as CSS custom properties, mapped into Tailwind 4 via
 `@theme`. shadcn is configured with style `radix-nova`, base color `neutral`, CSS variables on,
 icon library `lucide` (`components.json`). Generate new shadcn components with the shadcn CLI

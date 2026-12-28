@@ -13,7 +13,7 @@ interface $CanvasActorContract {
         accessVersion(): Promise<number>
         acknowledgePropertyVersion(frameId: string, requestId: string): Promise<void>
         /**
-         * A browser's edit the server forwards (step 5b): one the browser could not see answered on
+         * A browser's edit the server forwards: one the browser could not see answered on
          * the socket (it timed out, or the socket closed) and sent through the app API under the same
          * request id. Run as the socket's edit is (`editAsCommand`), with the server's settings: an
          * edit already committed under that id is answered as committed (`repeated`) and not run
@@ -25,7 +25,7 @@ interface $CanvasActorContract {
         /** These components whole, in the order asked; one that is gone is left out. */
         componentsOf(ids: string[]): Promise<ActorComponent[]>
         /**
-         * The settings a browser's edit is run with (.context/plans/actor-owns-writes.md, step 5b):
+         * The settings a browser's edit is run with (.context/reference/actor-writes.md):
          * what `run` takes from the server with each command, which a browser's socket message cannot
          * carry. The server sends them when it opens the canvas and whenever they change (the font
          * library, the page list, a move to another workspace; server/canvas/actor/actorEditSettings.ts). Until
@@ -78,7 +78,7 @@ interface $CanvasActorContract {
          * A command whose writes name a component the canvas does not have is refused (`needs`),
          * unless it says its sender resolved what the workspace libraries publish (`libraryChecked`:
          * the name is unknown) or attaches what they resolve to (`library`): the server resolves, the
-         * actor applies (.context/plans/actor-owns-writes.md, section 4). Applied, the publication and
+         * actor applies (.context/reference/actor-writes.md). Applied, the publication and
          * what it is built from are taken up in this transaction as the server takes them up, and
          * the library tokens they name created (`library` in the answer). The whole command is one
          * piece of work on one parse budget, and the frames it looks into for a component's main
@@ -169,8 +169,8 @@ interface $CanvasActorContract {
         /** Close every socket and void tickets issued before (an access change). */
         revokeAccess(): Promise<void>
         /**
-         * One of the canvas write entry's commands run for real (.context/plans/actor-owns-writes.md,
-         * step 5): the very code `dryRun` runs, committed.
+         * One of the canvas write entry's commands run for real (.context/reference/actor-writes.md):
+         * the very code `dryRun` runs, committed.
          *
          * One command, one transaction. An answer that is not `ok` (a refusal of the command's own,
          * or `needs`: names a workspace library may publish, which the server resolves and sends the
@@ -194,8 +194,8 @@ interface $CanvasActorContract {
          * where a version is filed (a write of the HTML; for a stream only its close), the stored HTML
          * it replaced while one answer has room for it with everything else (by length only past
          * that); the frames whose design changed, whose sign-off the server withdraws in Postgres; and
-         * the activity lines the command's own code said. The server files them best effort
-         * (Decisions): nothing of them is kept here.
+         * the activity lines the command's own code said. The server files them best effort:
+         * nothing of them is kept here.
          */
         run(command: DryRunCommand, settings: DryRunSettings, options: RunOptions): Promise<RunResult>
         /**
@@ -352,7 +352,7 @@ type CommittedFrame = {
     /** A fields-only update keeps the HTML of exactly this preceding version. */
     previousUpdatedAt?: number
     htmlChanged: boolean
-    /** a browser's edit (step 5b): the frame's fields after it, never its document, so the server
+    /** a browser's edit: the frame's fields after it, never its document, so the server
      *  reads the document only where the HTML changed */
     after?: Omit<ActorFrame, "html">
 }

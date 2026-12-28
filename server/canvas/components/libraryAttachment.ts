@@ -23,7 +23,7 @@ import { store } from '../store.ts'
 
 /**
  * What a canvas actor cannot know about the workspace libraries, resolved by the server and
- * attached to a command (.context/plans/actor-owns-writes.md, section 4: "server resolves,
+ * attached to a command (.context/reference/actor-writes.md: "server resolves,
  * actor applies"). The actor, meeting a name its canvas lacks, answers `needs` and commits
  * nothing; the server resolves those names here as its own writes do (the canvas's libraries,
  * which go by its workspace and plan, `libraryBlock`; a name more than one publishes is an

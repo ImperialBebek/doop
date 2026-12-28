@@ -15,8 +15,8 @@ import type {
 } from '../actors/actor'
 import { until } from './support/until.ts'
 
-/* A browser's edit on a canvas whose writer is its actor (.context/plans/actor-owns-writes.md,
-   step 5b): run as the `write-frame` command the app API's save runs, with the settings the
+/* A browser's edit on a canvas whose writer is its actor (.context/reference/actor-writes.md):
+   run as the `write-frame` command the app API's save runs, with the settings the
    server sent (`configure`), answered to that browser and pushed to every socket as a
    `committed-write` from the browser.
    Against the local actor runtime (`bun run test:actors`); skipped without one. */

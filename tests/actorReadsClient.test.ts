@@ -14,8 +14,8 @@ import { frameHtmlReady } from '../src/lib/pages'
 import { useStore } from '../src/lib/store'
 import { until } from './support/until'
 
-/* A browser that reads frames' HTML from the canvas's actor (src/lib/actorReads.ts, step 7a of
-   .context/plans/actor-owns-writes.md), with the room and the actor played by the test: the room
+/* A browser that reads frames' HTML from the canvas's actor (src/lib/actorReads.ts,
+   .context/reference/actor-writes.md), with the room and the actor played by the test: the room
    sends frames without HTML, the actor's reads bring it; other people's and agents' writes come
    as the actor's events and are read; page switches, reconnects, components and streams. */
 

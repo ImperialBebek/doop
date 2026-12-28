@@ -14,7 +14,7 @@ import { detailsCommandOf, documentCommandOf, tokenCommandOf } from '../writeCom
 
 /**
  * What a canvas actor runs a write with (`CanvasActor.run` and `dryRun`,
- * .context/plans/actor-owns-writes.md): how this server stores frames, its work budget,
+ * .context/reference/actor-writes.md): how this server stores frames, its work budget,
  * the fonts of the library the canvas designs with, the canvas's pages and the streams open
  * into its frames (each without its base), which the actor does not keep. Its tokens and themes the actor keeps itself.
  */

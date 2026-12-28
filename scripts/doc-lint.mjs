@@ -90,21 +90,18 @@ const PLACEHOLDER_MARKERS = ['_(populate)_', '<!-- SCAFFOLD:', '[Placeholder]']
 // and its own advice, so a file that grows is the one that gets trimmed: under
 // one shared total, sessions that went a few bytes over reworded whichever file
 // was easiest. An always-loaded file with no budget here is an ERROR too.
-// Together these stay under the 55 KB the docs were once capped at as a whole.
+// Together these stay under 27 KB.
 const ALWAYS_LOADED_BUDGETS = {
   'CLAUDE.md': { max: 4_000, advice: 'Project facts belong in .context/.' },
   '.context/INDEX.md': { max: 4_000, advice: 'It lists docs and says where new text goes.' },
   '.context/TECHSTACK.md': {
-    max: 16_000,
+    max: 7_000,
     advice:
-      'It lists the stack only: feature behaviour goes in .context/reference/, how tests run in .context/TESTING.md.',
-  },
-  '.context/DESIGN.md': {
-    max: 11_000,
-    advice: 'What a primitive is for, its variants and sizes go in .context/COMPONENTS.md; DESIGN.md lists its name.',
+      'It says what package.json cannot, never versions: feature behaviour goes in .context/reference/, how tests run ' +
+      'in .context/TESTING.md.',
   },
   '.context/CODESTYLE.md': {
-    max: 10_500,
+    max: 9_500,
     advice: 'How lint is built and tested goes in .context/LINT.md; a rule for one feature, on its reference page.',
   },
   '.context/reference/INDEX.md': {

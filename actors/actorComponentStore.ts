@@ -54,8 +54,8 @@ import type { WriteMark, WriteStoreOptions } from './actorWriteStore.ts'
  * A name the canvas does not have is one its workspace library may publish, which only the
  * server can resolve: unless the command says it has resolved those (`libraryChecked`) or
  * attaches what they resolve to (`library`), each such name is kept (`needs`) and whoever runs
- * the command refuses it, as nothing it wrote can stand (.context/plans/actor-owns-writes.md,
- * section 4; actors/actorCommandStore.ts `missingComponent`). What a command takes up is linked
+ * the command refuses it, as nothing it wrote can stand (.context/reference/actor-writes.md;
+ * actors/actorCommandStore.ts `missingComponent`). What a command takes up is linked
  * as the server links it, and the library tokens it names are created in the same transaction
  * (`announceAdopted`, `carryLibraryTokens`): the ones its frame writes took up once the command
  * has run (`carryPending`), as the server carries them once such a write lands.

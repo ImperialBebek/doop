@@ -28,6 +28,10 @@ or a lint test. The rules code has to follow are in [CODESTYLE.md](CODESTYLE.md#
     nothing else is).
   - `doop/isolated-functions` on `server/`, `shared/` and `cli/`
     ([CODESTYLE.md](CODESTYLE.md#isolated-functions)).
+- `typescript/no-namespace` allows declarations: `declare global { namespace Express }` is how Express request typing
+  is extended here. `no-unused-vars` exempts `_`-prefixed names and rest siblings.
+- `reportUnusedDisableDirectives` reports a disable comment that switches nothing off, a misspelt or outdated rule name
+  included. oxlint reads `eslint-disable` and `oxlint-disable` comments alike.
 - `unicorn/filename-case` checks file names ([CODESTYLE.md](CODESTYLE.md#file-names)) through three overrides, one per
   style. The last one that matches a file counts, so `src/components/ui/**` comes after `src/components/**`.
   `tests/fileNamesLint.fast.test.ts` checks a good and a bad name in each folder.

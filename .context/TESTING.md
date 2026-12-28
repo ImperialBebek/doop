@@ -2,7 +2,7 @@
 
 How the test suite is laid out and run: projects, the browser fixtures, the CI browser and the Linux container. Read on
 demand (not auto-imported): open it before writing or debugging a server or browser test. The tools and versions are in
-[TECHSTACK.md](TECHSTACK.md#8-testing-stack).
+`package.json`.
 
 ## Which tests to run
 
@@ -84,3 +84,11 @@ demand (not auto-imported): open it before writing or debugging a server or brow
 - A run sweeps what killed runs left (`tests/leftovers.ts`): `doop-test-*` folders unused for three hours, old
   PGlite dumps and, if it starts servers or Chromium, orphaned Chromiums and unused puppeteer profiles.
   `bun run test:clean` sweeps all.
+
+## Agent evals
+
+- `bun run agent-eval` (`scripts/agent-eval/index.ts`) scores component edits on synthetic canvases. It creates a
+  temporary local app for each run and runs signed-in agent CLIs, which may incur charges. Press Ctrl+C to stop the
+  agents and remove the temporary app; completed runs keep their transcripts, under `~/.doop-agent-eval/`, which stay
+  local. Use `--tasks`, `--agents` and `--repeat` to narrow a run. The `agentEvalChecks` tests verify scoring on fixtures
+  without contacting model providers.

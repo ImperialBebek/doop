@@ -133,13 +133,16 @@ page: [INDEX.md](INDEX.md).
   the frames naming the token; a value change writes no frame under lean storage) and
   `set-token-themes` (a theme rename rewrites the frames naming it); each answers the tokens as
   its write left them, and a refused theme list rejects with `TokenThemesError`) and answering a typed result, made
-  in one place for both hosts (One function per command, below). An agent's
+  in one place for both hosts (One function per command, below).
+
+  **Inline data.** An agent's
   command carries its surface (`inline: 'mcp' | 'resident'`) and the host checks the HTML it adds
   for inline data against the frame as the host holds it, by that surface's rule (`heldText` for
   MCP, read lazily; stored HTML for the resident; a chunk joined to its stream's tail).
   For browser and import documents, `server/canvas/frames/frameAssets.ts` turns new inline images and fonts
   into hosted URLs before dispatch to either host. Local browser uploads wait in the same
   per-frame queue as other saves. All streams check for inline data.
+
   Contract for every host: always a promise, a failure only its rejection, awaited
   inside an operation that awaits (Express 5 forwards rejected REST handlers to
   `undoRequest` in `server/http/middleware/errors.ts`; MCP and resident tool calls), so a
@@ -150,7 +153,9 @@ page: [INDEX.md](INDEX.md).
   agent's new design for a frame somebody types in ([agents.md](agents.md)). A canvas kept in an
   actor has its commands sent there, a new one's once its actor is seeded ([actor-writes.md](actor-writes.md)); every other
   canvas's host is local: the actions above, which still write synchronously when called, so writes, undo and
-  `afterCommit` are as before. Routed: the REST frame routes, MCP and resident frame tools,
+  `afterCommit` are as before.
+
+  Routed: the REST frame routes, MCP and resident frame tools,
   version restore, `/element-id`, stream chunks (MCP, REST, the welcome demo)
   and idle settling. `wireCanvasWrites()`, called once at boot by `server/wiring.ts`, installs the
   actor canvas hooks and the idle stream settler (`settleIdleStreams`). The server starts the playback timer
@@ -158,7 +163,9 @@ page: [INDEX.md](INDEX.md).
   idle streams. A stream is settled only while it is
   still the one found idle (`lastActivity`); one whose settling fails for anything but its work
   budget is tried 3 times (`SETTLE_ATTEMPTS`, 1 s then 5 s apart), its error logged once, then
-  closed unsettled, as a budget refusal is; a pass never rejects. Tokens from REST, MCP and the resident go through it. Component definitions
+  closed unsettled, as a budget refusal is; a pass never rejects.
+
+  **Tokens and components.** Tokens from REST, MCP and the resident go through it. Component definitions
   go through it too (`create-component` from markup or an element, `create-components`, each
   entry its own unit, `update-component`, `delete-component`, `restore-component`,
   `restore-component-version`), from REST, MCP and the resident (`server/agents/componentTools.ts`); each
@@ -169,7 +176,8 @@ page: [INDEX.md](INDEX.md).
   made from an element links nothing else: the agent replaces other copies with `<doop-use>`
   itself (edit_frame_html), as the tool's note says (`COPIES_STAY_PLAIN`); REST answers the
   touched frame as `frames`.
-  Imports and ingest go
+
+  **Imports.** Imports and ingest go
   through it with `create-frame` / `write-frame` (webpage and website import over REST, MCP, the
   resident and the PostHog pull; Meta; `/ingest`; the GitHub sketches).
   `runImportWrite` is a savepoint of the request or tool call it runs in, else an operation of
@@ -180,14 +188,17 @@ page: [INDEX.md](INDEX.md).
   budget). Where one function both fetches and writes (MCP
   `import_webpage`, the PostHog pull,
   `/ingest`), a write's rejection is marked (`isImportWriteFailure`) so the import's own catch
-  passes it on. The GitHub review round fetches inside its catch and writes outside it. Comment anchoring stamps through
+  passes it on. The GitHub review round fetches inside its catch and writes outside it.
+
+  **Element ids.** Comment anchoring stamps through
   `stamp-element-id` (a new or moved comment, and a charged task is given back when the comment is not posted, `server/workspaces/chargedWork.ts`). The boot
   backfill uses `stamp-element-ids` (`actions.stampElementIds`: every stamp of a frame in one
   annotation write, nothing for a frame mid-stream), one operation per frame, then stores the
   row before the comments name the ids. `server/canvas/actions/annotations.ts` loads `canvasWrites.ts`
   dynamically when it needs to write. The seed canvas at first boot
   stays a direct `store` write.
-  The workspace library goes through it too: `import-component` (from a workspace library,
+
+  **Workspace library.** The workspace library goes through it too: `import-component` (from a workspace library,
   linked, or a copy from any canvas the caller checked it may read), `sync-component` and
   `sync-library-updates` (one, or every waiting pull all or none; the caller's read check rides
   along as `readable`, `readableSources`), `pull-library` (one per canvas from
@@ -204,13 +215,16 @@ page: [INDEX.md](INDEX.md).
   it. Copying from a canvas that is not a library still sub-commits per component it updates
   (`checkpoint()`). Publishing writes the library's publication, not
   a canvas, and is not routed.
-  The background queue's frames go through it too (`propagate-frame`, `detach-frame`):
+
+  **Background queue.** The background queue's frames go through it too (`propagate-frame`, `detach-frame`):
   `server/canvas/frames/propagation.ts` sends each frame's turn through the routes `canvasWrites.ts` sets
   as it loads (`routeFrameTask`; unrouted, as in a test of the actions alone, the task's own
   handler does it). Each turn is its own operation, and each canvas has at most one turn in
   flight while the others take theirs. For a locally stored canvas, a frame or changed template
   of at least 32,768 UTF-16 code units goes to one reusable worker (`server/canvas/frames/propagationThread.ts`).
-  Whole documents and find-and-replace edits go through `writeDocument` (`server/canvas/frames/frameEdit.ts`), whoever sends
+
+  **Large frames.** Whole documents and find-and-replace edits go through `writeDocument`
+  (`server/canvas/frames/frameEdit.ts`), whoever sends
   them: a person's editor, an agent, the API, an import or the design sync. A small one is prepared on the request
   thread. A large one (the frame, the document or the edit
   at least 32,768 UTF-16 code units, counting what the document's component references stand for) is prepared
@@ -225,11 +239,14 @@ page: [INDEX.md](INDEX.md).
   `src/lib/api.ts`). A save sent again leaves out the fields a later save of the frame took (`src/lib/saveOrder.ts`),
   and names the version it was made on if someone else has saved the frame meanwhile, so it gets a conflict instead
   of overwriting them. Tests in `busySaves.test.ts`.
+
   The job matches, checks inline data, refuses an open `<doop-use>` from an agent and prepares the write, which is
   then made as a small one is, with the job's document in place of its own. What
   it lacks it asks for (`needs`) and is run again with: components from the workspace library, and whether a main
   still stands in another frame, read from that frame's own text (`holdsMain`, `server/canvas/frames/storedText.ts`).
-  A stream into a large frame takes the same way (`server/canvas/frames/frameStream.ts`, job `server/canvas/frames/frameChange/streamFrame.ts`):
+
+  **Other jobs on large frames.** A stream into a large frame takes the same way (`server/canvas/frames/frameStream.ts`,
+  job `server/canvas/frames/frameChange/streamFrame.ts`):
   each chunk, the last one and the settling of an idle stream are worked out in the job by the rules of
   `shared/streamCommands.ts`, and filed by `actions.commitStreamStep`; the small ones are worked out on the request
   thread. A chunk that is refused, or answered busy, leaves the stream open for the same chunk to come again
@@ -248,7 +265,9 @@ page: [INDEX.md](INDEX.md).
   `server/canvas/frames/frameChange/changeComponent.ts`). The command runs on the job's copy of the canvas over a host that notes
   down what it does, in order (`Effect`); the commit does the same on the live store. `create-components` still runs
   on the main thread. Tests in `frameComponents.test.ts`.
-  A command that names an element by its place in the document (`body > p:nth-of-type(2)`) is refused once the frame's
+
+  **Elements named by place.** A command that names an element by its place in the document (`body > p:nth-of-type(2)`)
+  is refused once the frame's
   document has changed since it was submitted, in the queue or on the worker (`onlyInPlace`,
   `server/canvas/frames/frameChange/place.ts`). The editor first waits for its own saves of the frame (`whenFrameSaved`).
   An element's id is stamped into a large frame, or looked for in one, by a job too (`server/canvas/actions/annotations.ts`,
@@ -261,21 +280,27 @@ page: [INDEX.md](INDEX.md).
   way to answer what it lacks (`answers.ts`); `size.ts` says which frames are large. A refusal made in a job
   (`ComponentError`, `WriteRefusedError`) reaches the caller as the same error (`REFUSALS`,
   `server/canvas/frames/workerOperation.ts`).
-  Local browser saves (frame PATCH with HTML, marked `browser` on `write-frame`) have a separate worker, so a
+
+  **Order of saves.** Local browser saves (frame PATCH with HTML, marked `browser` on `write-frame`) have a separate
+  worker, so a
   burst of agent saves cannot delay typing. The writes of a frame's HTML land in the order they came
   (`server/canvas/frames/frameChange/order.ts`): a small edit, a stream's chunk or an inserted instance waits for the whole save
   before it, and starts a turn of the event loop later, so a save is answered with its own version. A versioned
   save checks its version again after waiting. A browser save overtaken by another writer gets a conflict, even
   without a requested version; an agent's or an import's without one overwrites what is there. The server checks
   the destination page and commits the HTML and metadata together.
-  Agents' whole documents are saved by `saveDocument` and `createDocument` (`server/agents/agentDocuments.ts`) for the
+
+  **Agents' documents.** Agents' whole documents are saved by `saveDocument` and `createDocument`
+  (`server/agents/agentDocuments.ts`) for the
   agent API, MCP and the Doop Agent. They answer the frame and a promise of its review (`server/agents/frameReview.ts`):
   what it should have reused, and whether it reads back as it was sent. A large frame is reviewed on the worker
   too, after the save, which a failed review leaves standing.
   The workers report parse costs to the same operation. Only the server saves revisions, records issues,
   updates history and tells the room. Tests include `canvasWrites.test.ts`, `largeFrameSaves.server.test.ts` and
   `frameMutations.server.test.ts`.
-  Local propagation, browser saves, all other saves and actor rendering each have a separate Piscina pool (`server/canvas/frames/frameThread.ts`)
+
+  **Workers.** Local propagation, browser saves, all other saves and actor rendering each have a separate Piscina pool
+  (`server/canvas/frames/frameThread.ts`)
   with at most one thread. Each queue submits one job at a time so the deadline starts at dispatch.
   The propagation worker prepares the frame and compares the stored forms on a private copy. A library
   lookup or a read of another main's frame sends its preparation back to the live store. Only
@@ -290,11 +315,14 @@ page: [INDEX.md](INDEX.md).
   (delete_component's `detach_instances`, REST `/detach-instances`), answering the ids it
   queued, and the frames only when asked (`frames: true`, the agent tools). Every server write
   to a canvas's frames, components and tokens now goes through the entry.
-  For a large local restyle, `server/canvas/components/tokenRestyle.ts` runs the command against private token data first.
+
+  **Token restyles.** For a large local restyle, `server/canvas/components/tokenRestyle.ts` runs the command against
+  private token data first.
   A Piscina worker computes the frame changes in batches. The server checks definitions and supplies again
   and applies the command synchronously. It uses each result only for the exact input HTML, defers open
   streams as usual and charges worker time to the same restyle budget. Ordinary lean value changes that
   reach no font still skip every frame.
+
   Tests: `canvasWrites.test.ts`,
   `importWrites.test.ts`, `canvasWritesLibrary.test.ts`, `writeBoundary.server.test.ts`.
 

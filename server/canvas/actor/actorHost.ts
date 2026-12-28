@@ -66,7 +66,7 @@ import { bumpRevision } from '../../../shared/framePipeline.ts'
 
 /**
  * canvas-actors: the actor host of the canvas write entry (server/canvas/canvasWrites.ts,
- * .context/plans/actor-owns-writes.md step 5a). For a canvas kept in an actor
+ * .context/reference/actor-writes.md). For a canvas kept in an actor
  * (server/canvas/actor/actorWriters.ts) a command is not run here: it is sent to the actor (`run`), which
  * commits it, and what the actor committed is applied to memory by one function, the feeder
  * (`applyCommitted`, reached through `deliver`, which keeps every revision once and in order),
@@ -329,7 +329,7 @@ export type Commit = {
   /** from an event of a command the server sent, under this request id: applied only when its
    *  reply has not come (`fileBackstop`) */
   backstop?: { requestId: string }
-  /** a browser's edit (step 5b, `browserCommit`): it carries no answer, yet writes only frames,
+  /** a browser's edit (`browserCommit`): it carries no answer, yet writes only frames,
    *  never definitions, tokens or themes, so no content is read for it; and the documents it
    *  is known to have left, by frame, which then need no read */
   browser?: { documents: Record<string, string> }
@@ -649,7 +649,7 @@ async function applyCommitted(canvasId: string, commit: Commit): Promise<void> {
 }
 
 /** A `committed-write` event from an actor canvas's actor, to the same feeder: a command the
- *  server sent as the backstop of its reply; a browser's edit (step 5b) as it comes, made a
+ *  server sent as the backstop of its reply; a browser's edit as it comes, made a
  *  `Commit` by `browserCommit` (the version of a frame out of memory is read in the lane as it
  *  is applied, `replacedOf`). */
 export function applyCommittedWrite(canvasId: string, event: CommittedWrite): Promise<void> {

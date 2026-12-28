@@ -23,7 +23,7 @@ import { store } from '../store.ts'
 
 /**
  * canvas-actors, a canvas kept in an actor: the browser edits the actor ran as commands
- * itself (.context/plans/actor-owns-writes.md, step 5b), on the server's side.
+ * itself (.context/reference/actor-writes.md), on the server's side.
  *
  * `deliverBrowserCommit` is the one place a browser's commit becomes the feeder's `Commit`, and
  * hands it to `deliver` (server/canvas/actor/actorHost.ts: in revision order, exactly once) at once. The event

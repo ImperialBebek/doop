@@ -117,10 +117,10 @@ export class CanvasActor extends Actor<
   override async onMessage(socket: ActorSocketOf<CanvasActor>, command: FrameCommand) {
     if (socket.metadata.accessVersion !== this.accessRevision) return socket.close(4003, 'Access changed')
     if (command.type === 'index') return socket.send(await this.index())
-    /* a browser reading frames (step 7a): any socket may, a read-only one included */
+    /* a browser reading frames: any socket may, a read-only one included */
     if (command.type === 'read') return socket.send(await this.readForSocket(command))
     if (command.type === 'views') return this.answerViews(socket, command)
-    /* a browser's edit is run as a command (.context/plans/actor-owns-writes.md, step 5b) */
+    /* a browser's edit is run as a command (.context/reference/actor-writes.md) */
     return socket.send(await this.runBrowserEdit(socket.metadata, command))
   }
 
@@ -310,7 +310,7 @@ export class CanvasActor extends Actor<
    * A command whose writes name a component the canvas does not have is refused (`needs`),
    * unless it says its sender resolved what the workspace libraries publish (`libraryChecked`:
    * the name is unknown) or attaches what they resolve to (`library`): the server resolves, the
-   * actor applies (.context/plans/actor-owns-writes.md, section 4). Applied, the publication and
+   * actor applies (.context/reference/actor-writes.md). Applied, the publication and
    * what it is built from are taken up in this transaction as the server takes them up, and
    * the library tokens they name created (`library` in the answer). The whole command is one
    * piece of work on one parse budget, and the frames it looks into for a component's main
@@ -343,8 +343,8 @@ export class CanvasActor extends Actor<
   }
 
   /**
-   * One of the canvas write entry's commands run for real (.context/plans/actor-owns-writes.md,
-   * step 5): the very code `dryRun` runs, committed.
+   * One of the canvas write entry's commands run for real (.context/reference/actor-writes.md):
+   * the very code `dryRun` runs, committed.
    *
    * One command, one transaction. An answer that is not `ok` (a refusal of the command's own,
    * or `needs`: names a workspace library may publish, which the server resolves and sends the
@@ -368,8 +368,8 @@ export class CanvasActor extends Actor<
    * where a version is filed (a write of the HTML; for a stream only its close), the stored HTML
    * it replaced while one answer has room for it with everything else (by length only past
    * that); the frames whose design changed, whose sign-off the server withdraws in Postgres; and
-   * the activity lines the command's own code said. The server files them best effort
-   * (Decisions): nothing of them is kept here.
+   * the activity lines the command's own code said. The server files them best effort:
+   * nothing of them is kept here.
    */
   async run(command: DryRunCommand, settings: DryRunSettings, options: RunOptions): Promise<RunResult> {
     const requestId = validRequestId(options?.requestId)
@@ -454,7 +454,7 @@ export class CanvasActor extends Actor<
   }
 
   /**
-   * A browser's read of frames on its socket (.context/plans/actor-owns-writes.md, step 7a): the
+   * A browser's read of frames on its socket (.context/reference/actor-writes.md): the
    * frames as `renderedFrames` answers them (each one's source with its instances written out,
    * the form the room sends a browser that composes), at most one bounded answer, the rest named
    * in `remaining` to ask for again. `streaming` names the frames among them with a stream open,
@@ -671,7 +671,7 @@ export class CanvasActor extends Actor<
   }
 
   /**
-   * The settings a browser's edit is run with (.context/plans/actor-owns-writes.md, step 5b):
+   * The settings a browser's edit is run with (.context/reference/actor-writes.md):
    * what `run` takes from the server with each command, which a browser's socket message cannot
    * carry. The server sends them when it opens the canvas and whenever they change (the font
    * library, the page list, a move to another workspace; server/canvas/actor/actorEditSettings.ts). Until
@@ -888,7 +888,7 @@ export class CanvasActor extends Actor<
   }
 
   /**
-   * A browser's edit the server forwards (step 5b): one the browser could not see answered on
+   * A browser's edit the server forwards: one the browser could not see answered on
    * the socket (it timed out, or the socket closed) and sent through the app API under the same
    * request id. Run as the socket's edit is (`editAsCommand`), with the server's settings: an
    * edit already committed under that id is answered as committed (`repeated`) and not run
@@ -2334,7 +2334,7 @@ export type ViewsRead = {
 /**
  * A write the actor committed, pushed to every socket (`committed`), small at any size: the
  * revision, who wrote it (a command the server sent, by its request id, or a browser's edit the
- * actor ran as a command itself, step 5b), each frame it created, changed or deleted with its
+ * actor ran as a command itself), each frame it created, changed or deleted with its
  * version and whether its HTML changed, the frames whose design changed and the activity lines.
  * Never a document: for a command the server has `run`'s own answer; for a browser's edit, or a
  * command whose answer was lost, it reads the frames with `renderedFrames`. The server applies
@@ -2360,7 +2360,7 @@ export type CommittedFrame = {
   /** A fields-only update keeps the HTML of exactly this preceding version. */
   previousUpdatedAt?: number
   htmlChanged: boolean
-  /** a browser's edit (step 5b): the frame's fields after it, never its document, so the server
+  /** a browser's edit: the frame's fields after it, never its document, so the server
    *  reads the document only where the HTML changed */
   after?: Omit<ActorFrame, 'html'>
 }
@@ -2386,8 +2386,8 @@ export type RunFrameEffect = {
   replaced?: string
 }
 
-/** What the server files from a committed command (.context/plans/actor-owns-writes.md,
- *  Decisions: best effort, in Postgres). */
+/** What the server files from a committed command (.context/reference/actor-writes.md:
+ *  best effort, in Postgres). */
 export type RunEffects = {
   frames: RunFrameEffect[]
   /** frames whose HTML or size changed: the server withdraws their sign-off */

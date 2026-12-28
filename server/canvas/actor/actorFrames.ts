@@ -412,7 +412,7 @@ export function whenBehind(run: (canvasId: string, revision: number) => void) {
   onBehind = run
 }
 
-/* what takes a browser's committed write of an actor canvas (step 5b wires it) */
+/* what takes a browser's committed write of an actor canvas (server/canvas/canvasWrites.ts connects it) */
 let committedWrites: ((canvasId: string, event: CommittedWrite) => void) | undefined
 
 /** Hand the committed writes of actor canvases' actors to `take` (the feeder). */

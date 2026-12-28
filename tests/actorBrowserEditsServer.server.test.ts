@@ -8,7 +8,7 @@ import type { EditAnswer, EditError } from '../actors/actor'
 import type { Canvas, Frame, FrameVersionInfo, ServerMessage } from '../shared/types'
 import { until } from './support/until'
 
-/* A canvas whose writer is its actor (.context/plans/actor-owns-writes.md, step 5b), end to end
+/* A canvas whose writer is its actor (.context/reference/actor-writes.md), end to end
    on a real server and a local actor runtime (`bun run test:actors`; skipped without one): the
    server hands the actor its settings, a browser's edit commits in the actor with the server
    out of its path, and the server files it after the commit (memory, rows, design history,

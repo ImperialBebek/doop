@@ -1188,7 +1188,7 @@ export function wireCanvasWrites() {
   /* commits made while an actor canvas's follower was reconnecting are read from its actor,
      once a reply on its way has had the feeder's grace */
   whenBehind(catchUpTo)
-  /* a browser's edit on an actor canvas runs in its actor with this server's settings (step 5b);
+  /* a browser's edit on an actor canvas runs in its actor with this server's settings;
      an actor canvas that left memory is skipped, and its settings are looked at again when it
      opens (`noteActorCanvasOpened` sends them if they changed meanwhile) */
   wireEditSettings({
@@ -1204,7 +1204,7 @@ export function wireCanvasWrites() {
     },
   })
   /* an actor canvas's committed writes from its socket, through the same feeder: a browser's
-     edit with the HTML it replaced where memory lacks it (step 5b), a command as its backstop */
+     edit with the HTML it replaced where memory lacks it, a command as its backstop */
   onCommittedWrites(
     (canvasId, event) =>
       void (

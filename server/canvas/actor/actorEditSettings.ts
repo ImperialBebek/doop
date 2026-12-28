@@ -3,7 +3,7 @@ import type { ConfigureOptions, ConfigureResult, DryRunSettings, HeldEditSetting
 
 /**
  * The settings a browser's edit runs with in a canvas actor that writes its canvas
- * (.context/plans/actor-owns-writes.md, step 5b), handed over by this server.
+ * (.context/reference/actor-writes.md), handed over by this server.
  *
  * On an actor canvas (server/canvas/actor/actorFrames.ts), a browser's edit arrives at
  * the actor alone, as a socket message that carries no settings, and the actor runs it as the

@@ -38,7 +38,7 @@ import type { Frame } from './types.ts'
  * into (`deferRename`). The server adds around them what only it does (the room, design
  * history, activity, the playback, propagation). A canvas actor runs the commands whole here
  * (`runStreamCommand`, actors/actorStreamStore.ts), today only as dry runs (`CanvasActor.dryRun`,
- * .context/plans/actor-owns-writes.md step 3). The parity tests
+ * .context/reference/canvas-actors.md). The parity tests
  * (tests/actorStreamCommands.test.ts) hold the two against each other.
  */
 

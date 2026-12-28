@@ -5,8 +5,8 @@
  * - A browser from before page loading gets every frame whole.
  * - A browser that reads pages on demand gets the HTML of the pages it was sent whole (`init`,
  *   `page:frames`) and of pages made since it joined; elsewhere it reads the page when it opens it.
- * - A browser that reads frames from the canvas's actor (`actorReads`, an actor canvas: step 7a
- *   of .context/plans/actor-owns-writes.md) gets no frame HTML from the room, since the actor
+ * - A browser that reads frames from the canvas's actor (`actorReads`, an actor canvas:
+ *   .context/reference/actor-writes.md) gets no frame HTML from the room, since the actor
  *   tells it of every committed write and it reads the frames there. Except a frame mid-stream or
  *   mid-playback on a page it shows: the room sends each chunk healed (and playback is the
  *   server's alone), which keeps a live stream as live as it was.

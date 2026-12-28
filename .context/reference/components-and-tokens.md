@@ -31,13 +31,17 @@ page: [INDEX.md](INDEX.md).
   the frame has no map (`server/canvas/frames/frameMaps.ts`). Tests: `propagationSource.test.ts`. The components pass runs
   first on every write, then `withCanvasFaces` (`server/canvas/frames/canvasFaces.ts`), so an expanded
   `<doop-use>` naming a library family gets its face. A component's stylesheet and head tags are
-  composed into a frame where it is rendered, not stored in it (Lean frame storage, in [frame-storage.md](frame-storage.md)), so a change to its rules alone writes no frame using it. A definition's `renderRev`
+  composed into a frame where it is rendered, not stored in it (Lean frame storage, in [frame-storage.md](frame-storage.md)), so a change to its rules alone writes no frame using it.
+
+  **Revisions.** A definition's `renderRev`
   (`components.render_rev`, migration `0063_component_render_rev`, null meaning `rev`; set by
   `store.saveComponent`) is the revision its template or props last changed at: instances are
   marked with it, a rules-only revision raises `rev` alone, "behind" everywhere (a frame read from
   storage, propagation) means a mark older than `renderRev`, and `stateAtRev` finds the base for a stale
   save by the span of revisions (`renderRev`..`rev`) a kept state covers, so rules-only revisions
-  using up the 20 kept never strand an instance. Agents read and write the short form
+  using up the 20 kept never strand an instance.
+
+  **Agent tools and previews.** Agents read and write the short form
   (`get_frame`, `edit_frame_html`); tools live once in `server/agents/componentTools.ts` for MCP and the
   resident agent. `get_component_preview` and the resident's `screenshot_component` show the default
   instance, or compare selected prop values in one image (up to 12 combinations). Omitted props keep
@@ -55,12 +59,16 @@ page: [INDEX.md](INDEX.md).
   Bucket lifecycle expiry is safe. A later request recreates the image. Rendering and storage failures
   leave the live sheet available. `ComponentThumb` fits that sheet in an isolated iframe using its
   `PREVIEW_SIZE_MESSAGE` events as images and fonts arrive. The original preview route still
-  returns HTML to older clients. `src/lib/components.ts` and `ComponentsPanel.tsx` (the Layers panel's Components
+  returns HTML to older clients.
+
+  **Editor.** `src/lib/components.ts` and `ComponentsPanel.tsx` (the Layers panel's Components
   tab, beside Tokens) / `ComponentSection.tsx` are the editor's side. A card's "…" button and a right-click
   anywhere on the card open the same menu. A component is renamed from that menu
   or a double-click on its name in that tab, or from its main's Layers row (`renameComponent`; instances are
   linked by id, so they follow). As in Figma, renaming an instance's row names that layer
-  alone (`data-doop-name`, kept as an override of that instance, still linked). Stored in `components`
+  alone (`data-doop-name`, kept as an override of that instance, still linked).
+
+  **Storage.** Stored in `components`
   (migration `0049_components`), one small row per definition; its earlier revisions are rows of
   `component_revisions` (migration `0062_component_revisions`, backfilled from the retired inline
   `components.history` column, which a later migration drops): inserted once, never updated, the
@@ -79,10 +87,14 @@ page: [INDEX.md](INDEX.md).
   (no `history`) in `init`, `component` messages and REST;
   `GET /api/canvases/:id/components/:componentId/revisions` lists them. Tests:
   `componentRevisions.test.ts`, `componentRevisions.server.test.ts`. Tests: `components.test.ts`, `componentsEdgeCases.test.ts`,
-  `componentTools.chrome.test.ts`, `componentsRoutes.server.test.ts`, `components.browser.test.ts`. A bare
+  `componentTools.chrome.test.ts`, `componentsRoutes.server.test.ts`, `components.browser.test.ts`.
+
+  **Bindings.** A bare
   `data-doop-prop="name"` binds an element's text, except where there is none: on `img`, `source`,
   `video`, `audio`, `iframe` and `embed` it binds `src`, on `input` its `value` (`parseBindings`
-  takes the tag). A `<doop-use>` that renders nothing is reported, never dropped quietly: a main with
+  takes the tag).
+
+  **Uses that render nothing.** A `<doop-use>` that renders nothing is reported, never dropped quietly: a main with
   no markup (`empty_template`), and on a whole write one never closed (`unclosed_use`), which is
   placed with no slot content so the ones after it still expand (mid-stream it waits for its
   end). That placement is a person's only (editor, REST, an idle stream's settling): an agent's
@@ -102,7 +114,9 @@ page: [INDEX.md](INDEX.md).
   `set_frame_html`, the resident's rewrite commit). The scanner skips `<doop-use` text in
   scripts, styles, textareas, titles and comments and in names like `<doop-user-chip>`. Tests:
   `componentDrops.test.ts`, the `<doop-use>` cases in `inlineData.test.ts`, the refusal case in
-  `actorCommands.test.ts`. A component's CSS is read with postcss
+  `actorCommands.test.ts`.
+
+  **Component CSS.** A component's CSS is read with postcss
   (`shared/componentCss.ts`, behind the `server/canvas/components/componentCss.ts` entry): its tokenizer cuts the comments (a `/*` inside a string or an unquoted
   `url(…)` is text; typed in `shared/postcssTokenize.d.ts`), `postcss-safe-parser` reads the rules,
   `postcss-selector-parser` cuts selectors into compounds with their names unescaped (Tailwind's `\'`
@@ -113,11 +127,14 @@ page: [INDEX.md](INDEX.md).
   text outside any rule, which the forgiving parser passes over (found as the gaps between the
   rules it read). A declaration inside a rule that does not read costs only itself and is not
   reported. A sheet read is remembered (the last 8, and each selector's compounds), since one frame
-  write reads its page's sheet once per main; a broken `sourceMappingURL` comment is never loaded. The CSS written for a component (its `data-doop-component-source`
+  write reads its page's sheet once per main; a broken `sourceMappingURL` comment is never loaded.
+
+  The CSS written for a component (its `data-doop-component-source`
   block) is kept apart from the page's: a rule of it naming nothing in the main is kept, scoped by
   its subject, when it is anchored to the component (a state, a script-added element), and left out
   as `css_not_kept` when not (`extractComponentCss`'s `own`, `sortUnmatched`, #517). Tests: `componentCssEscapes.fast.test.ts`,
   the state and script-added cases in `componentTools.chrome.test.ts`.
+
 - Rewriting a main (`update_component` html, `updateComponentIn`): `alignParts` reserves explicit part
   keys first. A slot with a nonempty name unique in both templates keeps its unclaimed key across
   moves and changes of tag, so each instance keeps its fill. Nested instances own their own slots.

@@ -2,7 +2,7 @@ import { isActorCanvas } from './actorCanvasRegistry.ts'
 
 /**
  * canvas-actors: the guard that keeps the server's copy of an actor canvas a cache with one
- * feeder (.context/plans/actor-owns-writes.md, section 3). Every actor canvas
+ * feeder (.context/reference/actor-writes.md). Every actor canvas
  * (server/canvas/actor/actorFrames.ts) is written by its actor: its writes are commands the canvas write entry
  * sends there (server/canvas/actor/actorHost.ts), and what the actor committed is applied to memory by one
  * function (`applyCommitted`). Any other write to such a canvas's frames, components or tokens in

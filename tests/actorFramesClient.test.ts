@@ -10,7 +10,7 @@ import { noteTheirSave } from '../src/lib/theirSaves'
 /* A browser's edit on a canvas kept in its actor (src/lib/actorFrames.ts), with the actor's
    socket and the server played by the test: what goes to the actor while the server writes and
    while the actor does (the ticket says which), and what the browser does with each answer while
-   the actor runs its edits as commands (.context/plans/actor-owns-writes.md, step 5b): the frame
+   the actor runs its edits as commands (.context/reference/actor-writes.md): the frame
    it committed, a conflict as the app API's 409, and anything else saved through the app API. */
 
 const frame: Frame = {

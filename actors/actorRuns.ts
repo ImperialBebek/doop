@@ -18,7 +18,7 @@ import type { ActorFrame, DryRunAnswer, Json, RunEffects, RunFrameEffect, RunRes
  * actors/actor.ts, as an actor operation's must be.
  *
  * The server keeps frame versions, activity and sign-off in Postgres
- * (.context/plans/actor-owns-writes.md, Decisions), so a committed command answers, beside what
+ * (.context/reference/actor-writes.md), so a committed command answers, beside what
  * it did, what the server needs to file them without reading HTML of its own: each frame it
  * created, changed or deleted with its fields before and after, whether its stored HTML changed
  * and, where a version is filed, the stored HTML it replaced (`replaced`, while the answer has

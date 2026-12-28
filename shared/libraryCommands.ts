@@ -38,7 +38,7 @@ import { DOOP_ATTR } from './doopAttrs.ts'
  * What only the server knows (which libraries a canvas may use, whether its plan allows it,
  * which publication a name resolves to, what a library canvas holds) it resolves and hands
  * over (`LibraryAttachment`): published snapshots never change, so what it attaches is what the
- * canvas takes, whenever it lands (.context/plans/actor-owns-writes.md, section 4). The actor
+ * canvas takes, whenever it lands (.context/reference/actor-writes.md). The actor
  * checks inside its transaction what the canvas itself decides: a local name wins, a canvas
  * holds at most `MAX_COMPONENTS`, an id that is the canvas's own is never replaced.
  * Spec: .context/specs/workspace-component-library.md.
