@@ -175,6 +175,12 @@ describe('an MCP agent and the Doop Agent get the same answer from a shared tool
     expect(rename).toHaveBeenCalledTimes(2)
   })
 
+  it('edit_frame_html with nothing to find', async () => {
+    const { mcp, run } = await both('edit_frame_html', { frame_id: frameId, old_str: '', new_str: html })
+    expect(mcp).toEqual({ error: true, body: 'old_str must be a non-empty exact HTML string' })
+    expect(run).toEqual(mcp)
+  })
+
   it('create_canvas_page', async () => {
     const mcp = await overMcp('create_canvas_page', { name: 'Mobile' })
     const run = await inRun('create_canvas_page', { name: 'Tablet' })

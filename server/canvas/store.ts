@@ -1,6 +1,6 @@
 import { checkPropertyCommit } from './frames/propertyCommit.ts'
 import { CanvasLifecycle, type HoldScope, type PageScope, framesOf } from './canvasLifecycle.ts'
-import { upsertTokens, keepThemes, moveTheme } from './components/tokenState.ts'
+import { byTokenOrder, tokenChanges } from '../../shared/tokenState.ts'
 import type { PrintColor } from '../../shared/printColors.ts'
 import { nanoid } from 'nanoid'
 import { canvasPages, copyPageName, framePageId, pageFrames } from '../../shared/pages.ts'
@@ -29,17 +29,19 @@ import {
   tokenDependency,
 } from './frames/styleVersion.ts'
 import { byStack, stackOf } from '../../shared/frameStack.ts'
+import type { NewFrameFields } from '../../shared/frameCommands.ts'
 import {
-  annotationVersion,
-  approvalAfterDesignChange,
+  fieldsAfter,
   isDesignChange,
+  newFrameFields,
   nextVersion,
-  pageMoveZ,
-  placeNewFrame,
+  type FrameChanges,
+  type FrameFields,
 } from '../../shared/frameFields.ts'
 import {
   isCanvasElement,
   forgetView,
+  frameFields,
   loadedHtmlLength,
   htmlLoaded,
   setHtml,
@@ -66,7 +68,7 @@ import { retainCompactRead, type ResidentRefresh } from './frames/compactResiden
 import { unpackMap } from '../../shared/frameMap.ts'
 import { componentsWithoutImports, copyFrames, copySources } from './frames/frameCopies.ts'
 import { keepFrameMap } from './frames/frameMaps.ts'
-import { contentOf, noteContent, noteUndone } from './frames/contentVersion.ts'
+import { contentOf, noteContent, noteUndone, type ContentWriter } from './frames/contentVersion.ts'
 import { noteStoredLength } from './frames/storedText.ts'
 import { reportRender } from './components/componentRenderReports.ts'
 import { noteRefsUnknown, refsHtmlLoaded } from './actor/actorRefs.ts'
@@ -150,6 +152,20 @@ const names = (pages: CanvasPageInfo[]) => pages.map((page) => page.name)
 /** Where a canvas in memory keeps its design. By what the canvas says and not by who takes its writes
  *  (`backendOf`): a new one is loaded and open there before the operation that makes it commits. */
 const backendFor = (canvas: Canvas): CanvasBackend => backendNamed(canvas.frameStore)
+
+/** What a write may change of a frame. */
+type FramePatch = FrameChanges & { html?: string }
+
+/** What a write took off a frame: a turn is gone, a flag reads false and a sign-off null, so
+ *  that whoever is told of the frame hears of it. A flag it never had stays unset. */
+function unsetFields({ hidden, locked, approval }: Frame) {
+  return {
+    rotation: undefined,
+    ...(hidden && { hidden: false }),
+    ...(locked && { locked: false }),
+    ...(approval && { approval: null }),
+  }
+}
 
 /** A definition's history with the revisions read for it: the newest `MAX_COMPONENT_HISTORY`,
  *  oldest first. A row at or after the definition's own revision is from one made earlier
@@ -1994,129 +2010,28 @@ class Store {
     return this.getCanvas(canvasId)?.tokens ?? []
   }
 
-  /** Upsert tokens by name: a new one lands at the end of its canvas's
-   *  order, an existing one keeps its place unless the patch moves it. */
-  setTokens(
-    canvasId: string,
-    inputs: (Pick<DesignToken, 'name' | 'type' | 'value'> & {
-      themes?: Record<string, string>
-      description?: string
-      order?: number
-    })[],
-    by: string,
-  ): DesignToken[] | undefined {
-    const c = this.getCanvas(canvasId)
-    if (!c) return undefined
-    requireBoundary('store.setTokens')
-    requireFeeder(canvasId, 'store.setTokens')
-    /* renders naming one of these are stale (server/canvas/frames/styleVersion.ts) */
-    for (const input of inputs) bumpStyle(canvasId, tokenDependency(input.name))
-    this.remember(c, ['tokens', 'updatedAt'])
-    const tokens = (c.tokens ??= [])
-    const now = Date.now()
-    const written = upsertTokens(tokens, inputs, by, now)
-    for (const token of written) this.storeToken(c, token.name)
-    c.updatedAt = now
-    this.saveCanvasLater(c)
-    return written
-  }
-
-  /** Rename a token in place: its order and description ride along. */
-  renameToken(canvasId: string, name: string, newName: string, by: string): DesignToken | undefined {
-    const c = this.getCanvas(canvasId)
-    const token = c?.tokens?.find((t) => t.name === name)
-    if (!c || !token) return undefined
-    requireBoundary('store.renameToken')
-    requireFeeder(canvasId, 'store.renameToken')
-    bumpStyle(canvasId, tokenDependency(name))
-    bumpStyle(canvasId, tokenDependency(newName))
-    /* the whole list, as setTokens keeps it: an undo of a later setTokens in the same
-       transaction puts back a copy of the list, which an undo of this token alone would miss */
-    this.remember(c, ['tokens', 'updatedAt'])
-    token.name = newName
-    token.updatedAt = Date.now()
-    token.updatedBy = by
-    this.storeToken(c, name)
-    this.storeToken(c, newName)
-    c.updatedAt = token.updatedAt
-    this.saveCanvasLater(c)
-    return token
-  }
-
   getTokenThemes(canvasId: string): string[] {
     return this.getCanvas(canvasId)?.tokenThemes ?? []
   }
 
-  /** Replace the theme list; tokens drop the values of themes that left. */
-  setTokenThemes(canvasId: string, themes: string[], by: string): string[] | undefined {
-    const c = this.getCanvas(canvasId)
-    if (!c) return undefined
-    requireBoundary('store.setTokenThemes')
-    requireFeeder(canvasId, 'store.setTokenThemes')
-    bumpStyle(canvasId, THEMES_DEPENDENCY)
-    this.remember(c, ['tokens', 'tokenThemes', 'updatedAt'])
-    c.tokenThemes = themes.length ? [...themes] : undefined
-    const now = Date.now()
-    for (const token of keepThemes(c.tokens ?? [], themes, by, now)) this.storeToken(c, token.name)
-    c.updatedAt = now
-    this.saveCanvasLater(c)
-    return themes
-  }
-
-  /** Rename a theme: the list entry and every token's value under it. */
-  renameTokenTheme(canvasId: string, from: string, to: string, by: string): boolean {
-    const c = this.getCanvas(canvasId)
-    if (!c || !c.tokenThemes?.includes(from)) return false
-    requireBoundary('store.renameTokenTheme')
-    requireFeeder(canvasId, 'store.renameTokenTheme')
-    bumpStyle(canvasId, THEMES_DEPENDENCY)
-    this.remember(c, ['tokens', 'tokenThemes', 'updatedAt'])
-    c.tokenThemes = c.tokenThemes.map((theme) => (theme === from ? to : theme))
-    const now = Date.now()
-    for (const token of moveTheme(c.tokens ?? [], from, to, by, now)) this.storeToken(c, token.name)
-    c.updatedAt = now
-    this.saveCanvasLater(c)
-    return true
-  }
-
-  deleteToken(canvasId: string, name: string): boolean {
-    const c = this.getCanvas(canvasId)
-    const idx = c?.tokens?.findIndex((t) => t.name === name) ?? -1
-    if (!c || idx === -1) return false
-    requireBoundary('store.deleteToken')
-    requireFeeder(canvasId, 'store.deleteToken')
-    bumpStyle(canvasId, tokenDependency(name))
-    this.remember(c, ['tokens', 'updatedAt'])
-    c.tokens!.splice(idx, 1)
-    c.updatedAt = Date.now()
-    this.storeToken(c, name)
-    this.saveCanvasLater(c)
-    return true
-  }
-
-  /** canvas-actors: an actor canvas's tokens and themes as its actor committed them, taken
-   *  whole: the feeder only (server/canvas/actor/actorHost.ts). Renders naming a token that changed, came or
-   *  went are stale (server/canvas/frames/styleVersion.ts); the rows follow at the commit, as for any write. */
-  adoptTokens(canvasId: string, tokens: readonly DesignToken[], themes: readonly string[]): boolean {
+  /** Keep these tokens and themes in place of the canvas's, as a token command left them, here
+   *  or in the canvas's actor (shared/tokenCommands.ts); whether that changed anything. Renders
+   *  naming a token that changed, came or went are stale (server/canvas/frames/styleVersion.ts). */
+  setTokens(canvasId: string, tokens: readonly DesignToken[], themes: readonly string[]): boolean {
     const c = this.getCanvas(canvasId)
     if (!c) return false
-    requireBoundary('store.adoptTokens')
-    requireFeeder(canvasId, 'store.adoptTokens')
-    const held = new Map((c.tokens ?? []).map((token) => [token.name, token]))
-    const next = new Map(tokens.map((token) => [token.name, token]))
-    const changed = [...next.values()].filter((token) => JSON.stringify(held.get(token.name)) !== JSON.stringify(token))
-    const removed = [...held.keys()].filter((name) => !next.has(name))
-    const themesChanged = JSON.stringify(c.tokenThemes ?? []) !== JSON.stringify(themes)
-    if (!changed.length && !removed.length && !themesChanged) return false
-    for (const token of changed) bumpStyle(canvasId, tokenDependency(token.name))
-    for (const name of removed) bumpStyle(canvasId, tokenDependency(name))
-    if (themesChanged) bumpStyle(canvasId, THEMES_DEPENDENCY)
+    requireBoundary('store.setTokens')
+    requireFeeder(canvasId, 'store.setTokens')
+    const before = { tokens: c.tokens ?? [], themes: c.tokenThemes ?? [] }
+    const { written, removed, themes: rethemed } = tokenChanges(before, { tokens, themes })
+    if (!written.length && !removed.length && !rethemed) return false
+    const names = [...removed, ...written.map((token) => token.name)]
+    for (const name of names) bumpStyle(canvasId, tokenDependency(name))
+    if (rethemed) bumpStyle(canvasId, THEMES_DEPENDENCY)
     this.remember(c, ['tokens', 'tokenThemes', 'updatedAt'])
-    c.tokens = [...tokens]
-      .map((token) => ({ ...token }))
-      .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
+    c.tokens = [...tokens].sort(byTokenOrder)
     c.tokenThemes = themes.length ? [...themes] : undefined
-    for (const name of [...removed, ...changed.map((token) => token.name)]) this.storeToken(c, name)
+    for (const name of names) this.storeToken(c, name)
     c.updatedAt = Date.now()
     this.saveCanvasLater(c)
     return true
@@ -2130,167 +2045,115 @@ class Store {
 
   createFrame(
     canvasId: string,
-    input: {
-      /** the id to make it under; a fresh one by default */
-      id?: string
-      name: string
-      pageId?: string
-      x?: number
-      y?: number
-      width?: number
-      height?: number
-      html?: string
-      demo?: boolean
-      hidden?: boolean
-      locked?: boolean
-      /** where it stacks (undo brings a deleted frame back to its place);
-       *  in front of everything on the page when unset */
-      z?: number
-      rotation?: number
-    },
+    /** `id`: a fresh one by default. `z`: undo brings a deleted frame back to its place in the
+     *  stack; in front of everything on the page when unset */
+    { html = '', ...input }: NewFrameFields & { id?: string },
     by: string,
   ): Frame | undefined {
     const c = this.getCanvas(canvasId)
     if (!c) return undefined
-    /* an id given is never one a frame has already: nothing is overwritten */
-    if (input.id !== undefined && this.frameIndex.has(input.id)) return undefined
-    const pageId = input.pageId ?? canvasPages(c)[0]!.id
-    if (!canvasPages(c).some((page) => page.id === pageId)) return undefined
-    const now = Date.now()
-    const { x, y, z } = placeNewFrame(input, pageFrames(c, pageId), now)
-    const frame: Frame = {
-      id: input.id ?? nanoid(10),
-      canvasId,
-      pageId,
-      name: input.name,
-      x,
-      y,
-      width: input.width ?? 640,
-      height: input.height ?? 480,
-      html: input.html ?? '',
-      createdAt: now,
-      updatedAt: now,
-      updatedBy: by,
-      z,
-    }
-    if (input.demo) frame.demo = true
-    if (input.hidden) frame.hidden = true
-    if (input.locked) frame.locked = true
-    if (input.rotation) frame.rotation = input.rotation
-    requireBoundary('store.createFrame')
-    requireFeeder(canvasId, 'store.createFrame')
-    c.frames.push(frame)
-    c.frames.sort(byStack)
-    this.frameIndex.set(frame.id, canvasId)
-    recordUndo(() => {
-      const at = c.frames.indexOf(frame)
-      if (at !== -1) c.frames.splice(at, 1)
-      if (this.frameIndex.get(frame.id) === canvasId) this.frameIndex.delete(frame.id)
-    })
-    this.touchCanvas(c, now)
-    this.saveFrameLater(frame, true)
-    this.saveCanvasLater(c)
-    return frame
+    const pages = canvasPages(c)
+    const { id = nanoid(10), pageId = pages[0]!.id } = input
+    if (!pages.some((page) => page.id === pageId)) return undefined
+    const fields = newFrameFields(input, { id, canvasId, pageId }, pageFrames(c, pageId), by, Date.now())
+    return this.insertFrame(fields, html)
   }
 
-  /** canvas-actors: a frame its canvas's actor made, taken into memory as the actor committed
-   *  it (place, stack, stamps and all): the feeder of an actor canvas only
-   *  (server/canvas/actor/actorHost.ts). Its row (no HTML) is kept like any other. */
-  adoptFrame(canvasId: string, made: Frame): Frame | undefined {
+  /** Take in a new frame as a command made it, here or in the canvas's actor: place, stack,
+   *  stamps and all. Without `html` its document is not known here, and is read with its page.
+   *  An id a frame has already is refused: nothing is overwritten. */
+  insertFrame(fields: FrameFields, html: string | undefined): Frame | undefined {
+    const { id, canvasId, updatedAt } = fields
     const c = this.getCanvas(canvasId)
-    if (!c || this.frameIndex.has(made.id)) return undefined
-    requireBoundary('store.adoptFrame')
-    requireFeeder(canvasId, 'store.adoptFrame')
-    const frame: Frame = { ...made, canvasId }
+    if (!c || this.frameIndex.has(id)) return undefined
+    requireBoundary('store.insertFrame')
+    requireFeeder(canvasId, 'store.insertFrame')
+    const frame: Frame = { ...fields, html: html ?? '' }
+    if (html === undefined) unloadHtml(frame)
     c.frames.push(frame)
     c.frames.sort(byStack)
-    this.frameIndex.set(frame.id, canvasId)
+    this.frameIndex.set(id, canvasId)
     recordUndo(() => {
       const at = c.frames.indexOf(frame)
       if (at !== -1) c.frames.splice(at, 1)
-      if (this.frameIndex.get(frame.id) === canvasId) this.frameIndex.delete(frame.id)
+      if (this.frameIndex.get(id) === canvasId) this.frameIndex.delete(id)
     })
-    this.touchCanvas(c, frame.updatedAt)
+    this.touchCanvas(c, updatedAt)
     this.saveFrameLater(frame, true)
     this.saveCanvasLater(c)
     return frame
   }
 
-  updateFrame(
-    frameId: string,
-    patch: Partial<
-      Pick<
-        Frame,
-        | 'name'
-        | 'pageId'
-        | 'x'
-        | 'y'
-        | 'width'
-        | 'height'
-        | 'html'
-        | 'hidden'
-        | 'locked'
-        | 'z'
-        | 'rotation'
-        | 'approval'
-      >
-    >,
-    by: string,
-    opts: {
-      /** the html change only marks elements up (a `data-doop-id` stamp):
-       *  nothing a reviewer signed off on moved, so sign-off stands */
-      annotation?: boolean
-      /** Take the committed stamp. A server property edit also stored the complete row, which no undo takes back. */
-      adopted?: { updatedAt: number; stored?: boolean }
-      /** The HTML says what it said (server/canvas/frames/contentVersion.ts): a commit that left it alone, an id for a text someone
-       *  opens. Without it, a commit whose patch names no HTML (it is not in memory) counts as having changed it. */
-      sameContent?: boolean
-      /** who is writing, as they know their own writes (`authorOf`, server/canvas/frames/contentVersion.ts) */
-      author?: string
-    } = {},
-  ): Frame | undefined {
-    const frame = this.getFrame(frameId)
-    if (!frame) return undefined
-    if (
-      patch.pageId !== undefined &&
-      !canvasPages(this.canvases.get(frame.canvasId)!).some((p) => p.id === patch.pageId)
-    )
-      return undefined
-    const designChanged = !opts.annotation && isDesignChange(patch, frame)
+  /** A frame's fields after a write of `patch`, by the rules every host keeps
+   *  (shared/frameFields.ts), at a version past every one it was at, undone ones too; undefined
+   *  where it moves to a page the canvas does not have. Nothing is written: `keepFrame` does
+   *  that. */
+  fieldsAfter(frame: Frame, { html, ...changes }: FramePatch, by: string): FrameFields | undefined {
     const c = this.canvases.get(frame.canvasId)!
-    requireBoundary('store.updateFrame')
+    const { pageId, width, height } = changes
+    if (pageId !== undefined && !canvasPages(c).some((page) => page.id === pageId)) return undefined
+    const placed = { pageFrames: (id: string) => pageFrames(c, id) }
+    const before = { ...frameFields(frame), updatedAt: contentOf(frame).last }
+    const designChanged = isDesignChange({ html, width, height }, frame)
+    return fieldsAfter(placed, before, changes, by, Date.now, designChanged)
+  }
+
+  /** `author`: who is writing, as they know their own writes (`authorOf`, server/canvas/frames/contentVersion.ts). */
+  updateFrame(frameId: string, patch: FramePatch, by: string, { author }: { author?: string } = {}): Frame | undefined {
+    const { html } = patch
+    const frame = this.getFrame(frameId)
+    const fields = frame && this.fieldsAfter(frame, patch, by)
+    const changedBy = html === undefined ? null : { writer: by, author }
+    return fields && this.keepFrame(frame, fields, { html, changedBy })
+  }
+
+  /** Keep a frame as a command left it, here or in the canvas's actor: its fields whole, and
+   *  its document where the command wrote one. Its version only ever goes up, past one that was
+   *  undone too: no version stands for two documents (server/canvas/frames/contentVersion.ts). */
+  keepFrame(
+    frame: Frame,
+    fields: FrameFields,
+    {
+      html,
+      annotation = false,
+      committed = false,
+      stored = false,
+      changedBy = html === undefined ? null : { writer: fields.updatedBy },
+    }: {
+      html?: string
+      /** nobody edited the design (`annotatedFields`): the canvas is no more recent for it */
+      annotation?: boolean
+      /** the canvas's actor has it, at the version `fields` say */
+      committed?: boolean
+      /** its row is written already, at that version, and no undo takes it back */
+      stored?: boolean
+      /** who changed what the frame's HTML says; null where it says what it said */
+      changedBy?: ContentWriter | null
+    } = {},
+  ): Frame {
+    const c = this.canvases.get(frame.canvasId)!
+    requireBoundary('store.keepFrame')
     checkPropertyCommit(frame.canvasId)
-    requireFeeder(frame.canvasId, 'store.updateFrame')
+    requireFeeder(frame.canvasId, 'store.keepFrame')
     const content = contentOf(frame)
-    /* a frame moved to another page lands in front there, as Figma does */
-    if (patch.pageId !== undefined && patch.pageId !== frame.pageId && patch.z === undefined)
-      patch = { ...patch, z: pageMoveZ(pageFrames(c, patch.pageId), frame.z) }
-    const takeBack = rememberFields(frame, [...Object.keys(patch), 'approval', 'updatedAt', 'updatedBy'])
-    if (patch.html !== undefined) forgetView(frame)
-    Object.assign(frame, patch)
-    if (patch.z !== undefined) c.frames.sort(byStack)
-    // All writers (including streams, sync and restores) invalidate sign-off.
-    if (designChanged && frame.approval) frame.approval = approvalAfterDesignChange(frame.approval)
-    // Also serves as the optimistic-save version, including writes in the same millisecond.
-    // An annotation moves the version a step and leaves the author: nobody edited the design.
-    frame.updatedAt = opts.adopted
-      ? nextVersion(opts.adopted.updatedAt, frame.updatedAt)
-      : opts.annotation
-        ? annotationVersion(content.last)
-        : nextVersion(Date.now(), content.last)
-    if (!opts.annotation) frame.updatedBy = by
-    const contentChanged = !opts.sameContent && (patch.html !== undefined || !!opts.adopted)
-    noteContent(frame, content, contentChanged ? { writer: by, author: opts.author } : undefined)
-    const { updatedAt: stamp, rendered } = frame
-    if (!opts.adopted?.stored)
+    const stamp = nextVersion(fields.updatedAt, committed || stored ? frame.updatedAt : content.last)
+    const next = { ...unsetFields(frame), ...fields, updatedAt: stamp }
+    const restacked = next.z !== frame.z
+    const takeBack = rememberFields(frame, [...Object.keys(next), ...(html === undefined ? [] : ['html'])])
+    Object.assign(frame, next)
+    if (html !== undefined) setHtml(frame, html)
+    if (restacked) c.frames.sort(byStack)
+    noteContent(frame, content, changedBy ?? undefined)
+    const { rendered } = frame
+    if (!stored)
       recordUndo(({ yielded, repair }) => {
         if (this.getFrame(frame.id) !== frame) return
         /* by someone else, while this one awaited: the room heard of this change with theirs */
         const writtenSince = frame.updatedAt !== stamp || frame.rendered !== rendered
         const shown = contentOf(frame)
-        if (patch.html !== undefined) forgetView(frame)
+        if (html !== undefined) forgetView(frame)
         takeBack()
-        if (patch.z !== undefined) c.frames.sort(byStack)
+        if (restacked) c.frames.sort(byStack)
         if (writtenSince) frame.updatedAt = nextVersion(Date.now(), shown.last)
         noteUndone(frame, shown, content, stamp)
         /* a write already on its debounce may have stored this frame while the operation
@@ -2305,9 +2168,8 @@ class Store {
           broadcast(frame.canvasId, { type: 'frame:updated', frame, actor })
         })
       })
-    /* an annotation changed nothing anyone sees: the canvas is no more recent for it */
-    if (!opts.annotation) this.touchCanvas(c, stamp)
-    if (!opts.adopted?.stored) this.saveFrameLater(frame) // debounced: streaming appends land as one write per burst
+    if (!annotation) this.touchCanvas(c, stamp)
+    if (!stored) this.saveFrameLater(frame) // debounced: streaming appends land as one write per burst
     this.saveCanvasLater(c)
     return frame
   }

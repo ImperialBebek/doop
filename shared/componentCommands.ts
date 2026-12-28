@@ -735,14 +735,9 @@ function missingNested(store: ComponentCommandStore, def: ComponentDef): string[
  * rest go on, as create_components always made them. A <doop-use> naming nothing renders as
  * nothing: saved, the entry would lose that part for good, so it is refused (undone with its
  * unit) and can be sent again once that one exists. Anything but a `ComponentError` (the work
- * budget above all) rejects the whole command. `after` runs right after each entry is made,
- * before the next (what create_components read there).
+ * budget above all) rejects the whole command.
  */
-export function createComponentsIn<T extends CreatedEntry>(
-  store: ComponentCommandStore,
-  entries: readonly CreateFromHtml[],
-  after: (made: Extract<CreatedEntry, { ok: true }>, entry: CreateFromHtml) => T = (made) => made as T,
-): (T | Extract<CreatedEntry, { ok: false }>)[] {
+export function createComponentsIn(store: ComponentCommandStore, entries: readonly CreateFromHtml[]): CreatedEntry[] {
   /* A Community selection is one edit. A refused parent must not strand its children. */
   if (entries[0]?.community)
     return store.unit(() =>
@@ -762,7 +757,7 @@ export function createComponentsIn<T extends CreatedEntry>(
             ].includes(issue.code),
           )
         if (issue) fail(`Could not copy “${made.component.name}”. ${issue.message}`)
-        return after({ ok: true, ...made }, entry)
+        return { ok: true, ...made }
       }),
     )
   const refused: string[] = []
@@ -777,7 +772,7 @@ export function createComponentsIn<T extends CreatedEntry>(
           )
         return created
       })
-      return after({ ok: true, component: made.component, inferred: made.inferred }, entry)
+      return { ok: true, ...made }
     } catch (error) {
       if (!(error instanceof ComponentError || error instanceof WriteRefusedError)) throw error
       refused.push(entry.name)

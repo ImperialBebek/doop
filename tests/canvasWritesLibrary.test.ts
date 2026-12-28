@@ -207,7 +207,7 @@ describe('the workspace library through the canvas write entry', () => {
       { name: 'Hero', html: '<main><doop-use component="Chip"></doop-use></main>' },
       user,
     )!
-    await Promise.resolve()
+    await new Promise((resolve) => setImmediate(resolve))
     refused.mockRestore()
     expect(String(logged.mock.calls[0]?.[0])).toContain('could not carry the tokens')
     expect(store.getFrame(second.id)?.html).toContain('data-doop-instance')

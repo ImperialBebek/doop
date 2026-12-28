@@ -2,6 +2,7 @@ import { syncMarkerIn } from './syncMarker.ts'
 import { isCanvasElementHtml } from '../../../shared/canvasPreview.ts'
 import { instanceCounts } from '../../../shared/componentCommands.ts'
 import type { ComponentDef } from '../../../shared/components.ts'
+import { normalizeFrameFields, type FrameFields } from '../../../shared/frameFields.ts'
 import type { SourceHtml } from '../../../shared/frameHtml.ts'
 import type { FrameMap } from '../../../shared/frameMap.ts'
 import { RenderCache } from '../../../shared/renderCache.ts'
@@ -287,6 +288,12 @@ export function frameMeta(frame: WireFrame): WireFrame {
     if (key !== 'html' && 'value' in descriptor) meta[key] = descriptor.value
   }
   return meta as WireFrame
+}
+
+/** A frame's fields as the shared commands read them. Never reads the html, loaded or not. */
+export function frameFields(frame: Frame): FrameFields {
+  const { rendered: _rendered, ...fields } = frameMeta(frame)
+  return normalizeFrameFields(fields)
 }
 
 /** The frame carries its html: a loaded frame, or a copy made with it. */

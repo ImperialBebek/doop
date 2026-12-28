@@ -15,7 +15,6 @@ import {
   type DesignToken,
   type TokenEdit,
   type TokenResult,
-  type TokenType,
 } from './designTokens.ts'
 import {
   InvalidCommandError,
@@ -28,16 +27,17 @@ import { sameSource, storedForm } from './frameCompose.ts'
 import { usesFamily } from './fonts.ts'
 import { bumpRevision } from './framePipeline.ts'
 import { INSTANCE_MARK } from './frameWake.ts'
+import { TokenDraft, type TokenWrite } from './tokenState.ts'
 import { WEB_FONTS } from './webFonts.ts'
 import { DOOP_ATTR } from './doopAttrs.ts'
 
 /**
  * The design token commands of the canvas write entry (server/canvas/canvasWrites.ts:
  * `create-tokens`, `set-tokens`, `set-token-themes`), over a store any host that keeps a
- * canvas implements: what each command checks, in which order, what it writes and which
- * frames it restyles. The server's local host runs them (actions.createTokens, setTokens,
- * setTokenThemes, which add the room, activity and the canvas's touch around them), and so
- * does a canvas actor's dry run (`CanvasActor.dryRun`, over actors/actorTokenStore.ts).
+ * canvas implements: what each command checks, in which order, what the canvas's tokens and
+ * themes become (shared/tokenState.ts) and which frames it restyles. The server runs them over
+ * its memory (server/canvas/actions/tokens.ts, which tells the room and the activity feed), a canvas
+ * actor over its rows (actors/actorTokenStore.ts).
  *
  * A token's value is not in a frame where frames are stored lean (it is composed in where
  * the frame is rendered, shared/frameCompose.ts), so a value change writes a frame only when
@@ -65,12 +65,11 @@ export type RenameStep = { rename: TokenRename; marks: readonly MarkAdvance[] }
  *  value included. */
 export type RestyleCause = { renames: readonly RenameStep[] } | { values: readonly string[] }
 
-/** One token as a store upserts it (server/canvas/store.ts `setTokens`): a new one lands at the end
- *  of the canvas's order, an existing one keeps its place unless `order` moves it. */
-export type TokenWrite = Pick<DesignToken, 'name' | 'type' | 'value'> & {
-  themes?: Record<string, string>
-  description?: string
-  order?: number
+/** One pass a token write makes over the canvas's frames: the renames, and what the frames are
+ *  composed from after them. */
+export interface RestylePass {
+  steps: readonly RenameStep[]
+  source: RestyleSource
 }
 
 /** What the token commands read and write of one canvas. Synchronous. */
@@ -79,23 +78,25 @@ export interface TokenStore {
   tokens(): readonly DesignToken[]
   /** the canvas's token themes, in order */
   themes(): readonly string[]
-  setTokens(inputs: TokenWrite[], by: string): void
-  /** a token renamed in place: its order and description ride along */
-  renameToken(name: string, newName: string, by: string): void
-  deleteToken(name: string): void
-  /** the theme list replaced: tokens drop their values under a theme that left */
-  setThemes(themes: string[], by: string): void
-  /** a theme renamed: the list entry and every token's value under it */
-  renameTheme(from: string, to: string, by: string): void
+  /** keep these in place of the canvas's (shared/tokenState.ts `tokenChanges`: what that writes) */
+  keepTokens(tokens: readonly DesignToken[], themes: readonly string[]): void
   /** every definition the canvas has, deleted ones too, as it stands now */
   components(): readonly ComponentDef[]
   /** keep this definition in place of the one with its id (a new revision: `bumpRevision`),
    *  setting its `renderRev` as every save does (shared/components.ts `markRenderRev`) */
   saveComponent(def: ComponentDef): void
-  /** Rewrite every frame whose source the canvas's tokens (and, on a rename, the renames and
-   *  the instance marks they moved) change, as an annotation (`restyledHtml`); how many it rewrote.
-   *  A host skips the frames the cause cannot change (`restylesNoFrame`, `mayRestyle`). */
-  restyleFrames(cause: RestyleCause): number
+  /** what the canvas's frames are composed from, as it stands now */
+  restyleSource(): RestyleSource
+  /** a pass over the canvas's frames begins: their ids */
+  framesFor(pass: RestylePass): readonly string[]
+  /** a frame being streamed into takes the change, and any rename, when its stream closes
+   *  (shared/streamCommands.ts `deferRename`); whether it is one */
+  deferRename(frameId: string, renames: readonly TokenRename[]): boolean
+  /** the frame's HTML after the pass, null where the pass leaves it (`restyledFrame`) */
+  htmlAfter(frameId: string, pass: RestylePass): string | null
+  /** keep the frame's new HTML as an annotation: its author and its sign-off stand, and no
+   *  version is filed */
+  annotateFrame(frameId: string, html: string): void
 }
 
 /** The token commands as a host takes them; `by` is the writer's name. Entries arrive as an
@@ -105,18 +106,17 @@ export type TokenCommand =
   | { type: 'set-tokens'; edits: TokenEdit[]; by: string }
   | { type: 'set-token-themes'; themes: unknown; renames?: unknown; by: string }
 
-/** What a create or set batch came to: one result per entry, errors in-band, whether any
- *  entry landed (so the canvas was written), and how many frames were restyled. */
-export interface TokenBatch {
+/** What a create or set batch came to: one result per entry, errors in-band, and how many
+ *  frames were restyled. */
+interface TokenBatch {
   results: TokenResult[]
-  touched: boolean
   restyled: number
 }
 
 /** What a theme list came to: the list as kept, whether anything changed, and how many
  *  frames were restyled. */
-export interface ThemesOutcome {
-  themes: string[]
+interface ThemesOutcome {
+  themes: readonly string[]
   changed: boolean
   restyled: number
 }
@@ -232,6 +232,12 @@ export function restyledHtml(html: string, renames: readonly RenameStep[], sourc
   return sameSource(next, html, components, leanFrames) ? null : next
 }
 
+/** A frame's HTML (as memory holds it) after a pass, or null where the pass leaves it. */
+export function restyledFrame(html: string, { steps, source }: RestylePass): string | null {
+  const renames = steps.map((step) => step.rename)
+  return mayRestyle(html, renames, source.supplies) ? restyledHtml(html, steps, source) : null
+}
+
 /** What in a frame's text anything `restyledHtml` composes in or strips out is keyed on:
  *  a token reference, a component reference, placeholder, instance or main (whose stylesheet
  *  names tokens and families), and the blocks the canvas supplies (component stylesheets and
@@ -307,6 +313,23 @@ function familyWords(family: string): string {
   return family.trim().toLowerCase().split(/\s+/).join(' ')
 }
 
+/** Rewrite every frame whose source the change moves; how many it rewrote. */
+function restyleFrames(store: TokenStore, cause: RestyleCause): number {
+  const source = store.restyleSource()
+  if (restylesNoFrame(cause, source.supplies, source.leanFrames)) return 0
+  const pass: RestylePass = { steps: 'renames' in cause ? cause.renames : [], source }
+  const renames = pass.steps.map((step) => step.rename)
+  let rewritten = 0
+  for (const frameId of store.framesFor(pass)) {
+    if (store.deferRename(frameId, renames)) continue
+    const html = store.htmlAfter(frameId, pass)
+    if (html === null) continue
+    store.annotateFrame(frameId, html)
+    rewritten++
+  }
+  return rewritten
+}
+
 /* ------------------------------------------------------------------ */
 /* Checks                                                              */
 /* ------------------------------------------------------------------ */
@@ -368,12 +391,12 @@ function cleanThemes(
 }
 
 /** Declare any theme a token names that the canvas does not have yet. */
-function declareThemes(store: TokenStore, themes: Record<string, string>, by: string): string | null {
-  const known = store.themes()
+function declareThemes(draft: TokenDraft, themes: Record<string, string>): string | null {
+  const known = draft.themes
   const fresh = Object.keys(themes).filter((theme) => !known.includes(theme))
   if (!fresh.length) return null
   if (known.length + fresh.length > MAX_TOKEN_THEMES) return `a canvas has at most ${MAX_TOKEN_THEMES} token themes`
-  store.setThemes([...known, ...fresh], by)
+  draft.setThemes([...known, ...fresh])
   return null
 }
 
@@ -388,13 +411,17 @@ function cleanDescription(value: unknown): string | undefined | null {
 /* The commands                                                        */
 /* ------------------------------------------------------------------ */
 
+const draftOf = (store: TokenStore, by: string, now: number) =>
+  new TokenDraft({ tokens: store.tokens(), themes: store.themes() }, by, now)
+
 /** Add tokens; one result per entry, errors in-band so a batch with one bad entry still
  *  lands the rest. Frames that already name a new token (a recreate, an agent that wrote
  *  `var()` first) are restyled. */
-export function createTokensIn(store: TokenStore, inputs: readonly unknown[], by: string): TokenBatch {
+export function createTokensIn(store: TokenStore, inputs: readonly unknown[], by: string, now: number): TokenBatch {
   const results: TokenResult[] = []
-  const accepted: TokenWrite[] = []
-  const pending: DesignToken[] = [...store.tokens()]
+  const draft = draftOf(store, by, now)
+  /* every value this batch sets, each theme's included: what a font could come from */
+  const written: string[] = []
   for (const raw of inputs) {
     const input = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {}
     const name = normalizeTokenName(input.name)
@@ -416,11 +443,11 @@ export function createTokensIn(store: TokenStore, inputs: readonly unknown[], by
       results.push(tokenError(name, `description must be text under ${MAX_TOKEN_DESCRIPTION} characters`))
       continue
     }
-    if (pending.some((t) => t.name === name)) {
+    if (draft.tokens.some((t) => t.name === name)) {
       results.push(tokenError(name, 'a token with this name already exists — change it with set_tokens'))
       continue
     }
-    if (pending.length >= MAX_TOKENS) {
+    if (draft.tokens.length >= MAX_TOKENS) {
       results.push(tokenError(name, `this canvas already has ${MAX_TOKENS} tokens`))
       continue
     }
@@ -430,42 +457,38 @@ export function createTokensIn(store: TokenStore, inputs: readonly unknown[], by
       continue
     }
     const themes = cleaned?.themes ?? {}
-    const problem = valueProblem(pending, name, value, themes)
+    const problem = valueProblem(draft.tokens, name, value, themes)
     if (problem) {
       results.push(tokenError(name, problem))
       continue
     }
-    const declared = declareThemes(store, themes, by)
+    const declared = declareThemes(draft, themes)
     if (declared) {
       results.push(tokenError(name, declared))
       continue
     }
-    const type: TokenType = input.type
-    pending.push({ name, type, value, order: pending.length + 1, updatedAt: 0, updatedBy: '' })
-    accepted.push({
-      name,
-      type,
-      value,
-      ...(Object.keys(themes).length ? { themes } : {}),
-      ...(description ? { description } : {}),
-    })
+    const token = { name, type: input.type, value, themes, description }
+    draft.set([token])
+    written.push(...valuesOf(token))
     results.push({ name, result: 'created' })
   }
-  if (!accepted.length) return { results, touched: false, restyled: 0 }
-  store.setTokens(accepted, by)
-  return { results, touched: true, restyled: store.restyleFrames({ values: accepted.flatMap(valuesOf) }) }
+  if (!results.some(landed)) return { results, restyled: 0 }
+  store.keepTokens(draft.tokens, draft.themes)
+  return { results, restyled: restyleFrames(store, { values: written }) }
 }
+
+/** Did this entry of a batch write anything? */
+const landed = ({ result }: TokenResult) => result !== 'error'
 
 /** Change, rename or delete tokens by name, in order; one result per entry. Every frame
  *  naming a renamed token is rewritten, and every frame restyled, before this returns. */
-export function setTokensIn(store: TokenStore, edits: readonly TokenEdit[], by: string): TokenBatch {
+function setTokensIn(store: TokenStore, edits: readonly TokenEdit[], by: string, now: number): TokenBatch {
   const results: TokenResult[] = []
+  const draft = draftOf(store, by, now)
   const renames: TokenRename[] = []
-  /* every value this batch sets, each theme's included: what a font could come from */
   const written: string[] = []
-  let touched = 0
   for (const edit of edits) {
-    const tokens = store.tokens()
+    const { tokens } = draft
     const name = normalizeTokenName(edit.name)
     const token = tokens.find((t) => t.name === name)
     if (!token) {
@@ -480,9 +503,8 @@ export function setTokensIn(store: TokenStore, edits: readonly TokenEdit[], by: 
         results.push(tokenError(name, `${dependant.name} aliases it — change that token first`))
         continue
       }
-      store.deleteToken(name)
+      draft.delete(name)
       results.push({ name, result: 'deleted' })
-      touched++
       continue
     }
     const type = edit.type === undefined ? token.type : edit.type
@@ -525,16 +547,16 @@ export function setTokensIn(store: TokenStore, edits: readonly TokenEdit[], by: 
         continue
       }
     }
-    const declared = declareThemes(store, themes, by)
+    const declared = declareThemes(draft, themes)
     if (declared) {
       results.push(tokenError(name, declared))
       continue
     }
     if (newName !== name) {
-      store.renameToken(name, newName, by)
+      draft.rename(name, newName)
       /* every var() reference to the old name in another token's values
          follows it, whole-value aliases and references inside expressions alike */
-      const referencing = tokenReaders(store.tokens(), name).map((t) => ({
+      const referencing = tokenReaders(draft.tokens, name).map((t) => ({
         name: t.name,
         type: t.type,
         value: renameTokenRefs(t.value, name, newName),
@@ -543,47 +565,48 @@ export function setTokensIn(store: TokenStore, edits: readonly TokenEdit[], by: 
         ),
         description: t.description,
       }))
-      if (referencing.length) store.setTokens(referencing, by)
+      draft.set(referencing)
       written.push(...referencing.flatMap(valuesOf))
       renames.push({ kind: 'token', from: name, to: newName })
     }
-    store.setTokens(
-      [
-        {
-          name: newName,
-          type,
-          value,
-          themes,
-          description: description === undefined ? token.description : description,
-          ...(typeof edit.order === 'number' && Number.isFinite(edit.order) ? { order: edit.order } : {}),
-        },
-      ],
-      by,
-    )
+    draft.set([
+      {
+        name: newName,
+        type,
+        value,
+        themes,
+        description: description === undefined ? token.description : description,
+        ...(typeof edit.order === 'number' && Number.isFinite(edit.order) ? { order: edit.order } : {}),
+      },
+    ])
     written.push(...valuesOf({ value, themes }))
     results.push({ name: newName, result: 'updated' })
-    touched++
   }
-  if (!touched) return { results, touched: false, restyled: 0 }
-  if (!renames.length) return { results, touched: true, restyled: store.restyleFrames({ values: written }) }
+  if (!results.some(landed)) return { results, restyled: 0 }
+  store.keepTokens(draft.tokens, draft.themes)
+  if (!renames.length) return { results, restyled: restyleFrames(store, { values: written }) }
   /* every rename of the batch in one pass over the frames, however many there are; it composes
      each frame with the tokens as the batch leaves them, so the values it set need no pass of
      their own (a frame it could change by a value it reads too: `mayRestyle` with renames is
      never narrower than without) */
   const steps = renames.map((rename) => ({ rename, marks: renameInComponents(store, rename, by) }))
-  return { results, touched: true, restyled: store.restyleFrames({ renames: steps }) }
+  return { results, restyled: restyleFrames(store, { renames: steps }) }
 }
 
 /** Replace the canvas's token themes (order included), after renaming those in `renames`: a
  *  theme that leaves takes its values with it, and every frame is restyled. Throws
- *  `TokenThemesError` on a bad list, before anything is written. */
-export function setTokenThemesIn(store: TokenStore, themes: unknown, renames: unknown, by: string): ThemesOutcome {
+ *  `TokenThemesError` on a bad list: every check is against the draft, before anything is written. */
+function setTokenThemesIn(
+  store: TokenStore,
+  themes: unknown,
+  renames: unknown,
+  by: string,
+  now: number,
+): ThemesOutcome {
   if (!Array.isArray(themes)) throw new TokenThemesError('themes must be an array of names')
   if (!Array.isArray(renames)) throw new TokenThemesError('renames must be an array of { from, to }')
-  /* every check runs against a simulated list before anything is written,
-     so a bad request changes nothing */
-  let simulated = [...store.themes()]
-  const moves: { from: string; to: string }[] = []
+  const draft = draftOf(store, by, now)
+  const moves: TokenRename[] = []
   for (const raw of renames as unknown[]) {
     const entry = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {}
     const from = typeof entry.from === 'string' ? entry.from.trim().toLowerCase() : ''
@@ -591,10 +614,10 @@ export function setTokenThemesIn(store: TokenStore, themes: unknown, renames: un
     if (!isThemeName(to))
       throw new TokenThemesError(`invalid theme name “${String(entry.to)}” — use a lowercase slug like "dark"`)
     if (from === to) continue
-    if (!simulated.includes(from)) throw new TokenThemesError(`no theme named “${from}”`)
-    if (simulated.includes(to)) throw new TokenThemesError(`a theme named “${to}” already exists`)
-    simulated = simulated.map((theme) => (theme === from ? to : theme))
-    moves.push({ from, to })
+    if (!draft.themes.includes(from)) throw new TokenThemesError(`no theme named “${from}”`)
+    if (draft.themes.includes(to)) throw new TokenThemesError(`a theme named “${to}” already exists`)
+    draft.renameTheme(from, to)
+    moves.push({ kind: 'theme', from, to })
   }
   const names: string[] = []
   for (const raw of themes as unknown[]) {
@@ -605,18 +628,20 @@ export function setTokenThemesIn(store: TokenStore, themes: unknown, renames: un
   }
   if (names.length > MAX_TOKEN_THEMES)
     throw new TokenThemesError(`a canvas has at most ${MAX_TOKEN_THEMES} token themes`)
-  const same = simulated.length === names.length && simulated.every((theme, i) => theme === names[i])
+  const same = draft.themes.length === names.length && draft.themes.every((theme, i) => theme === names[i])
   if (same && !moves.length) return { themes: names, changed: false, restyled: 0 }
 
-  const steps = moves.map((move) => {
-    store.renameTheme(move.from, move.to, by)
-    const rename: TokenRename = { kind: 'theme', ...move }
-    return { rename, marks: renameInComponents(store, rename, by) }
-  })
-  const renamed = steps.length ? store.restyleFrames({ renames: steps }) : 0
-  if (!same) store.setThemes(names, by)
+  let restyled = 0
+  if (moves.length) {
+    store.keepTokens(draft.tokens, draft.themes)
+    const steps = moves.map((rename) => ({ rename, marks: renameInComponents(store, rename, by) }))
+    restyled += restyleFrames(store, { renames: steps })
+  }
+  draft.setThemes(names)
+  store.keepTokens(draft.tokens, draft.themes)
   /* a theme that leaves takes values out of the token block, and nothing else changes */
-  return { themes: names, changed: true, restyled: renamed + store.restyleFrames({ values: [] }) }
+  restyled += restyleFrames(store, { values: [] })
+  return { themes: names, changed: true, restyled }
 }
 
 /** What a token command came to. */
@@ -626,20 +651,15 @@ export type TokenCommandOutcome =
   /** the theme list was refused, nothing written */
   | { ok: false; themes: string }
 
-/** Run a token command over a store, as the server's actions run it. The command is one
- *  already checked (`checkTokenCommand`) where it arrived. Nothing is rolled back here:
- *  whoever runs it runs it in a transaction. */
+/** Run a token command over a store. The command is one already checked (`checkTokenCommand`)
+ *  where it arrived. Nothing is rolled back here: whoever runs it runs it in a transaction. */
 export function runTokenCommand(store: TokenStore, command: TokenCommand): TokenCommandOutcome {
-  if (command.type === 'create-tokens')
-    return { ok: true, type: command.type, ...createTokensIn(store, command.tokens, command.by) }
-  if (command.type === 'set-tokens')
-    return { ok: true, type: command.type, ...setTokensIn(store, command.edits, command.by) }
+  const { type, by } = command
+  const now = Date.now()
+  if (type === 'create-tokens') return { ok: true, type, ...createTokensIn(store, command.tokens, by, now) }
+  if (type === 'set-tokens') return { ok: true, type, ...setTokensIn(store, command.edits, by, now) }
   try {
-    return {
-      ok: true,
-      type: command.type,
-      ...setTokenThemesIn(store, command.themes, command.renames ?? [], command.by),
-    }
+    return { ok: true, type, ...setTokenThemesIn(store, command.themes, command.renames ?? [], by, now) }
   } catch (error) {
     if (error instanceof TokenThemesError) return { ok: false, themes: error.message }
     throw error

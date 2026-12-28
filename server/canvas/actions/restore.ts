@@ -3,6 +3,7 @@ import { store } from '../store.ts'
 import { htmlLoaded } from '../frames/frameHtml.ts'
 import { keepFrameMap } from '../frames/frameMaps.ts'
 import type { Actor, Frame, FrameVersion } from '../../../shared/types.ts'
+import { keepWrite, type FrameWrite } from './annotate.ts'
 import { broadcast, logActivity } from './effects.ts'
 import { recordFrameWork } from './tasks.ts'
 import { priorStateWithout, priorState, noteHtmlChange, agentWroteFrame } from './versions.ts'
@@ -15,20 +16,13 @@ import { finishStream } from './streams.ts'
 /** canvas-actors: a frame of an actor canvas put back to one of its versions by its actor,
  *  filed as `restoreFrameVersion` files its own: any live stream or playback ends, the design
  *  replaced is filed as a version, and the room and the activity feed hear it. */
-export function adoptRestoredVersion(
-  frameId: string,
-  patch: Parameters<typeof store.updateFrame>[1],
-  updatedAt: number,
-  actor: Actor,
-  savedBy: string,
-): Frame | undefined {
-  const before = store.getFrame(frameId)
-  if (!before) return undefined
-  const prior = htmlLoaded(before) ? priorState(before) : priorStateWithout(before)
-  finishStream(frameId, false)
-  finishReveal(frameId)
-  const frame = store.updateFrame(frameId, patch, actor.name, { adopted: { updatedAt } })
+export function adoptRestoredVersion(write: FrameWrite, actor: Actor, savedBy: string): Frame | undefined {
+  const frame = store.getFrame(write.fields.id)
   if (!frame) return undefined
+  const prior = htmlLoaded(frame) ? priorState(frame) : priorStateWithout(frame)
+  finishStream(frame.id, false)
+  finishReveal(frame.id)
+  keepWrite(frame, write, { writer: actor.name })
   noteHtmlChange(prior, actor, 'replace')
   broadcast(frame.canvasId, { type: 'frame:updated', frame, actor })
   logActivity(frame.canvasId, actor, `restored “${frame.name}” to an earlier version by ${savedBy}`, frame.id)

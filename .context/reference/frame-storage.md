@@ -134,7 +134,7 @@ page: [INDEX.md](INDEX.md).
   nothing is backfilled: such a frame goes lean on its own next write. Font faces, the hosted-font
   link, `data-doop-detached-css` and a hollow component's stylesheet stay in the frame. Writes
   prepare the composed document as before (the font scan reads it) and store `storedHtml` of it.
-  A token value change (`restyleTokenFrames`) and a revision of a component's rules alone
+  A token value change (`restyledHtml`, `shared/tokenCommands.ts`) and a revision of a component's rules alone
   (`propagateIntoFrame`; an instance's `data-doop-rev` is its component's `renderRev`, which such
   a revision leaves alone, see Components in [components-and-tokens.md](components-and-tokens.md)) write a frame only when its source changes.
   A token write that renames nothing reads no frame at all unless its values (or the values they alias) name a

@@ -2,7 +2,8 @@ import { isDeepStrictEqual } from 'node:util'
 import { markRenderRev, type ComponentDef } from '../../../shared/components.ts'
 import type { CanvasSupplies } from '../../../shared/frameCommands.ts'
 import type { Canvas, Frame } from '../../../shared/types.ts'
-import { restylesNoFrame, runTokenCommand, type TokenCommand } from '../../../shared/tokenCommands.ts'
+import { runTokenCommand, type RestylePass, type TokenCommand } from '../../../shared/tokenCommands.ts'
+import type { TokenState } from '../../../shared/tokenState.ts'
 import { streamState } from '../actions/playback.ts'
 import { sameDefinitions } from '../actor/actorRender.ts'
 import { requireFeeder } from '../actor/actorWriters.ts'
@@ -10,62 +11,42 @@ import { chunksBySize } from '../../lib/chunks.ts'
 import { canvasSupplies } from '../frames/canvasFaces.ts'
 import { env } from '../../env.ts'
 import { CanvasBusyError } from '../frames/frameChange/change.ts'
-import type { RestylePass } from '../frames/frameChange/restyleFrames.ts'
 import { runJob } from '../frames/frameChange/run.ts'
 import { documentSize, frameSnapshots, readBatchChars, type FrameDocument } from '../frames/frameSnapshot.ts'
 import { WORKER_THRESHOLD } from '../frames/frameThread.ts'
 import { htmlKey, htmlLoaded, loadedHtmlLength } from '../frames/frameHtml.ts'
 import { store } from '../store.ts'
-import { keepThemes, moveTheme, upsertTokens } from './tokenState.ts'
 import { chargeWorkerWork } from '../workBudget.ts'
 
 /** The journal exposes writes immediately. Run the shared command on private data to
  * find what each pass will read, without holding a live mutation across an await. */
 function plan(command: TokenCommand, defs: ComponentDef[], before: CanvasSupplies) {
   const components = [...defs]
-  const tokens = structuredClone([...before.tokens])
-  let themes = [...before.themes]
+  let state: TokenState = before
   const passes: RestylePass[] = []
-  const leanFrames = env.DOOP_LEAN_FRAME_STORAGE
   runTokenCommand(
     {
-      tokens: () => tokens,
-      themes: () => themes,
+      tokens: () => state.tokens,
+      themes: () => state.themes,
+      keepTokens: (tokens, themes) => void (state = { tokens, themes }),
       components: () => components,
-      setTokens: (inputs, by) => upsertTokens(tokens, inputs, by, 0),
-      renameToken(name, newName) {
-        tokens.find((token) => token.name === name)!.name = newName
-      },
-      deleteToken(name) {
-        tokens.splice(
-          tokens.findIndex((token) => token.name === name),
-          1,
-        )
-      },
-      setThemes(names, by) {
-        themes = names
-        keepThemes(tokens, names, by, 0)
-      },
-      renameTheme(from, to, by) {
-        themes = themes.map((theme) => (theme === from ? to : theme))
-        moveTheme(tokens, from, to, by, 0)
-      },
       saveComponent(def) {
         const at = components.findIndex((other) => other.id === def.id)
         markRenderRev(def, components[at])
         components[at] = def
       },
-      restyleFrames(cause) {
-        const supplies = { ...before, tokens, themes }
-        if (!restylesNoFrame(cause, supplies, leanFrames)) {
-          // Non-lean theme changes can restyle once before themes are dropped and again after.
-          passes.push({
-            steps: 'renames' in cause ? cause.renames : [],
-            source: { components: [...components], supplies: structuredClone(supplies), leanFrames },
-          })
-        }
-        return 0
+      restyleSource: () => ({
+        components: [...components],
+        supplies: { ...before, ...state },
+        leanFrames: env.DOOP_LEAN_FRAME_STORAGE,
+      }),
+      framesFor(pass) {
+        passes.push(pass)
+        return []
       },
+      deferRename: () => false,
+      htmlAfter: () => null,
+      annotateFrame: () => {},
     },
     command,
   )
@@ -136,7 +117,7 @@ async function prepared<T>(canvasId: string, command: TokenCommand, commit: (pre
     const canvas = store.getCanvas(canvasId)
     if (!canvas) return commit()
     const defs = [...(canvas.components ?? [])]
-    const supplies = structuredClone(canvasSupplies(canvas))
+    const supplies = canvasSupplies(canvas)
     const stands = () =>
       store.canvasIfLoaded(canvasId) === canvas &&
       sameDefinitions(canvas.components ?? [], defs) &&

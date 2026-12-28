@@ -11,10 +11,10 @@ page: [INDEX.md](INDEX.md).
   time something needs it (a comment, an element link, a text opened to type in, a layer rename, whose undo and redo find the element by it) and kept by agents like every other
   `data-doop-*` attribute. The server stamps (`shared/elementIds.ts`, parse5 by source offset, shared with the canvas actor's dry run,
   so nothing else is re-serialized; `actions.ensureElementId`, exposed as
-  `POST /api/frames/:id/element-id` to the comment role) as an annotation: `store.updateFrame`'s
-  `annotation` option keeps `ready_for_dev` sign-off, and no version or activity line is written.
+  `POST /api/frames/:id/element-id` to the comment role) as an annotation (`server/canvas/actions/annotate.ts`): a
+  `ready_for_dev` sign-off stands, and no version or activity line is written.
   Nor is it an edit: `updatedBy` stays the design's last author and `updatedAt` moves one step past
-  the version before (`annotationVersion` in `shared/frameFields.ts`), not to now, so a save made
+  the version before (`annotatedFields` in `shared/frameFields.ts`), not to now, so a save made
   against the older version is still a conflict, while agents reading `updatedBy`/`updatedAt` for
   who is mid-edit are not told a commenter just edited the frame. Every annotation writer (stamps,
   token and theme renames, component markup written out again) on both hosts files it so.

@@ -1,9 +1,8 @@
-import { isApproved, findFrameStatus, type FrameStatus } from '../../../shared/frameStatuses.ts'
-import { WriteRefusedError } from '../../lib/writeRefusal.ts'
+import { isApproved } from '../../../shared/frameStatuses.ts'
+import { FrameVersionConflict, WriteRefusedError } from '../../lib/writeRefusal.ts'
 import { isDeleted, type ComponentDef } from '../../../shared/components.ts'
 import { ComponentError } from '../../../shared/componentCommands.ts'
-import type { InlineData } from '../../../shared/inlineData.ts'
-import { TokenThemesError } from '../../../shared/tokenCommands.ts'
+import type { TokenCommand, TokenCommandOutcome } from '../../../shared/tokenCommands.ts'
 import type { DesignToken, TokenResult } from '../../../shared/designTokens.ts'
 import type { StreamRecord } from '../../../shared/streamCommands.ts'
 import type { Actor, Frame } from '../../../shared/types.ts'
@@ -19,24 +18,21 @@ import type {
 } from '../../../actors/actor.ts'
 import * as actions from '../actions.ts'
 import type { Filing } from './actorHost.ts'
-import { dryRunOf, libraryDry, withMintedIds, type Known } from './actorDryRun.ts'
+import { dryRunOf, libraryDry, withMintedIds } from './actorDryRun.ts'
 import { asFeeder } from './actorWriters.ts'
-import type { CanvasWrite, ComponentView, LibraryWrite } from '../canvasWrites.ts'
-import { catalogEntry, detachAllInstances, instancesIn, touchedFrames } from '../components/componentActions.ts'
+import type { CanvasWrite, LibraryWrite } from '../canvasWrites.ts'
+import { detachAllInstances, instancesIn } from '../components/componentActions.ts'
 import * as persist from '../../db/persist.ts'
 import { refreshResident } from '../frames/compactResident.ts'
 import { frameMeta, htmlLoaded } from '../frames/frameHtml.ts'
-import { describeInlineData } from '../frames/inlineData.ts'
-import { INLINE_REFUSAL } from '../frames/frameAssets.ts'
 import { libraryDryRunCommand } from '../components/libraryAttachment.ts'
-import { frameMetaError } from '../pageTools.ts'
 import { renderActorFrame, sameDefinitions } from './actorRender.ts'
 import { WORKER_THRESHOLD } from '../frames/frameThread.ts'
 import type { FrameOutcome, FrameTurn } from '../frames/propagation.ts'
-import { componentReuseNotes } from '../components/reuseNotes.ts'
 import { store, type PageCopy, type PageCopyPlan } from '../store.ts'
 import { optional } from '../workBudget.ts'
-import type { LibraryConsumerUpdate } from '../../../shared/api/components.ts'
+import { answerWrite } from '../writeAnswers.ts'
+import { beforeOf, detailsFilingOf, isDetailsWrite, type Before as KnownBefore } from '../writeCommands.ts'
 import { canvasPages } from '../../../shared/pages.ts'
 
 /**
@@ -44,8 +40,9 @@ import { canvasPages } from '../../../shared/pages.ts'
  * canvas write entry on an actor canvas: each command as the actor's `run` takes it (ids
  * minted, a library command's attachment built, a restore's version read, the stream left to
  * the actor's own row), what the server knew before it ran (for the answer and the filing),
- * how the feeder files it, and the answer the local host would have given, read from memory
- * once the feeder applied the commit. A refusal is answered or thrown as the local host does.
+ * how the feeder files it, and what the actor said of it as the local host's own handlers
+ * hand it over, which the caller's answer is made from (server/canvas/writeAnswers.ts) once the
+ * feeder applied the commit.
  *
  * Some commands are not the actor's: the background queue's turns. A
  * propagation turn renders a frame again in memory from the definitions memory holds (the
@@ -62,16 +59,13 @@ import { canvasPages } from '../../../shared/pages.ts'
  * commit reaches the feeder: the reply, its event standing in for a lost reply, or a re-read.
  */
 
-/** What the server knew before a command ran: what its answer and its filing read. */
-export type Before = {
-  target?: FrameStatus
-  /** the frame the command names, as memory held it (its HTML when loaded) */
-  frame?: Frame
-  html?: string
+/** What the server knew before a command ran, with what only a command of an actor canvas needs. */
+export interface Before extends KnownBefore {
   /** a stream's writer, as the server last held the stream */
   streamActor?: Actor
-  /** a version restore: the version put back */
+  /** a version restore: the version put back, and the document it replaces as memory held it */
   version?: { html: string; width: number; height: number; savedBy: string }
+  html?: string
   replacedByAgent?: boolean
   /** a page copy: what the server planned of it */
   pageCopy?: PageCopyPlan
@@ -146,37 +140,15 @@ export const STREAM_TYPES = new Set<CanvasWrite['type']>(['append-frame-html', '
 export async function prepareForActor(canvasId: string, given: CanvasWrite, seed: string): Promise<Prepared> {
   if (given.type === 'copy-page') return preparePageCopy(canvasId, given)
   let command = withMintedIds(given, seed)
-  const frameId = 'frameId' in command ? command.frameId : undefined
-  const frame = frameId ? store.getFrame(frameId) : undefined
-  const before: Before = {
-    ...(frame ? { frame } : {}),
-    ...(frame && htmlLoaded(frame) ? { html: frame.html } : {}),
-  }
-  const known: Known = frameId ? { streaming: actions.isFrameStreaming(frameId) } : {}
-  if (command.type === 'set-approval' || command.type === 'agent-approval') {
-    const statuses = actions.frameStatusesFor(canvasId)
-    const name =
-      'ready' in command
-        ? command.ready
-          ? 'approved'
-          : 'draft'
-        : typeof command.status === 'string'
-          ? command.status
-          : command.status.id
-    const target = findFrameStatus(statuses, name)
-    if (!target) return { answer: { ok: false, error: 'Unknown frame status' } }
-    known.statuses = statuses
-    known.target = before.target = target
-  }
-  if (STREAM_TYPES.has(command.type) && frameId) {
-    const held = actions.streamState(frameId)
-    if (held) before.streamActor = held.actor as Actor
-  }
+  const before: Before = beforeOf(canvasId, command)
+  if (STREAM_TYPES.has(command.type) && 'frameId' in command)
+    before.streamActor = actions.streamState(command.frameId)?.actor as Actor | undefined
   if (command.type === 'restore-version') {
+    const { frame } = before
+    if (frame && htmlLoaded(frame)) before.html = frame.html
     const version = await persist.getFrameVersion(command.frameId, command.versionId)
     if (!version) return { answer: null }
-    known.version = { html: version.html, width: version.width, height: version.height }
-    before.version = { ...known.version, savedBy: version.savedBy }
+    before.version = version
   }
   let dry: DryRunCommand | undefined
   if (LIBRARY_TYPES.has(command.type)) {
@@ -185,7 +157,9 @@ export async function prepareForActor(canvasId: string, given: CanvasWrite, seed
     if (!built) libraryDryRunCommand(canvasId, command as LibraryWrite)
     if (!built) throw new ComponentError('the library command was refused')
     ;({ command, dry } = built)
-  } else dry = dryRunOf(command, known)
+  } else dry = dryRunOf(command, before)
+  /* a status the canvas does not have: there is nothing to send */
+  if (!dry && isDetailsWrite(command)) return { answer: answerWrite(canvasId, command, undefined, before) }
   if (!dry) throw new Error(`${command.type} cannot be sent to a canvas actor`)
   return { command, dry, before }
 }
@@ -199,38 +173,16 @@ export function beforeFiling(command: CanvasWrite, before: Before) {
 
 /** How the feeder files what the command committed: who did it, and as what. */
 export function filingOf(command: CanvasWrite, answer: DryRunAnswer | undefined, before: Before): Filing {
+  if (isDetailsWrite(command)) return detailsFilingOf(command, before)
   switch (command.type) {
-    case 'set-approval':
-      return {
-        actor: actions.resolveActor({ name: command.user.name, kind: 'user' }),
-        kind: 'approval',
-        approval: { status: before.target!, user: command.user },
-      }
-    case 'agent-approval':
-      return {
-        actor: command.actor,
-        kind: 'approval',
-        approval: { status: before.target!, user: command.user, agent: command.actor },
-      }
-    case 'stamp-element-id':
-      return {
-        actor: command.typist ?? actions.resolveActor({ name: command.by, kind: 'user' }),
-        kind: 'annotation',
-        ...(command.typist ? { opened: true } : {}),
-      }
-    case 'stamp-element-ids':
-      return {
-        actor: actions.resolveActor({ name: before.frame?.updatedBy ?? '', kind: 'user' }),
-        kind: 'annotation',
-      }
     case 'write-frame':
-      return { actor: command.actor, kind: 'write', ...(command.replace ? { replace: true } : {}) }
+      return { actor: command.actor, kind: 'write', replace: command.replace }
     case 'create-tokens':
-      return { actor: command.actor, kind: 'annotation', tokens: 'added' }
     case 'set-tokens':
-      return { actor: command.actor, kind: 'annotation', tokens: 'changed' }
     case 'set-token-themes':
-      return { actor: command.actor, kind: 'annotation', tokens: 'themes' }
+      return { actor: command.actor, kind: 'annotation', restyled: true, tokens: command.type }
+    case 'carry-library-tokens':
+      return { actor: command.actor, kind: 'annotation', restyled: true }
     case 'restore-version':
       return { actor: command.actor, kind: 'restore', restore: { savedBy: before.version?.savedBy ?? '' } }
     case 'append-frame-html':
@@ -277,114 +229,94 @@ function streamRecord(
 }
 
 /* ------------------------------------------------------------------ */
-/* Refusals                                                             */
+/* Answers                                                              */
 /* ------------------------------------------------------------------ */
 
-export function missing(command: CanvasWrite): unknown {
-  switch (command.type) {
-    case 'edit-frame-html':
-    case 'edit-element':
-    case 'append-frame-html':
-      return { ok: false, missing: true }
-    case 'frame-meta':
-      return { ok: false, error: 'canvas not found' }
-    case 'agent-approval':
-      return { ok: false, error: `no frame with id ${command.frameId}` }
-    case 'settle-stream':
-    case 'close-stream':
-      return false
-    case 'pull-library':
-      return { update: undefined, refusal: undefined }
-    default:
-      return undefined
-  }
+/** A command's answer, made as the local host's is (server/canvas/writeAnswers.ts) from what the canvas's actor
+ *  said of it and memory as the feeder left it. Throws the refusals the local host throws. */
+export function answerFor(canvasId: string, command: CanvasWrite, answer: DryRunAnswer, before: Before): unknown {
+  if (!answer.ok) throwRefusal(canvasId, command, answer.refusal)
+  return answerWrite(canvasId, command, resultOf(canvasId, command, answer, before), before)
 }
 
-function inlineText(refusal: Extract<DryRunRefusal, { kind: 'inline' }>, surface: 'mcp' | 'resident' | undefined) {
-  if (!surface) throw new WriteRefusedError(INLINE_REFUSAL)
-  return describeInlineData(refusal.found as InlineData[], surface) ?? 'Refused: inline data'
-}
-
-/** A refusal the actor answered (nothing written), as the local host answers or throws it. */
-export async function refusedAnswer(canvasId: string, command: CanvasWrite, answer: DryRunAnswer): Promise<unknown> {
-  if (answer.ok) return undefined
-  const refusal = answer.refusal
+function throwRefusal(canvasId: string, command: CanvasWrite, refusal: DryRunRefusal) {
   if (refusal.kind === 'conflict') {
-    const { FrameVersionConflict } = await import('../canvasWrites.ts')
     const frame = 'frameId' in command ? store.getFrame(command.frameId) : undefined
     if (frame) throw new FrameVersionConflict(frame)
   }
   if (refusal.kind === 'component') throw new ComponentError(refusal.message)
-  if (refusal.kind === 'refused') throw new WriteRefusedError(refusal.message)
-  if (refusal.kind === 'themes') throw new TokenThemesError(refusal.message)
+  if (refusal.kind === 'refused') throw new WriteRefusedError(refusal.message, refusal.abandoned)
   if (refusal.kind === 'needs')
     throw new ComponentError(`no component named ${refusal.names.map((name) => `“${name}”`).join(', ')}`)
+  if (command.type === 'copy-page') throw new PageCopyRefusedError(canvasId, refusal.kind)
+}
+
+/** What the actor said, as the local host's own handler hands it over. */
+function resultOf(canvasId: string, command: CanvasWrite, answer: DryRunAnswer, before: Before): unknown {
+  const components = componentsAnswer(answer)
+  if (components) return componentResult(canvasId, command, components.result)
   switch (command.type) {
-    case 'create-frame':
-    case 'write-frame':
-      return refusal.kind === 'inline' ? { ok: false, inline: inlineText(refusal, command.inline) } : undefined
-    case 'edit-frame-html':
-      if (refusal.kind === 'inline') return { ok: false, inline: inlineText(refusal, command.inline) }
-      if (refusal.kind === 'not_found' || refusal.kind === 'supplied')
-        return { ok: false, problem: { problem: refusal.kind } }
-      if (refusal.kind === 'ambiguous') return { ok: false, problem: { problem: 'ambiguous', count: refusal.count } }
-      return { ok: false, missing: true }
-    case 'edit-element':
-      return refusal.kind === 'element' ? { ok: false, element: refusal.left } : missing(command)
-    case 'append-frame-html': {
-      if (refusal.kind !== 'inline') return { ok: false, missing: true }
-      const text = inlineText(refusal, command.inline)
-      /* as the local host words a chunk that completes what earlier chunks began */
-      return {
-        ok: false,
-        inline: refusal.completes
-          ? `${text.replace('Refused, nothing was written:', 'Refused, this chunk was not written:')}\nThe size above counts what your earlier chunks sent too: the start of that block is already in the frame. Begin the frame again (start=true) and stream it without the block.`
-          : text,
-      }
+    case 'settle-stream':
+    case 'close-stream':
+      return streamAnswer(answer)?.applied ?? false
+    case 'create-tokens':
+    case 'set-tokens':
+    case 'set-token-themes':
+      return tokenOutcome(command.type, answer)
+    case 'stamp-element-id':
+      return actions.stampedFrame(command.frameId, framesAnswer(answer)?.elementId)
+    case 'restore-version': {
+      const frame = answer.ok && store.getFrame(command.frameId)
+      if (!frame) return undefined
+      /* what the restore replaced as the actor held it when it ran, not memory's copy before */
+      const replaced = framesAnswer(answer)?.replaced
+      const { width, height } = replaced ?? before.frame ?? frame
+      const html = replaced?.html ?? before.html ?? ''
+      return { frame, replaced: { html, width, height }, replacedByAgent: !!before.replacedByAgent }
     }
-    case 'frame-meta': {
-      const canvas = store.getCanvas(canvasId)!
-      if (refusal.kind === 'nothing') return { ok: false, error: frameMetaError({ nothing: true }, canvas) }
-      if (refusal.kind === 'unknown_page')
-        return { ok: false, error: frameMetaError({ unknownPage: refusal.pageId }, canvas) }
-      if (refusal.kind === 'bad_rotation') return { ok: false, error: frameMetaError({ badRotation: true }, canvas) }
-      return { ok: false, error: `frame ${command.frameId} not found` }
-    }
-    case 'agent-approval':
-      if (refusal.kind === 'streaming')
-        return { ok: false, error: 'the design is still streaming — wait for it to finish before approving it' }
-      return { ok: false, error: `no frame with id ${command.frameId}` }
     case 'copy-page':
-      throw new PageCopyRefusedError(canvasId, refusal.kind)
+      return pageCopyAnswer(canvasId, before.pageCopy)
     default:
-      return missing(command)
+      /* a frame's document and its details are answered from what the shared command came to */
+      return answer
   }
 }
 
-/* ------------------------------------------------------------------ */
-/* Answers                                                              */
-/* ------------------------------------------------------------------ */
+/** What a component command came to, with the definitions and frames memory holds for the ids the actor names. */
+function componentResult(canvasId: string, command: CanvasWrite, result: DryRunComponentResult): unknown {
+  const component = (id: string) => componentOf(canvasId, id)
+  switch (result.type) {
+    case 'create-components':
+      return result.entries.map((entry) => (entry.ok ? { ...entry, component: component(entry.component) } : entry))
+    case 'delete-component': {
+      const { deleted, instancesKept, frames } = result
+      return { deleted, component_id: result.component, instances_kept: instancesKept, frames }
+    }
+    case 'insert-instance':
+      return { frame: store.getFrame(result.frameId)!, instanceId: result.instanceId }
+    case 'change-instances': {
+      const { frameId, missing, detached } = result
+      const frame = store.getFrame(frameId)!
+      const instances = 'view' in command && command.view ? optional(() => instancesIn(frame)) : undefined
+      return { frame, missing, ...(detached === undefined ? {} : { detached }), instances }
+    }
+    case 'sync-library-updates':
+      return { waiting: result.waiting, updated: result.updated.map(component) }
+    case 'pull-library':
+      return result
+    case 'carry-library-tokens':
+      return result.created.map((name): TokenResult => ({ name, result: 'created' }))
+    default: {
+      const { type: _type, ...made } = result
+      return { ...made, component: component(result.component) }
+    }
+  }
+}
 
-const componentOf = (canvasId: string, id: string): ComponentDef => {
+function componentOf(canvasId: string, id: string): ComponentDef {
   const def = store.getComponents(canvasId).find((candidate) => candidate.id === id)
   if (!def) throw new ComponentError(`component ${id} is not in memory after its commit`)
   return def
-}
-
-/** A component's view when asked, read from memory as the feeder left it; never the write's
- *  failure. */
-function viewOf(
-  asked: boolean | undefined,
-  canvasId: string,
-  def: ComponentDef,
-  extra: readonly string[] = [],
-): { view?: ComponentView } {
-  if (!asked) return {}
-  const canvas = store.getCanvas(canvasId)
-  if (!canvas) return {}
-  return (
-    optional(() => ({ view: { entry: catalogEntry(canvas, def), frames: touchedFrames(canvas, def, extra) } })) ?? {}
-  )
 }
 
 /** The answer of a component or library command, or undefined for any other. */
@@ -393,8 +325,23 @@ export function componentsAnswer(answer: DryRunAnswer | undefined): DryRunCompon
 }
 
 /** The answer of a token command, or undefined for any other. */
-export function tokensAnswer(answer: DryRunAnswer | undefined): DryRunTokenAnswer | undefined {
+function tokensAnswer(answer: DryRunAnswer | undefined): DryRunTokenAnswer | undefined {
   return answer?.ok && 'kind' in answer && answer.kind === 'tokens' ? answer : undefined
+}
+
+/** What a token command came to in the actor, as the shared command says it here. `changed`:
+ *  whether memory's tokens or themes moved with it, which the answer leaves to be found out. */
+export function tokenOutcome(
+  type: TokenCommand['type'],
+  answer: DryRunAnswer | undefined,
+  changed = true,
+): TokenCommandOutcome | undefined {
+  if (answer?.ok === false && answer.refusal.kind === 'themes') return { ok: false, themes: answer.refusal.message }
+  const tokens = tokensAnswer(answer)
+  if (!tokens) return undefined
+  const { themes, restyled } = tokens
+  if (type === 'set-token-themes') return { ok: true, type, themes, changed, restyled }
+  return { ok: true, type, results: (tokens.results ?? []) as TokenResult[], restyled }
 }
 
 /** The answer of a stream command, or undefined for any other. */
@@ -405,203 +352,6 @@ function streamAnswer(answer: DryRunAnswer | undefined): DryRunStreamAnswer | un
 /** The answer of a frame command beyond its HTML, or undefined for any other. */
 function framesAnswer(answer: DryRunAnswer | undefined): DryRunFramesAnswer | undefined {
   return answer?.ok && 'kind' in answer && answer.kind === 'frames' ? answer : undefined
-}
-
-function resultOf<T extends DryRunComponentResult['type']>(
-  answer: DryRunAnswer,
-  type: T,
-): Extract<DryRunComponentResult, { type: T }> {
-  const components = componentsAnswer(answer)
-  if (components?.result.type !== type) throw new Error(`the actor answered a ${type} command with something else`)
-  return components.result as Extract<DryRunComponentResult, { type: T }>
-}
-
-/** A committed command's answer as the local host answers it, read from memory as the feeder
- *  left it. */
-export function answerFor(canvasId: string, command: CanvasWrite, answer: DryRunAnswer, before: Before): unknown {
-  switch (command.type) {
-    case 'create-frame':
-      return answer.ok && 'frame' in answer ? (answer.frame ? store.getFrame(answer.frame.id) : undefined) : undefined
-    case 'write-frame':
-      return store.getFrame(command.frameId)
-    case 'edit-element':
-    case 'edit-frame-html': {
-      const frame = store.getFrame(command.frameId)
-      return frame ? { ok: true, frame } : { ok: false, missing: true }
-    }
-    case 'frame-meta': {
-      const frame = store.getFrame(command.frameId)
-      return frame ? { ok: true, value: frame } : { ok: false, error: `frame ${command.frameId} not found` }
-    }
-    case 'restack-frames':
-      return command.frames.map((entry) => store.getFrame(entry.id)!)
-    case 'set-approval':
-      return store.getFrame(command.frameId)
-    case 'agent-approval': {
-      const frame = store.getFrame(command.frameId)
-      return frame
-        ? { ok: true, frame, status: before.target! }
-        : { ok: false, error: `no frame with id ${command.frameId}` }
-    }
-    case 'delete-frame':
-      return before.frame
-    case 'stamp-element-id': {
-      const frame = store.getFrame(command.frameId)
-      const id = answer.ok && 'elementId' in answer ? answer.elementId : undefined
-      return frame && id ? { id, frame } : undefined
-    }
-    case 'stamp-element-ids': {
-      const stamps = framesAnswer(answer)?.stamps ?? []
-      const wrote = !!framesAnswer(answer)?.wrote
-      const frame = store.getFrame(command.frameId)
-      return wrote && frame ? { frame, stamps } : { stamps }
-    }
-    case 'restore-version': {
-      const frame = store.getFrame(command.frameId)
-      if (!frame) return undefined
-      /* what the restore replaced as the actor held it when it ran, not memory's copy before */
-      const replaced = framesAnswer(answer)?.replaced
-      return {
-        frame,
-        replaced: {
-          html: replaced?.html ?? before.html ?? '',
-          width: replaced?.width ?? before.frame?.width ?? frame.width,
-          height: replaced?.height ?? before.frame?.height ?? frame.height,
-        },
-        replacedByAgent: !!before.replacedByAgent,
-      }
-    }
-    case 'append-frame-html': {
-      const frame = store.getFrame(command.frameId)
-      return frame ? { ok: true, frame } : { ok: false, missing: true }
-    }
-    case 'settle-stream':
-    case 'close-stream':
-      return streamAnswer(answer)?.applied ?? false
-    case 'create-tokens':
-    case 'set-tokens': {
-      const tokens = tokensAnswer(answer)
-      return tokens && { results: (tokens.results ?? []) as TokenResult[], tokens: store.getTokens(canvasId) }
-    }
-    case 'set-token-themes': {
-      const tokens = tokensAnswer(answer)
-      return tokens && { themes: tokens.themes, tokens: store.getTokens(canvasId) }
-    }
-    case 'create-component': {
-      const result = resultOf(answer, 'create-component')
-      const component = componentOf(canvasId, result.component)
-      const { from } = command
-      const frame = from.kind === 'element' ? store.getFrame(from.frameId) : undefined
-      return {
-        component,
-        inferred: result.inferred,
-        changed: frame ? [frame] : [],
-        ...viewOf(command.view, canvasId, component, from.kind === 'element' ? [from.frameId] : []),
-      }
-    }
-    case 'create-components': {
-      const result = resultOf(answer, 'create-components')
-      const canvas = command.view ? store.getCanvas(canvasId) : undefined
-      return result.entries.map((entry, at) => {
-        if (!entry.ok) return entry
-        const component = componentOf(canvasId, entry.component)
-        if (!canvas) return { ok: true, component, inferred: entry.inferred }
-        const notes = optional(() => componentReuseNotes(canvas, component, command.entries[at]?.autoProps)) ?? []
-        return {
-          ok: true,
-          component,
-          inferred: entry.inferred,
-          notes,
-          view: { entry: catalogEntry(canvas, component), frames: touchedFrames(canvas, component) },
-        }
-      })
-    }
-    case 'update-component':
-    case 'restore-component-version': {
-      const result = resultOf(answer, 'update-component')
-      const component = componentOf(canvasId, result.component)
-      return {
-        component,
-        impact: result.impact,
-        ...(result.propagation ? { propagation: result.propagation } : {}),
-        ...viewOf(command.view, canvasId, component),
-      }
-    }
-    case 'delete-component': {
-      const result = resultOf(answer, 'delete-component')
-      return {
-        deleted: result.deleted,
-        component_id: result.component,
-        instances_kept: result.instancesKept,
-        frames: result.frames,
-      }
-    }
-    case 'restore-component': {
-      const result = resultOf(answer, 'restore-component')
-      const component = componentOf(canvasId, result.component)
-      return { component, main: result.main, ...viewOf(command.view, canvasId, component) }
-    }
-    case 'insert-instance': {
-      const result = resultOf(answer, 'insert-instance')
-      return { frame: store.getFrame(result.frameId)!, instanceId: result.instanceId }
-    }
-    case 'change-instances': {
-      const result = resultOf(answer, 'change-instances')
-      const frame = store.getFrame(result.frameId)!
-      return {
-        frame,
-        missing: result.missing,
-        ...(result.detached === undefined ? {} : { detached: result.detached }),
-        instances: command.view ? optional(() => instancesIn(frame)) : undefined,
-      }
-    }
-    case 'import-component': {
-      const component = componentOf(canvasId, resultOf(answer, 'import-component').component)
-      return { component, ...viewOf(command.view, canvasId, component) }
-    }
-    case 'sync-component': {
-      const result = resultOf(answer, 'sync-component')
-      const component = componentOf(canvasId, result.component)
-      return { component, updated: result.updated, ...viewOf(command.view, canvasId, component) }
-    }
-    case 'sync-library-updates': {
-      const result = resultOf(answer, 'sync-library-updates')
-      const updated = result.updated.map((id) => componentOf(canvasId, id))
-      if (!command.view) return { waiting: result.waiting, updated }
-      const canvas = store.getCanvas(canvasId)
-      const frames =
-        canvas &&
-        optional(() => {
-          const touched = new Map<string, Frame>()
-          for (const def of updated) for (const frame of touchedFrames(canvas, def)) touched.set(frame.id, frame)
-          return [...touched.values()]
-        })
-      return { waiting: result.waiting, updated, ...(frames ? { frames } : {}) }
-    }
-    case 'pull-library': {
-      const result = resultOf(answer, 'pull-library')
-      const canvas = store.getCanvas(canvasId)
-      const update: LibraryConsumerUpdate | undefined =
-        result.updated.length && canvas
-          ? {
-              canvas_id: canvas.id,
-              canvas_name: canvas.name,
-              updated: result.updated,
-              frames_changed: result.framesChanged,
-              approvals_withdrawn: result.approvalsWithdrawn,
-            }
-          : undefined
-      return { update, refusal: result.refusal }
-    }
-    case 'carry-library-tokens': {
-      const result = resultOf(answer, 'carry-library-tokens')
-      return result.created.map((name): TokenResult => ({ name, result: 'created' }))
-    }
-    case 'copy-page':
-      return pageCopyAnswer(canvasId, before.pageCopy)
-    default:
-      return undefined
-  }
 }
 
 /** A page copy as the local host answers it, read from memory as the feeder left it: the page
@@ -642,23 +392,17 @@ export async function runOnServer(
   canvasId: string,
   command: CanvasWrite,
   send: (command: CanvasWrite) => Promise<unknown>,
-): Promise<{ answer: unknown } | undefined> {
+): Promise<{ result: unknown } | undefined> {
   switch (command.type) {
     case 'propagate-frame':
       return {
-        answer: await rerenderInMemory(canvasId, command.frameId, command.componentIds, command.actor, command.turn),
+        result: await rerenderInMemory(canvasId, command.frameId, command.componentIds, command.actor, command.turn),
       }
     case 'detach-frame':
-      return { answer: await detachOnActor(canvasId, command.frameId, command.componentIds, command.actor, send) }
-    case 'detach-instances': {
+      return { result: await detachOnActor(canvasId, command.frameId, command.componentIds, command.actor, send) }
+    case 'detach-instances':
       /* reads memory and queues the turns, writing nothing itself */
-      const queued = detachAllInstances(canvasId, command.component, command.actor)
-      if (!command.frames) return { answer: { ...queued, touched: undefined } }
-      const ids = new Set(queued.frameIds)
-      return {
-        answer: { ...queued, touched: (store.getCanvas(canvasId)?.frames ?? []).filter((frame) => ids.has(frame.id)) },
-      }
-    }
+      return { result: detachAllInstances(canvasId, command.component, command.actor) }
     default:
       return undefined
   }

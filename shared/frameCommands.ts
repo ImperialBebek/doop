@@ -4,42 +4,32 @@ import type { ComponentDef, ComponentIssue } from './components.ts'
 import { withTokenBlock, type DesignToken } from './designTokens.ts'
 import { editElement, type ElementChange, type ElementLeft } from './elementEdit.ts'
 import { isElementId } from './elementId.ts'
-import { looksEscapedHtml, repairEscapedHtml } from './escapedHtml.ts'
+import { decodeEscapedHtml, looksEscapedHtml } from './escapedHtml.ts'
 import { withFontFaces, type CustomFont } from './fonts.ts'
 import { hostIconLinks } from './hostedIcons.ts'
 import { componentsUsedBy, composeFrameHtml, sourceOf, syncComponentHead } from './frameCompose.ts'
-import { contextFor, dedupeIssues, prepareStoredWrite, type FrameWriteStore } from './framePipeline.ts'
-import {
-  approvalAfterDesignChange,
-  isDesignChange,
-  nextVersion,
-  normalizeFrameFields,
-  pageMoveZ,
-  placeNewFrame,
-  type FrameFields,
-  type PlacedFrame,
-} from './frameFields.ts'
+import { contextFor, type FrameWriteStore, type PreparedHtml, type PrepareOptions } from './framePipeline.ts'
+import { fieldsAfter, isDesignChange, newFrameFields, type FrameFields, type PlacedFrame } from './frameFields.ts'
 import { restingHtml } from './frameRest.ts'
 import { newInlineData, type Existing, type InlineData, type Surface } from './inlineData.ts'
+import type { StreamStore } from './streamCommands.ts'
 import type { Frame } from './types.ts'
 import { withWebFontLinks } from './webFonts.ts'
+import { WriteRefusedError } from './writeRefusal.ts'
 
 /**
  * The frame HTML commands of the canvas write entry (server/canvas/canvasWrites.ts: `create-frame`,
- * `write-frame`, `edit-frame-html`, `edit-element`), as one host that keeps a canvas runs them over a store:
- * what the command reads, the order it checks things in, and the frame it leaves. A canvas
- * actor runs them here (actors/actorCommandStore.ts), today only as dry runs
- * (`CanvasActor.dryRun`, .context/plans/actor-owns-writes.md step 3).
+ * `write-frame`, `edit-frame-html`, `edit-element`), as every host that keeps a canvas runs them over a
+ * store: what the command reads, the order it checks things in, and the frame it leaves. A canvas
+ * actor runs them over its rows (actors/actorCommandStore.ts), the server over its memory
+ * (server/canvas/actions/frames.ts).
  *
- * The server's local host does not run `runFrameCommand`: its actions write the frame and,
- * in the same step, everything else a write does (the room, design history, activity,
- * reveals, propagation), and they stay as they are until the cut-over. It runs the same
- * pieces this is made of: what the canvas supplies to a written document
- * (`withCanvasSupplies`), the forms an edit is matched in (`frameForms`, `editInForms`), what a
- * surface counts as already in a frame (`heldText`), the inline-data detection
- * (shared/inlineData.ts), escaped markup repaired (shared/escapedHtml.ts) and the prepared
- * document (`prepareFrameDocument`, shared/framePipeline.ts). The parity tests
- * (tests/actorCommands.test.ts) hold the sequencing here against the server's actions.
+ * A large document the server works out on a worker first (server/canvas/frames/frameChange/editFrame.ts), from
+ * the pieces this is made of: the forms an edit is matched in (`frameForms`, `matchFrameEdit`),
+ * what a surface counts as already in a frame (`heldText`), what the canvas supplies to a written
+ * document (`withCanvasSupplies`) and the prepared document itself (`prepareFrameDocument`,
+ * shared/framePipeline.ts). The command then runs here with that document in place of its own
+ * (`FrameCommandStore.prepareWhole`).
  */
 
 /** What a canvas supplies to every frame a write finishes: its design tokens and their
@@ -121,12 +111,7 @@ export type FrameEdit =
  * an edit that only changed what the canvas supplies (a component's stylesheet, the token
  * block) would be dropped there, and is refused instead.
  */
-export function editInForms(
-  forms: FrameForms,
-  find: string,
-  replace: string,
-  components: readonly ComponentDef[],
-): FrameEdit {
+function editInForms(forms: FrameForms, find: string, replace: string, components: readonly ComponentDef[]): FrameEdit {
   const { compact, stored, composed } = forms
   const all = new Set([compact, stored, composed])
   for (const form of all) {
@@ -179,9 +164,10 @@ export interface NewFrameFields {
 }
 
 /** The frame HTML commands, as a host that keeps the canvas takes them. `by` is the writer's
- *  name; `inline` the surface an agent's write came through, which refuses inline data;
- *  `keepInline` a document the server took from a person's editor, whose inline data stays
- *  (server/canvas/frames/frameAssets.ts `keep`).
+ *  name, and `agent` says that it is one (an older server names only its surface); `inline` is
+ *  the surface an agent's write came through, which refuses inline data; `keepInline` a document
+ *  whose inline data stays: one a person's editor sent (server/canvas/frames/frameAssets.ts `keep`), or one
+ *  checked before.
  *  `create-frame` carries the id the server minted for the frame. */
 export type FrameHtmlCommand =
   | {
@@ -189,6 +175,7 @@ export type FrameHtmlCommand =
       frameId: string
       input: NewFrameFields
       by: string
+      agent?: boolean
       inline?: Surface
       keepInline?: boolean
     }
@@ -197,20 +184,32 @@ export type FrameHtmlCommand =
       frameId: string
       patch: FramePatchFields
       by: string
-      /** a deliberate whole-document write: a history burst on the server, nothing here */
+      agent?: boolean
+      /** a deliberate whole-document write, which may replace a design another agent streams */
       replace?: boolean
       ifUpdatedAt?: number
       inline?: Surface
       keepInline?: boolean
     }
-  | { type: 'edit-frame-html'; frameId: string; find: string; replace: string; by: string; inline: Surface }
-  | ({ type: 'edit-element'; frameId: string; by: string } & ElementChange)
+  | {
+      type: 'edit-frame-html'
+      frameId: string
+      find: string
+      replace: string
+      by: string
+      agent?: boolean
+      inline: Surface
+    }
+  | ({ type: 'edit-element'; frameId: string; by: string; agent?: boolean } & ElementChange)
 
 /** What a frame HTML command reads and writes of one canvas: the write pipeline's store, and
- *  the frames' fields, the canvas's pages and what it supplies. Synchronous, as the pipeline is. */
-export interface FrameCommandStore extends FrameWriteStore {
+ *  the frames' fields and open streams, the canvas's pages and what it supplies. Synchronous, as the
+ *  pipeline is. */
+export interface FrameCommandStore extends FrameWriteStore, Pick<StreamStore, 'stream'> {
   /** a frame's fields, or undefined when the canvas has no such frame */
   frame(frameId: string): FrameFields | undefined
+  /** is this id a frame's already? A host with many canvases asks them all */
+  frameIdTaken(frameId: string): boolean
   /** a frame's HTML as memory holds it (as a reader is shown it): what an edit is matched in
    *  and a write compared with, never what anything is derived from */
   readHtml(frameId: string): string | undefined
@@ -220,10 +219,22 @@ export interface FrameCommandStore extends FrameWriteStore {
    *  stacking a frame there */
   pageFrames(pageId: string): readonly PlacedFrame[]
   supplies(): CanvasSupplies
+  /** The whole-document pass any write gets (`prepareFrameDocument`), finished with what the canvas
+   *  supplies and in the form memory holds it. `frameId` is '' for a frame that is not made yet;
+   *  `carried` are issues said before, reported with its own. The server hands over here what a
+   *  worker made of the same command. */
+  prepareWhole(
+    frameId: string,
+    html: string,
+    prior: string,
+    by: string,
+    carried: readonly ComponentIssue[],
+    options?: PrepareOptions,
+  ): PreparedHtml
   /** keep a new frame, its HTML as memory holds it and as it is stored */
-  insertFrame(frame: FrameFields, html: { html: string; stored: string }): void
+  insertFrame(frame: FrameFields, html: WrittenHtml): void
   /** keep a frame's fields, and with `html` its HTML; without, the HTML it has stays */
-  updateFrame(frame: FrameFields, html?: { html: string; stored: string }): void
+  updateFrame(frame: FrameFields, html?: WrittenHtml): void
   /** Close the stream open into the frame, if there is one (shared/streamCommands.ts
    *  `streamClosing`), the frame holding `html`: the HTML the close writes and who writes it
    *  (the stream's writer), when that changes what is stored. Left out by a host that keeps no
@@ -231,12 +242,16 @@ export interface FrameCommandStore extends FrameWriteStore {
   closeStream?(frameId: string, html: string): { html: string; by: string } | undefined
 }
 
+/** A document a command wrote: as memory holds it, lined up by `map` where it was prepared from what
+ *  it changes, and as it is stored. */
+export type WrittenHtml = Pick<PreparedHtml, 'html' | 'map'> & { stored: string }
+
 /** What a command did: the frame it wrote, or why it wrote nothing. */
 export type FrameCommandOutcome =
   | {
       ok: true
-      /** the frame as memory would hold it */
-      frame: Frame
+      /** the frame as memory would hold it, with its HTML when the write touched it */
+      frame: FrameFields & { html?: string }
       /** its HTML as stored; null when the write did not touch the HTML */
       stored: string | null
       issues: ComponentIssue[]
@@ -279,10 +294,9 @@ export function checkCommandObject(command: unknown): asserts command is Record<
   if (typeof command.type !== 'string') throw new InvalidCommandError('no type')
 }
 
-/** Run a frame HTML command over a store, in the order the server's local host runs it
- *  (server/canvas/canvasWrites.ts). `now` is when it runs. Nothing is rolled back here: whoever runs
- *  it runs it in a transaction, which a refusal writes nothing to anyway. The command is
- *  checked first (`checkFrameHtmlCommand`). */
+/** Run a frame HTML command over a store. `now` is when it runs. Nothing is rolled back here:
+ *  whoever runs it runs it in a transaction, which a refusal writes nothing to anyway. The
+ *  command is checked first (`checkFrameHtmlCommand`). */
 export function runFrameCommand(
   store: FrameCommandStore,
   command: FrameHtmlCommand,
@@ -291,8 +305,7 @@ export function runFrameCommand(
   checkFrameHtmlCommand(command)
   if (command.type === 'create-frame') return createFrame(store, command, now)
   if (command.type === 'write-frame') return writeFrame(store, command, now)
-  if (command.type === 'edit-element') return changeElement(store, command, now)
-  return editFrameHtml(store, command, now)
+  return command.type === 'edit-element' ? changeElement(store, command, now) : editFrameHtml(store, command, now)
 }
 
 function createFrame(
@@ -300,46 +313,20 @@ function createFrame(
   command: Extract<FrameHtmlCommand, { type: 'create-frame' }>,
   now: () => number,
 ): FrameCommandOutcome {
-  const { input } = command
+  const { frameId, input, by } = command
   const found = input.html && !command.keepInline ? newInlineData(input.html) : []
   if (found.length) return { ok: false, inline: found }
-  if (store.frame(command.frameId)) return { ok: false, exists: true }
-  /* no id yet as the pass sees it: a main marker arriving in a new frame is a copy of that main */
-  /* an agent's write (it names its surface) is refused for a <doop-use> it leaves open */
-  const written =
-    input.html === undefined ? undefined : prepare(store, '', input.html, command.by, '', true, !!command.inline)
+  if (store.frameIdTaken(frameId)) return { ok: false, exists: true }
   const pages = store.pages()
   const pageId = input.pageId ?? pages[0]
   if (pageId === undefined || !pages.includes(pageId)) return { ok: false, missing: true }
-  const time = now()
-  const fields = normalizeFrameFields({
-    id: command.frameId,
-    canvasId: store.canvasId,
-    pageId,
-    name: input.name,
-    ...placeNewFrame(input, store.pageFrames(pageId), time),
-    width: input.width ?? 640,
-    height: input.height ?? 480,
-    createdAt: time,
-    updatedAt: time,
-    updatedBy: command.by,
-    demo: input.demo,
-    hidden: input.hidden,
-    locked: input.locked,
-    rotation: input.rotation,
-  })
-  const html = written?.html ?? ''
-  const stored = written?.stored ?? ''
-  store.insertFrame(fields, { html, stored })
-  return {
-    ok: true,
-    frame: { ...fields, html },
-    stored,
-    issues: written?.issues ?? [],
-    changed: written?.changed ?? [],
-    moved: written?.moved ?? [],
-    repaired: !!input.html && looksEscapedHtml(input.html),
-  }
+  /* no id yet as the pass sees it: a main marker arriving in a new frame is a copy of that main */
+  const refuseUnclosed = refusesUnclosed(store, command, now())
+  const written = input.html === undefined ? EMPTY : prepare(store, '', input.html, '', by, { refuseUnclosed })
+  const made = { id: frameId, canvasId: store.canvasId, pageId }
+  const fields = newFrameFields(input, made, store.pageFrames(pageId), by, now())
+  store.insertFrame(fields, written)
+  return { ...written, ok: true, frame: { ...fields, html: written.html } }
 }
 
 function writeFrame(
@@ -347,21 +334,20 @@ function writeFrame(
   command: Extract<FrameHtmlCommand, { type: 'write-frame' }>,
   now: () => number,
 ): FrameCommandOutcome {
-  const before = store.frame(command.frameId)
-  if (before && command.ifUpdatedAt !== undefined && before.updatedAt !== command.ifUpdatedAt)
-    return { ok: false, conflict: before }
+  const { frameId, patch, by, ifUpdatedAt } = command
+  const before = store.frame(frameId)
+  if (before && ifUpdatedAt !== undefined && before.updatedAt !== ifUpdatedAt) return { ok: false, conflict: before }
   // Browser socket edits can reach this writer without the app server.
   // A refusal sends the browser through the API, which can store files.
-  if (command.patch.html && !command.keepInline) {
+  if (patch.html && !command.keepInline) {
     /* a frame that is not there holds nothing: the check never depends on the lookup */
-    const held: Existing = before ? () => heldBy(store, command.frameId, command.inline ?? 'resident') : ''
-    const found = newInlineData(command.patch.html, held)
+    const held: Existing = before ? () => heldBy(store, frameId, command.inline ?? 'resident') : ''
+    const found = newInlineData(patch.html, held)
     if (found.length) return { ok: false, inline: found }
   }
   if (!before) return { ok: false, missing: true }
-  /* an agent's whole document is refused for a <doop-use> it leaves open; a find-and-replace is
-     held to its balance before it runs (server/canvas/canvasWrites.ts `unbalancedEdit`) */
-  return applyWrite(store, before, command.patch, command.by, now, { refuseUnclosed: !!command.inline })
+  const refuseUnclosed = patch.html !== undefined && refusesUnclosed(store, command, now(), command.replace)
+  return applyWrite(store, before, patch, by, now, { refuseUnclosed })
 }
 
 function editFrameHtml(
@@ -369,27 +355,66 @@ function editFrameHtml(
   command: Extract<FrameHtmlCommand, { type: 'edit-frame-html' }>,
   now: () => number,
 ): FrameCommandOutcome {
-  const before = store.frame(command.frameId)
-  const stored = before && store.readHtml(command.frameId)
-  if (!before || stored === undefined) return { ok: false, missing: true }
-  const edit = matchFrameEdit(formsOf(store, stored), command.find, command.replace, store.components())
+  const { frameId, find, replace, by } = command
+  const before = store.frame(frameId)
+  const held = before && store.readHtml(frameId)
+  if (!before || held === undefined) return { ok: false, missing: true }
+  const refuseUnclosed = refusesUnclosed(store, command, now())
+  const edit = matchFrameEdit(formsOf(store, held), find, replace, store.components())
   if (!edit.ok) return edit
-  return applyWrite(store, before, { html: edit.html }, command.by, now)
+  return applyWrite(store, before, { html: edit.html }, by, now, { refuseUnclosed })
 }
 
+/** An element that reads as asked already is a save sent twice: nothing is written. */
 function changeElement(
   store: FrameCommandStore,
   command: Extract<FrameHtmlCommand, { type: 'edit-element' }>,
   now: () => number,
 ): FrameCommandOutcome {
-  const before = store.frame(command.frameId)
-  const html = before && store.readHtml(command.frameId)
-  if (!before || html === undefined) return { ok: false, missing: true }
-  const edit = editElement(html, command, hostParsers)
-  if (edit.ok) return applyWrite(store, before, { html: edit.html }, command.by, now)
-  if (edit.left !== 'same') return { ok: false, element: edit.left }
-  const frame = { ...before, html }
-  return { ok: true, frame, stored: null, issues: [], changed: [], moved: [], repaired: false }
+  const { frameId, by } = command
+  const before = store.frame(frameId)
+  const held = before && store.readHtml(frameId)
+  if (!before || held === undefined) return { ok: false, missing: true }
+  const refuseUnclosed = refusesUnclosed(store, command, now())
+  const edit = editElement(held, command, hostParsers)
+  if (edit.ok) return applyWrite(store, before, { html: edit.html }, by, now, { refuseUnclosed })
+  return edit.left === 'same' ? { ...EMPTY, ok: true, frame: before, stored: null } : { ok: false, element: edit.left }
+}
+
+const STREAM_IDLE_MS = 30_000
+
+/** Has this stream gone so long without a chunk that none will come: its agent died, or never sent the last one? */
+export function isAbandoned({ lastActivity }: { lastActivity: number }, now: number): boolean {
+  return now - lastActivity > STREAM_IDLE_MS
+}
+
+/** Whether this write of a frame's document is refused, rather than saved with a note, when it leaves a
+ *  `<doop-use>` open: an agent's whole write. A frame mid-stream holds its stream's waiting tags:
+ *  the streaming agent's own edit of it is not whole (its next chunks close them), another
+ *  agent's is refused outright unless it replaces the design (set_frame_html), waiting tags and all.
+ *  An abandoned stream holds nobody up, but the tags it left are not this agent's to answer for: the
+ *  refusal names it (`abandoned`), and the write entry settles it and sends the write again
+ *  (server/canvas/canvasWrites.ts). */
+export function refusesUnclosed(
+  store: Pick<FrameCommandStore, 'stream'>,
+  {
+    frameId,
+    by,
+    inline,
+    agent = inline !== undefined,
+  }: { frameId: string; by: string; agent?: boolean; inline?: Surface },
+  now: number,
+  replace = false,
+): boolean {
+  if (!agent) return false
+  if (replace) return true
+  const stream = store.stream(frameId)
+  if (!stream) return true
+  const streamer = stream.actor.name
+  const refusal = `Refused, nothing was written: ${streamer} is streaming this frame. Wait for its stream to finish, or replace the whole design with set_frame_html.`
+  if (isAbandoned(stream, now)) throw new WriteRefusedError(refusal, { frameId, lastActivity: stream.lastActivity })
+  if (streamer === by) return false
+  throw new WriteRefusedError(refusal)
 }
 
 /** Match the agent's edit and check its result against every form it could have read. */
@@ -404,17 +429,16 @@ export function matchFrameEdit(forms: FrameForms, find: string, replace: string,
   return { ok: true, html: edit.html } as const
 }
 
-/** A frame's fields and HTML written as given (store.updateFrame on the server): its HTML
- *  through the pipeline, sign-off sent back to review by a design change, and a version past
- *  the one it had. A move to a page the canvas does not have writes nothing (`missing`), as
- *  the server's store refuses it, after the HTML was prepared, as there. `repair: false`: the
- *  HTML is a document the canvas held before (a restored version), prepared as it is, not
- *  decoded as escaped markup an agent sent. Every frame command that writes a frame's fields
- *  goes through this (shared/frameMetaCommands.ts too). */
+/** A frame's fields and HTML written as given: its HTML through the pipeline, sign-off sent back
+ *  to review by a design change, and a version past the one it had. A move to a page the canvas
+ *  does not have writes nothing (`missing`). A write of fields alone neither reads the document nor
+ *  answers it. `repair: false`: the HTML is a document the canvas held before (a restored version),
+ *  prepared as it is, not decoded as escaped markup an agent sent. Every frame command that writes
+ *  a frame's fields goes through this (shared/frameMetaCommands.ts too). */
 export function applyWrite(
   store: FrameCommandStore,
   before: FrameFields,
-  patch: FramePatchFields,
+  { html: incoming, ...fields }: FramePatchFields,
   by: string,
   now: () => number,
   {
@@ -423,31 +447,27 @@ export function applyWrite(
     refuseUnclosed = false,
   }: { repair?: boolean; closing?: 'before' | 'after'; refuseUnclosed?: boolean } = {},
 ): FrameCommandOutcome {
-  const prior = store.readHtml(before.id) ?? ''
-  const { html: incoming, ...fields } = patch
-  const written =
-    incoming === undefined ? undefined : prepare(store, before.id, incoming, by, prior, repair, refuseUnclosed)
   if (fields.pageId !== undefined && !store.pages().includes(fields.pageId)) return { ok: false, missing: true }
+  if (incoming === undefined) {
+    const next = fieldsAfter(store, before, fields, by, now, isDesignChange(fields, { ...before, html: '' }))
+    store.updateFrame(next)
+    return { ...EMPTY, ok: true, frame: next, stored: null }
+  }
+  const prior = store.readHtml(before.id) ?? ''
+  const written = prepare(store, before.id, incoming, prior, by, { repair, refuseUnclosed })
   /* a restore takes over before it writes: an open stream is closed on the frame it replaces */
-  const held = written && closing === 'before' ? closeOpenStream(store, before, prior, now) : { before, html: prior }
-  const html = written?.html ?? held.html
-  const designChanged = isDesignChange(
-    { html: written?.html, width: fields.width, height: fields.height },
-    { ...held.before, html: held.html },
-  )
+  const held = closing === 'before' ? closeOpenStream(store, before, prior, now) : { before, html: prior }
+  const designChanged = isDesignChange({ ...fields, html: written.html }, { ...held.before, html: held.html })
   const next = fieldsAfter(store, held.before, fields, by, now, designChanged)
-  store.updateFrame(next, written && { html: written.html, stored: written.stored })
-  /* a write that changed the HTML ends an open stream, as the server's updateFrame does */
+  store.updateFrame(next, written)
+  /* a write that changed the HTML ends an open stream, as the server does where it files the write */
   const closed =
-    written && closing === 'after' && written.html !== prior ? closeOpenStream(store, next, html, now) : undefined
+    closing === 'after' && written.html !== prior ? closeOpenStream(store, next, written.html, now) : undefined
   return {
+    ...written,
     ok: true,
-    frame: { ...(closed?.before ?? next), html: closed?.html ?? html },
-    stored: closed?.stored ?? written?.stored ?? null,
-    issues: written?.issues ?? [],
-    changed: written?.changed ?? [],
-    moved: written?.moved ?? [],
-    repaired: repair && incoming !== undefined && looksEscapedHtml(incoming),
+    frame: { ...(closed?.before ?? next), html: closed?.html ?? written.html },
+    stored: closed?.stored ?? written.stored,
   }
 }
 
@@ -463,55 +483,30 @@ function closeOpenStream(
   if (!closing) return { before, html }
   const designChanged = isDesignChange({ html: closing.html }, { ...before, html })
   const next = fieldsAfter(store, before, {}, closing.by, now, designChanged)
-  const stored = store.compactFrames ? restingHtml(closing.html, store.components()) : closing.html
+  const stored = atRest(store, closing.html)
   store.updateFrame(next, { html: closing.html, stored })
   return { before: next, html: closing.html, stored }
 }
 
-/** A frame's fields after a write of `changes`, as the server's store leaves them
- *  (store.updateFrame): a frame moved to another page in front there unless it is given a
- *  place, sign-off sent back to review by a design change, a version past the one it had and
- *  the writer's name. Nothing is kept: the caller keeps what this answers. */
-export function fieldsAfter(
-  store: Pick<FrameCommandStore, 'pageFrames'>,
-  before: FrameFields,
-  changes: Partial<Omit<FrameFields, 'id' | 'canvasId' | 'createdAt' | 'updatedAt' | 'updatedBy'>>,
-  by: string,
-  now: () => number,
-  designChanged: boolean,
-): FrameFields {
-  const moved =
-    changes.pageId !== undefined && changes.pageId !== before.pageId && changes.z === undefined
-      ? { z: pageMoveZ(store.pageFrames(changes.pageId), before.z) }
-      : {}
-  const next = normalizeFrameFields({
-    ...before,
-    ...changes,
-    ...moved,
-    updatedAt: nextVersion(now(), before.updatedAt),
-    updatedBy: by,
-  })
-  if (designChanged && next.approval) next.approval = approvalAfterDesignChange(next.approval)
-  return next
-}
-
-/** The incoming HTML prepared, finished with what the canvas supplies and brought to the
- *  forms it is held and stored in, as the server's write does (actions.prepareWrite). */
+/** The incoming HTML prepared, in the forms it is held and stored in. */
 function prepare(
   store: FrameCommandStore,
   frameId: string,
   incoming: string,
-  by: string,
   prior: string,
-  repair = true,
-  refuseUnclosed = false,
+  by: string,
+  { repair = true, refuseUnclosed }: { repair?: boolean; refuseUnclosed: boolean },
 ) {
-  const supplies = store.supplies()
-  const document = repair ? repairEscapedHtml(incoming) : incoming
-  const write = prepareStoredWrite(store, frameId, document, by, prior, (html) => withCanvasSupplies(html, supplies), {
-    refuseUnclosed,
-  })
-  return { ...write, issues: dedupeIssues(write.issues) }
+  const repaired = repair && looksEscapedHtml(incoming)
+  const document = repaired ? decodeEscapedHtml(incoming) : incoming
+  const written = store.prepareWhole(frameId, document, prior, by, [], { refuseUnclosed })
+  return { ...written, stored: atRest(store, written.html), repaired }
+}
+
+const EMPTY = { html: '', stored: '', issues: [], changed: [], moved: [], repaired: false }
+
+function atRest(store: FrameCommandStore, html: string): string {
+  return store.compactFrames ? restingHtml(html, store.components()) : html
 }
 
 function formsOf(store: FrameCommandStore, stored: string): FrameForms {
@@ -519,7 +514,7 @@ function formsOf(store: FrameCommandStore, stored: string): FrameForms {
   return frameForms(stored, { components: store.components(), tokens, themes }, contextFor(store))
 }
 
-/** What the surface counts as already in the frame (server/canvas/canvasWrites.ts `heldOf`). */
+/** What the surface counts as already in the frame. */
 function heldBy(store: FrameCommandStore, frameId: string, surface: Surface): string | string[] {
   const stored = store.readHtml(frameId) ?? ''
   return surface === 'mcp' ? heldText(formsOf(store, stored)) : stored
@@ -566,8 +561,9 @@ export function checkFrameHtmlCommand(command: unknown): asserts command is Fram
   if (typeof command.by !== 'string') throw new InvalidCommandError('no writer')
   if (command.inline !== undefined && !SURFACES.includes(command.inline))
     throw new InvalidCommandError('unknown surface')
-  if (command.keepInline !== undefined && typeof command.keepInline !== 'boolean')
-    throw new InvalidCommandError('keepInline is not a boolean')
+  for (const flag of ['agent', 'keepInline'] as const)
+    if (command[flag] !== undefined && typeof command[flag] !== 'boolean')
+      throw new InvalidCommandError(`${flag} is not a boolean`)
   if (command.type === 'create-frame') {
     if (!isRecord(command.input)) throw new InvalidCommandError('create-frame has no input')
     checkFields(command.input, Object.keys(FIELD_KINDS), 'input')

@@ -95,19 +95,20 @@ function library(pages: number) {
 }
 
 /* A frame that follows a changed main is rendered again in memory (store.rerenderFrame) where
-   what it stores, its instances as references, is unchanged; it is written (store.updateFrame)
+   what it stores, its instances as references, is unchanged; it is written (store.keepFrame)
    only where that changed too. Either way it is one visit of the queue. */
-type FrameChange = (frameId: string, ...rest: unknown[]) => ReturnType<typeof store.updateFrame>
-
-function onFrameChanges(seen: (frameId: string, changed: ReturnType<typeof store.updateFrame>) => void) {
-  for (const method of ['updateFrame', 'rerenderFrame'] as const) {
-    const real = (Object.getPrototypeOf(store) as Record<string, FrameChange>)[method]!
-    vi.spyOn(store, method).mockImplementation(((frameId: string, ...rest: unknown[]) => {
-      const changed = real.call(store, frameId, ...rest)
-      seen(frameId, changed)
-      return changed
-    }) as never)
-  }
+function onFrameChanges(seen: (frameId: string, changed: ReturnType<typeof store.rerenderFrame>) => void) {
+  const { keepFrame, rerenderFrame } = Object.getPrototypeOf(store) as typeof store
+  vi.spyOn(store, 'keepFrame').mockImplementation((...args) => {
+    const kept = keepFrame.apply(store, args)
+    seen(kept.id, kept)
+    return kept
+  })
+  vi.spyOn(store, 'rerenderFrame').mockImplementation((...args) => {
+    const rendered = rerenderFrame.apply(store, args)
+    seen(args[0], rendered)
+    return rendered
+  })
 }
 
 const restyle = (frameId: string, cls: string) =>
@@ -195,12 +196,12 @@ describe('the propagation queue', () => {
       expect(residentDigest(frame)).toBeTruthy()
       return { frame, stored, updatedAt }
     })
-    const writes = vi.spyOn(store, 'updateFrame')
+    const writes = vi.spyOn(store, 'keepFrame')
     restyle(buttonMain.id, 'fresh')
     await propagation.whenIdle()
     const defs = store.getComponents(canvas.id)
     for (const { frame, stored, updatedAt } of entries) {
-      expect(writes.mock.calls.some(([id]) => frame.id === id)).toBe(false)
+      expect(writes.mock.calls.some(([written]) => written === frame)).toBe(false)
       expect(frame.updatedAt).toBe(updatedAt)
       expect(frame.rendered).toBeTruthy()
       expect(residentSource(frame)).toBe(stored)
@@ -267,8 +268,8 @@ describe('the propagation queue', () => {
       retainCompactRead(frame, stored, frame.html, defs)
       if (count === 1) expect(residentSource(frame)).toBe(stored)
 
-      const written = vi.spyOn(store, 'updateFrame')
-      const writes = () => written.mock.calls.filter(([id]) => id === frame.id).length
+      const written = vi.spyOn(store, 'keepFrame')
+      const writes = () => written.mock.calls.filter(([kept]) => kept === frame).length
       const edit = async (from: string, to: string) => {
         actions.updateFrame(main.id, { html: framed(main.id).replace(from, to) }, actor)
         await propagation.whenIdle()
@@ -311,11 +312,11 @@ describe('the propagation queue', () => {
     const { canvas, buttonMain, frames } = library(300)
     await propagation.whenIdle()
     const before = htmlOf(canvas)
-    const writes = vi.spyOn(store, 'updateFrame')
+    const writes = vi.spyOn(store, 'keepFrame')
 
     restyle(buttonMain.id, 'fresh')
 
-    expect(writes.mock.calls.map(([frameId]) => frameId)).toEqual([buttonMain.id])
+    expect(writes.mock.calls.map(([frame]) => frame.id)).toEqual([buttonMain.id])
     for (const frame of frames) expect(framed(frame.id)).toBe(before[frame.id])
     expect(propagation.pendingFrames(canvas.id)).toBeGreaterThan(0)
 
@@ -618,10 +619,14 @@ describe('large frame propagation', () => {
     expect(await result).toEqual({ requeue: true })
   })
 
-  it('discards an in-flight render when a token is edited in place', async () => {
+  it('discards an in-flight render when a token is edited', async () => {
     const { canvas, target, button } = await largeFrame()
     const setFont = (value: string) =>
-      store.setTokens(canvas.id, [{ name: '--brand-font', type: 'fontFamily', value }], actor.name)
+      store.setTokens(
+        canvas.id,
+        [{ name: '--brand-font', type: 'fontFamily', value, order: 1, updatedAt: 1, updatedBy: actor.name }],
+        [],
+      )
     setFont('Brand A')
     const result = actions.propagateIntoFrame(canvas.id, target.id, [button.id], actor)
     await Promise.resolve()

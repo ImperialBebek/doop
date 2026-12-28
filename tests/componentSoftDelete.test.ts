@@ -96,7 +96,7 @@ describe('deleting a component', () => {
     const { canvas, button } = setup()
     await propagation.whenIdle()
     const before = allHtml(canvas.id)
-    const frameWrites = vi.spyOn(store, 'updateFrame')
+    const frameWrites = vi.spyOn(store, 'keepFrame')
 
     const result = deleteComponent(canvas.id, 'Button', actor)
 
@@ -386,9 +386,9 @@ describe('detaching every instance', () => {
         run()
       })) as typeof setImmediate)
     const perTurn = new Map<number, number>()
-    vi.spyOn(store, 'updateFrame').mockImplementation(function (this: typeof store, ...args) {
+    vi.spyOn(store, 'keepFrame').mockImplementation(function (this: typeof store, ...args) {
       perTurn.set(turn, (perTurn.get(turn) ?? 0) + 1)
-      return Object.getPrototypeOf(store).updateFrame.apply(store, args)
+      return Object.getPrototypeOf(store).keepFrame.apply(store, args)
     })
 
     const queued = detachAllInstances(canvas.id, 'Button', actor)

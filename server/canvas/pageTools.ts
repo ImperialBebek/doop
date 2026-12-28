@@ -2,7 +2,7 @@ import { checkFrameMetaPatch, type FrameMetaPatch, type FrameMetaRefusal } from 
 import * as actions from './actions.ts'
 import { PageLimitError } from './store.ts'
 import { canvasPages, framePageId, samePages } from '../../shared/pages.ts'
-import type { Actor, Canvas, CanvasPageInfo, Frame } from '../../shared/types.ts'
+import type { Actor, Canvas, CanvasPageInfo } from '../../shared/types.ts'
 
 /**
  * The page tools every agent gets, whether it connects over MCP
@@ -75,27 +75,18 @@ export function checkFrameMeta(
     canvasPages(canvas).map((page) => page.id),
   )
   if ('patch' in checked) return { ok: true, value: checked.patch }
-  if (allowEmpty && 'nothing' in checked.refusal) return { ok: true, value: {} }
+  if (allowEmpty && checked.refusal.kind === 'nothing') return { ok: true, value: {} }
   return { ok: false, error: frameMetaError(checked.refusal, canvas) }
-}
-
-/** Rename, move, resize or (un)lock a frame, or move it to another page. */
-export function updateFrameMeta(
-  canvas: Canvas,
-  frameId: string,
-  patch: FrameMetaPatch,
-  actor: Actor,
-): PageToolResult<Frame> {
-  const checked = checkFrameMeta(canvas, patch)
-  if (!checked.ok) return checked
-  const frame = actions.updateFrame(frameId, checked.value, actor)
-  return frame ? { ok: true, value: frame } : { ok: false, error: `frame ${frameId} not found` }
 }
 
 /** A refused metadata patch in the words the tools answer it with. */
 export function frameMetaError(refusal: FrameMetaRefusal, canvas: Canvas): string {
-  if ('nothing' in refusal) return 'nothing to update'
-  if ('unknownPage' in refusal)
-    return `no page ${refusal.unknownPage} on this canvas — the pages are: ${pageListText(canvas)}`
-  return 'rotation must be a finite number of degrees'
+  switch (refusal.kind) {
+    case 'nothing':
+      return 'nothing to update'
+    case 'unknown_page':
+      return `no page ${refusal.pageId} on this canvas — the pages are: ${pageListText(canvas)}`
+    case 'bad_rotation':
+      return 'rotation must be a finite number of degrees'
+  }
 }

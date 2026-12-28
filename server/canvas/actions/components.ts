@@ -1,6 +1,6 @@
 import { inTransaction, postCommit } from '../../db/writes/journal.ts'
 import { dedupeIssues, prepareFrameDocument, type PreparedHtml } from '../components/components.ts'
-import { releasedMain, type ComponentDef, type ComponentIssue } from '../../../shared/components.ts'
+import type { ComponentDef, ComponentIssue } from '../../../shared/components.ts'
 import { store } from '../store.ts'
 import type { PrepareOptions } from '../../../shared/framePipeline.ts'
 import { withCanvasFaces } from '../frames/canvasFaces.ts'
@@ -10,24 +10,9 @@ import { warmHostedIcons } from '../../assets/iconProxy.ts'
 import { libraryTokenInputs, libraryTokensMissing as missingLibraryTokens } from '../../../shared/libraryCommands.ts'
 import type { DesignToken } from '../../../shared/designTokens.ts'
 import type { Actor } from '../../../shared/types.ts'
-import { DOOP_ATTR } from '../../../shared/doopAttrs.ts'
 import { setKey, dropKey, resolveActor } from './effects.ts'
 import { logComponent, broadcastComponent } from './componentEvents.ts'
 import { createTokens } from './tokens.ts'
-
-/** A deleted frame held a component's main: the component points at another
- *  frame carrying the marker if there is one, else at no main, so the catalog
- *  never hands out a frame that is gone. */
-export function releaseMains(canvasId: string, frameId: string, actor: Actor) {
-  for (const def of store.getComponents(canvasId)) {
-    if (def.mainFrameId !== frameId) continue
-    const marker = `${DOOP_ATTR.component}="${def.id}"`
-    const elsewhere = store.getCanvas(canvasId)?.frames.find((frame) => frame.html.includes(marker))
-    const released = releasedMain(def, elsewhere?.id ?? null, Date.now(), actor.name)
-    store.saveComponent(canvasId, released)
-    broadcastComponent(canvasId, released, actor)
-  }
-}
 
 /* ------------------------------------------------------------------ */
 /* Components: every frame write passes through prepareFrameHtml, and  */

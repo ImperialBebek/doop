@@ -10,6 +10,8 @@ import { readHtmlForRefsThrough } from './canvas/actor/actorRefs.ts'
 import { wireCanvasWrites } from './canvas/canvasWrites.ts'
 import { composedHtml } from './canvas/frames/frameCompose.ts'
 import { findTypistsThrough } from './canvas/frames/frameInUse.ts'
+import { purgeThumbsThrough } from './canvas/actions/effects.ts'
+import { purge } from './render/thumbs.ts'
 import { openRooms, typistIn } from './realtime/rooms.ts'
 import { broadcast } from './realtime/broadcast.ts'
 import { agentTouch } from './realtime/presence.ts'
@@ -18,6 +20,8 @@ export function wireServices(): void {
   actions.wire(broadcast, agentTouch, openRooms)
   /* an agent's design does not replace a frame that somebody is typing in */
   findTypistsThrough(typistIn)
+  /* the thumbnail of a frame goes with the frame, and with the look it shows */
+  purgeThumbsThrough(purge)
   /* idle streams settle, and canvases kept in actors are seeded and fed, through the canvas
      write entry: wired here, once, rather than by importing it */
   wireCanvasWrites()

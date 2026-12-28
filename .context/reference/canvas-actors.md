@@ -106,7 +106,7 @@ page: [INDEX.md](INDEX.md).
   from write to write, up to 16M characters, while the frame's row and the definitions stand), refuses a write that would derive a main from
   a frame it cannot render whole (`UnrenderableFrameError`), and on `committed()` drops what the actor holds
   of exactly the definitions it wrote (a rolled-back write leaves them). Fonts and tokens are not the pipeline's: a caller passes what
-  else a write does as `prepareStoredWrite`'s `finish`. `dryRun(command, settings)` runs a command of the canvas write entry in a transaction
+  else a write does as `prepareFrameDocument`'s `finish`. `dryRun(command, settings)` runs a command of the canvas write entry in a transaction
   it rolls back and answers what it would have committed (the frame's fields, its HTML as held and at rest, the
   definitions saved, issues) or why it would write nothing (`refusal`: missing frame or page, an id already held
   on create (`exists`), conflict, inline data as the raw finding for the server to word, an edit not found,
@@ -117,8 +117,8 @@ page: [INDEX.md](INDEX.md).
   and the canvas's page ids, the first being where a frame with no page is; `server/canvas/actor/actorDryRun.ts`
   `dryRunSettingsFor` builds them), and the design token commands (`create-tokens`, `set-tokens`,
   `set-token-themes`), run by `runTokenCommand` (`shared/tokenCommands.ts`) over `ActorTokenStore`
-  (`actors/actorTokenStore.ts`: the tokens and themes the actor keeps, kept by the server store's rules and
-  written to their rows, and every frame a rename or a change of what the canvas supplies restyles, all in the
+  (`actors/actorTokenStore.ts`: the tokens and themes the command leaves, written to the rows that differ, and every
+  frame a rename or a change of what the canvas supplies restyles, all in the
   one call on its parse budget: only frames whose stored text could change are rendered (`mayRestyle`, never
   narrower than the rule), read as the server's memory holds them, a lost reference as its placeholder),
   answering `kind: 'tokens'` (results, tokens and themes after, the restyled frames; everything counted against

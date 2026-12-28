@@ -100,8 +100,7 @@ function basisOf(canvasId: string, frameId: string | undefined): Basis | undefin
   const canvas = store.getCanvas(canvasId)
   const frame = frameId === undefined ? undefined : store.getFrame(frameId)
   if (!canvas || (frameId !== undefined && !frame)) return undefined
-  /* token edits change live objects, so what they were is kept as a copy */
-  return { canvas, frame, defs: [...(canvas.components ?? [])], supplies: structuredClone(canvasSupplies(canvas)) }
+  return { canvas, frame, defs: [...(canvas.components ?? [])], supplies: canvasSupplies(canvas) }
 }
 
 /** Remembers how things are now, and says later whether they still are. */

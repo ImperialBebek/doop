@@ -45,6 +45,7 @@ describe('frame hidden flag', () => {
 
   it('takes only a literal true as hidden', async () => {
     const id = await newFrame('strict')
+    await client.patch(`/api/frames/${id}`, { hidden: true })
     const frame = await (await client.patch(`/api/frames/${id}`, { hidden: 'yes' })).json()
     expect(frame.hidden).toBe(false)
   })

@@ -1,10 +1,9 @@
 import { eq } from 'drizzle-orm'
 import { referenceChange, type ReferenceChange, type PropertyPatch } from '../../../shared/componentPropertyCommand.ts'
 import type { FrameMap } from '../../../shared/frameMap.ts'
-import { approvalAfterDesignChange, nextVersion } from '../../../shared/frameFields.ts'
 import type { SourceHtml } from '../../../shared/frameHtml.ts'
 import type { Actor, Frame } from '../../../shared/types.ts'
-import { isFrameStreaming, updateFrame } from '../actions.ts'
+import { fileFrame, isFrameStreaming } from '../actions.ts'
 import { planHtmlChange, priorState } from '../actions/versions.ts'
 import { sameDefinitions } from '../actor/actorRender.ts'
 import { loadFrameHtml } from '../../db/frameHtmlRows.ts'
@@ -102,16 +101,16 @@ export async function writeServerProperty(frame: Frame, input: unknown, actor: A
       async (tx, patch) => {
         if (!patched || patched.view === html) throw unsupported
         const { view, map } = patched
-        const updatedAt = nextVersion(Date.now(), version)
+        const fieldsNow = () => store.fieldsAfter(frame, { html: view }, actor.name)!
+        const { updatedAt, updatedBy, approval = null } = fieldsNow()
         const history = planHtmlChange({ ...priorState(frame), html: source }, actor, 'tweak')
-        const approval = approvalAfterDesignChange(frame.approval) ?? null
         const outline = outlineIn(patch.source, components)
         const write = tx
           .update(frames)
           .set({
             html: patch.source,
             updatedAt,
-            updatedBy: actor.name,
+            updatedBy,
             approval,
             ...outlineColumns(outline, updatedAt),
           })
@@ -124,7 +123,9 @@ export async function writeServerProperty(frame: Frame, input: unknown, actor: A
         publish = () => {
           stand()
           history.publish()
-          updateFrame(frameId, { html: view }, actor, { adopted: { updatedAt, stored: true, property: true } })
+          /* a change of others that was refused while this was stored stays taken back */
+          const fields = { ...fieldsNow(), updatedAt }
+          fileFrame({ fields, html: view }, { actor, kind: 'write', property: true, stored: true })
           keepFrameMap(frame, map)
           keepOutline(frame, outline)
         }

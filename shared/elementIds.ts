@@ -10,9 +10,9 @@ import { DOOP_ATTR } from './doopAttrs.ts'
  * way a browser would and write the attribute into the start tag by source
  * offset, so nothing else in the document is re-serialized.
  *
- * Shared by every host that keeps a canvas's frames: the server's actions
- * (`ensureElementId`, `stampElementIds`) and a canvas actor's commands
- * (shared/frameMetaCommands.ts) stamp by the same rules. Pure, but for the
+ * Shared by every host that keeps a canvas's frames: each gives the stamp
+ * commands (shared/frameMetaCommands.ts) its own reading and parsing of a
+ * frame, and stamps by these rules. Pure, but for the
  * ids it mints (`newElementId`) where none is handed in. A stamp parses with
  * parse5 itself unless it is handed parsers (`StampOptions.parsers`): a canvas
  * actor's commands hand it the engine's, so a stamp is charged to the
@@ -271,6 +271,19 @@ export function stampElementId(html: string, selector: string, opts: StampOption
   return hasElementId(next, id, parsers) ? { html: next, id } : undefined
 }
 
+/** One element to make addressable: a selector that names it, and the options of its stamp. */
+export type StampRequest = Pick<StampOptions, 'id' | 'like'> & { selector: string }
+
+/** `stampElementId`, with the document only where the id was written into it. */
+export function stampOne(
+  html: string,
+  { selector, ...options }: StampRequest,
+  parsers?: StampParsers,
+): { id: string; html?: string } | undefined {
+  const stamped = stampElementId(html, selector, { ...options, parsers })
+  return stamped && { id: stamped.id, html: stamped.html === html ? undefined : stamped.html }
+}
+
 /** Whether a stamped element is still in the HTML. */
 export function hasElementId(html: string, id: string, parsers: StampParsers = PARSE5): boolean {
   /* by the parsed attribute, whatever its quoting or case in the source */
@@ -282,14 +295,15 @@ export function hasElementId(html: string, id: string, parsers: StampParsers = P
 export type StampOutcome = { id: string } | { lost: true } | { error: unknown }
 
 /** Every selector stamped into one document in order, each stamp made into the HTML the one
- *  before it left: the HTML at the end, and each selector's outcome. `ids`: the id to write
- *  for each selector whose element has none (the writer mints them), fresh ones without. */
+ *  before it left: the HTML at the end, where any was written into it, and each selector's
+ *  outcome. `ids`: the id to write for each selector whose element has none (the writer mints
+ *  them), fresh ones without. */
 export function stampAll(
   html: string,
   selectors: readonly string[],
   ids?: readonly string[],
   parsers?: StampParsers,
-): { html: string; stamps: StampOutcome[] } {
+): { html?: string; stamps: StampOutcome[] } {
   let current = html
   const stamps = selectors.map((selector, at): StampOutcome => {
     try {
@@ -301,5 +315,5 @@ export function stampAll(
       return { error }
     }
   })
-  return { html: current, stamps }
+  return { html: current === html ? undefined : current, stamps }
 }

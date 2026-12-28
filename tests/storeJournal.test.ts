@@ -42,6 +42,16 @@ afterEach(() => {
   unstubAllEnvs()
 })
 
+/** The canvas's tokens with these at the values given; one without a value goes. */
+function writeTokens(values: Record<string, string | undefined>, updatedBy = 'Ada') {
+  const color = { type: 'color' as const, order: 1, updatedAt: 1, updatedBy }
+  const others = store.getTokens(canvas.id).filter(({ name }) => !(name in values))
+  const given = Object.entries(values).flatMap(([name, value]) =>
+    value === undefined ? [] : [{ ...color, name, value }],
+  )
+  store.setTokens(canvas.id, [...others, ...given], [])
+}
+
 const refuse = (work: () => void) =>
   expect(() =>
     transaction(() => {
@@ -131,35 +141,35 @@ describe('a transaction that is refused', () => {
   })
 
   it('leaves no page it added, and the tokens as they were, changed ones included', () => {
-    store.setTokens(canvas.id, [{ name: '--ink', type: 'color', value: '#111' }], 'Ada')
+    const color = { type: 'color' as const, order: 1, updatedAt: 1 }
+    const ink = { ...color, name: '--ink', value: '#111', updatedBy: 'Ada' }
+    store.setTokens(canvas.id, [ink], ['dark'])
     const pages = canvasPages(canvas)
     refuse(() => {
       store.setPages(canvas.id, [...pages, { id: 'components', name: 'Components' }])
       store.setTokens(
         canvas.id,
         [
-          { name: '--ink', type: 'color', value: '#222' },
-          { name: '--paper', type: 'color', value: '#fff' },
+          { ...ink, value: '#222', updatedBy: 'Grace' },
+          { ...color, name: '--paper', value: '#fff', updatedBy: 'Grace' },
         ],
-        'Grace',
+        [],
       )
     })
     expect(canvasPages(canvas)).toEqual(pages)
-    expect(store.getTokens(canvas.id).map((token) => [token.name, token.value, token.updatedBy])).toEqual([
-      ['--ink', '#111', 'Ada'],
-    ])
+    expect(store.getTokens(canvas.id)).toEqual([ink])
+    expect(store.getTokenThemes(canvas.id)).toEqual(['dark'])
   })
 
   it('leaves the tokens and guides as they were when it deleted some and then changed others', () => {
-    const token = (name: string, value: string) => ({ name, type: 'color' as const, value })
-    store.setTokens(canvas.id, [token('--ink', '#111'), token('--old', '#999')], 'Ada')
+    writeTokens({ '--ink': '#111', '--old': '#999' })
     store.setGuideline(canvas.id, 'colors', 'kept', 'Ada')
     store.setGuideline(canvas.id, 'old', 'kept', 'Ada')
     const before = structuredClone([canvas.tokens, canvas.guidelines])
     refuse(() => {
-      store.deleteToken(canvas.id, '--old')
+      writeTokens({ '--old': undefined })
       store.deleteGuideline(canvas.id, 'old')
-      store.setTokens(canvas.id, [token('--ink', '#222')], 'Grace')
+      writeTokens({ '--ink': '#222' }, 'Grace')
       store.setGuideline(canvas.id, 'colors', 'undone', 'Grace')
     })
     expect([canvas.tokens, canvas.guidelines]).toEqual(before)
@@ -267,20 +277,19 @@ describe('an undo and a write someone else made meanwhile', () => {
   it('takes back its own page, guide and token, and leaves what was added to the lists since', async () => {
     const [home] = canvasPages(canvas)
     const guide = (id: string) => ({ id, pageId: home!.id, axis: 'v' as const, at: 10 })
-    const token = (name: string, value: string) => ({ name, type: 'color' as const, value })
-    transaction(() => store.setTokens(canvas.id, [token('--ink', '#111')], 'Ada'))
+    transaction(() => writeTokens({ '--ink': '#111' }))
     const refuse = refusedLater(() => {
       store.setPages(canvas.id, [
         { ...home!, name: 'Renamed' },
         { id: 'mine', name: 'Mine' },
       ])
       store.setGuide(canvas.id, guide('mine'))
-      store.setTokens(canvas.id, [token('--ink', '#222'), token('--mine', '#222')], 'Ada')
+      writeTokens({ '--ink': '#222', '--mine': '#222' })
     })
     transaction(() => {
       store.setPages(canvas.id, [...canvasPages(canvas), { id: 'theirs', name: 'Theirs' }])
       store.setGuide(canvas.id, guide('theirs'))
-      store.setTokens(canvas.id, [token('--theirs', '#333')], 'Grace')
+      writeTokens({ '--theirs': '#333' }, 'Grace')
     })
     await refuse()
     expect(canvasPages(canvas).map(({ name }) => name)).toEqual([home!.name, 'Theirs'])
@@ -407,12 +416,11 @@ describe('a savepoint', () => {
   })
 
   it('leaves the rows of tokens and guides with the values that were kept', () => {
-    const ink = (value: string) => ({ name: '--ink', type: 'color' as const, value })
     transaction(() => {
-      store.setTokens(canvas.id, [ink('#111')], 'Ada')
+      writeTokens({ '--ink': '#111' })
       store.setGuideline(canvas.id, 'colors', 'kept', 'Ada')
       const before = savepoint()
-      store.setTokens(canvas.id, [ink('#222'), { ...ink('#fff'), name: '--paper' }], 'Ada')
+      writeTokens({ '--ink': '#222', '--paper': '#fff' })
       store.setGuideline(canvas.id, 'colors', 'undone', 'Ada')
       before.undo()
     })

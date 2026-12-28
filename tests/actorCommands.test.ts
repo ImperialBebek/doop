@@ -29,18 +29,20 @@ const actions = await import('../server/canvas/actions.ts')
 const { store } = await import('../server/canvas/store.ts')
 const propagation = await import('../server/canvas/frames/propagation.ts')
 const { FrameVersionConflict, runCanvasWrite } = await import('../server/canvas/canvasWrites.ts')
-const { createComponentFromHtml, serverFrameForms } = await import('../server/canvas/components/componentActions.ts')
+const { createComponentFromHtml } = await import('../server/canvas/components/componentActions.ts')
+const { contextFor } = await import('../server/canvas/components/components.ts')
 const { describeInlineData } = await import('../server/canvas/frames/inlineData.ts')
 const { restingHtml } = await import('../server/canvas/frames/frameRest.ts')
-const { checkFrameHtmlCommand, InvalidCommandError, runFrameCommand } = await import('../shared/frameCommands.ts')
+const { checkFrameHtmlCommand, frameForms, InvalidCommandError, runFrameCommand } =
+  await import('../shared/frameCommands.ts')
 const { canvasPages } = await import('../shared/pages.ts')
 const { dryRunOf, dryRunSettingsFor } = await import('../server/canvas/actor/actorDryRun.ts')
 const { normalizeFrameFields } = await import('../shared/frameFields.ts')
 const { WriteRefusedError } = await import('../shared/writeRefusal.ts')
 
-/* The frame HTML commands of the canvas write entry, run twice from the same state: by the
-   server's local host (its actions, as every write runs today) and by a canvas actor's dry
-   run (shared/frameCommands.ts over actors/actorCommandStore.ts, on a SQLite with the actor's
+/* The frame HTML commands of the canvas write entry (shared/frameCommands.ts), run twice from
+   the same state: by the server's local host over its memory (server/canvas/actions/frames.ts) and by a
+   canvas actor's dry run over its rows (actors/actorCommandStore.ts, on a SQLite with the actor's
    schema holding what the server would have saved there), rolled back as `CanvasActor.dryRun`
    rolls it back. Both must give the same frame (fields, the HTML memory holds and the form it
    is stored in), the same issues and definitions, and the same refusals; and the dry run must
@@ -114,7 +116,7 @@ function sameRandomBytes() {
 }
 
 /** A frame's fields as every host keeps them. */
-function fieldsOf(frame: Frame): FrameFields {
+function fieldsOf(frame: FrameFields & Partial<Frame>): FrameFields {
   const { html: _html, rendered: _rendered, ...fields } = frame
   return normalizeFrameFields(fields)
 }
@@ -160,11 +162,11 @@ function expectSameFrame(run: { actor: FrameCommandOutcome; saved: ComponentDef[
   const frame = frameOf(frameId)
   expect(run.actor.ok).toBe(true)
   if (!run.actor.ok) return
-  expect(run.actor.frame.html).toBe(frame.html)
   expect(fieldsOf(run.actor.frame)).toEqual(fieldsOf(frame))
-  /* what a write of the HTML stored, and had to say (a write of fields alone says nothing, and
-     leaves the server's issues of the last write that did) */
+  /* what a write of the HTML left and stored, and had to say (a write of fields alone says nothing,
+     and leaves the server's issues of the last write that did) */
   if (run.actor.stored !== null) {
+    expect(run.actor.frame.html).toBe(frame.html)
     expect(run.actor.stored).toBe(restingHtml(frame.html, defs()))
     expect(run.actor.issues).toEqual(actions.peekComponentIssues(frameId))
   }
@@ -622,8 +624,14 @@ describe.skipIf(!!sqliteUnavailable)('a frame HTML command run by the server and
       await runCanvasWrite(canvas.id, { type: 'write-frame', frameId: screen, patch: { html }, actor: human })
     })
 
+    /** The frame in every form an agent may have read it in. */
+    const formsOf = (frameId: string) => {
+      const { components = [], tokens = [], tokenThemes: themes = [] } = store.getCanvas(canvas.id)!
+      return frameForms(frameOf(frameId).html, { components, tokens, themes }, contextFor(canvas.id))
+    }
+
     it('matches the compact form', async () => {
-      const forms = serverFrameForms(frameOf(screen))
+      const forms = formsOf(screen)
       expect(forms.compact).toContain('label="Alone"')
       expect(forms.stored).not.toContain('label="Alone"')
       const run = await edit('label="Alone"', 'label="Solo"')
@@ -633,7 +641,7 @@ describe.skipIf(!!sqliteUnavailable)('a frame HTML command run by the server and
     })
 
     it('matches the stored form', async () => {
-      const forms = serverFrameForms(frameOf(screen))
+      const forms = formsOf(screen)
       expect(forms.stored).toContain('badge-dot')
       expect(forms.compact).not.toContain('badge-dot')
       const run = await edit('<h1>Edit me</h1>', '<h1>Edited</h1><i class="badge-dot"></i>')
@@ -642,7 +650,7 @@ describe.skipIf(!!sqliteUnavailable)('a frame HTML command run by the server and
     })
 
     it('matches the composed form', async () => {
-      const { composed, stored, compact } = serverFrameForms(frameOf(screen))
+      const { composed, stored, compact } = formsOf(screen)
       /* the end of the token block and the first of the design after it: only the composed
          document has the two side by side */
       const end = composed.indexOf('</style>', composed.indexOf('data-doop-tokens'))

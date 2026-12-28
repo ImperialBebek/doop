@@ -87,8 +87,8 @@ page: [INDEX.md](INDEX.md).
   placed with no slot content so the ones after it still expand (mid-stream it waits for its
   end). That placement is a person's only (editor, REST, an idle stream's settling): an agent's
   whole write is refused instead, from the engine's own report (`prepareFrameHtml`'s
-  `refuseUnclosed`, set by `updateFrame`, `createFrame` and a stream's `done` chunk for agent
-  actors, override markup included; `changeInstances` likewise), and a component template by
+  `refuseUnclosed`, which `refusesUnclosed` in `shared/frameCommands.ts` decides for a frame or component command
+  and a stream sets for an agent's `done` chunk, override markup included), and a component template by
   `refuseUnclosedTemplate` (`unclosedUses`, the same scanner), in `shared/writeRefusal.ts`. The
   refusal is a `WriteRefusedError`: the operation undoes the write, and the MCP tool wrapper
   (`toolLoads.ts`), `runComponentTool` and the resident's tool call answer with its message. A

@@ -13,6 +13,20 @@ vi.mock('../server/db/index.ts', async () => {
   return { db: drizzle(await migratedPglite(), { schema }) }
 })
 
+/* what happens while the edit's transaction commits, when nobody may write to the canvas any more */
+const committing = vi.hoisted(() => ({ meanwhile: () => {} }))
+vi.mock('../server/canvas/frames/propertyCommit.ts', async (original) => {
+  const module = await original<typeof import('../server/canvas/frames/propertyCommit.ts')>()
+  return {
+    ...module,
+    holdPropertyCommit: (canvasId: string) => {
+      const release = module.holdPropertyCommit(canvasId)
+      committing.meanwhile()
+      return release
+    },
+  }
+})
+
 const { db } = await import('../server/db/index.ts')
 const { frames } = await import('../server/db/schema.ts')
 const persist = await import('../server/db/persist.ts')
@@ -33,6 +47,7 @@ const button: ComponentDef = {
 let heard: ServerMessage[]
 beforeEach(() => {
   heard = []
+  committing.meanwhile = () => {}
   actions.wire(
     (_canvasId, message) => void heard.push(message),
     () => {},
@@ -103,8 +118,8 @@ it('stands, and the room sees it, when its activity line is not stored at first'
   await vi.waitUntil(async () => (await activity()).length === 2)
 })
 
-it('stands when a change it was made on top of is refused', async () => {
-  const { canvas, frame, relabel, stored, activity } = await placedButton()
+/** The rows of the next operation wait, until Postgres refuses them. */
+function refuseNextRows() {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   let refuse = () => {}
   vi.spyOn(RowBatch.prototype, 'store').mockImplementationOnce(
@@ -113,6 +128,12 @@ it('stands when a change it was made on top of is refused', async () => {
         refuse = () => reject(Object.assign(new Error('out of range'), { code: '22003' }))
       }),
   )
+  return () => refuse()
+}
+
+it('stands when a change it was made on top of is refused', async () => {
+  const { canvas, frame, relabel, stored, activity } = await placedButton()
+  const refuse = refuseNextRows()
   const renamed = transaction(async () => store.renameCanvas(canvas.id, 'Refused'))
   const edited = relabel('Order')
   await vi.waitUntil(() => frame.html.includes('>Order</button>'))
@@ -124,4 +145,27 @@ it('stands when a change it was made on top of is refused', async () => {
   expect(frame.html).toContain('>Order</button>')
   expect((await stored()).html).toContain('label="Order"')
   expect(await activity()).toHaveLength(2)
+})
+
+it('leaves a change of the frame taken back that is refused while the edit is stored', async () => {
+  const { frame, relabel } = await placedButton()
+  const refuse = refuseNextRows()
+  const renamed = expect(
+    transaction(async () => actions.updateFrame(frame.id, { name: 'Refused' }, ada)),
+  ).rejects.toThrow('nothing was changed')
+  /* a save of the frame that was due already takes the new name with it */
+  await persist.saveFrameNow(frame)
+  committing.meanwhile = refuse
+  const kept = vi.spyOn(store, 'keepFrame')
+  let nameThen: string | undefined
+  kept.mockImplementationOnce((...args) => {
+    nameThen = frame.name
+    return Object.getPrototypeOf(store).keepFrame.apply(store, args)
+  })
+  expect(await relabel('Order')).toMatchObject({ kind: 'committed' })
+  await renamed
+  vi.restoreAllMocks()
+  expect(nameThen).toBe('Page')
+  expect(frame.name).toBe('Page')
+  expect(frame.html).toContain('>Order</button>')
 })

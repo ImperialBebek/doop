@@ -1,4 +1,5 @@
-import { hasElementId, stampAll, stampElementId } from '../../../../shared/elementIds.ts'
+import * as elementIds from '../../../../shared/elementIds.ts'
+import type { StampRequest } from '../../../../shared/elementIds.ts'
 import type { FrameDocument } from '../frameSnapshot.ts'
 import { currentOperation } from '../../workBudget.ts'
 import { documentOf, writtenOut } from '../workerDocument.ts'
@@ -11,25 +12,17 @@ interface Read {
   document: FrameDocument
 }
 
-export interface StampRequest {
-  selector: string
-  /** the live element's excerpt, when known: the saved element at that path has to be the one the client saw */
-  like?: string
-  /** the id to write if the element has none; a fresh one without */
-  id?: string
-}
-
 /** These parse with parse5 itself, off the work budget (shared/elementIds.ts), so the guard is told here. */
 const noteParse = (html: string) => noteFrameWork('parsed', html.length, currentOperation()?.name)
 
-/** The id of the element a selector names, and the document with it written in, where it was not there already. */
-export function stampOne(
-  html: string,
-  { selector, like, id }: StampRequest,
-): { id: string; html?: string } | undefined {
+export function stampOne(html: string, request: StampRequest) {
   noteParse(html)
-  const stamped = stampElementId(html, selector, { like, id })
-  return stamped && { id: stamped.id, html: stamped.html === html ? undefined : stamped.html }
+  return elementIds.stampOne(html, request)
+}
+
+export function stampAll(html: string, selectors: readonly string[], ids?: readonly string[]) {
+  noteParse(html)
+  return elementIds.stampAll(html, selectors, ids)
 }
 
 export function stampElement({ canvasId, document, ...request }: Read & StampRequest) {
@@ -47,15 +40,14 @@ export function stampElements({
   ids,
 }: Read & { selectors: readonly string[]; ids?: readonly string[] }) {
   return workerOperation('stamp element ids', canvasId, () => {
-    const prior = documentOf(canvasId, document)
-    const { html, stamps } = stampAll(prior, selectors, ids)
-    return { html: html === prior ? undefined : html, stamps, prior: writtenOut(document, prior) }
+    const html = documentOf(canvasId, document)
+    return { ...stampAll(html, selectors, ids), prior: writtenOut(document, html) }
   })
 }
 
 export function hasElement(html: string, id: string): boolean {
   noteParse(html)
-  return hasElementId(html, id)
+  return elementIds.hasElementId(html, id)
 }
 
 export function holdsElement({ canvasId, document, id }: Read & { id: string }) {

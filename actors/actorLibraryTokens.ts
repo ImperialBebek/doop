@@ -27,10 +27,9 @@ class CarryTokenStore extends ActorTokenStore {
     canvasId: string,
     settings: CommandSettings,
     options: WriteStoreOptions,
-    now: () => number,
     beforeWrite: BeforeCarryWrite,
   ) {
-    super(db, canvasId, settings, options, now)
+    super(db, canvasId, settings, options)
     this.beforeWrite = beforeWrite
   }
 
@@ -72,8 +71,8 @@ export function carryLibraryTokensIn(
   if (!missing.length) return none
   for (const token of missing) beforeWrite('token', token.name)
   beforeWrite('setting', THEMES_KEY)
-  const tokens = new CarryTokenStore(db, canvasId, settings, { budget, otherLimits }, now, beforeWrite)
-  const batch = createTokensIn(tokens, libraryTokenInputs(missing), by)
+  const tokens = new CarryTokenStore(db, canvasId, settings, { budget, otherLimits }, beforeWrite)
+  const batch = createTokensIn(tokens, libraryTokenInputs(missing), by, now())
   return {
     created: batch.results.flatMap((result) => (result.result === 'created' ? [result.name] : [])),
     restyled: [...tokens.restyled.values()],

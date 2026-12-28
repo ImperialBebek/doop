@@ -1,11 +1,10 @@
-import { afterCommit, atomic, detached, stand, storeRow, transaction } from '../../db/writes/journal.ts'
+import { atomic, detached, stand, storeRow, transaction } from '../../db/writes/journal.ts'
 import { store } from '../store.ts'
 import * as persist from '../../db/persist.ts'
 import { accessWrite } from '../../workspaces/accessReads.ts'
-import * as thumbs from '../../render/thumbs.ts'
 import { forgetLibrary } from '../components/componentLibrary.ts'
 import type { Actor } from '../../../shared/types.ts'
-import { broadcast, logActivity } from './effects.ts'
+import { broadcast, dropThumb, logActivity } from './effects.ts'
 import { forgetFrameHistory } from './versions.ts'
 import { dropMemoryLogs } from './memory.ts'
 import { dropTaskLogs } from './taskLog.ts'
@@ -34,7 +33,7 @@ export const dropCanvas = atomic(function dropCanvas(canvasId: string): boolean 
   forgetLibrary(canvasId)
   if (!c) return false
   for (const f of c.frames) {
-    afterCommit(() => thumbs.purge(f.id))
+    dropThumb(f.id)
     forgetFrameHistory(f.id)
   }
   broadcast(canvasId, { type: 'canvas:deleted' })

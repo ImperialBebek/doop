@@ -41,10 +41,9 @@ beforeEach(async () => {
   /* the canvas in memory, as the entry point that reached it opened it */
   store.init([{ id: CANVAS, name: 'Canvas', createdAt: 0, updatedAt: 0, frames: [] }])
   vi.spyOn(store, 'getFrame').mockImplementation((id) => (id === FRAME.id ? FRAME : undefined))
-  vi.spyOn(store, 'updateFrame').mockImplementation((id, patch) => {
-    const f = store.getFrame(id)
-    return f ? Object.assign(f, patch) : undefined
-  })
+  vi.spyOn(store, 'keepFrame').mockImplementation((frame, fields, { html = frame.html } = {}) =>
+    Object.assign(frame, fields, { html }),
+  )
 })
 
 const actor = () => actions.resolveActor({ name: AGENT, kind: 'agent' })

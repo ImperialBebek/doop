@@ -119,7 +119,13 @@ export {
   isFrameStreaming,
   isCanvasStreaming,
 } from './actions/playback.ts'
-export { type FrameAnchorInput, ensureElementId, backfillElementIds, stampElementIds } from './actions/annotations.ts'
+export {
+  type FrameAnchorInput,
+  ensureElementId,
+  stampedFrame,
+  backfillElementIds,
+  stampElementIds,
+} from './actions/annotations.ts'
 export {
   addElementComment,
   moveComment,
@@ -143,9 +149,9 @@ export {
   broadcastCustomAgents,
 } from './actions/componentEvents.ts'
 export {
-  tokenSummary,
   tellTokens,
   announceTokens,
+  runTokens,
   createTokens,
   setTokens,
   TokenThemesError,
@@ -162,21 +168,9 @@ export {
 export { propagationPending, queuePropagation, propagateIntoFrame } from './actions/propagation.ts'
 export { adoptStreamWrite, settleStream, closeStream, appendFrameHtml } from './actions/streams.ts'
 export { adoptRestoredVersion, type RestoredFrame, restoreFrameVersion } from './actions/restore.ts'
-export {
-  adoptAnnotation,
-  rerenderFromActor,
-  adoptUnloadedFrame,
-  adoptUnloadedAnnotation,
-} from './actions/actorFrames.ts'
-export {
-  createFrame,
-  updateFrame,
-  restackFrames,
-  setFrameApproval,
-  setFrameStatus,
-  frameStatusesFor,
-  frameStatusView,
-  agentSetFrameApproval,
-  deleteFrame,
-} from './actions/frames.ts'
+export { rerenderFromActor } from './actions/actorFrames.ts'
+export { createFrame, updateFrame } from './actions/frames.ts'
+export { type FrameFiling, fileFrame, fileNewFrame, fileDeletion } from './actions/frameFiling.ts'
+export { runFrameDetails, restackFrames, setFrameApproval, deleteFrame } from './actions/frameDetails.ts'
+export { frameStatusesFor, frameStatusView } from './actions/frameStatuses.ts'
 export { deleteCanvas, dropCanvas, setCanvasThumbnail, renameCanvas } from './actions/canvases.ts'

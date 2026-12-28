@@ -39,7 +39,7 @@ const { FrameVersionConflict, runCanvasWrite } = await import('../server/canvas/
 const { createComponentFromHtml } = await import('../server/canvas/components/componentActions.ts')
 const { describeInlineData } = await import('../server/canvas/frames/inlineData.ts')
 const { restingHtml } = await import('../server/canvas/frames/frameRest.ts')
-const { dryRunSettingsFor } = await import('../server/canvas/actor/actorDryRun.ts')
+const { browserEditSettingsFor, dryRunSettingsFor } = await import('../server/canvas/actor/actorDryRun.ts')
 const { checkStreamCommand, runStreamCommand } = await import('../shared/streamCommands.ts')
 const { InvalidCommandError } = await import('../shared/frameCommands.ts')
 const { runTokenCommand } = await import('../shared/tokenCommands.ts')
@@ -629,6 +629,84 @@ describe.skipIf(!!sqliteUnavailable)('a stream command run by the server and as 
       expectWritten(actor, id)
       expect(frameOf(id).html).toMatch(/data-edited="yes".*var\(--ink2x\)/s)
     })
+
+    it('another agent’s only when it replaces the design', async () => {
+      const id = newFrame('Streamed by Doop')
+      await chunk(id, `${OPEN}<h1>Top</h1>`, { start: true })
+      const streamed = frameOf(id).html
+      const other: Actor = { name: 'Codex', kind: 'agent', color: '#111' }
+      const by = { by: other.name, agent: true }
+      const settings = dryRunSettingsFor(store.getCanvas(canvas.id)!)
+      const waits = 'Doop is streaming this frame'
+
+      const html = `${OPEN}<h1>Mine</h1></body></html>`
+      const save = { type: 'write-frame', frameId: id, patch: { html }, inline: 'mcp' } as const
+      const edit = { type: 'edit-frame-html', frameId: id, find: 'Top', replace: 'Mine', inline: 'mcp' } as const
+      for (const command of [save, edit]) {
+        const actorStore = new ActorCommandStore(mirrored(), canvas.id, settings)
+        expect(() => runFrameCommand(actorStore, { ...command, ...by }), command.type).toThrow(waits)
+        await expect(runCanvasWrite(canvas.id, { ...command, actor: other }), command.type).rejects.toThrow(waits)
+      }
+      const place = { type: 'insert-instance', input: { frameId: id, component: badge.id } } as const
+      const command = { ...place, ...by, libraryChecked: true }
+      const actorStore = new ActorComponentStore(mirrored(), canvas.id, settings, command)
+      expect(() => runComponentCommand(actorStore, command)).toThrow(waits)
+      await expect(runCanvasWrite(canvas.id, { ...place, actor: other })).rejects.toThrow(waits)
+      expect(frameOf(id).html).toBe(streamed)
+
+      const actor = await atOneMoment(async () => {
+        const outcome = inActor((rows) => runFrameCommand(rows, { ...save, ...by, replace: true }), id)
+        await runCanvasWrite(canvas.id, { ...save, replace: true, actor: other })
+        return outcome
+      })
+      expectWritten(actor, id)
+      expect(frameOf(id).html).toContain('<h1>Mine</h1>')
+    })
+
+    it.each(['edit-frame-html', 'insert-instance'] as const)(
+      'another agent’s %s once the stream is abandoned, which is settled first',
+      async (type) => {
+        const id = newFrame(`Left by Doop, ${type}`)
+        /* a tag the last chunk left open is not for the other agent to close */
+        await chunk(id, `${OPEN}<h1>Top</h1><doop-use component="Badge" label="Cut"><p>Rest</p>`, { start: true })
+        const { lastActivity } = streamNow(id)!
+        const other: Actor = { name: 'Codex', kind: 'agent', color: '#111' }
+        const by = { by: other.name, agent: true }
+        const edit = { type: 'edit-frame-html', frameId: id, find: 'Top', replace: 'Mine', inline: 'mcp' } as const
+        const input = { frameId: id, component: badge.id }
+        const place = { type: 'insert-instance', input, ids: { seed: 'placed' } } as const
+
+        /* the actor of a server that restarted: the stream is in its row alone */
+        const db = mirrored({ streams: true })
+        const settings = browserEditSettingsFor(store.getCanvas(canvas.id)!)
+        const inActorAt = (now: () => number) => {
+          if (type === 'edit-frame-html')
+            return runFrameCommand(new ActorCommandStore(db, canvas.id, settings), { ...edit, ...by }, now)
+          const command = { ...place, ...by, libraryChecked: true }
+          return runComponentCommand(new ActorComponentStore(db, canvas.id, settings, command, {}, now), command)
+        }
+        const refusal = { name: 'WriteRefusedError', message: expect.stringContaining('Doop is streaming this frame') }
+        const late = lastActivity + 30_001
+        expect(() => inActorAt(() => late - 1)).toThrow(expect.objectContaining({ ...refusal, abandoned: undefined }))
+        const abandoned = { frameId: id, lastActivity }
+        expect(() => inActorAt(() => late)).toThrow(expect.objectContaining({ ...refusal, abandoned }))
+
+        /* settled over its rows, the write goes in as the server's entry has it go in */
+        sameRandomBytes()
+        const streams = new ActorStreamStore(db, canvas.id, settings)
+        runStreamCommand(streams, { type: 'settle-stream', ...abandoned }, () => late)
+        const actor = inActorAt(() => late)
+        vi.restoreAllMocks()
+        vi.spyOn(Date, 'now').mockReturnValue(late)
+        sameRandomBytes()
+        await runCanvasWrite(canvas.id, { ...(type === 'edit-frame-html' ? edit : place), actor: other })
+        const written = 'frame' in actor ? actor.frame : undefined
+        expect(written?.html).toBe(frameOf(id).html)
+        expect(fieldsOf(written as Frame)).toEqual(fieldsOf(frameOf(id)))
+        expect(actions.isFrameMidStream(id)).toBe(false)
+        expect(frameOf(id).html).toMatch(/data-doop-instance.*<p>Rest<\/p>/s)
+      },
+    )
 
     it('restore_frame_version', async () => {
       const id = await streamWithRename('Restored over a stream', '--ink3', '--ink3x')

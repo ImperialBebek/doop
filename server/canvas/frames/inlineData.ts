@@ -4,10 +4,8 @@
  * shared/inlineData.ts, which explains why such writes are refused.
  */
 
-import { heldText } from '../../../shared/frameCommands.ts'
 import { EMBEDDED, newInlineData, type Existing, type InlineData, type Surface } from '../../../shared/inlineData.ts'
-import type { Frame } from '../../../shared/types.ts'
-import { findComponent, serverFrameForms } from '../components/componentActions.ts'
+import { findComponent } from '../components/componentActions.ts'
 import { store } from '../store.ts'
 
 type Kind = 'font' | 'svg' | 'image' | 'media' | 'embedded' | 'other'
@@ -105,14 +103,6 @@ export function describeInlineData(found: readonly InlineData[], surface: Surfac
     ...kinds.map((kind) => `- ${advice(kind, surface)}`),
     `Then send the HTML again without the ${uris.length ? 'data: URIs' : 'base64'}${uris.length && blocks.length ? ' and the base64 blocks' : ''}.`,
   ].join('\n')
-}
-
-/** A frame's HTML in every form an agent may have read it in (stored, compact, and the full
- *  form with what the canvas supplies): what a write may carry over without adding it, for
- *  `inlineDataRefusal`'s `existing`. One rule for MCP set_frame_html and the canvas write
- *  entry's edits (server/canvas/canvasWrites.ts). */
-export function heldForms(frame: Frame): string[] {
-  return heldText(serverFrameForms(frame))
 }
 
 /** A frame's stored HTML, what the resident counts as already in a frame, or nothing while

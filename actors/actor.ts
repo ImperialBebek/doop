@@ -13,7 +13,12 @@ import { withIdStream } from '../shared/elementId.ts'
 import type { ComponentDef } from '../shared/components.ts'
 import { RENDERED_ANSWER_CHARS, logWake, readStored, type WakeNotify } from '../shared/frameWake.ts'
 import { runFrameCommand, type FrameCommandOutcome } from '../shared/frameCommands.ts'
-import { isFrameMetaCommand, runFrameMetaCommand, type FrameMetaOutcome } from '../shared/frameMetaCommands.ts'
+import {
+  isFrameMetaCommand,
+  refusalOf,
+  runFrameMetaCommand,
+  type FrameMetaOutcome,
+} from '../shared/frameMetaCommands.ts'
 import { approvalAfterDesignChange, nextVersion, normalizeFrameFields } from '../shared/frameFields.ts'
 import { restingHtml } from '../shared/frameRest.ts'
 import { ACTOR_EDIT_FIELDS, onlyFields } from '../shared/actorEdits.ts'
@@ -1210,6 +1215,7 @@ export type DryRunCommand =
       frameId: string
       input: DryRunNewFrame
       by: string
+      agent?: boolean
       inline?: InlineSurface
       keepInline?: boolean
     } & DryRunLibraryFields)
@@ -1218,6 +1224,7 @@ export type DryRunCommand =
       frameId: string
       patch: DryRunFramePatch
       by: string
+      agent?: boolean
       replace?: boolean
       ifUpdatedAt?: number
       inline?: InlineSurface
@@ -1229,6 +1236,7 @@ export type DryRunCommand =
       find: string
       replace: string
       by: string
+      agent?: boolean
       inline: InlineSurface
     } & DryRunLibraryFields)
   | ({
@@ -1238,6 +1246,7 @@ export type DryRunCommand =
       html: string
       was?: string
       by: string
+      agent?: boolean
     } & DryRunLibraryFields)
   | DryRunTokenCommand
   | DryRunFrameMetaCommand
@@ -1446,8 +1455,9 @@ export type DryRunRefusal =
   | { kind: 'unresolved' }
   /** a component command refused as asked (shared/componentCommands.ts `ComponentError`) */
   | { kind: 'component'; message: string }
-  /** an agent's write refused for what it would leave behind (shared/writeRefusal.ts) */
-  | { kind: 'refused'; message: string }
+  /** an agent's write refused for what it would leave behind, or for a stream open into the frame: `abandoned`,
+   *  where that is all that stands in its way (shared/writeRefusal.ts) */
+  | { kind: 'refused'; message: string; abandoned?: { frameId: string; lastActivity: number } }
   /** names the canvas does not have that a workspace library may publish: the server resolves
    *  them (server/canvas/components/libraryAttachment.ts) and sends the command again with what they resolve to
    *  attached (`library`), or with `libraryChecked` */
@@ -2522,7 +2532,7 @@ function answerCommand(
           const outcome = runFrameCommand(store, checked)
           if (store.needs.size) return needsAnswer(revision, store.needs)
           const library = outcome.ok ? carryAfterWrites(db, store, settings, options, checked.by) : undefined
-          return boundedAnswer(revision, outcome, store.saved, library)
+          return boundedAnswer(revision, outcome, store, library)
         }),
       limits,
     ),
@@ -2537,7 +2547,8 @@ function refusedAs(revision: number, run: () => DryRunAnswer): DryRunAnswer {
     return run()
   } catch (error) {
     if (!(error instanceof WriteRefusedError)) throw error
-    return { ok: false, revision, refusal: { kind: 'refused', message: error.message } }
+    const { message, abandoned } = error
+    return { ok: false, revision, refusal: { kind: 'refused', message, ...(abandoned ? { abandoned } : {}) } }
   }
 }
 
@@ -2575,7 +2586,7 @@ function framesAnswer(
   saved: readonly ComponentDef[],
   library?: DryRunLibraryEffects,
 ): DryRunAnswer {
-  if (!outcome.ok) return { ok: false, revision, refusal: refusalOfMeta(outcome) }
+  if (!outcome.ok) return { ok: false, revision, refusal: refusalOf(outcome) }
   const definitions = saved.map((def) => ({ ...def }) as unknown as Json)
   const { replaced } = outcome
   /* the HTML it writes (a restore, a stamp), as the carry's restyle leaves it where it rewrote it */
@@ -2629,26 +2640,16 @@ function framesAnswer(
   }
 }
 
-function refusalOfMeta(outcome: Exclude<FrameMetaOutcome, { ok: true }>): DryRunRefusal {
-  if ('missing' in outcome) return { kind: 'missing' }
-  if ('conflict' in outcome) return { kind: 'conflict', updatedAt: outcome.conflict.updatedAt }
-  if ('streaming' in outcome) return { kind: 'streaming' }
-  if ('unresolved' in outcome) return { kind: 'unresolved' }
-  if ('exists' in outcome) return { kind: 'exists' }
-  const { refusal } = outcome
-  if ('unknownPage' in refusal) return { kind: 'unknown_page', pageId: refusal.unknownPage }
-  return 'nothing' in refusal ? { kind: 'nothing' } : { kind: 'bad_rotation' }
-}
-
 /** A command's outcome as the dry run answers it: whole while it fits an answer. */
 function boundedAnswer(
   revision: number,
   outcome: FrameCommandOutcome,
-  saved: readonly ComponentDef[],
+  store: ActorCommandStore,
   library?: DryRunLibraryEffects,
 ): DryRunAnswer {
-  if (!outcome.ok) return { ok: false, revision, refusal: refusalOfOutcome(outcome) }
-  const { html: written, ...fields } = outcome.frame
+  if (!outcome.ok) return { ok: false, revision, refusal: refusalOf(outcome) }
+  const { saved } = store
+  const { html: written = store.readHtml(outcome.frame.id) ?? '', ...fields } = outcome.frame
   /* the frame as the command leaves it: restyled by the carry where the carry rewrote it */
   const restyled = afterCarry(fields.id, library)
   const frame = restyled ? { ...fields, ...restyled.frame } : fields
@@ -2677,16 +2678,6 @@ function boundedAnswer(
     ...(effects ? { library: effects } : {}),
     tooLarge,
   }
-}
-
-function refusalOfOutcome(outcome: Exclude<FrameCommandOutcome, { ok: true }>): DryRunRefusal {
-  if ('missing' in outcome) return { kind: 'missing' }
-  if ('exists' in outcome) return { kind: 'exists' }
-  if ('conflict' in outcome) return { kind: 'conflict', updatedAt: outcome.conflict.updatedAt }
-  if ('inline' in outcome) return { kind: 'inline', found: outcome.inline.map(({ mime, bytes }) => ({ mime, bytes })) }
-  if ('element' in outcome) return { kind: 'element', left: outcome.element }
-  const { problem } = outcome
-  return problem.problem === 'ambiguous' ? { kind: 'ambiguous', count: problem.count } : { kind: problem.problem }
 }
 
 /** A browser's edit the command refused, as that browser is answered (`editAsCommand`). */

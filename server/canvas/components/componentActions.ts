@@ -8,7 +8,7 @@ import {
   type ComponentDef,
   type LibraryComponent,
 } from '../../../shared/components.ts'
-import type { LibraryConsumerUpdate, LibraryStatus } from '../../../shared/api/components.ts'
+import type { LibraryStatus } from '../../../shared/api/components.ts'
 import * as commands from '../../../shared/componentCommands.ts'
 import * as libraryCommands from '../../../shared/libraryCommands.ts'
 import {
@@ -26,7 +26,7 @@ import {
   type UpdateResult,
 } from '../../../shared/componentCommands.ts'
 import { agentDocument, describeInstances, type AgentInstance } from '../../../shared/agentFrame.ts'
-import { editInForms, frameForms, type FrameEdit, type FrameForms } from '../../../shared/frameCommands.ts'
+import type { FrameEdit } from '../../../shared/frameCommands.ts'
 import type { Actor, Canvas, Frame } from '../../../shared/types.ts'
 import { decodeQuotes, familyKey, fontFaceRule, usesFamily, type CustomFont } from '../../../shared/fonts.ts'
 import { fontsForCanvas } from '../../assets/fonts.ts'
@@ -298,26 +298,6 @@ export function compactFrameHtml(frame: Frame): string {
   return agentDocument(frame.html, contextFor(frame.canvasId), store.getCanvas(frame.canvasId)?.components ?? [])
 }
 
-/**
- * One exact find-and-replace in a frame, tried in each form an agent may have copied the
- * text from (shared/frameCommands.ts `editInForms`): the compact form, the stored source and
- * the composed document. An edit that only changed what the canvas supplies is refused.
- */
-export function editFrameHtml(frame: Frame, find: string, replace: string): FrameEdit {
-  return editInForms(serverFrameForms(frame), find, replace, store.getCanvas(frame.canvasId)?.components ?? [])
-}
-
-/** A frame's HTML in every form an agent may have read it in (shared/frameCommands.ts). */
-export function serverFrameForms(frame: Frame): FrameForms {
-  const canvas = store.getCanvas(frame.canvasId)
-  const source = {
-    components: canvas?.components ?? [],
-    tokens: canvas?.tokens ?? [],
-    themes: canvas?.tokenThemes ?? [],
-  }
-  return frameForms(frame.html, source, contextFor(frame.canvasId))
-}
-
 const SUPPLIED_EDIT =
   'that text is part of what Doop supplies to the frame (a component’s stylesheet or the design-token values), not of the frame itself: change the component with update_component or the token with set_tokens'
 
@@ -432,15 +412,14 @@ export const createComponentFromHtml = atomic(function createComponentFromHtml(
 })
 
 /** Several components from new markup, each its own unit (shared/componentCommands.ts
- *  `createComponentsIn`); `after` runs right after each is made, before the next. */
-export function createComponents<T extends commands.CreatedEntry>(
+ *  `createComponentsIn`). */
+export function createComponents(
   canvasId: string,
   entries: readonly CreateFromHtml[],
   actor: Actor,
-  after?: (made: Extract<commands.CreatedEntry, { ok: true }>, entry: CreateFromHtml) => T,
   ids?: commands.CommandIds,
-) {
-  return withStore(canvasId, actor, ids, (host) => commands.createComponentsIn(host, entries, after))
+): commands.CreatedEntry[] {
+  return withStore(canvasId, actor, ids, (host) => commands.createComponentsIn(host, entries))
 }
 
 export const updateComponent = atomic(function updateComponent(
@@ -892,22 +871,13 @@ export function pullIntoConsumer(canvas: Canvas, from: Canvas, actor: Actor) {
   const pulled = libraryCommands.pullLibraryIn(waitingLibraryUpdates(canvas), from.id, (def) =>
     pullFromLibrary(canvas.id, def, actor, true),
   )
-  const updated = new Set(pulled.updated)
-  const { frames, refusal } = pulled
-  if (updated.size)
+  const { updated, frames, refusal } = pulled
+  if (updated.length)
     actions.logComponent(
       canvas.id,
       actor,
-      `updated ${[...updated].map((name) => `“${name}”`).join(', ')} from the workspace library “${from.name}”, which was updated on every canvas using it`,
+      `updated ${updated.map((name) => `“${name}”`).join(', ')} from the workspace library “${from.name}”, which was updated on every canvas using it`,
     )
-  const update: LibraryConsumerUpdate | undefined = updated.size
-    ? {
-        canvas_id: canvas.id,
-        canvas_name: canvas.name,
-        updated: [...updated],
-        frames_changed: frames.size,
-        approvals_withdrawn: [...frames.values()].filter(Boolean).length,
-      }
-    : undefined
-  return { update, refusal }
+  const approvalsWithdrawn = [...frames.values()].filter(Boolean).length
+  return { updated, framesChanged: frames.size, approvalsWithdrawn, refusal }
 }

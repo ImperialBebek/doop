@@ -48,6 +48,8 @@ const { runOperation, usage } = await import('../server/canvas/workBudget.ts')
 const { newElementId, withIdStream } = await import('../shared/elementId.ts')
 const { readStored } = await import('../shared/frameWake.ts')
 const { canvasPages } = await import('../shared/pages.ts')
+const { annotatedFields } = await import('../shared/frameFields.ts')
+const { frameFields } = await import('../server/canvas/frames/frameHtml.ts')
 
 /* the canvases stay in memory, as with someone in their room (their rows are not in this stand-in
    database): only their pages leave when idle */
@@ -702,7 +704,7 @@ describe('a main that changes its markup', () => {
     const page = frame('<doop-use component="Button" label="A"></doop-use>')
     /* without an element id the instance is not a reference at rest */
     const anonymous = html(page.id).replace(new RegExp(` ${DOOP_ATTR.id}="[^"]+"`), '')
-    store.updateFrame(page.id, { html: anonymous }, 'Kevin', { annotation: true })
+    store.keepFrame(page, annotatedFields(frameFields(page)), { html: anonymous, annotation: true })
     await propagation.whenIdle()
     const before = store.getFrame(page.id)!.updatedAt
     rows.saved.length = 0

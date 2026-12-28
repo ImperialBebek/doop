@@ -8,9 +8,11 @@ page: [INDEX.md](INDEX.md).
 
 - `server/canvas/actions.ts` is the public entry point. It lists the exports by module. Within `server/canvas/actions/`,
   import helpers directly from the module that owns them to avoid a cycle through the entry point.
-  `effects.ts` handles commit and rollback for the action modules. For a frame edit, start in `frames.ts`.
-  `versions.ts` groups edits into versions, `restore.ts` restores them, `streams.ts` handles incoming chunks,
-  and `playback.ts` controls what viewers see while a frame is being written.
+  `effects.ts` handles commit and rollback for the action modules. For a write of a frame's document, start in
+  `frames.ts`; for one of its other fields, in `frameDetails.ts`. `frameFiling.ts` keeps what either wrote and tells
+  the room, the activity feed and the design history. `versions.ts` groups edits into versions, `restore.ts` restores
+  them, `streams.ts` handles incoming chunks, and `playback.ts` controls what viewers see while a frame is being
+  written.
 
 - Write boundary (`server/db/writes/journal.ts`): every operation is one transaction over the in-memory
   state. `runOperation` opens it (an MCP tool call, detached from its HTTP request; a resident tool
@@ -126,9 +128,10 @@ page: [INDEX.md](INDEX.md).
   `settle-stream`, `close-stream`, and for tokens `create-tokens`, `set-tokens` (a rename rewrites
   the frames naming the token; a value change writes no frame under lean storage) and
   `set-token-themes` (a theme rename rewrites the frames naming it); each answers the tokens as
-  its write left them, and a refused theme list rejects with `TokenThemesError`) and answering a typed result, read off its handler. An agent's
+  its write left them, and a refused theme list rejects with `TokenThemesError`) and answering a typed result, made
+  in one place for both hosts (One function per command, below). An agent's
   command carries its surface (`inline: 'mcp' | 'resident'`) and the host checks the HTML it adds
-  for inline data against the frame as the host holds it, by that surface's rule (`heldForms` for
+  for inline data against the frame as the host holds it, by that surface's rule (`heldText` for
   MCP, read lazily; stored HTML for the resident; a chunk joined to its stream's tail).
   For browser and import documents, `server/canvas/frames/frameAssets.ts` turns new inline images and fonts
   into hosted URLs before dispatch to either host. Local browser uploads wait in the same
@@ -203,9 +206,9 @@ page: [INDEX.md](INDEX.md).
   handler does it). Each turn is its own operation, and each canvas has at most one turn in
   flight while the others take theirs. For a locally stored canvas, a frame or changed template
   of at least 32,768 UTF-16 code units goes to one reusable worker (`server/canvas/frames/propagationThread.ts`).
-  Whole documents and find-and-replace edits go through `server/canvas/frames/frameEdit.ts` (`saveWithWorker`,
-  `createWithWorker`, `editWithWorker`), whoever sends them: a person's editor, an agent, the API, an import or
-  the design sync. A small one is prepared on the request thread. A large one (the frame, the document or the edit
+  Whole documents and find-and-replace edits go through `writeDocument` (`server/canvas/frames/frameEdit.ts`), whoever sends
+  them: a person's editor, an agent, the API, an import or the design sync. A small one is prepared on the request
+  thread. A large one (the frame, the document or the edit
   at least 32,768 UTF-16 code units, counting what the document's component references stand for) is prepared
   there only from what it changes, where the frame has a map (Frame maps, [frame-storage.md](frame-storage.md))
   and both texts the map compares are in memory (`mapAtHand`, `server/canvas/frames/frameMaps.ts`). Anything else goes to a
@@ -218,7 +221,8 @@ page: [INDEX.md](INDEX.md).
   `src/lib/api.ts`). A save sent again leaves out the fields a later save of the frame took (`src/lib/saveOrder.ts`),
   and names the version it was made on if someone else has saved the frame meanwhile, so it gets a conflict instead
   of overwriting them. Tests in `busySaves.test.ts`.
-  The job matches, checks inline data, refuses an open `<doop-use>` from an agent and prepares the write. What
+  The job matches, checks inline data, refuses an open `<doop-use>` from an agent and prepares the write, which is
+  then made as a small one is, with the job's document in place of its own. What
   it lacks it asks for (`needs`) and is run again with: components from the workspace library, and whether a main
   still stands in another frame, read from that frame's own text (`holdsMain`, `server/canvas/frames/storedText.ts`).
   A stream into a large frame takes the same way (`server/canvas/frames/frameStream.ts`, job `server/canvas/frames/frameChange/streamFrame.ts`):
@@ -282,25 +286,6 @@ page: [INDEX.md](INDEX.md).
   (delete_component's `detach_instances`, REST `/detach-instances`), answering the ids it
   queued, and the frames only when asked (`frames: true`, the agent tools). Every server write
   to a canvas's frames, components and tokens now goes through the entry.
-  The frame HTML commands' pieces are shared with the canvas actor's
-  dry run (`shared/frameCommands.ts`: what the canvas supplies, `withCanvasSupplies`, which
-  `withCanvasFaces` calls; the forms an edit matches, `editInForms`; `heldText`; and
-  `prepareFrameDocument` in `shared/framePipeline.ts`, which `actions.prepareWrite` calls), as are the
-  inline-data detection (`shared/inlineData.ts`; the wording per surface stays in `server/canvas/frames/inlineData.ts`,
-  `describeInlineData`) and escaped-markup repair (`shared/escapedHtml.ts`). The local host keeps its own
-  sequencing of the commands (its actions write everything else a write does in the same step); the
-  actor's is `runFrameCommand`, held to it by `tests/actorCommands.test.ts`. Both stores apply the same
-  field rules (`shared/frameFields.ts`: placing and stacking a new frame, the z of a page move, a design
-  change sending sign-off back to review, the next version, and `normalizeFrameFields`; a metadata patch
-  checked, `checkFrameMetaPatch`, and a sign-off made, `signOff`), as are a main released from a deleted
-  frame (`releasedMain`, `shared/components.ts`) and element-id stamping (`shared/elementIds.ts`, `stampAll`);
-  the actor's sequencing of those commands is `runFrameMetaCommand`, held to the local host by
-  `tests/actorFrameMetaCommands.test.ts`. The token commands
-  themselves are shared: `actions.createTokens` / `setTokens` / `setTokenThemes` run `createTokensIn` /
-  `setTokensIn` / `setTokenThemesIn` (`shared/tokenCommands.ts`: every check, renames, `restyledHtml` for a
-  frame, the same composition every write uses: `composeWithSupplies`, `storedForm`, `sameSource`) over the
-  server store, and add the room, activity and touch; only the store's token mutations
-  (`server/canvas/store.ts` and `ActorTokenStore`) are two copies, held together by `tests/actorTokenCommands.test.ts`.
   For a large local restyle, `server/canvas/components/tokenRestyle.ts` runs the command against private token data first.
   A Piscina worker computes the frame changes in batches. The server checks definitions and supplies again
   and applies the command synchronously. It uses each result only for the exact input HTML, defers open
@@ -308,3 +293,29 @@ page: [INDEX.md](INDEX.md).
   reach no font still skip every frame.
   Tests: `canvasWrites.test.ts`,
   `importWrites.test.ts`, `canvasWritesLibrary.test.ts`, `writeBoundary.server.test.ts`.
+
+- One function per command: what a command does to a canvas (its checks, their order, the frame it leaves) is one
+  function in `shared/`, which reads and writes the canvas through a store. Both hosts run it, each over its own store:
+
+  | Commands                                                         | Function                                                 | Server's store                                                            | Actor's store         |
+  | ---------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------- | --------------------- |
+  | `create-frame`, `write-frame`, `edit-frame-html`, `edit-element` | `runFrameCommand` (`shared/frameCommands.ts`)            | `documentStoreOf` (`server/canvas/actions/frames.ts`)                     | `ActorCommandStore`   |
+  | a frame's other fields, stack, sign-off, deletion, element ids   | `runFrameDetailsCommand` (`shared/frameMetaCommands.ts`) | `detailsStoreOf` (`server/canvas/actions/frameDetails.ts`)                | `ActorCommandStore`   |
+  | tokens and themes                                                | `runTokenCommand` (`shared/tokenCommands.ts`)            | `tokenStoreOf` (`server/canvas/actions/tokens.ts`)                        | `ActorTokenStore`     |
+  | components and instances                                         | `shared/componentCommands.ts`                            | `componentStoreFor` (`server/canvas/components/componentCommandStore.ts`) | `ActorComponentStore` |
+
+  A rule goes into the shared function, never into a store or a handler. Around it, for both hosts alike:
+  `server/canvas/writeCommands.ts` makes the function's command from the entry's, with what only the server knows (is an agent
+  streaming into the frame, the workspace's statuses); `server/canvas/actions/frameFiling.ts` files each frame the function
+  wrote; `server/canvas/writeAnswers.ts` makes the caller's answer, refusals included, from what the function came to and the
+  canvas as memory holds it right after. An actor canvas goes through the same three around the actor's commit
+  ([actor-writes.md](actor-writes.md)).
+  An agent's write into a frame another agent is streaming into is refused, unless it replaces the whole document
+  (`refusesUnclosed`, `shared/frameCommands.ts`). A stream with no chunk for 30 s is abandoned (`isAbandoned`, which the
+  idle clock goes by too) and holds nobody up: the refusal names it, and `runCanvasWrite` settles it, or closes it if
+  that fails, and makes the write again. Settling comes first because the stream may have left a component tag open,
+  which is not for the other agent to close.
+  Streams, version restores and page copies still run in the server's own order, by the shared rules.
+  Tests: `actorCommands.test.ts`, `actorFrameMetaCommands.test.ts`, `actorTokenCommands.test.ts`,
+  `actorComponentCommands.test.ts` and `actorStreamCommands.test.ts` run each command over both stores and compare
+  what is left.

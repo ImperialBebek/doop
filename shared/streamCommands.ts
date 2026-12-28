@@ -5,16 +5,14 @@ import {
   InvalidCommandError,
   SURFACES,
   composeWithSupplies,
-  fieldsAfter,
   isRecord,
   withCanvasSupplies,
   type CanvasSupplies,
   type FrameCommandStore,
 } from './frameCommands.ts'
 import { sameSource, storedForm, topSettled } from './frameCompose.ts'
-import { isDesignChange, type FrameFields } from './frameFields.ts'
+import { fieldsAfter, isDesignChange, type FrameFields } from './frameFields.ts'
 import { restingHtml } from './frameRest.ts'
-import type { PrepareOptions } from './framePipeline.ts'
 import { refuseUnclosedUses } from './writeRefusal.ts'
 import { EMBEDDED_MIN_LENGTH, newInlineData, type InlineData, type Surface } from './inlineData.ts'
 import { applyRename, type TokenRename } from './tokenCommands.ts'
@@ -84,26 +82,14 @@ const STREAM_TAIL_CHARS = 2 * EMBEDDED_MIN_LENGTH
  *  what it supplies, how it stores frames, and the two passes of the write pipeline as the
  *  host runs them (the server's with its library adoption and the room, an actor's over its
  *  rows). */
-export interface StreamHost<W extends StreamWriter = StreamWriter> extends StreamStore<W> {
-  readonly leanFrames: boolean
-  components(): readonly ComponentDef[]
-  supplies(): CanvasSupplies
+export interface StreamHost<W extends StreamWriter = StreamWriter>
+  extends StreamStore<W>, Pick<FrameCommandStore, 'leanFrames' | 'components' | 'supplies' | 'prepareWhole'> {
   /** a chunk's own pass: its `<doop-use>` expanded (shared/framePipeline.ts `prepareChunk`) */
   prepareChunk(
     piece: string,
     soFar: string,
     by: string,
   ): { html: string; issues: ComponentIssue[]; adopted: ComponentDef[] }
-  /** the whole-document pass any write gets, finished with what the canvas supplies and in the
-   *  form memory holds it; `carried` are issues said before, reported with its own */
-  prepareWhole(
-    frameId: string,
-    html: string,
-    prior: string,
-    by: string,
-    carried: readonly ComponentIssue[],
-    options?: PrepareOptions,
-  ): { html: string; issues: ComponentIssue[]; changed: ComponentDef[]; moved: ComponentDef[] }
 }
 
 /** What a chunk writes: the frame's HTML as memory would hold it, and the stream it leaves

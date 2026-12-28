@@ -80,7 +80,7 @@ function* dataUris(text: string) {
 }
 
 /** What the frame already holds, or how to read it: read only once a candidate is found, and
- *  then once, since working out every form a frame was read in (`heldForms`) is not free. */
+ *  then once, since working out every form a frame was read in (shared/frameCommands.ts `heldText`) is not free. */
 export type Existing = string | (() => string | string[])
 
 /** Count occurrences, so copying a legacy file many times cannot turn one

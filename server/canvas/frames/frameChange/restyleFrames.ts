@@ -1,13 +1,7 @@
-import { mayRestyle, restyledHtml, type RenameStep, type RestyleSource } from '../../../../shared/tokenCommands.ts'
+import { restyledFrame, type RestylePass } from '../../../../shared/tokenCommands.ts'
 import { readBatchChars, type FrameDocument } from '../frameSnapshot.ts'
 import { documentOf } from '../workerDocument.ts'
 import type { WorkerReply } from '../workerOperation.ts'
-
-/** One pass a token write makes over the frames: the renames, and what the frames are composed from after them. */
-export interface RestylePass {
-  steps: readonly RenameStep[]
-  source: RestyleSource
-}
 
 export interface RestyleInput {
   canvasId: string
@@ -30,10 +24,8 @@ export function restyleFrames({
     let html = documentOf(canvasId, document)
     length += html.length
     frames.push(
-      passes.map(({ steps, source }) => {
-        const renames = steps.map((step) => step.rename)
-        if (source.leanFrames && !mayRestyle(html, renames, source.supplies)) return null
-        const next = restyledHtml(html, steps, source)
+      passes.map((pass) => {
+        const next = restyledFrame(html, pass)
         if (next !== null) html = next
         return next
       }),

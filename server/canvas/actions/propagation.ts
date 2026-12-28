@@ -12,10 +12,12 @@ import { finishRender, type FinishedRender } from '../frames/propagationRender.t
 import { WORKER_THRESHOLD } from '../frames/frameThread.ts'
 import { renderOffThread } from '../frames/propagationThread.ts'
 import { refreshResident } from '../frames/compactResident.ts'
-import { frameAsItStands, htmlKey, htmlLoaded, loadedHtmlLength } from '../frames/frameHtml.ts'
+import { frameAsItStands, frameFields, htmlKey, htmlLoaded, loadedHtmlLength } from '../frames/frameHtml.ts'
 import { frameMapOf, keepFrameMap, mapAtHand, standingMap } from '../frames/frameMaps.ts'
+import { annotatedFields } from '../../../shared/frameFields.ts'
 import { unpackMap } from '../../../shared/frameMap.ts'
 import type { Actor, Frame } from '../../../shared/types.ts'
+import { fileAnnotation } from './annotate.ts'
 import { broadcast, setKey, logActivity, touch } from './effects.ts'
 import { priorState, noteHtmlChange } from './versions.ts'
 import { isFrameMidStream } from './playback.ts'
@@ -139,8 +141,7 @@ export async function propagateIntoFrame(
       held: held && { source: held.source, exact: held.exact, length: loadedHtmlLength(frame), defs: held.defs },
       by: actor.name,
       defs,
-      /* Token edits mutate live objects. Keep the same values the worker will see for the commit check. */
-      supplies: structuredClone(canvasSupplies(canvas)),
+      supplies: canvasSupplies(canvas),
     }
     const output = await renderOffThread(input, turn)
     turn?.signal.throwIfAborted()
@@ -196,12 +197,10 @@ export async function propagateIntoFrame(
   }
   const prior = priorState(latest)
   /* a component it uses changed, not the frame: sign-off stands (decided 2026-11-12) */
-  const updated = store.updateFrame(latest.id, { html }, actor.name, { annotation: true })
-  if (!updated) return {}
-  keepFrameMap(updated, result.map)
+  fileAnnotation(latest, { fields: annotatedFields(frameFields(latest)), html }, { actor })
+  keepFrameMap(latest, result.map)
   noteHtmlChange(prior, actor, 'continue')
-  broadcast(canvasId, { type: 'frame:updated', frame: updated, actor })
-  return { touched: { id: updated.id, name: updated.name, approvalLost: false } }
+  return { touched: { id: latest.id, name: latest.name, approvalLost: false } }
 }
 
 function propagationDrained(canvasId: string, report: PropagationReport, actor: Actor) {

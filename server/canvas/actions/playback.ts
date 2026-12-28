@@ -1,5 +1,7 @@
 import { sharedEnd, sharedStart } from '../../../shared/commonEnds.ts'
+import { isAbandoned } from '../../../shared/frameCommands.ts'
 import { healPartialHtml } from '../../../shared/partialHtml.ts'
+import type { AbandonedStream } from '../../../shared/writeRefusal.ts'
 import { swallow } from '../../db/writes/lifecycle.ts'
 import { afterCommit, inTransaction, unattended } from '../../db/writes/journal.ts'
 import { store } from '../store.ts'
@@ -69,7 +71,6 @@ const TICK_MS = 80
 const REVEAL_MIN_MS = 2500 // even a tiny one-shot plays for a beat
 const REVEAL_MAX_MS = 5000 // even a huge one-shot lands within 5s
 const REVEAL_CHARS_PER_MS = 8
-const STREAM_IDLE_MS = 30_000
 
 function revealDuration(chars: number): number {
   return Math.min(REVEAL_MAX_MS, Math.max(REVEAL_MIN_MS, chars / REVEAL_CHARS_PER_MS))
@@ -194,21 +195,16 @@ export function settleIdleStreamsWith(settle: (now: number) => void) {
   idleSettler = settle
 }
 
-/** One stream nobody has sent to for `STREAM_IDLE_MS`, as it stood when it was found idle. */
-export type IdleStream = {
-  frameId: string
+export type IdleStream = AbandonedStream & {
   /** undefined for a frame that is gone, whose stream settling only closes */
   canvasId: string | undefined
-  /** when it last received a chunk: it is settled only while that is still so */
-  lastActivity: number
 }
 
-/** The streams nobody has sent to for `STREAM_IDLE_MS`: an agent that died mid-stream never
- *  sends the last chunk. The server settles each through the canvas write entry
+/** The abandoned streams this server holds. It settles each through the canvas write entry
  *  (`settleIdleStreams`, server/canvas/canvasWrites.ts). */
 export function idleStreams(now = Date.now()): IdleStream[] {
   return [...streams]
-    .filter(([, s]) => now - s.lastActivity > STREAM_IDLE_MS)
+    .filter(([, s]) => isAbandoned(s, now))
     .map(([frameId, s]) => ({ frameId, canvasId: store.getFrame(frameId)?.canvasId, lastActivity: s.lastActivity }))
 }
 

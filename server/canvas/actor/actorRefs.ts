@@ -5,7 +5,7 @@ import { noteUndescribed } from '../frames/storedText.ts'
 
 /**
  * canvas-actors: an actor canvas's frame whose HTML changed while it was out of memory is filed
- * with its fields alone (the feeder had no document of it: actions.adoptUnloadedFrame), so its
+ * with its fields alone (the feeder had no document of it: `unread`, server/canvas/actions/annotate.ts), so its
  * row is written without its `asset_refs` and `component_refs`. They are worked out from its HTML read back
  * (`readHtmlForRefsThrough`, wired to the store's render read), retried with backoff, or from
  * its HTML when its page is next read (`refsHtmlLoaded`), whichever comes first; a read that

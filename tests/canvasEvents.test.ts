@@ -56,11 +56,10 @@ beforeEach(async () => {
   store.init([{ id: CANVAS, name: 'Canvas', createdAt: 0, updatedAt: 0, frames: [] }])
   vi.spyOn(store, 'getFrame').mockImplementation((id) => (id === FRAME.id ? FRAME : undefined))
   /* a comment stamps its element's id into the frame: apply it to the fixture */
-  vi.spyOn(store, 'updateFrame').mockImplementation((id, patch) => {
-    const f = store.getFrame(id)
-    return f ? Object.assign(f, patch) : undefined
-  })
-  vi.spyOn(store, 'createFrame').mockReturnValue(FRAME)
+  vi.spyOn(store, 'keepFrame').mockImplementation((frame, fields, { html = frame.html } = {}) =>
+    Object.assign(frame, fields, { html }),
+  )
+  vi.spyOn(store, 'insertFrame').mockReturnValue(FRAME)
   return events.onCanvasEvent((canvasId, event) => void seen.push({ canvasId, event }))
 })
 

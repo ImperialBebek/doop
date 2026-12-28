@@ -45,7 +45,8 @@ import {
 import { optional, WorkBudgetError } from '../canvas/workBudget.ts'
 import { transaction } from '../db/writes/journal.ts'
 import { WriteRefusedError } from '../lib/writeRefusal.ts'
-import { readableSources, runCanvasWrite, type ComponentView } from '../canvas/canvasWrites.ts'
+import { readableSources, runCanvasWrite } from '../canvas/canvasWrites.ts'
+import type { ComponentView } from '../canvas/writeAnswers.ts'
 import { updateLibraryConsumers } from '../canvas/components/libraryUpdates.ts'
 import type { ComponentChange } from './changeChecks.ts'
 

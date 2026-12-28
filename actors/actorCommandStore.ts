@@ -7,11 +7,15 @@ import {
   checkCommandObject,
   checkFrameHtmlCommand,
   isRecord,
+  withCanvasSupplies,
   type CanvasSupplies,
   type FrameCommandStore,
+  type WrittenHtml,
 } from '../shared/frameCommands.ts'
 import { TOKEN_COMMAND_TYPES, checkTokenCommand } from '../shared/tokenCommands.ts'
 import { checkComponentCommand, isComponentCommand } from '../shared/componentCommands.ts'
+import { hostParsers } from '../shared/componentEngine.ts'
+import { stampAll, stampOne, type StampRequest } from '../shared/elementIds.ts'
 import { normalizeFrameFields, type FrameFields } from '../shared/frameFields.ts'
 import { checkFrameMetaCommand, isFrameMetaCommand, type FrameMetaCommandStore } from '../shared/frameMetaCommands.ts'
 import { readStored } from '../shared/frameWake.ts'
@@ -27,7 +31,12 @@ import {
 } from '../shared/streamCommands.ts'
 import type { FrameApproval } from '../shared/types.ts'
 import type { ComponentDef, ComponentIssue } from '../shared/components.ts'
-import type { LibraryAdoption } from '../shared/framePipeline.ts'
+import {
+  dedupeIssues,
+  prepareFrameDocument,
+  type LibraryAdoption,
+  type PrepareOptions,
+} from '../shared/framePipeline.ts'
 import {
   AttachedLibrary,
   takeUpNamed,
@@ -183,6 +192,10 @@ export class ActorCommandStore
     })
   }
 
+  frameIdTaken(frameId: string): boolean {
+    return this.frame(frameId) !== undefined
+  }
+
   pages(): readonly string[] {
     return this.commandSettings.pages
   }
@@ -203,18 +216,41 @@ export class ActorCommandStore
     return this.supplied
   }
 
-  insertFrame(frame: FrameFields, html: { html: string; stored: string }): void {
+  prepareWhole(
+    frameId: string,
+    html: string,
+    prior: string,
+    by: string,
+    carried: readonly ComponentIssue[],
+    options: PrepareOptions = {},
+  ) {
+    const supplies = this.supplies()
+    const finish = (composed: string) => withCanvasSupplies(composed, supplies)
+    const prepared = prepareFrameDocument(this, frameId, html, by, prior, finish, options)
+    return { ...prepared, issues: dedupeIssues([...carried, ...prepared.issues]) }
+  }
+
+  insertFrame(frame: FrameFields, html: WrittenHtml): void {
     insertFrameRow(this.db, { ...frameRowOf(frame), html: html.stored })
     this.forgetFrame(frame.id)
   }
 
-  updateFrame(frame: FrameFields, html?: { html: string; stored: string }): void {
+  updateFrame(frame: FrameFields, html?: WrittenHtml): void {
     updateFrameRow(this.db, { ...frameRowOf(frame), ...(html ? { html: html.stored } : {}) })
     this.forgetFrame(frame.id)
   }
 
   storedHtml(frameId: string): string | undefined {
     return storedFrame(this.db, frameId)?.html
+  }
+
+  /* a stamp parses with the engine's parsers, so it is charged to the command's parse budget */
+  stampElement(frameId: string, request: StampRequest) {
+    return stampOne(this.frameHtml(frameId) ?? '', request, hostParsers)
+  }
+
+  stampElements(frameId: string, selectors: readonly string[], ids?: readonly string[]) {
+    return stampAll(this.frameHtml(frameId) ?? '', selectors, ids, hostParsers)
   }
 
   /** A frame deleted takes its stream with it, as the server ends one before it deletes. */

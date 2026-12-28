@@ -92,7 +92,7 @@ describe('the work budget', () => {
     stubEnv('DOOP_WORK_BUDGET_PARSE_MB', '1')
     const before = snapshot(canvas.id)
     const saves = vi.spyOn(store, 'saveComponent')
-    const frameWrites = vi.spyOn(store, 'updateFrame')
+    const frameWrites = vi.spyOn(store, 'keepFrame')
     /* a changed main in a frame big enough that preparing it parses more than the limit */
     const html = framed(mainFrame.id)
       .replace('class="btn"', 'class="btn big"')

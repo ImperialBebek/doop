@@ -38,13 +38,16 @@ vi.mock('../server/workspaces/workspaces.ts', async (original) => ({
 const { actors } = await import('../server/canvas/actor/actorClient.ts')
 const actions = await import('../server/canvas/actions.ts')
 const { store } = await import('../server/canvas/store.ts')
-const { runCanvasWrite, settleIdleStreams, wireCanvasWrites, WRITE_COMMANDS } =
+const { FrameVersionConflict, runCanvasWrite, settleIdleStreams, wireCanvasWrites, WRITE_COMMANDS } =
   await import('../server/canvas/canvasWrites.ts')
+const { authorOf, hasSeen } = await import('../server/canvas/frames/contentVersion.ts')
 const propagation = await import('../server/canvas/frames/propagation.ts')
 const { createComponentFromHtml, publishToLibrary, updateComponent } =
   await import('../server/canvas/components/componentActions.ts')
 const { seedFromMemory } = await import('./support/actorSeed.ts')
-const { ActorCacheWriteError } = await import('../server/canvas/actor/actorWriters.ts')
+const { ActorCacheWriteError, noteAppliedBaseline } = await import('../server/canvas/actor/actorWriters.ts')
+const { memoryStreams } = await import('../server/canvas/actions/playback.ts')
+const { browserEditSettingsFor } = await import('../server/canvas/actor/actorDryRun.ts')
 const { isActorCanvas } = await import('../server/canvas/actor/actorFrames.ts')
 const { runOperation } = await import('../server/canvas/workBudget.ts')
 const { canvasPages } = await import('../shared/pages.ts')
@@ -289,6 +292,53 @@ describe.skipIf(!ACTORS)('the actor host of an actor canvas', { timeout: 120_000
     expect(shape(agentSigned.actor.result?.frame)).toEqual(shape(agentSigned.local.result?.frame))
     expect(agentSigned.actor.activity).toEqual(agentSigned.local.activity)
     expect(agentSigned.actor.sent).toEqual(agentSigned.local.sent)
+  })
+
+  it('gives a text somebody opens its id, and takes what they type, as the local host does', async () => {
+    const typist: Actor = { ...ada, tab: 'adas-tab' }
+    /** What the frame's versions were before a write, and who has seen all it holds since: who types, and an agent. */
+    const noted = () => {
+      const read = { local: frameOf('local', 'Other')!.updatedAt, actor: frameOf('actor', 'Other')!.updatedAt }
+      const seen = (side: 'local' | 'actor') => {
+        const frame = frameOf(side, 'Other')!
+        return { typist: hasSeen(frame, read[side], authorOf(typist)), agent: hasSeen(frame, read[side]) }
+      }
+      return { read, seen: () => ({ local: seen('local'), actor: seen('actor') }) }
+    }
+    const { read, seen } = noted()
+    const open = (since: number) =>
+      both<{ id: string; frame: Frame }>((side, ids) => ({
+        type: 'stamp-element-id',
+        frameId: ids.Other!,
+        selector: 'body > main > p',
+        by: ada.name,
+        typist,
+        elementId: 'opened',
+        ifUpdatedAt: read[side] + since,
+      }))
+    const stale = await open(-1)
+    const opened = await open(0)
+    for (const side of ['local', 'actor'] as const) {
+      expect(stale[side].error).toBeInstanceOf(FrameVersionConflict)
+      expect(opened[side].result?.id).toBe('opened')
+      expect(opened[side].result?.frame.html).toContain('<p data-doop-id="opened">Copy</p>')
+    }
+    /* it changes nothing of the design */
+    expect(seen()).toEqual({ local: { typist: true, agent: true }, actor: { typist: true, agent: true } })
+    const filed = ({ versions, activity, sent }: Omit<typeof opened.local, 'result'>) => ({ versions, activity, sent })
+    expect(filed(opened.actor)).toEqual(filed(opened.local))
+
+    const before = noted()
+    const typed = await both<{ ok: boolean; frame?: Frame }>((_side, ids) => ({
+      type: 'edit-element',
+      frameId: ids.Other!,
+      element: 'opened',
+      html: '<p data-doop-id="opened">Typed</p>',
+      actor: typist,
+    }))
+    expect(shape(typed.actor.result?.frame)).toEqual(shape(typed.local.result?.frame))
+    expect(filed(typed.actor)).toEqual(filed(typed.local))
+    expect(before.seen()).toEqual({ local: { typist: true, agent: false }, actor: { typist: true, agent: false } })
   })
 
   it('creates, restacks and deletes frames as the local host does', async () => {
@@ -927,6 +977,98 @@ describe.skipIf(!ACTORS)('every command family on the actor host', { timeout: 24
     alike(closed)
     expect(closed.actor.result).toBe(true)
     expect(actions.isFrameMidStream(pair.actor.frames.Other!)).toBe(false)
+    await same()
+  })
+
+  /** A minute goes by without a chunk for the stream open into a frame, and the actor canvas's server restarts: its
+   *  actor still holds the stream, and nothing here knows of it. */
+  async function abandon(name: string) {
+    const lastActivity = Date.now() - 60_000
+    const left = (side: Side) => memoryStreams.stream(pair[side].frames[name]!)!
+    memoryStreams.keepStream(pair.local.frames[name]!, { ...left('local'), lastActivity })
+    const frameId = pair.actor.frames[name]!
+    /* the actor's row keeps the design the stream replaced, which the server does not hold */
+    const { base: _base, ...record } = left('actor')
+    memoryStreams.dropStream(frameId)
+    /* the close of some other stream closes nothing, and keeps the one it is handed */
+    const kept = await actors.CanvasActor.get(claimed.id).run(
+      { type: 'close-stream', frameId, lastActivity: 0, stream: { ...record, lastActivity } },
+      browserEditSettingsFor(store.getCanvas(claimed.id)!),
+      { requestId: `abandoned-${lastActivity}` },
+    )
+    noteAppliedBaseline(claimed.id, kept.revision)
+  }
+
+  it('refuses another agent’s write while a stream is live, and settles an abandoned one for it', async () => {
+    const codex: Actor = { name: 'Codex', kind: 'agent', color: '#111' }
+    const edit = (_side: Side, frames: Record<string, string>) =>
+      ({
+        type: 'edit-frame-html',
+        frameId: frames.Other!,
+        find: 'Title',
+        replace: 'Edited',
+        actor: codex,
+        inline: 'mcp',
+      }) as const
+    const place = (side: Side, frames: Record<string, string>) =>
+      ({
+        type: 'insert-instance',
+        input: { frameId: frames.Other!, component: 'LibCard' },
+        actor: codex,
+        ids: ids(side, 'abandoned'),
+      }) as const
+    for (const write of [edit, place]) {
+      /* the last chunk leaves a component tag open, which is not for the other agent to close */
+      alike(
+        await both((_side, frames) => ({
+          type: 'append-frame-html',
+          frameId: frames.Other!,
+          chunk: `<!doctype html><html><head></head><body><h1>Title</h1><doop-use component="LibCard"><p>Rest</p>`,
+          actor: doop,
+          start: true,
+          inline: 'mcp',
+        })),
+      )
+      const refused = await both(write)
+      for (const side of sides) expect(String(refused[side].error)).toMatch(/Doop is streaming this frame/)
+      await abandon('Other')
+      alike(await both(write))
+      const { streaming } = await actors.CanvasActor.get(claimed.id).frameStreams([pair.actor.frames.Other!])
+      expect(streaming).toEqual([])
+      for (const side of sides) expect(actions.isFrameMidStream(pair[side].frames.Other!)).toBe(false)
+      expect(store.getFrame(pair.actor.frames.Other!)!.html).toMatch(/class="lib-card".*<p>Rest<\/p>/s)
+    }
+    await same()
+  })
+
+  it('puts another agent’s design in an abandoned stream’s place at the version it was made for', async () => {
+    const codex: Actor = { name: 'Codex', kind: 'agent', color: '#111' }
+    alike(
+      await both((_side, frames) => ({
+        type: 'append-frame-html',
+        frameId: frames.Other!,
+        chunk: '<!doctype html><html><head></head><body><h1>Title</h1><doop-use component="LibCard"><p>Rest</p>',
+        actor: doop,
+        start: true,
+        inline: 'mcp',
+      })),
+    )
+    await abandon('Other')
+    const placed = await both<Frame>((_side, frames) => ({
+      type: 'write-frame',
+      frameId: frames.Other!,
+      patch: { html: page('<main><h1>Mine</h1></main>') },
+      ifUpdatedAt: store.getFrame(frames.Other!)!.updatedAt,
+      replace: true,
+      actor: codex,
+      inline: 'mcp',
+    }))
+    /* the local canvas's server did not restart: it knows of the stream, and says that it is over */
+    alike(placed, { lines: [], sent: ['task', 'frame:streaming'] })
+    expect(placed.actor.result!.html).toContain('<h1>Mine</h1>')
+    const { streaming } = await actors.CanvasActor.get(claimed.id).frameStreams([pair.actor.frames.Other!])
+    expect(streaming).toEqual([])
+    for (const side of sides) expect(actions.isFrameMidStream(pair[side].frames.Other!)).toBe(false)
     await same()
   })
 

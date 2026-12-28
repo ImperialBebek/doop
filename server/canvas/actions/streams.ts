@@ -12,7 +12,7 @@ import { WriteRefusedError } from '../../lib/writeRefusal.ts'
 import { canvasSupplies } from '../frames/canvasFaces.ts'
 import { htmlLoaded } from '../frames/frameHtml.ts'
 import { isActorCanvas } from '../actor/actorFrames.ts'
-import { authorOf } from '../frames/contentVersion.ts'
+import { authorOf, contentBy } from '../frames/contentVersion.ts'
 import {
   chunkWrite,
   type CarriedStream,
@@ -22,6 +22,7 @@ import {
   type StreamHost,
 } from '../../../shared/streamCommands.ts'
 import type { Actor, Frame } from '../../../shared/types.ts'
+import { keepWrite, type FrameWrite } from './annotate.ts'
 import { broadcast, logActivity } from './effects.ts'
 import { priorStateWithout, priorState, noteHtmlChange } from './versions.ts'
 import { endAutoTask, recordFrameWork } from './tasks.ts'
@@ -34,36 +35,30 @@ import { propagateFromFrameWrite } from './propagation.ts'
  *  `settleStream` and `closeStream` file their own: design history by burst (the opening
  *  chunk files what it replaced), the room shown each chunk healed, the "designing" badge,
  *  task and activity lines, and the server's copy of the stream (`streams`, what the idle
- *  clock and `isFrameStreaming` read) kept as the step left it. `html`: the frame's new
- *  document, when the step wrote it; `shown`: as the room is sent it, where that is known. */
+ *  clock and `isFrameStreaming` read) kept as the step left it. */
 export function adoptStreamWrite(
   frameId: string,
   step: {
     kind: 'chunk' | 'settle' | 'close'
     actor: Actor
-    html?: string
+    /** what it left of the frame, where it wrote it */
+    write?: FrameWrite
+    /** its document as the room is sent it, where that is known */
     shown?: string
-    patch: Parameters<typeof store.updateFrame>[1]
-    /** the version an actor committed the write under; left out where it is still to be stored */
-    updatedAt?: number
     started: boolean
     done: boolean
     /** the stream as the step left it; null once closed */
     stream: (CarriedStream & { actor: Actor }) | null
   },
 ): Frame | undefined {
-  const before = store.getFrame(frameId)
-  if (!before) {
+  const frame = store.getFrame(frameId)
+  if (!frame) {
     memoryStreams.dropStream(frameId)
     return undefined
   }
-  const loaded = htmlLoaded(before)
-  const prior = loaded ? priorState(before) : priorStateWithout(before)
-  const writes = step.html !== undefined || Object.keys(step.patch).length > 0
-  const patch = { ...step.patch, ...(step.html !== undefined ? { html: step.html } : {}) }
-  const adopted = step.updatedAt === undefined ? undefined : { updatedAt: step.updatedAt }
-  const author = authorOf(step.actor)
-  const frame = writes ? store.updateFrame(frameId, patch, step.actor.name, { adopted, author })! : before
+  const prior = htmlLoaded(frame) ? priorState(frame) : priorStateWithout(frame)
+  const written = step.write?.html !== undefined
+  if (step.write) keepWrite(frame, step.write, contentBy(step.actor))
   /* the server's copy of the stream: a closing step finds it to close (`finishStream`) */
   const open = memoryStreams.stream(frameId)
   if (step.stream) memoryStreams.keepStream(frameId, { ...step.stream, base: step.stream.base ?? '' })
@@ -78,7 +73,7 @@ export function adoptStreamWrite(
       renames: [],
     })
   if (step.kind === 'chunk') {
-    if (step.html !== undefined) noteHtmlChange(prior, step.actor, step.started ? 'replace' : 'continue')
+    if (written) noteHtmlChange(prior, step.actor, step.started ? 'replace' : 'continue')
     if (step.started) {
       finishReveal(frameId)
       broadcast(frame.canvasId, { type: 'frame:streaming', frameId, active: true, actor: step.actor })
@@ -94,7 +89,7 @@ export function adoptStreamWrite(
     return frame
   }
   const holder = memoryStreams.stream(frameId)?.actor ?? step.actor
-  if (step.html !== undefined) {
+  if (written) {
     /* the settling pass joins the stream's burst; a close files nothing */
     if (step.kind === 'settle') noteHtmlChange(prior, holder, 'continue')
     broadcast(frame.canvasId, {
@@ -127,10 +122,9 @@ export const commitStreamStep = atomic(function commitStreamStep(
   const frame = adoptStreamWrite(frameId, {
     kind,
     actor,
-    html,
+    write: html === undefined ? undefined : { fields: store.fieldsAfter(before, { html }, actor.name)!, html },
     /* the worker leaves it out where it is the document itself */
     shown: shown ?? html,
-    patch: {},
     started,
     done,
     stream: left,

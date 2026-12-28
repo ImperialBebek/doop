@@ -17,7 +17,7 @@ export type PlacedFrame = Pick<Frame, 'x' | 'width' | 'z' | 'createdAt'>
 
 /** Where a new frame goes on its page, and where it stacks: at the given place, else to the
  *  right of the right-most frame there; in front of every frame there unless given a `z`. */
-export function placeNewFrame(
+function placeNewFrame(
   input: { x?: number; y?: number; z?: number },
   onPage: readonly PlacedFrame[],
   now: number,
@@ -32,7 +32,7 @@ export function placeNewFrame(
 }
 
 /** A frame moved to another page lands in front there, as Figma does. */
-export function pageMoveZ(onNewPage: readonly PlacedFrame[], current: number | undefined): number | undefined {
+function pageMoveZ(onNewPage: readonly PlacedFrame[], current: number | undefined): number | undefined {
   return frontOf(onNewPage) ?? current
 }
 
@@ -54,15 +54,70 @@ export function nextVersion(now: number, before: number): number {
   return Math.max(now, before + 1)
 }
 
-/** An annotation's version (an element id stamped in, a token renamed in the source, a
- *  component's markup written out again): one step past the one before, not now. The version
- *  still moves, so a save made against the frame as it was is a conflict and cannot drop
- *  the annotation, but it stays a millisecond from the last design edit, and `updatedBy`
- *  stays that edit's author: `updatedAt` and `updatedBy` keep saying who last changed the
- *  design and when, which is how agents tell a frame mid-edit (server/agents/guide.ts, Multiplayer
- *  etiquette). Nobody edited a frame by commenting on it. */
-export function annotationVersion(before: number): number {
-  return nextVersion(before, before)
+/** A frame's fields after an annotation (an element id stamped in, a token renamed in the
+ *  source, a component's markup written out again): its version one step past the one before,
+ *  not now. It still moves, so a save made against the frame as it was is a conflict and
+ *  cannot drop the annotation, but it stays a millisecond from the last design edit, and
+ *  `updatedBy` stays that edit's author: `updatedAt` and `updatedBy` keep saying who last
+ *  changed the design and when, which is how agents tell a frame mid-edit (server/agents/guide.ts,
+ *  Multiplayer etiquette). Nobody edited a frame by commenting on it: its sign-off stands. */
+export function annotatedFields(before: FrameFields): FrameFields {
+  return { ...before, updatedAt: nextVersion(before.updatedAt, before.updatedAt) }
+}
+
+/** What a write may change of a frame beside its HTML. */
+export type FrameChanges = Partial<Omit<FrameFields, 'id' | 'canvasId' | 'createdAt' | 'updatedAt' | 'updatedBy'>>
+
+/** A frame's fields after a write of `changes`: a frame moved to another page in front there
+ *  unless it is given a place, sign-off sent back to review by a design change, a version past
+ *  the one it had and the writer's name. Nothing is kept: the caller keeps what this answers. */
+export function fieldsAfter(
+  store: { pageFrames(pageId: string): readonly PlacedFrame[] },
+  before: FrameFields,
+  changes: FrameChanges,
+  by: string,
+  now: () => number,
+  designChanged: boolean,
+): FrameFields {
+  const moved =
+    changes.pageId !== undefined && changes.pageId !== before.pageId && changes.z === undefined
+      ? { z: pageMoveZ(store.pageFrames(changes.pageId), before.z) }
+      : {}
+  const next = normalizeFrameFields({
+    ...before,
+    ...changes,
+    ...moved,
+    updatedAt: nextVersion(now(), before.updatedAt),
+    updatedBy: by,
+  })
+  if (designChanged && next.approval) next.approval = approvalAfterDesignChange(next.approval)
+  return next
+}
+
+/** A new frame's fields: placed and stacked among the frames `onPage`, and 640 by 480 unless it
+ *  is given a size. */
+export function newFrameFields(
+  input: Pick<Frame, 'name'> &
+    Partial<Pick<Frame, 'x' | 'y' | 'width' | 'height' | 'demo' | 'hidden' | 'locked' | 'z' | 'rotation'>>,
+  made: Pick<Frame, 'id' | 'canvasId' | 'pageId'>,
+  onPage: readonly PlacedFrame[],
+  by: string,
+  now: number,
+): FrameFields {
+  return normalizeFrameFields({
+    ...made,
+    name: input.name,
+    ...placeNewFrame(input, onPage, now),
+    width: input.width ?? 640,
+    height: input.height ?? 480,
+    createdAt: now,
+    updatedAt: now,
+    updatedBy: by,
+    demo: input.demo,
+    hidden: input.hidden,
+    locked: input.locked,
+    rotation: input.rotation,
+  })
 }
 
 type Flagged = 'pageId' | 'demo' | 'hidden' | 'locked' | 'z' | 'rotation' | 'approval'
@@ -141,7 +196,7 @@ export type FrameMetaPatch = Partial<
 
 /** Why a frame's metadata patch is refused before any frame is read: it changes nothing, it
  *  names a page the canvas does not have, or its turn is not a finite number of degrees. */
-export type FrameMetaRefusal = { nothing: true } | { unknownPage: string } | { badRotation: true }
+export type FrameMetaRefusal = { kind: 'nothing' } | { kind: 'unknown_page'; pageId: string } | { kind: 'bad_rotation' }
 
 /** A metadata patch as a host writes it, or why it is refused, checked in this order: the
  *  fields left undefined dropped, the page among `pageIds` (the canvas's), the turn finite
@@ -151,10 +206,11 @@ export function checkFrameMetaPatch(
   pageIds: readonly string[],
 ): { patch: FrameMetaPatch } | { refusal: FrameMetaRefusal } {
   const clean = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) as FrameMetaPatch
-  if (!Object.keys(clean).length) return { refusal: { nothing: true } }
-  if (clean.pageId !== undefined && !pageIds.includes(clean.pageId)) return { refusal: { unknownPage: clean.pageId } }
+  if (!Object.keys(clean).length) return { refusal: { kind: 'nothing' } }
+  if (clean.pageId !== undefined && !pageIds.includes(clean.pageId))
+    return { refusal: { kind: 'unknown_page', pageId: clean.pageId } }
   if (clean.rotation !== undefined) {
-    if (!Number.isFinite(clean.rotation)) return { refusal: { badRotation: true } }
+    if (!Number.isFinite(clean.rotation)) return { refusal: { kind: 'bad_rotation' } }
     clean.rotation = normalizeRotation(clean.rotation)
   }
   return { patch: clean }

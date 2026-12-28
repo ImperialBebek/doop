@@ -159,7 +159,7 @@ export async function runResidentTool(
         if (!canvas) return fail('canvas not found')
         const pageId = typeof raw.pageId === 'string' && raw.pageId.trim() ? raw.pageId.trim() : undefined
         if (pageId && !canvasPages(canvas).some((page) => page.id === pageId))
-          return fail(frameMetaError({ unknownPage: pageId }, canvas))
+          return fail(frameMetaError({ kind: 'unknown_page', pageId }, canvas))
         const html = completeHtml(raw.html)
         if (!html) return fail(`Invalid create_frame HTML. ${DOCUMENT_HINT}`)
         /* the inline-data guidance before the size refusal, as this tool always answered: the

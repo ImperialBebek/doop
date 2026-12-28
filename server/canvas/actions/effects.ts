@@ -38,6 +38,15 @@ export function wire(b: Broadcast, t: AgentTouch, rooms: () => Iterable<string> 
   openRooms = rooms
 }
 
+let purgeThumb: (frameId: string) => void = () => {}
+
+export function purgeThumbsThrough(purge: typeof purgeThumb) {
+  purgeThumb = purge
+}
+
+/** A frame's stored thumbnail (server/render/thumbs.ts) goes once the change to the frame is stored. */
+export const dropThumb = (frameId: string) => afterCommit(() => purgeThumb(frameId))
+
 /* Effects leave the process after commit, once its rows are stored. A refused write drops them
    and restores in-memory state through the undo helpers below. Agent heartbeats
    go out immediately so long tool calls keep their presence alive. */

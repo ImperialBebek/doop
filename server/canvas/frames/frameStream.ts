@@ -2,7 +2,7 @@ import { isIdleStream } from '../../../shared/streamCommands.ts'
 import type { Frame } from '../../../shared/types.ts'
 import { memoryStreams } from '../actions/playback.ts'
 import { chunkComesAgain, commitStreamStep } from '../actions/streams.ts'
-import type { AppendFrameHtmlCommand, AppendFrameHtmlResult, SettleStreamCommand } from '../canvasWrites.ts'
+import type { AppendFrameHtmlCommand, SettleStreamCommand } from '../canvasWrites.ts'
 import { answered } from './frameChange/answers.ts'
 import { changeFrames } from './frameChange/change.ts'
 import type { JobOutput } from './frameChange/jobs.ts'
@@ -10,6 +10,7 @@ import { isLarge } from './frameChange/size.ts'
 import type { StreamStep } from './frameChange/streamFrame.ts'
 import { frameSnapshots } from './frameSnapshot.ts'
 import { store } from '../store.ts'
+import { wrote, type DocumentResult } from '../writeAnswers.ts'
 
 /**
  * Streams into large frames. Each step takes work on the whole document (what the canvas supplies to it, the last
@@ -18,30 +19,28 @@ import { store } from '../store.ts'
  */
 
 type Taken = NonNullable<JobOutput<'streamFrame'>['taken']>
-export type InlineChunk = Extract<Taken, { inline: unknown }>['inline']
+type InlineChunk = Extract<Taken, { inline: unknown }>['inline']
 
 export function appendWithWorker(
   frame: Frame,
   command: AppendFrameHtmlCommand,
   {
     here,
-    refused,
     check,
   }: {
-    here: () => AppendFrameHtmlResult
-    refused: (inline: InlineChunk) => AppendFrameHtmlResult
+    here: () => DocumentResult
     /** throws where the chunk must not be added to the frame as it is by now */
     check: () => void
   },
-): AppendFrameHtmlResult | Promise<AppendFrameHtmlResult> {
+): DocumentResult | Promise<DocumentResult> {
   const { chunk, actor, start, done } = command
   const canvas = store.getCanvas(frame.canvasId)
   if (!canvas || !isLarge(canvas, frame, [chunk])) return here()
   const step: StreamStep = { kind: 'chunk', actor, chunk, start, done, refuseUnclosed: actor.kind === 'agent' }
-  return onWorker<AppendFrameHtmlResult>(frame, step, {
-    filed: (written) => ({ ok: true, frame: written }),
-    refused,
-    gone: () => ({ ok: false, missing: true }),
+  return onWorker<DocumentResult>(frame, step, {
+    filed: wrote,
+    refused: (inline) => ({ ok: false, refusal: { kind: 'inline', ...inline } }),
+    gone: () => undefined,
     check,
   }).catch((error: unknown) => {
     chunkComesAgain(frame.id, error)

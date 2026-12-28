@@ -461,10 +461,9 @@ describe('MCP comment write tools over real action state', () => {
     actions.setComments(CANVAS.id, [])
     vi.spyOn(store, 'getFrame').mockImplementation((id: string) => (id === FRAME.id ? FRAME : undefined))
     /* a comment stamps its element's id into the frame: apply it to the fixture */
-    vi.spyOn(store, 'updateFrame').mockImplementation((id, patch) => {
-      const f = store.getFrame(id)
-      return f ? Object.assign(f, patch) : undefined
-    })
+    vi.spyOn(store, 'keepFrame').mockImplementation((frame, fields, { html = frame.html } = {}) =>
+      Object.assign(frame, fields, { html }),
+    )
   })
 
   it('stores an agent reply and logs it as an agent action', async () => {

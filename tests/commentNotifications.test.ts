@@ -106,10 +106,9 @@ beforeEach(async () => {
   actions.setComments(CANVAS.id, [])
   vi.spyOn(store, 'getFrame').mockImplementation((id) => (id === FRAME.id ? FRAME : undefined))
   /* a comment stamps its element's id into the frame: apply it to the fixture */
-  vi.spyOn(store, 'updateFrame').mockImplementation((id, patch) => {
-    const f = store.getFrame(id)
-    return f ? Object.assign(f, patch) : undefined
-  })
+  vi.spyOn(store, 'keepFrame').mockImplementation((frame, fields, { html = frame.html } = {}) =>
+    Object.assign(frame, fields, { html }),
+  )
   vi.spyOn(store, 'getCanvas').mockImplementation((id) => (id === CANVAS.id ? { ...CANVAS, pages: PAGES } : undefined))
   /* an open answers the canvas as the test holds it (getCanvas, re-spied by some tests) */
   vi.spyOn(store, 'open').mockImplementation(async (id) => store.getCanvas(id))

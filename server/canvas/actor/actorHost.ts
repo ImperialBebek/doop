@@ -2,8 +2,10 @@ import { reportRender } from '../components/componentRenderReports.ts'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { nanoid } from 'nanoid'
 import { actors } from './actorClient.ts'
+import { isDeepStrictEqual } from 'node:util'
 import { newIdSeed } from '../../../shared/elementId.ts'
-import type { Actor, Frame } from '../../../shared/types.ts'
+import { normalizeFrameFields } from '../../../shared/frameFields.ts'
+import type { Actor, Canvas, Frame } from '../../../shared/types.ts'
 import type {
   ActorComponent,
   ActorFrame,
@@ -31,30 +33,30 @@ import { appliedRevision, asFeeder, noteAppliedBaseline } from './actorWriters.t
 import type { CanvasWrite } from '../canvasWrites.ts'
 import { lastCommit } from '../../db/writes/commitQueue.ts'
 import { refreshResident } from '../frames/compactResident.ts'
-import { htmlLoaded } from '../frames/frameHtml.ts'
+import { frameFields, htmlLoaded } from '../frames/frameHtml.ts'
 import { afterCommit, detached, mustHold, restOn, stand, transaction } from '../../db/writes/journal.ts'
 import { runResolvingLibraries } from '../components/libraryAttachment.ts'
 import { store } from '../store.ts'
 import { currentOperation, WorkBudgetError } from '../workBudget.ts'
+import { answerWrite } from '../writeAnswers.ts'
 import { renderActorFrame, sameDefinitions } from './actorRender.ts'
 import { refuseOverTyping } from '../frames/frameInUse.ts'
 import { needsWaking } from '../frames/frameRest.ts'
 import { WORKER_THRESHOLD } from '../frames/frameThread.ts'
 import { isDeleted, markRenderRev, MAX_COMPONENT_HISTORY, type ComponentDef } from '../../../shared/components.ts'
-import type { DesignToken, TokenResult } from '../../../shared/designTokens.ts'
+import type { DesignToken } from '../../../shared/designTokens.ts'
+import type { TokenCommand } from '../../../shared/tokenCommands.ts'
 import { canvasPages, COMPONENTS_PAGE } from '../../../shared/pages.ts'
 import type { StreamRecord } from '../../../shared/streamCommands.ts'
 import {
   answerFor,
   beforeFiling,
   componentsAnswer,
-  tokensAnswer,
+  tokenOutcome,
   filingOf,
   forgetPlannedCopy,
   STREAM_TYPES,
-  missing,
   prepareForActor,
-  refusedAnswer,
   runOnServer,
   plannedCopyOf,
   tokensOf,
@@ -207,12 +209,11 @@ async function withRetries<T>(what: string, call: () => Promise<T>): Promise<T> 
  *  host answers. Rejects as the local host would throw, for a refusal by the actor, a command
  *  not supported yet, and a call that failed every attempt (then, since the actor may have
  *  committed it, the canvas is read again from its actor: `recover`). */
-export async function runOnActor(canvasId: string, given: CanvasWrite): Promise<unknown> {
-  const canvas = store.getCanvas(canvasId)
-  if (!canvas) return missing(given)
+export async function runOnActor(canvas: Canvas, given: CanvasWrite): Promise<unknown> {
+  const { id: canvasId } = canvas
   /* the queue's turns and the like are the server's own; a detach turn is sent on */
-  const own = await runOnServer(canvasId, given, (command) => runOnActor(canvasId, command))
-  if (own) return own.answer
+  const own = await runOnServer(canvasId, given, (command) => runOnActor(canvas, command))
+  if (own) return answerWrite(canvasId, given, own.result, {})
   restOn(canvasId)
   const seed = newIdSeed()
   const prepared = await prepareForActor(canvasId, given, seed)
@@ -225,7 +226,7 @@ export async function runOnActor(canvasId: string, given: CanvasWrite): Promise<
   const awaited: Awaited = { command, before }
   awaiting.set(requestId, awaited)
   try {
-    const answer = await runAwaited(canvasId, given, command, dry, before, settings, requestId, awaited)
+    const answer = await runAwaited(canvasId, command, dry, before, settings, requestId, awaited)
     forgetPlannedCopy(before)
     return answer
   } catch (error) {
@@ -242,7 +243,6 @@ export async function runOnActor(canvasId: string, given: CanvasWrite): Promise<
 /** `runOnActor` once the command is prepared and its request id is awaited. */
 async function runAwaited(
   canvasId: string,
-  given: CanvasWrite,
   command: CanvasWrite,
   dry: DryRunCommand,
   before: Before,
@@ -256,7 +256,7 @@ async function runAwaited(
   await lastCommit(canvasId)
   mustHold()
   /* somebody may have opened a text of the frame meanwhile */
-  refuseOverTyping(given)
+  refuseOverTyping(command)
   /* an element's id that is made for a comment is nothing anyone asked for. Where it is all that was asked for (a link,
      an opened text), the route keeps it once it is stored */
   if (command.type !== 'stamp-element-id') stand()
@@ -282,7 +282,7 @@ async function runAwaited(
   if ('refused' in result) throw new ActorRefusedError(canvasId, result.refused.kind)
   if (!result.committed) {
     if (!result.answer.ok && result.answer.refusal.kind === 'conflict') await reach(canvasId, result.answer.revision)
-    return refusedAnswer(canvasId, command, result.answer)
+    return answerFor(canvasId, command, result.answer, before)
   }
   /* its event, filed first, read what the server knew before it was applied: the reply's
      answer reads the same */
@@ -301,25 +301,11 @@ async function runAwaited(
 /* The feeder                                                           */
 /* ------------------------------------------------------------------ */
 
-/** How a commit is filed: who did it, and the kind of command (an annotation, a sign-off, a
- *  stream's step, a version restore). Built by `filingOf` (server/canvas/actor/actorHostCommands.ts). */
-export type Filing = {
-  actor: Actor
-  kind: 'write' | 'approval' | 'annotation' | 'stream' | 'restore'
-  /** Direct property edits file the actor's durable predecessor separately. */
-  property?: boolean
-  /** a deliberate whole-document write (set_frame_html): always opens a history burst */
-  replace?: boolean
-  /** an id for a text someone opens (`StampElementIdCommand.typist`): no change of the design to anyone */
-  opened?: boolean
-  /** an approval's person and agent */
-  approval?: {
-    status: import('../../../shared/frameStatuses.ts').FrameStatus
-    user: { id: string; name: string }
-    agent?: Actor
-  }
-  /** a token command: how the room and the activity feed hear of it */
-  tokens?: 'added' | 'changed' | 'themes'
+/** How a commit is filed: as a write the server ran itself is, with what a commit has besides.
+ *  Built by `filingOf` (server/canvas/actor/actorHostCommands.ts). */
+export interface Filing extends actions.FrameFiling {
+  /** a token command: which */
+  tokens?: TokenCommand['type']
   /** a stream's step: which, and the stream as the actor left it (null once closed) */
   stream?: {
     frameId: string
@@ -536,17 +522,13 @@ async function drain(canvasId: string) {
  * its own, detached from whatever operation sent the command, so a caller that throws later
  * cannot undo in memory what the actor keeps; the revision counts as applied only once that
  * operation has committed. It stands (`stand`, server/db/writes/journal.ts): rows that Postgres does not
- * take (activity, the canvas's own) are stored later. Each
- * frame the commit created, changed or deleted goes through the action that files it as the
- * local host would have (`createFrame`, `updateFrame`, `deleteFrame`, `setFrameApproval`,
- * `adoptAnnotation`) with `adopted`, so the room, activity,
- * design history (the HTML replaced from memory when the frame's page is loaded, else from the
- * answer) and sign-off follow as for a local write. A frame whose HTML is not in memory gets
- * its fields alone (`adoptUnloadedFrame`). Definitions the commit saved come into memory, the
- * loaded frames using them are rendered again (memory only), and the commit's own activity
- * lines are filed. Documents the answer does not carry are read from the actor
- * (`renderedFrames`, every frame it has left to give); one it could not render is not adopted
- * as the design: the frame keeps what memory held, and that is logged.
+ * take (activity, the canvas's own) are stored later. Each frame the commit created, changed or
+ * deleted is filed as a write the server ran itself is (`fileEntry`), so the room, activity and
+ * design history follow the same way. Definitions the commit saved come into memory, the loaded
+ * frames using them are rendered again (memory only), and the commit's own activity lines are
+ * filed. Documents the answer does not carry are read from the actor (`renderedFrames`, every
+ * frame it has left to give); one it could not render is not adopted as the design: the frame
+ * keeps what memory held, and that is logged.
  */
 async function applyCommitted(canvasId: string, commit: Commit): Promise<void> {
   const documents = commit.answer
@@ -559,13 +541,12 @@ async function applyCommitted(canvasId: string, commit: Commit): Promise<void> {
     .filter((entry) => !documents.has(entry.id) || !entry.after)
     .filter((entry) => entry.change === 'created' || isLoaded(entry.id) || !entry.after)
     .map((entry) => entry.id)
-  const unrenderable = new Set<string>()
   if (wanted.length) {
     const read = await renderedAll(canvasId, wanted)
     for (const frame of read.frames) {
       const { html, ...rest } = frame
       fields.set(frame.id, rest)
-      if (read.bad.has(frame.id)) unrenderable.add(frame.id)
+      if (read.bad.has(frame.id)) documents.delete(frame.id)
       else documents.set(frame.id, html)
     }
     /* a new frame with no document to show is asked for once more before it is taken in
@@ -579,7 +560,6 @@ async function applyCommitted(canvasId: string, commit: Commit): Promise<void> {
         const { html, ...rest } = frame
         fields.set(frame.id, rest)
         if (again.bad.has(frame.id)) continue
-        unrenderable.delete(frame.id)
         read.bad.delete(frame.id)
         documents.set(frame.id, html)
       }
@@ -633,7 +613,7 @@ async function applyCommitted(canvasId: string, commit: Commit): Promise<void> {
         const ofComponents = !!componentsAnswer(commit.answer)
         const told = saved.filter((def) => !adopted.has(def.id))
         if (!ofComponents) for (const def of told) actions.broadcastComponent(canvasId, def, how.actor)
-        const tokensChanged = tokens ? store.adoptTokens(canvasId, tokens.tokens, tokens.themes) : false
+        const tokensChanged = !!tokens && store.setTokens(canvasId, tokens.tokens, tokens.themes)
         /* nothing says what changed them: the room hears the tokens as they are */
         if (tokensChanged && !commit.answer) actions.tellTokens(canvasId, how.actor)
         let streamed: Entry | undefined
@@ -643,15 +623,10 @@ async function applyCommitted(canvasId: string, commit: Commit): Promise<void> {
           /* a stream's own frame is filed with its step, below */
           if (how.stream?.frameId === entry.id && entry.change === 'updated') streamed = filed
           else
-            fileFrame(
-              canvasId,
-              filed,
-              documents.get(entry.id),
-              how,
-              unrenderable,
-              replaced.get(entry.id),
-              !!after?.pageId && copied.has(after.pageId),
-            )
+            fileEntry(canvasId, filed, documents.get(entry.id), how, {
+              replaced: replaced.get(entry.id),
+              copied: !!after?.pageId && copied.has(after.pageId),
+            })
           /* where the frame's writes go, and which revision made it (a re-read never takes a
              frame made after its index away) */
           if (entry.change === 'created') {
@@ -662,7 +637,7 @@ async function applyCommitted(canvasId: string, commit: Commit): Promise<void> {
             afterCommit(() => noteActorFrame(entry.id, null))
           }
         }
-        if (how.stream) fileStreamStep(how, streamed, streamed && documents.get(streamed.id), unrenderable)
+        if (how.stream) fileStreamStep(canvasId, how, streamed, streamed && documents.get(streamed.id))
         if (ofComponents) for (const def of told) actions.broadcastComponent(canvasId, def, how.actor)
         for (const line of commit.effects.activity) actions.logComponent(canvasId, how.actor, line)
         if (followed.length) rerenderUsing(canvasId, followed, written, how.actor, prepared)
@@ -777,98 +752,59 @@ async function renderedAll(canvasId: string, ids: string[]): Promise<{ frames: A
   return { frames, bad }
 }
 
-function fileFrame(
+/** A frame's fields as memory holds them, from the actor's. */
+function committedFields(canvasId: string, frame: Omit<ActorFrame, 'html'>) {
+  return normalizeFrameFields({ ...frame, canvasId })
+}
+
+/** What a commit did to one frame, filed as the local host files a write of its own
+ *  (server/canvas/actions/frameFiling.ts). `html`: its document, where the actor could give it. */
+function fileEntry(
   canvasId: string,
   entry: Entry,
   html: string | undefined,
   how: Filing,
-  unrenderable: Set<string>,
-  replaced?: ReplacedHtml,
-  /** made by a page copy: said by the page's one line */
-  copied = false,
+  /** `copied`: made by a page copy, and said by the page's one line */
+  { replaced, copied }: { replaced?: ReplacedHtml; copied: boolean },
 ) {
-  if (entry.change === 'deleted') {
-    actions.deleteFrame(entry.id, how.actor, { adopted: true })
+  const { id, change, after, htmlChanged } = entry
+  if (change === 'deleted') {
+    actions.fileDeletion(id, how.actor)
     return
   }
-  const after = entry.after
   if (!after) return
-  if (entry.change === 'created') {
-    if (store.getFrame(entry.id)) return
-    /* no document to show: the frame is there, its fields alone told to the room, its HTML
-       read when its page is next read */
-    actions.createFrame(canvasId, { id: after.id, name: after.name }, how.actor, {
-      adopted: { ...(after as Frame), html: html ?? '' },
-      ...(html === undefined ? { unloaded: true } : {}),
-      ...(copied ? { copied: true } : {}),
-    })
+  const fields = committedFields(canvasId, after)
+  const frame = store.getFrame(id)
+  if (change === 'created') {
+    const made = frame ? undefined : store.insertFrame(fields, html)
+    if (made) actions.fileNewFrame(made, how.actor, { copied })
     return
   }
-  const frame = store.getFrame(entry.id)
   if (!frame) return
-  const before = entry.before ?? frameFieldsOf(frame)
-  const patch = changedFields(before, after)
+  const committed = { changed: htmlChanged, replaced: entry.replaced ?? replaced?.html }
   if (!htmlLoaded(frame)) {
-    if (how.kind === 'annotation' && !Object.keys(patch).length) {
-      actions.adoptUnloadedAnnotation(entry.id, after.updatedAt, how.actor, how.opened)
-      return
-    }
-    /* its HTML is not in memory: its fields alone, and the version from what was replaced */
-    actions.adoptUnloadedFrame(
-      entry.id,
-      patch,
-      after.updatedAt,
-      how.actor,
-      entry.replaced !== undefined ? { html: entry.replaced } : replaced ? { html: replaced.html } : undefined,
-      entry.htmlChanged,
-    )
+    actions.fileFrame({ fields, committed }, how)
     return
   }
   /* a browser's edit to a frame whose page was read in while what it replaced was being read:
      that is its version, as it would have been filed out of memory */
-  if (replaced && entry.htmlChanged && html === undefined) actions.fileReplacedVersion(entry.id, replaced, how.actor)
-  if (how.kind === 'approval' && how.approval) {
-    const { status, user, agent } = how.approval
-    actions.setFrameStatus(entry.id, status, user, agent, {
-      approval: (after.approval ?? null) as Frame['approval'],
-      updatedAt: after.updatedAt,
-    })
-    return
-  }
-  const document = entry.htmlChanged && !unrenderable.has(entry.id) ? html : undefined
+  if (replaced && htmlChanged && html === undefined) actions.fileReplacedVersion(id, replaced, how.actor)
+  const document = htmlChanged ? html : undefined
   /* stored again in another form (a deleted component's instances written out), shown the
      same and at the same version: nothing for memory, the room or history */
-  if (
-    !Object.keys(patch).length &&
-    (document === undefined || document === frame.html) &&
-    after.updatedAt === frame.updatedAt
-  )
-    return
-  if (how.kind === 'annotation' && document !== undefined) {
-    actions.adoptAnnotation(entry.id, document, after.updatedAt, how.actor, how.opened)
-    return
-  }
-  if (how.kind === 'restore' && how.restore) {
-    if (document !== undefined) patch.html = document
-    actions.adoptRestoredVersion(entry.id, patch, after.updatedAt, how.actor, how.restore.savedBy)
-    return
-  }
-  if (document !== undefined) patch.html = document
-  actions.updateFrame(entry.id, patch, how.actor, {
-    adopted: { updatedAt: after.updatedAt, ...(how.property ? { property: true } : {}) },
-    sameContent: !entry.htmlChanged,
-    ...(how.replace ? { replace: true } : {}),
-  })
+  if ((document === undefined || document === frame.html) && isDeepStrictEqual(fields, frameFields(frame))) return
+  const write = { fields, html: document, committed }
+  if (how.restore) actions.adoptRestoredVersion(write, how.actor, how.restore.savedBy)
+  else actions.fileFrame(write, how)
 }
 
 /**
  * What a browser's commit replaced in the frames it changed the HTML of whose HTML is not in
  * memory: their versions (the event carries no document). Read in the lane, before the commit is
  * applied, so the version is filed with the edit in one step, whichever way the frame stands
- * then (out of memory: `adoptUnloadedFrame`'s `replaced`; read in meanwhile: filed as it would
- * have been). Bounded (`feederLimits.replacedMs`): a read that fails or takes longer, or a frame
- * whose replaced HTML the actor no longer keeps, files no version, said in one line, and the
- * edit is applied all the same.
+ * then (out of memory, or read in meanwhile: `fileEntry`). Bounded (`feederLimits.replacedMs`):
+ * a read that fails or takes longer, or a frame whose replaced HTML the actor no longer keeps,
+ * files no version, said in one line, and the edit is applied all the same.
  */
 async function replacedOf(canvasId: string, revision: number, entries: Entry[]): Promise<Map<string, ReplacedHtml>> {
   const ids = entries
@@ -907,23 +843,24 @@ async function replacedOf(canvasId: string, revision: number, entries: Entry[]):
 /** A stream's step (a chunk, a settle, a close) as `appendFrameHtml`, `settleStream` and
  *  `closeStream` file theirs: its frame's new document when it wrote one, and the server's
  *  copy of the stream as the actor left it (actions.adoptStreamWrite). */
-function fileStreamStep(how: Filing, entry: Entry | undefined, html: string | undefined, unrenderable: Set<string>) {
-  const step = how.stream!
+function fileStreamStep(canvasId: string, how: Filing, entry: Entry | undefined, html: string | undefined) {
+  const { frameId, step, started, done, applied, record } = how.stream!
   /* not the stream found idle (a chunk came since): it stays open, nothing is filed */
-  if (!step.applied) return
-  const frame = store.getFrame(step.frameId)
-  const after = entry?.after
-  const patch = after && frame ? changedFields(entry.before ?? frameFieldsOf(frame), after) : {}
-  const document = entry?.htmlChanged && !unrenderable.has(step.frameId) ? html : undefined
-  actions.adoptStreamWrite(step.frameId, {
-    kind: step.step,
+  if (!applied) return
+  /* a close that wrote nothing is told of all the same: the frame stays at the version it has */
+  const after = entry?.after?.updatedAt === entry?.before?.updatedAt ? undefined : entry?.after
+  const changed = !!entry?.htmlChanged
+  actions.adoptStreamWrite(frameId, {
+    kind: step,
     actor: how.actor,
-    ...(document !== undefined ? { html: document } : {}),
-    patch,
-    ...(after ? { updatedAt: after.updatedAt } : {}),
-    started: step.started,
-    done: step.done,
-    stream: step.record,
+    write: after && {
+      fields: committedFields(canvasId, after),
+      html: changed ? html : undefined,
+      committed: { changed },
+    },
+    started,
+    done,
+    stream: record,
   })
 }
 
@@ -1045,44 +982,18 @@ function announceAdopted(canvasId: string, answer: DryRunAnswer, actor: Actor): 
   return new Set(adopted.map((def) => def.id))
 }
 
-/** The tokens a command wrote, told as the local host tells them: a token command's summary,
- *  or a library's tokens carried along with what it took up. */
+/** The tokens a command wrote, told as the local host tells them: a token command's own, or a
+ *  library's tokens carried along with what it took up. */
 function announceTokens(canvasId: string, answer: DryRunAnswer, how: Filing, tokensChanged: boolean) {
-  if (!answer.ok) return
-  const library = 'library' in answer ? answer.library : undefined
-  const tokens = tokensAnswer(answer)
-  if (tokens) {
-    if (how.tokens === 'themes') {
-      if (tokensChanged)
-        actions.announceTokens(
-          canvasId,
-          how.actor,
-          `set the token themes to ${tokens.themes.length ? tokens.themes.join(', ') : 'none'}`,
-          tokens.restyled,
-        )
-      return
-    }
-    const results = (tokens.results ?? []) as TokenResult[]
-    if (results.some((result) => result.result !== 'error'))
-      actions.announceTokens(
-        canvasId,
-        how.actor,
-        actions.tokenSummary(results, how.tokens === 'changed' ? 'changed' : 'added'),
-        tokens.restyled,
-      )
-    return
-  }
-  const carried = createdTokens(answer)
-  if (carried.length)
-    actions.announceTokens(
-      canvasId,
-      how.actor,
-      actions.tokenSummary(
-        carried.map((name) => ({ name, result: 'created' as const })),
-        'added',
-      ),
-      library?.restyled?.length ?? 0,
-    )
+  const outcome = how.tokens && tokenOutcome(how.tokens, answer, tokensChanged)
+  if (outcome) return actions.announceTokens(canvasId, how.actor, outcome)
+  const library = answer.ok && 'library' in answer ? answer.library : undefined
+  actions.announceTokens(canvasId, how.actor, {
+    ok: true,
+    type: 'create-tokens',
+    results: createdTokens(answer).map((name) => ({ name, result: 'created' })),
+    restyled: library?.restyled?.length ?? 0,
+  })
 }
 
 interface PreparedRerenders {
@@ -1168,15 +1079,6 @@ function rerenderUsing(
   if (!count) return
   const names = followed.map((def) => `“${def.name}”`)
   actions.logComponent(canvasId, actor, `updated ${names.join(', ')} in ${count} frame${count === 1 ? '' : 's'}`)
-}
-
-/** A frame's fields, its HTML never read: a frame whose page is out of memory throws on that
- *  read (a commit that names no `before` is compared with this). */
-function frameFieldsOf(frame: Frame): Omit<ActorFrame, 'html'> {
-  const fields: Record<string, unknown> = {}
-  for (const [key, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(frame)))
-    if (key !== 'html' && key !== 'rendered' && 'value' in descriptor) fields[key] = descriptor.value
-  return fields as Omit<ActorFrame, 'html'>
 }
 
 /* ------------------------------------------------------------------ */
@@ -1269,39 +1171,6 @@ async function recoverNow(canvasId: string, lane: Lane): Promise<void> {
     how: unattributedFiling(),
   })
   noteAppliedBaseline(canvasId, Math.max(appliedRevision(canvasId) ?? index.revision, index.revision))
-}
-
-type FramePatch = Parameters<typeof actions.updateFrame>[1]
-/** Every field of a frame the actor carries that a write may change (`id`, `canvasId`,
- *  `createdAt` never change; `updatedAt` and `updatedBy` are the write's own stamp; `demo` is
- *  set only when a frame is made). */
-const PATCHED = [
-  'name',
-  'pageId',
-  'x',
-  'y',
-  'width',
-  'height',
-  'hidden',
-  'locked',
-  'z',
-  'rotation',
-  'approval',
-] as const
-
-function changedFields(before: Omit<ActorFrame, 'html'>, after: Omit<ActorFrame, 'html'>): FramePatch {
-  const patch: Record<string, unknown> = {}
-  for (const key of PATCHED) {
-    if (key === 'approval') {
-      if (JSON.stringify(before.approval ?? null) !== JSON.stringify(after.approval ?? null))
-        patch.approval = after.approval ?? null
-      continue
-    }
-    const was = key === 'hidden' || key === 'locked' ? !!before[key] : before[key]
-    const now = key === 'hidden' || key === 'locked' ? !!after[key] : after[key]
-    if (was !== now) patch[key] = key === 'rotation' ? (now ?? 0) : now
-  }
-  return patch as FramePatch
 }
 
 /** The documents an answer carries, by frame, as memory holds them (instances written out). */

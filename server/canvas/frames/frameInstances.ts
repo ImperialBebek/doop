@@ -1,7 +1,9 @@
 import { fail } from '../../../shared/componentCommands.ts'
 import { USE_TAG } from '../../../shared/components.ts'
+import { refusesUnclosed } from '../../../shared/frameCommands.ts'
 import type { Actor, Frame } from '../../../shared/types.ts'
-import { refusesUnclosed, updateFrame, type PreparedEdit } from '../actions/frames.ts'
+import { updateFrame, type PreparedEdit } from '../actions/frames.ts'
+import { memoryStreams } from '../actions/playback.ts'
 import type { ChangeInstancesCommand, DetachFrameCommand, InsertInstanceCommand } from '../canvasWrites.ts'
 import { changeInstances, detachInFrame, insertInstance, instancesIn } from '../components/componentActions.ts'
 import { answered } from './frameChange/answers.ts'
@@ -94,16 +96,16 @@ function largeFrame(canvasId: string, frameId: string, texts: readonly string[])
 }
 
 function inputOf({ canvas, defs, supplies }: Basis, frame: Frame, actor: Actor, seed?: string): InstancesInput {
+  const writer = { by: actor.name, agent: actor.kind === 'agent' }
   return {
     canvasId: canvas.id,
     defs,
     supplies,
     frame: frameMeta(frame),
     document: frameSnapshots()(frame),
-    by: actor.name,
-    agent: actor.kind === 'agent',
+    ...writer,
     /* also throws for a write that must wait for another agent's stream */
-    refuseUnclosed: refusesUnclosed(frame.id, actor, false),
+    refuseUnclosed: refusesUnclosed(memoryStreams, { frameId: frame.id, ...writer }, Date.now()),
     seed,
   }
 }

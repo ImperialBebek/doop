@@ -13,8 +13,10 @@ import {
   type UpdateResult,
 } from '../../../shared/componentCommands.ts'
 import { findComponent, type ComponentDef } from '../../../shared/components.ts'
+import { refusesUnclosed } from '../../../shared/frameCommands.ts'
 import type { Actor, Frame } from '../../../shared/types.ts'
-import { refusesUnclosed, updateFrame } from '../actions/frames.ts'
+import { updateFrame } from '../actions/frames.ts'
+import { memoryStreams } from '../actions/playback.ts'
 import {
   createComponentFromElement,
   createComponentFromHtml,
@@ -212,6 +214,7 @@ function changeOf({ canvasId, frame, actor, ids: given, ref }: ComponentChange) 
     components: given.components?.length ? given.components : [newComponentId()],
     frames: given.frames?.length ? given.frames : [nanoid(10)],
   }
+  const writer = { by: actor.name, agent: actor.kind === 'agent' }
   return {
     shared: { canvasId, frameId: frame?.id, lane: laneOf(actor) },
     input: ({ canvas, defs, supplies }: Basis): ComponentInput => {
@@ -221,10 +224,9 @@ function changeOf({ canvasId, frame, actor, ids: given, ref }: ComponentChange) 
         defs,
         supplies,
         main: frame && { frame: frameMeta(frame), document: frameSnapshots()(frame) },
-        by: actor.name,
-        agent: actor.kind === 'agent',
+        ...writer,
         /* also throws for a write that must wait for another agent's stream */
-        refuseUnclosed: frame ? refusesUnclosed(frame.id, actor, false) : actor.kind === 'agent',
+        refuseUnclosed: refusesUnclosed(memoryStreams, { frameId: frame?.id ?? '', ...writer }, Date.now()),
         ids,
         usage: def ? usageOf(canvas, def.id) : { instances: 0, frames: [] },
       }

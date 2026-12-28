@@ -5,7 +5,7 @@ import type { Actor, Frame } from '../../../shared/types.ts'
  * When a frame's HTML last changed, and by whom: what an agent's rewrite of the whole frame is checked against
  * (server/canvas/frames/frameRewrite.ts). `updatedAt` cannot say it, as moving, renaming or approving a frame advances it too.
  *
- * Kept in memory beside the frame, by `store.updateFrame`, and taken back with a change that is undone. Where nothing is
+ * Kept in memory beside the frame, by `store.keepFrame`, and taken back with a change that is undone. Where nothing is
  * kept (the frame was only just loaded, or was written around the store), its HTML counts as somebody's work of the
  * version it is at: an agent may then have to read a frame again that had only moved, and never overwrites what it has
  * not seen.
@@ -32,6 +32,9 @@ export interface ContentWriter {
   writer: string
   author?: string
 }
+
+/** An actor as the writer of a design, who knows it for their own. */
+export const contentBy = (actor: Actor): ContentWriter => ({ writer: actor.name, author: authorOf(actor) })
 
 const contents = new WeakMap<Frame, Content>()
 

@@ -278,6 +278,7 @@ export function registerFrameEditTools(server: McpServer, ctx: ToolContext): voi
     async ({ frame_id, old_str, new_str, agent_name }) => {
       const f = await frameFor(frame_id, 'edit')
       if (!f) return noFrame(frame_id)
+      if (!old_str) return err('old_str must be a non-empty exact HTML string')
       /* matched in whichever form the text was copied from, and checked for inline data the
          frame did not hold, where the frame's writes are run (server/canvas/canvasWrites.ts) */
       const edited = await runCanvasWrite(f.canvasId, {

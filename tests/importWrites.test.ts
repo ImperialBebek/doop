@@ -53,11 +53,11 @@ const framesOn = (id: string) => store.getCanvas(id)?.frames ?? []
 
 /** The store refuses the `nth` frame it is asked to make from now on, as storage might. */
 function refuseCreate(nth: number) {
-  const create = store.createFrame.bind(store)
+  const insert = store.insertFrame.bind(store)
   let calls = 0
-  return vi.spyOn(store, 'createFrame').mockImplementation((...args) => {
+  return vi.spyOn(store, 'insertFrame').mockImplementation((...args) => {
     if (++calls === nth) throw new Error('storage refused')
-    return create(...args)
+    return insert(...args)
   })
 }
 
@@ -138,7 +138,7 @@ describe('an import that lands frame after frame in the background', () => {
           input: { name: 'One' },
           actor: person,
         })
-        vi.spyOn(store, 'createFrame').mockImplementationOnce(() => {
+        vi.spyOn(store, 'insertFrame').mockImplementationOnce(() => {
           throw new WorkBudgetError('test', canvasId, 'bytes')
         })
         await landImportFrame('website import', canvasId, {
