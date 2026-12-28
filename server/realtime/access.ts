@@ -140,7 +140,9 @@ export function startAccessChecks(): void {
   /* a canvas's owner, link, workspace, folder or invites changed (server/canvas/store.ts): its room is
      decided again, and only then hears its new team, so a connection that lost access never does */
   store.onAccessChanged((canvasId, teamChanged) => {
-    void refreshRoomRoles(canvasId).then(() => teamChanged && actions.announceTeam(canvasId))
+    refreshRoomRoles(canvasId)
+      .then(() => (teamChanged ? actions.announceTeam(canvasId) : undefined))
+      .catch((error: unknown) => console.error('[access] a room could not be told its new team', canvasId, error))
   })
 
   setInterval(
@@ -149,7 +151,11 @@ export function startAccessChecks(): void {
   ).unref()
 
   workspaces.onCanvasSharingClosed(sharingClosed)
-  workspaces.onFrameStatusesChanged(actions.broadcastFrameStatuses)
+  workspaces.onFrameStatusesChanged((workspaceId) => {
+    actions
+      .broadcastFrameStatuses(workspaceId)
+      .catch((error: unknown) => console.error('[access] open canvases could not be told', workspaceId, error))
+  })
 
   /* Who may see what inside a workspace changed (a folder's sharing, a group, a
      member's role or departure, its approval setting): every open room hears each

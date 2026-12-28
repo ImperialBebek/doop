@@ -194,7 +194,9 @@ page: [INDEX.md](INDEX.md).
   Tests: `folders.server.test.ts`, `folderWrites.server.test.ts`.
 - Workspace admins can change frame statuses in Settings. Each status belongs to draft, review, approved
   or done (`shared/frameStatuses.ts`). Approved and done sign off the current design. Editing it returns
-  the frame to review. The canvas room sends status list changes to open editors. See `tests/frameStatuses.server.test.ts`.
+  the frame to review. A canvas goes by the list held with its workspace (`server/canvas/heldWorkspaces.ts`, read from
+  Postgres when the canvas opens); a change is read again and sent to the open editors, so they end on the list stored
+  last. See `tests/frameStatuses.server.test.ts`.
 - Approvers (`workspaces.approvals`): `approvers` keeps marking frames approved to the workspace's
   owner and admins and folder `approve` grants (`canApproveCanvas`), on REST, MCP and the resident
   tool alike; the canvas carries `approver` to the editor, which disables its approval controls.

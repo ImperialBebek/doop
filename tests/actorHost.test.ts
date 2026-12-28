@@ -31,6 +31,7 @@ vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 vi.mock('../server/workspaces/workspaces.ts', async (original) => ({
   ...(await original<typeof import('../server/workspaces/workspaces.ts')>()),
   getWorkspace: (id: string) => ({ id, name: 'Team' }),
+  readFrameStatuses: async () => (await import('../shared/frameStatuses.ts')).DEFAULT_FRAME_STATUSES,
   mayPublishLibrary: async () => true,
 }))
 

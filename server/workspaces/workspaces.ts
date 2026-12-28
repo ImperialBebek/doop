@@ -29,7 +29,7 @@ import { dropWorkspaceAgents } from './customAgents.ts'
 import { dropWorkspaceSkills } from './skills.ts'
 import { notifyUsers } from '../http/userEvents.ts'
 import * as folders from './folders.ts'
-import { accessWrite, pendingActorRevoke, workspaceCanvasIds } from './accessReads.ts'
+import { accessWrite, forgetPeopleAccess, pendingActorRevoke, workspaceCanvasIds } from './accessReads.ts'
 import { mustSave, NotSaved } from '../db/writes/notSaved.ts'
 import { countWorkspaceCanvases } from '../canvas/canvasRows.ts'
 import { avatarUrl } from '../../shared/avatar.ts'
@@ -157,7 +157,7 @@ async function summariesFor(list: { ws: WorkspaceRecord; role: WorkspaceRole }[]
       cancelAtPeriodEnd: paying.cancelAtPeriodEnd ?? false,
       libraryPublish: ws.libraryPublish,
       linkSharing: ws.linkSharing,
-      frameStatuses: frameStatusesOf(ws.id),
+      frameStatuses: ws.frameStatuses ?? [...DEFAULT_FRAME_STATUSES],
       frameStatusesCustom: !!ws.frameStatuses,
       approvals: ws.approvals,
       personalCanvases: ws.personalCanvases,
@@ -185,11 +185,14 @@ export function linkSharingAllowed(workspaceId: string | undefined): boolean {
   return records.get(workspaceId)?.linkSharing !== 'off'
 }
 
-/** The frame statuses of a workspace, or the defaults for a personal canvas
- *  (no workspace) and a workspace that has not changed them. */
-export function frameStatusesOf(workspaceId: string | undefined | null): FrameStatus[] {
-  const own = workspaceId ? records.get(workspaceId)?.frameStatuses : null
-  return [...(own ?? DEFAULT_FRAME_STATUSES)]
+/** A workspace's frame statuses: the defaults when it has not changed them. A canvas goes by those held for it
+ *  (server/canvas/actions/frameStatuses.ts). */
+export async function readFrameStatuses(workspaceId: string): Promise<FrameStatus[]> {
+  const [row] = await db
+    .select({ frameStatuses: t.workspaces.frameStatuses })
+    .from(t.workspaces)
+    .where(eq(t.workspaces.id, workspaceId))
+  return storedStatuses(row?.frameStatuses) ?? [...DEFAULT_FRAME_STATUSES]
 }
 
 /** Every workspace on the instance, for the admin's default-workspace pick. */
@@ -264,6 +267,8 @@ function storeSettings(ws: WorkspaceRecord, settings: Partial<Settings>): Promis
         .where(eq(t.workspaces.id, ws.id)),
     )
     Object.assign(ws, change, { updatedAt })
+    /* what open canvases go by is read again (server/canvas/heldWorkspaces.ts) */
+    forgetPeopleAccess()
   }
   const next = (settingsWrites.get(ws) ?? Promise.resolve()).then(write, write)
   settingsWrites.set(ws, next)

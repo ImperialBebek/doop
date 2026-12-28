@@ -47,7 +47,8 @@ change made in the database, only after a restart, and a table loaded at start g
   go to Postgres with the operation that made them ([canvas-writes.md](../reference/canvas-writes.md)).
 - **E.** Folders and groups are read from Postgres.
 - **A2, first part.** So is a workspace's plan (`server/workspaces/workspaceBilling.ts`).
-- **F, first part.** So are a workspace's members (`server/workspaces/workspaceMembers.ts`).
+- **F, first parts.** So are a workspace's members (`server/workspaces/workspaceMembers.ts`), and the frame statuses its
+  canvases go by (`server/canvas/heldWorkspaces.ts`).
 
 ## Rules for every package
 
@@ -110,7 +111,7 @@ change made in the database, only after a restart, and a table loaded at start g
 - **Problem:** access reads a workspace's sharing and approval settings from Postgres, everything else reads its name and
   settings in memory, so there are two answers to the same question.
 - **Do:** queries in place of `records`, and `hydrateWorkspaces` goes. The getters become async (`getWorkspace`,
-  `linkSharingAllowed`, `frameStatusesOf`), so the files that call them change with it.
+  `linkSharingAllowed`), so the files that call them change with it.
 - **Watch:** callers that ask in a loop get one query for the whole list.
 - **Also:** deleting a workspace removes its fonts, agents, skills and folders outside its transaction.
 - **Tests:** `workspaces`, `instanceSettings`.

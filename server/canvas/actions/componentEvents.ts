@@ -1,9 +1,10 @@
-import { frameStatusesOf } from '../../workspaces/workspaces.ts'
 import { wireComponent, type ComponentDef } from '../../../shared/components.ts'
 import { store } from '../store.ts'
+import { holdWorkspace } from '../heldWorkspaces.ts'
 import { teamOfCanvas } from '../../workspaces/customAgents.ts'
 import type { Actor, Canvas } from '../../../shared/types.ts'
 import { openRooms, broadcast, logActivity, touch } from './effects.ts'
+import { frameStatusesFor } from './frameStatuses.ts'
 
 /** A component's own line in the activity feed. */
 export function logComponent(canvasId: string, actor: Actor, line: string) {
@@ -29,19 +30,20 @@ export function broadcastLibrary(library: Pick<Canvas, 'id' | 'workspaceId'>, ac
 
 /** A canvas moved between a workspace and its owner's personal space (or got
  *  an owner): its team is now another scope's, so its room hears the new one. */
-export function announceTeam(canvasId: string) {
-  const canvas = store.getCanvas(canvasId)
+export async function announceTeam(canvasId: string): Promise<void> {
+  const canvas = await store.open(canvasId)
   if (!canvas) return
   broadcast(canvas.id, { type: 'team', team: teamOfCanvas(canvas) })
-  broadcast(canvas.id, { type: 'frame-statuses', statuses: frameStatusesOf(canvas.workspaceId) })
+  broadcast(canvas.id, { type: 'frame-statuses', statuses: frameStatusesFor(canvas.id) })
 }
 
 /** A workspace changed its frame statuses: every canvas in it gets the list. */
-export function broadcastFrameStatuses(workspaceId: string) {
-  const statuses = frameStatusesOf(workspaceId)
+export async function broadcastFrameStatuses(workspaceId: string): Promise<void> {
+  /* read again first: a tab that joins meanwhile has the old list and is in the room for the new one, or the new one */
+  await holdWorkspace(workspaceId)
   for (const canvasId of openRooms()) {
     if (store.canvasIfLoaded(canvasId)?.workspaceId === workspaceId)
-      broadcast(canvasId, { type: 'frame-statuses', statuses })
+      broadcast(canvasId, { type: 'frame-statuses', statuses: frameStatusesFor(canvasId) })
   }
 }
 

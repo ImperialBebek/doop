@@ -171,13 +171,13 @@ export function mountCanvasRoutes(app: express.Express): void {
       approver,
       landingPageId: landingPageOf(c),
       team: teamOfCanvas(c),
-      frameStatuses: workspaces.frameStatusesOf(c.workspaceId),
+      frameStatuses: actions.frameStatusesFor(c.id),
     })
     return SENT
   })
 
   on('GET /api/canvases/:id/frame-statuses', canvas('view', loadCanvasContent), ({ canvas }) => ({
-    statuses: workspaces.frameStatusesOf(canvas.workspaceId),
+    statuses: actions.frameStatusesFor(canvas.id),
   }))
 
   /* canvas-actors: a short-lived ticket for the canvas's actor socket, where the

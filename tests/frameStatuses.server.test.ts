@@ -35,6 +35,22 @@ describe('frame statuses (server)', () => {
     return client.put(`/api/frames/${frame.id}/approval`, { statusId, expectedUpdatedAt: frame.updatedAt })
   }
 
+  /** Opens the canvas as the editor does. `lists` holds each list of statuses its room is sent. */
+  async function openCanvas(id: string) {
+    const ws = new WebSocket(`ws://localhost:${server.port}/ws`, { headers: { Cookie: owner.header() } })
+    const lists: FrameStatus[][] = []
+    let joined = false
+    ws.on('message', (data) => {
+      const message = JSON.parse(String(data)) as ServerMessage
+      if (message.type === 'init') joined = true
+      if (message.type === 'frame-statuses') lists.push(message.statuses)
+    })
+    await new Promise<void>((resolve) => ws.once('open', resolve))
+    ws.send(JSON.stringify({ type: 'join', canvasId: id, clientId: `tab-${id}`, name: 'Status Owner', kind: 'user' }))
+    await expect.poll(() => joined).toBe(true)
+    return { lists, close: () => ws.close() }
+  }
+
   async function callTool(name: string, args: Record<string, unknown>) {
     const result = await agent.callTool({ name, arguments: args })
     const content = result.content as { type: string; text?: string }[]
@@ -122,6 +138,45 @@ describe('frame statuses (server)', () => {
     } finally {
       ws.close()
       await owner.put(path, { statuses: TEAM })
+    }
+  })
+
+  it('leaves an open canvas on the list stored last when admins save at once', async () => {
+    const path = `/api/workspaces/${workspaceId}/frame-statuses`
+    const tab = await openCanvas(canvasId)
+    try {
+      const saves = [1, 2, 3, 4, 5].map((n) => TEAM.map((s) => (s.id === 'todo' ? { ...s, name: `Queue ${n}` } : s)))
+      await Promise.all(saves.map(async (statuses) => json(await owner.put(path, { statuses }))))
+      await expect.poll(() => tab.lists.length).toBe(saves.length)
+      const [row] = await server.sql(`select frame_statuses from workspaces where id = '${workspaceId}'`)
+      expect(tab.lists.at(-1)).toEqual(row!.frame_statuses)
+    } finally {
+      tab.close()
+      await owner.put(path, { statuses: TEAM })
+    }
+  })
+
+  it('gives a canvas the statuses the database holds for its workspace', async () => {
+    const statuses = async (id: string) =>
+      (await json<{ statuses: FrameStatus[] }>(await owner.get(`/api/canvases/${id}/frame-statuses`))).statuses
+    const personal = await json<{ id: string }>(await owner.post('/api/canvases', { name: 'Mine' }))
+    const tab = await openCanvas(personal.id)
+    try {
+      expect(await statuses(personal.id)).toEqual(DEFAULT_FRAME_STATUSES)
+      await json(await owner.put(`/api/canvases/${personal.id}/workspace`, { workspaceId }))
+      await expect.poll(() => tab.lists.at(-1)).toEqual(TEAM)
+
+      const byHand = TEAM.map((status) => (status.id === 'todo' ? { ...status, name: 'By hand' } : status))
+      await server.sql(
+        `update workspaces set frame_statuses = '${JSON.stringify(byHand)}'::jsonb where id = '${workspaceId}'`,
+      )
+      /* what is held of a workspace is read again after 10 s, or at once after a re-check */
+      await fetch(`${server.base}/test/recheck-access`, { method: 'POST' })
+      expect(await statuses(personal.id)).toEqual(byHand)
+    } finally {
+      tab.close()
+      await owner.put(`/api/workspaces/${workspaceId}/frame-statuses`, { statuses: TEAM })
+      await owner.delete(`/api/canvases/${personal.id}`)
     }
   })
 

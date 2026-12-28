@@ -234,9 +234,9 @@ page: [INDEX.md](INDEX.md).
   canvas of the workspace can use them, unless it sits in a private folder (top-level `access`
   `none`): then only the canvases under that folder (`serves`), and the Libraries pane lists it to
   the people who can open it. `serves` is asked in the middle of a frame write, which cannot wait for Postgres,
-  so a workspace's folders and plan are read with a canvas's content (`libraryWorkspaces`, through
-  `store.keepPerCanvas`, once any library is published or billing is on) and read again once 10 s have passed or a
-  change of access or billing was stored; a library whose folder was not read serves nobody. Using one adds a linked definition with no main
+  so a workspace's folders and plan are read with a canvas's content, and its frame statuses with them
+  (`server/canvas/heldWorkspaces.ts`, through `store.keepPerCanvas`), and read again once 10 s have passed or a
+  change of access, billing or statuses was stored; a library whose folder was not read serves nobody. Using one adds a linked definition with no main
   (`source.library`), by `import_component`, by a click in the Components panel, or by a write
   naming it (`contextFor`'s `LibraryAdoption` in `prepareFrameHtml` / `prepareChunk`); the tokens it
   names come along (`actions.announceAdopted`). A publish or withdrawal tells the open canvases of the

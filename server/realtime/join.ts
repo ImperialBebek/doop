@@ -1,5 +1,4 @@
 import { viewMode } from '../../shared/frameViews.ts'
-import { frameStatusesOf } from '../workspaces/workspaces.ts'
 import { landingPageOf } from '../canvas/components/componentLibrary.ts'
 import { canvasPages } from '../../shared/pages.ts'
 import type http from 'node:http'
@@ -140,7 +139,7 @@ async function joinAsGuest(
       role,
       landingPageId: landingPageOf(canvas),
       team: teamOfCanvas(canvas),
-      frameStatuses: frameStatusesOf(canvas.workspaceId),
+      frameStatuses: actions.frameStatusesFor(canvas.id),
     },
     loadedPageIds: opened.loadedPageIds,
     ...(frameViews ? { frameViews: { mode: frameViews, version: 1 as const } } : {}),
@@ -312,7 +311,7 @@ export async function joinRoom(
         approver: approver && !silent,
         landingPageId: landingPageOf(canvas),
         team: teamOfCanvas(canvas),
-        frameStatuses: frameStatusesOf(canvas.workspaceId),
+        frameStatuses: actions.frameStatusesFor(canvas.id),
       },
       loadedPageIds: opened.loadedPageIds,
       ...(actorReads ? { actorReads: true as const } : {}),

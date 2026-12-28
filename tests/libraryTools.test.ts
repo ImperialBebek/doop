@@ -14,6 +14,7 @@ const policy = vi.hoisted(() => ({ adminsOnly: false, admin: '' }))
 vi.mock('../server/workspaces/workspaces.ts', async (original) => ({
   ...(await original<typeof import('../server/workspaces/workspaces.ts')>()),
   getWorkspace: (id: string) => ({ id, name: 'Team' }),
+  readFrameStatuses: async () => (await import('../shared/frameStatuses.ts')).DEFAULT_FRAME_STATUSES,
   mayPublishLibrary: async (_workspaceId: string, userId: string | undefined) =>
     !policy.adminsOnly || userId === policy.admin,
 }))
@@ -21,12 +22,16 @@ vi.mock('../server/workspaces/workspaces.ts', async (original) => ({
 import { members } from './memoryAccess.ts'
 import { buildMcpServer } from '../server/agents/mcp.ts'
 import { store } from '../server/canvas/store.ts'
+import { workspacesInUse } from '../server/canvas/heldWorkspaces.ts'
 import { unpublishLibrary } from '../server/canvas/components/componentLibrary.ts'
 
 /* The workspace library as an agent meets it: the same tools the resident
    agent runs (server/agents/componentTools.ts), over MCP. */
 
 const OWNER = 'owner-1'
+
+/* as server/wiring.ts does: opening a canvas reads what it goes by of its workspace */
+store.keepPerCanvas(workspacesInUse)
 const AGENT = { agent_name: 'Tester' }
 
 let client: Client
