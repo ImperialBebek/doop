@@ -66,6 +66,7 @@ import { retainCompactRead, type ResidentRefresh } from './frames/compactResiden
 import { unpackMap } from '../../shared/frameMap.ts'
 import { componentsWithoutImports, copyFrames, copySources } from './frames/frameCopies.ts'
 import { keepFrameMap } from './frames/frameMaps.ts'
+import { contentOf, noteContent, noteUndone } from './frames/contentVersion.ts'
 import { noteStoredLength } from './frames/storedText.ts'
 import { reportRender } from './components/componentRenderReports.ts'
 import { noteRefsUnknown, refsHtmlLoaded } from './actor/actorRefs.ts'
@@ -2240,6 +2241,11 @@ class Store {
       annotation?: boolean
       /** Take the committed stamp. A server property edit also stored the complete row, which no undo takes back. */
       adopted?: { updatedAt: number; stored?: boolean }
+      /** The HTML says what it said (server/canvas/frames/contentVersion.ts): a commit that left it alone, an id for a text someone
+       *  opens. Without it, a commit whose patch names no HTML (it is not in memory) counts as having changed it. */
+      sameContent?: boolean
+      /** who is writing, as they know their own writes (`authorOf`, server/canvas/frames/contentVersion.ts) */
+      author?: string
     } = {},
   ): Frame | undefined {
     const frame = this.getFrame(frameId)
@@ -2254,6 +2260,7 @@ class Store {
     requireBoundary('store.updateFrame')
     checkPropertyCommit(frame.canvasId)
     requireFeeder(frame.canvasId, 'store.updateFrame')
+    const content = contentOf(frame)
     /* a frame moved to another page lands in front there, as Figma does */
     if (patch.pageId !== undefined && patch.pageId !== frame.pageId && patch.z === undefined)
       patch = { ...patch, z: pageMoveZ(pageFrames(c, patch.pageId), frame.z) }
@@ -2268,19 +2275,23 @@ class Store {
     frame.updatedAt = opts.adopted
       ? nextVersion(opts.adopted.updatedAt, frame.updatedAt)
       : opts.annotation
-        ? annotationVersion(frame.updatedAt)
-        : nextVersion(Date.now(), frame.updatedAt)
+        ? annotationVersion(content.last)
+        : nextVersion(Date.now(), content.last)
     if (!opts.annotation) frame.updatedBy = by
+    const contentChanged = !opts.sameContent && (patch.html !== undefined || !!opts.adopted)
+    noteContent(frame, content, contentChanged ? { writer: by, author: opts.author } : undefined)
     const { updatedAt: stamp, rendered } = frame
     if (!opts.adopted?.stored)
       recordUndo(({ yielded, repair }) => {
         if (this.getFrame(frame.id) !== frame) return
         /* by someone else, while this one awaited: the room heard of this change with theirs */
         const writtenSince = frame.updatedAt !== stamp || frame.rendered !== rendered
+        const shown = contentOf(frame)
         if (patch.html !== undefined) forgetView(frame)
         takeBack()
         if (patch.z !== undefined) c.frames.sort(byStack)
-        if (writtenSince) frame.updatedAt = nextVersion(Date.now(), frame.updatedAt)
+        if (writtenSince) frame.updatedAt = nextVersion(Date.now(), shown.last)
+        noteUndone(frame, shown, content, stamp)
         /* a write already on its debounce may have stored this frame while the operation
            awaited: the row goes back to what the frame is again, once every undo has run,
            and only if the frame is still there (one this transaction created is not) */

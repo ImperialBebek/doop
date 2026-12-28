@@ -1,4 +1,5 @@
 import { editorSession } from './editorSession'
+import { lastSavedHere } from './localEdits'
 import type { Frame } from '../../shared/types'
 
 /* The newest version of each frame that someone else saved (a teammate, an
@@ -20,13 +21,17 @@ export function savedByOthersSince(frameId: string, version: number): boolean {
   return (editorSession().theirSaves.get(frameId) ?? -Infinity) > version
 }
 
-/** For a save that may be sent again: the version of the frame it was made on, once someone else has saved the frame
- *  since, or once its canvas is closed and nobody says any more. The server refuses the save against that version,
- *  as it does one that another person's save overtook there. */
+/** For a save that is sent later than it was made, or again: the version of the frame it was made on, once someone else
+ *  has saved the frame since. The server refuses the save against that version, as it does one that another person's save
+ *  overtook there. Once its canvas is closed nobody says so any more, and it is the last version known, which can be one
+ *  that this page has saved itself since. */
 export function watchTheirSaves(frameId: string, madeOn: number | undefined): () => number | undefined {
   const session = editorSession()
   const seen = session.theirSaves.get(frameId)
-  return () => (session.disposed || session.theirSaves.get(frameId) !== seen ? madeOn : undefined)
+  return () => {
+    if (madeOn === undefined || session.theirSaves.get(frameId) !== seen) return madeOn
+    return session.disposed ? Math.max(madeOn, lastSavedHere(frameId)) : undefined
+  }
 }
 
 /** Keep flag values only while a toggle is pending. A room update can arrive

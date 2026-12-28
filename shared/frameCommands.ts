@@ -1,7 +1,9 @@
 import { findInComparable } from './attrAngles.ts'
-import { compactDocument, type EngineContext } from './componentEngine.ts'
+import { compactDocument, hostParsers, type EngineContext } from './componentEngine.ts'
 import type { ComponentDef, ComponentIssue } from './components.ts'
 import { withTokenBlock, type DesignToken } from './designTokens.ts'
+import { editElement, type ElementChange, type ElementLeft } from './elementEdit.ts'
+import { isElementId } from './elementId.ts'
 import { looksEscapedHtml, repairEscapedHtml } from './escapedHtml.ts'
 import { withFontFaces, type CustomFont } from './fonts.ts'
 import { hostIconLinks } from './hostedIcons.ts'
@@ -24,7 +26,7 @@ import { withWebFontLinks } from './webFonts.ts'
 
 /**
  * The frame HTML commands of the canvas write entry (server/canvas/canvasWrites.ts: `create-frame`,
- * `write-frame`, `edit-frame-html`), as one host that keeps a canvas runs them over a store:
+ * `write-frame`, `edit-frame-html`, `edit-element`), as one host that keeps a canvas runs them over a store:
  * what the command reads, the order it checks things in, and the frame it leaves. A canvas
  * actor runs them here (actors/actorCommandStore.ts), today only as dry runs
  * (`CanvasActor.dryRun`, .context/plans/actor-owns-writes.md step 3).
@@ -202,6 +204,7 @@ export type FrameHtmlCommand =
       keepInline?: boolean
     }
   | { type: 'edit-frame-html'; frameId: string; find: string; replace: string; by: string; inline: Surface }
+  | ({ type: 'edit-element'; frameId: string; by: string } & ElementChange)
 
 /** What a frame HTML command reads and writes of one canvas: the write pipeline's store, and
  *  the frames' fields, the canvas's pages and what it supplies. Synchronous, as the pipeline is. */
@@ -252,6 +255,10 @@ export type FrameCommandOutcome =
   /** the HTML adds inline data the frame did not hold, for the caller to word for its surface */
   | { ok: false; inline: InlineData[] }
   | { ok: false; problem: Exclude<FrameEdit, { html: string }> }
+  | { ok: false; element: ElementRefusal }
+
+/** Why an element edit was refused. */
+export type ElementRefusal = Exclude<ElementLeft, 'same'>
 
 /** A command that is not one of these, or not of its shape: refused before anything runs. */
 export class InvalidCommandError extends Error {
@@ -284,6 +291,7 @@ export function runFrameCommand(
   checkFrameHtmlCommand(command)
   if (command.type === 'create-frame') return createFrame(store, command, now)
   if (command.type === 'write-frame') return writeFrame(store, command, now)
+  if (command.type === 'edit-element') return changeElement(store, command, now)
   return editFrameHtml(store, command, now)
 }
 
@@ -367,6 +375,21 @@ function editFrameHtml(
   const edit = matchFrameEdit(formsOf(store, stored), command.find, command.replace, store.components())
   if (!edit.ok) return edit
   return applyWrite(store, before, { html: edit.html }, command.by, now)
+}
+
+function changeElement(
+  store: FrameCommandStore,
+  command: Extract<FrameHtmlCommand, { type: 'edit-element' }>,
+  now: () => number,
+): FrameCommandOutcome {
+  const before = store.frame(command.frameId)
+  const html = before && store.readHtml(command.frameId)
+  if (!before || html === undefined) return { ok: false, missing: true }
+  const edit = editElement(html, command, hostParsers)
+  if (edit.ok) return applyWrite(store, before, { html: edit.html }, command.by, now)
+  if (edit.left !== 'same') return { ok: false, element: edit.left }
+  const frame = { ...before, html }
+  return { ok: true, frame, stored: null, issues: [], changed: [], moved: [], repaired: false }
 }
 
 /** Match the agent's edit and check its result against every form it could have read. */
@@ -564,6 +587,13 @@ export function checkFrameHtmlCommand(command: unknown): asserts command is Fram
     if (typeof command.find !== 'string' || !command.find) throw new InvalidCommandError('find is empty')
     if (typeof command.replace !== 'string') throw new InvalidCommandError('replace is not a string')
     if (command.inline === undefined) throw new InvalidCommandError('edit-frame-html names no surface')
+    return
+  }
+  if (command.type === 'edit-element') {
+    if (!isElementId(command.element)) throw new InvalidCommandError('element is not an element id')
+    if (typeof command.html !== 'string') throw new InvalidCommandError('html is not a string')
+    if (command.was !== undefined && typeof command.was !== 'string')
+      throw new InvalidCommandError('was is not a string')
     return
   }
   throw new InvalidCommandError(`unknown type ${String(command.type)}`)

@@ -20,6 +20,7 @@
           const channel = new MessageChannel()
           channel.port1.onmessage = ({ data }) => {
             if (data.event === 'edited') window.messages.push({ ...data, type: 'doop:edited' })
+            if (data.event === 'text-named') window.messages.push({ ...data, type: 'doop:text-named' })
             if (data.event === 'settled') window.messages.push({ ...data, type: 'doop:settle-result' })
           }
           ev.source.postMessage({ type: 'doop:runtime-port' }, '*', [channel.port2])

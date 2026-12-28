@@ -2,6 +2,7 @@ import { afterAll, beforeEach, expect } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import type { TextFormatCommand } from '../src/lib/richText'
 import { fixtureUrl, pagePerTest, type TestPages } from './browser'
+import { savedElement } from './savedElement'
 import type { Canvas, ElementComment, Frame } from '../shared/types'
 import type { ImportedSvg } from '../src/lib/svgImport'
 
@@ -116,10 +117,10 @@ async function openPage(pages: TestPages): Promise<Page> {
       }
       saved.push(frame)
       await req.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(frame) })
-    } else if (path.startsWith('/api/frames/') && req.method() === 'PATCH') {
+    } else if (path.startsWith('/api/frames/') && (req.method() === 'PATCH' || req.method() === 'PUT')) {
       patchRequests++
-      const id = path.split('/').at(-1)
-      const frame = { ...saved.find((f) => f.id === id), ...JSON.parse(req.postData()!) }
+      const id = path.split('/')[3]
+      const frame = savedElement(saved, req) ?? { ...saved.find((f) => f.id === id), ...JSON.parse(req.postData()!) }
       saved = saved.map((f) => (f.id === id ? frame : f))
       await savesAnswered
       await req.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(frame) })

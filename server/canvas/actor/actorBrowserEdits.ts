@@ -17,7 +17,8 @@ import { browserEditSettingsFor } from './actorDryRun.ts'
 import { browserCommit, deliver, recover } from './actorHost.ts'
 import { appliedRevision } from './actorWriters.ts'
 import { isActorCanvas } from './actorFrames.ts'
-import { keep, stand } from '../../db/writes/journal.ts'
+import { lastCommit } from '../../db/writes/commitQueue.ts'
+import { keep, mustHold, restOn, stand } from '../../db/writes/journal.ts'
 import { store } from '../store.ts'
 
 /**
@@ -63,6 +64,15 @@ export function deliverBrowserCommit(canvasId: string, event: CommittedWrite, an
  *  an actor canvas, refused for anything but a conflict, or fields the actor does not take). */
 export type ThroughActor = { frame: Frame } | { conflict: (EditedFrame & { html: string }) | undefined } | undefined
 
+/** A writer as an edit sent to the actor names them. */
+const attributionOf = ({ name, kind, color, clientId, tab }: Actor): BrowserEditRequest['by'] => ({
+  name,
+  kind,
+  color,
+  ...(clientId ? { clientId } : {}),
+  ...(tab ? { tab } : {}),
+})
+
 /** The actor did not answer a browser's edit through the app API in time: the browser tries
  *  again later under the same request id (a 503 with `Retry-After`). */
 export class ActorUnavailableError extends Error {
@@ -96,12 +106,17 @@ export async function editThroughActor(
     frameId,
     patch: patch as ActorEditPatch,
     requestId,
-    by: { name: by.name, kind: by.kind, color: by.color, ...(by.clientId ? { clientId: by.clientId } : {}) },
+    by: attributionOf(by),
     ...(ifUpdatedAt === undefined ? {} : { ifUpdatedAt }),
   }
+  /* as every write that an actor takes (`runAwaited`, server/canvas/actor/actorHost.ts): after what others have on their way on the
+     canvas, never on top of what is then refused. From the check on, nothing waits until the edit is sent. */
+  restOn(canvasId)
+  await lastCommit(canvasId)
+  mustHold()
+  stand()
   const settings = browserEditSettingsFor(canvas)
   const deadline = Date.now() + throughLimits.ms
-  stand()
   const result = await within(deadline, canvasId, (left) => browserEditOf(canvasId, request, settings, left))
   const { reply, event } = result
   if (reply.type === 'error') {
@@ -216,12 +231,7 @@ export async function editPropertyThroughActor(frame: Frame, input: unknown, act
   const request = propertyRequest('actor', canvasId, principal, input)
   if (request.kind !== 'request') return request
   if (request.frameId !== frameId) return { kind: 'conflict' } as const
-  const by = {
-    name: actor.name,
-    kind: actor.kind,
-    color: actor.color,
-    ...(actor.clientId ? { clientId: actor.clientId } : {}),
-  }
+  const by = attributionOf(actor)
   const target = actors.CanvasActor.get(canvasId)
   const deadline = Date.now() + throughLimits.ms
   const send = () =>

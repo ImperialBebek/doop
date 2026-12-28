@@ -113,7 +113,13 @@ describe.skipIf(!findBrowserPath())('inspectFrame', () => {
     })) as { isError?: boolean; content: { text: string }[] }
     await client.close()
     expect(result.isError).toBeFalsy()
-    const body = JSON.parse(result.content[0]!.text) as { problemCount: number; elements: { text: string }[] }
+    const body = JSON.parse(result.content[0]!.text) as {
+      problemCount: number
+      elements: { text: string }[]
+      version: string
+    }
+    /* what a rewrite of the frame it describes has to name */
+    expect(body.version).toBe(String(made.updatedAt))
     expect(body.problemCount).toBe(3)
     expect(body.elements.map((e) => e.text)).toEqual(['12:40'])
   }, 30_000)

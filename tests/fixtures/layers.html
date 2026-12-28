@@ -1,0 +1,10 @@
+<!doctype html>
+<html>
+  <body>
+    <script type="module">
+      import { rewriteElement } from '/src/lib/layers.ts'
+      import { selectedIn } from '/src/frame-runtime/caret.ts'
+      Object.assign(window, { rewriteElement, selectedIn })
+    </script>
+  </body>
+</html>

@@ -68,11 +68,11 @@ page: [INDEX.md](INDEX.md).
   - It is undone or failed for others' changes only when nothing it was asked for stays, or whoever asked would do it a
     second time. That stays once a checkpoint of it is stored, once it is stored at once (`keep()` before the write: an
     invitation, link access, a copy, an uploaded or generated picture; or as soon as it is known to be stored: a guarded
-    property edit), or once it is stored elsewhere. The operation's rows are then stored as they are without the changes
-    that were undone. Whatever else it writes at once does not count and needs no call (the pictures in a frame it
-    saves, a token renewed, a task charged): nobody sees that when the rest is undone, and to be told "done" would lose
-    the rest unheard. An operation that was undone already writes nothing at once (`onWrite` in
-    `server/db/writes/lifecycle.ts`).
+    property edit, the id of an element to link to or of a text someone opened), or once it is stored elsewhere. The
+    operation's rows are then stored as they are without the changes that were undone. Whatever else it writes at once
+    does not count and needs no call (the pictures in a frame it saves, a token renewed, a task charged): nobody sees
+    that when the rest is undone, and to be told "done" would lose the rest unheard. An operation that was undone already
+    writes nothing at once (`onWrite` in `server/db/writes/lifecycle.ts`).
   - What is stored elsewhere stands: a page copy, a guarded property edit, a write on an actor, a card, a canvas's
     deletion. The operation calls `stand()` before it sends it, which refuses one that was undone already, and is not
     undone for its own rows either: the ones Postgres does not take are kept and stored later (`owe`), without the ones
@@ -119,7 +119,7 @@ page: [INDEX.md](INDEX.md).
 - Canvas writes (`server/canvas/canvasWrites.ts`): a frame's
   HTML and metadata are written through one entry, `runCanvasWrite(canvasId, command)`. It is a typed
   command carrying intent (`create-frame`, `write-frame`, `edit-frame-html` with its find and
-  replace, `frame-meta`, `restack-frames`, `set-approval`, `agent-approval`, `delete-frame`,
+  replace, `edit-element` with the element's id and new markup, `frame-meta`, `restack-frames`, `set-approval`, `agent-approval`, `delete-frame`,
   `restore-version`, `stamp-element-id`, `copy-page` (a page with its frames, from
   `actions.duplicatePage`), and for streams `append-frame-html`,
   `settle-stream`, `close-stream`, and for tokens `create-tokens`, `set-tokens` (a rename rewrites
@@ -137,7 +137,9 @@ page: [INDEX.md](INDEX.md).
   `undoRequest` in `server/http/middleware/errors.ts`; MCP and resident tool calls), so a
   rejection undoes the operation. The entry refuses a frame on another canvas than `canvasId`
   (`CanvasMismatchError`) and enforces a command's `ifUpdatedAt` as it writes
-  (`FrameVersionConflict`, answered over REST as the 409 `requireFrame` gives). A canvas kept in an
+  (`FrameVersionConflict`, answered over REST as the 409 `requireFrame` gives). On an actor canvas a version newer
+  than the frame here goes on to the actor, which a browser reads from and which can be ahead. It also refuses an
+  agent's new design for a frame somebody types in ([agents.md](agents.md)). A canvas kept in an
   actor has its commands sent there, a new one's once its actor is seeded ([actor-writes.md](actor-writes.md)); every other
   canvas's host is local: the actions above, which still write synchronously when called, so writes, undo and
   `afterCommit` are as before. Routed: the REST frame routes, MCP and resident frame tools,

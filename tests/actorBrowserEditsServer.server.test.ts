@@ -172,6 +172,56 @@ describe.skipIf(!ACTORS)('browser edits on a canvas its actor writes', { timeout
     room.close()
   })
 
+  it('saves a text typed in a frame as that one element, beside what other tabs change', async () => {
+    const html = '<main><h1>Headline</h1><p>From $10</p></main>'
+    const typed = await json<Frame>(ada.post(`/api/canvases/${canvas.id}/frames`, { name: 'Typed', html }))
+    const held = async () => (await actors.CanvasActor.get(canvas.id).frames([typed.id]))[0]!.html
+    const save = (tab: string, id: string, body: object) =>
+      ada.patch(`/api/frames/${typed.id}/elements/${id}`, { ...body, actor: { clientId: 'adas-browser', tab } })
+    const at = (selector: string) => ({ selector, version: typed.updatedAt })
+
+    /* an edit this tab sent straight to the actor is its own, and another tab's is not */
+    const socket = await actorSocket(typed.id, 'first')
+    const edited = await socket.edit(typed.id, { html: html.replace('$10', '$20') })
+    socket.close()
+    expect(edited).toMatchObject({ type: 'edited' })
+    const { updatedAt } = (edited as EditAnswer).frame!
+    await until(async () => {
+      const { frames } = await json<Canvas>(ada.get(`/api/canvases/${canvas.id}`))
+      return frames.find(({ id }) => id === typed.id)!.updatedAt === updatedAt
+    })
+    expect((await save('second', 'other0', { at: at('main > h1') })).status).toBe(409)
+    expect((await save('first', 'title0', { at: at('main > h1') })).status).toBe(200)
+    expect(await held()).toBe('<main><h1 data-doop-id="title0">Headline</h1><p>From $20</p></main>')
+
+    /* typed and named in one request, as when the page is left, and then undone */
+    const was = '<p data-doop-id="price0">From $30</p>'
+    expect((await save('first', 'price0', { at: at('main > p'), html: was })).status).toBe(200)
+    const title = '<h1 data-doop-id="title0">Summer</h1>'
+    expect((await save('second', 'title0', { html: title })).status).toBe(200)
+    expect((await save('first', 'price0', { html: '<p>From $20</p>', was })).status).toBe(200)
+    expect((await save('first', 'title0', { html: '<h1>Headline</h1>', was: '<h1>Winter</h1>' })).status).toBe(409)
+    expect(await held()).toBe(`<main>${title}<p data-doop-id="price0">From $20</p></main>`)
+  })
+
+  it('gives a text its id at a version that only the actor has yet, and at none that nobody has', async () => {
+    const texts = ['first0', 'second', 'third0', 'fourth', 'fifth0']
+    const html = texts.map((id) => `<p>${id}</p>`).join('')
+    const typed = await json<Frame>(ada.post(`/api/canvases/${canvas.id}/frames`, { name: 'Ahead', html }))
+    const name = (id: string, version: number) =>
+      ada.patch(`/api/frames/${typed.id}/elements/${id}`, {
+        at: { selector: `p:nth-of-type(${texts.indexOf(id) + 1})`, version },
+        actor: { clientId: 'adas-browser', tab: 'first' },
+      })
+    const socket = await actorSocket(typed.id, 'first')
+    for (const id of texts) {
+      const { frame } = (await socket.edit(typed.id, { html: `${html}<i>${id}</i>` })) as EditAnswer
+      expect((await name(id, frame!.updatedAt)).status).toBe(200)
+      expect((await name(id, frame!.updatedAt + 60_000)).status).toBe(409)
+    }
+    socket.close()
+  })
+
   function runScript(script: string, args: string[] = []): string {
     const run = spawnSync(process.execPath, [script, ...args], {
       cwd: server.dataDir,
@@ -183,9 +233,11 @@ describe.skipIf(!ACTORS)('browser edits on a canvas its actor writes', { timeout
   }
 
   /** A browser's socket on the canvas's actor, from a ticket, with `edit` answered as a browser's is. */
-  async function actorSocket(frameId: string) {
+  async function actorSocket(frameId: string, tab = 'first') {
     const { websocketUrl } = await json<{ websocketUrl: string }>(
-      ada.get(`/api/canvases/${canvas.id}/actor?frameId=${encodeURIComponent(frameId)}`),
+      ada.get(
+        `/api/canvases/${canvas.id}/actor?clientId=adas-browser&tab=${tab}&frameId=${encodeURIComponent(frameId)}`,
+      ),
     )
     const ws = new WebSocket(websocketUrl)
     const messages: Record<string, unknown>[] = []

@@ -101,6 +101,7 @@ export type FrameMetaCommand =
       like?: string
       streaming: boolean
       elementId?: string
+      ifUpdatedAt?: number
     }
   /** at most `MAX_STAMPS_PER_WRITE` selectors, `ids` one per selector */
   | { type: 'stamp-element-ids'; frameId: string; selectors: string[]; streaming: boolean; ids?: string[] }
@@ -399,12 +400,12 @@ function stampable(store: FrameMetaCommandStore, frameId: string): string {
 
 /** actions.ensureElementId: the id the element carries, else one stamped in. */
 function stampOne(store: FrameMetaCommandStore, command: Of<'stamp-element-id'>): FrameMetaOutcome {
-  const before = store.frame(command.frameId)
-  if (!before) return { ok: false, missing: true }
+  const before = current(store, command.frameId, command.ifUpdatedAt)
+  if ('ok' in before) return before
   if (command.streaming) return { ok: false, streaming: true }
   const html = stampable(store, before.id)
-  const selector = command.selector.slice(0, MAX_ELEMENT_SELECTOR_CHARS)
-  const stamped = stampElementId(html, selector, { like: command.like, id: command.elementId, parsers: hostParsers })
+  const { selector, like, elementId: id } = command
+  const stamped = stampElementId(html, selector, { like, id, parsers: hostParsers })
   if (!stamped) return { ok: false, unresolved: true }
   if (stamped.html === html) return { ok: true, frames: [before], wrote: false, elementId: stamped.id, ...nothing }
   const written = annotate(store, before, stamped.html)

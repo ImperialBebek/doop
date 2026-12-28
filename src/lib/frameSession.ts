@@ -5,7 +5,9 @@ import type {
   EditorMessage,
   FrameMessage,
   FrameRequestType,
+  NamedText,
   RuntimePortMessage,
+  TextMarkup,
 } from '../frame-runtime/protocol'
 import {
   askFrameWindow,
@@ -17,6 +19,7 @@ import {
   unregisterFrameWindow,
   type AskFrame,
 } from './frameBridge'
+import { rewriteElement, sameDocument } from './layers'
 import type { TextFormatState } from './richText'
 
 /**
@@ -26,10 +29,14 @@ import type { TextFormatState } from './richText'
  *
  * The document changes from both sides: the canvas posts what its store holds, the runtime sends
  * back what was edited in it. The session numbers the documents it posts, the runtime counts the
- * edits it sends, and every reply carries both (`DocumentStamp`). So an answer about an older
- * document shows itself, whenever it arrives, and `ask` puts the question again: a caller gets an
- * answer about the document the canvas has, or null. An agent's stream is ahead of every answer:
- * there it is about the document the canvas had when it was asked, or a newer one.
+ * edits it sends, and every reply and every edit carries both (`DocumentStamp`). So the session
+ * knows what the iframe shows whatever order messages arrive in, and an answer about an older
+ * document shows itself: `ask` puts the question again, and a caller gets an answer about the
+ * document the canvas has, or null. An agent's stream is ahead of every answer: there it is about
+ * the document the canvas had when it was asked, or a newer one.
+ *
+ * An open text stays as it is in the iframe while newer documents are shown around it
+ * (`showDocument` in src/frame-runtime/edit.ts), and here in every document that is on its way there.
  */
 
 /** A frame's document: the source the canvas stores and that with what the canvas supplies composed in. */
@@ -48,11 +55,29 @@ export interface FrameHost {
   streaming: () => boolean
   /** the document a source makes on this canvas */
   compose: (source: string) => FrameDocument
-  /** the source of a document edited in the frame, and what it is saved as: a font it newly uses brings its link */
-  read: (html: string) => { source: string; saved: string }
-  save: (source: string, discrete: boolean) => void
-  /** the caret is in the element at `selector`; `was` when a closing edit only gave its element another address */
+  /** the source of a document edited in the frame */
+  read: (html: string) => string
+  /** The frame was edited and is `source` now. What it was before is missing when the iframe has shown another since. */
+  save: (source: string, before: string | undefined, discrete: boolean) => void
+  /** A text edit begins. Returns what to call once it is over and its last words have come. */
+  typing: () => () => void
+  /** The text just opened in `shown` was given an id. Returns that document with it. */
+  nameText: (text: NamedText, shown: string) => string
+  /** The open text says something else, to be saved by itself. Returns the frame's source without it and with it where
+   *  there is one, and 'whole' when only the document can say it. */
+  saveText: (text: TextMarkup, discrete: boolean) => TextChange | 'whole' | undefined
+  /** the iframe shows this source of the canvas's */
+  shows: (source: string) => void
+  /** the caret is in the element at `selector`; `was` when that is only another address of the one it was in */
   activated: (selector: string, was: string | null) => void
+  /** drop the pick of the element at `selector` */
+  unpick: (selector: string) => void
+  /** let go of the frame, with nothing else picked */
+  deselect: () => void
+}
+export interface TextChange {
+  from: string
+  to: string
 }
 
 /** What the session hands on: keys, wheels, and a right-click in a text whose edit it ended. */
@@ -100,11 +125,14 @@ interface Located {
   partial: boolean
 }
 
-/** What a turn is taken for: a newer one of the same kind ends the one before. */
-type Lane = 'click' | 'hover' | 'edit' | 'menu' | 'link' | 'settle'
+/** What a turn is taken for: a newer one of the same kind ends the one before. Something is opened in the document it was
+ *  found in, so the next document ends that turn too. */
+type Lane = 'click' | 'hover' | 'open' | 'edit' | 'menu' | 'link' | 'settle'
 
 const POST_EVERY_MS = 150
 const REPLY_TIMEOUT_MS = 2000
+/** how long after its iframe is gone a runtime is heard out */
+const LAST_WORDS_MS = 1000
 /** what an iframe can be asked to grow by */
 const MAX_BLEED = 1024
 
@@ -143,13 +171,14 @@ interface Posted {
   partial: boolean
   showing: { source: string; scripted: boolean }
 }
-const NOTHING: Posted = {
+const nothing = (): Posted => ({
   doc: 0,
   source: null,
   shared: '',
   partial: false,
   showing: { source: '', scripted: false },
-}
+})
+const hasScript = (html: string) => /<script/i.test(html)
 
 export type FrameSession = ReturnType<typeof createFrameSession>
 
@@ -159,18 +188,25 @@ export function createFrameSession(frameId: string, host: FrameHost) {
   let port: MessagePort | null = null
   let cursor: string | null = null
 
-  /* the document posted last, and whether the iframe has said it shows it */
-  let posted = NOTHING
+  /* the document the iframe shows, those on their way there, and whether it has said it shows the last of them */
+  let shown = nothing()
+  let coming: Posted[] = []
   let acknowledged = false
   let docs = 0
-  /* when it was posted, or showed */
+  /* when one was last posted or showed */
   let postedAt = 0
   let timer = 0
-  /* the runtime's edits received, and what the last one was saved as */
+  /* the runtime's edits received, and the source the last one was saved in */
   let edits = 0
-  let own: { source: string; edit: number } | null = null
-  /* a text edit just closed: what was typed last is still on its way here */
+  let savedAs: string | undefined
+  /* a text edit just closed is over once what was typed last has come: `over` is to be called then */
   let settling: Promise<void> | null = null
+  let over = () => {}
+  /* the text opened last, and whether a newer document has closed it since */
+  let lastText: string | null = null
+  let gone = false
+  /* the iframe is gone, and the session hangs up soon */
+  let leaving = 0
 
   const waiting = new Set<() => void>()
   const turns = new Map<Lane, AbortController>()
@@ -195,44 +231,46 @@ export function createFrameSession(frameId: string, host: FrameHost) {
 
   /* ---- the document ---- */
 
-  function post(next: FrameDocument, standsFor = next, basis?: number) {
+  /** The document the iframe is to show, or shows. */
+  const latest = () => coming.at(-1) ?? shown
+
+  function post(next: FrameDocument, standsFor = next) {
     if (!win) return
     window.clearTimeout(timer)
+    cancel('open')
     postedAt = Date.now()
-    const before = posted
-    const doc = ++docs
-    posted = {
-      doc,
-      source: standsFor.source,
-      shared: standsFor.shared,
-      partial: host.streaming(),
-      showing: { source: next.source, scripted: /<script/i.test(next.html) },
-    }
     acknowledged = false
-    void askFrameWindow(win, 'doop:html', { html: next.html, doc, basis }).then((reply) => {
-      /* the runtime has edited since, and kept its document: that edit's save is on its way */
-      if (!reply?.outdated || posted.doc !== doc) return
-      posted = { ...before, doc: reply.about?.doc ?? before.doc }
-      show(before.showing)
-    })
+    const doc = ++docs
+    const { source, shared } = standsFor
+    const showing = { source: next.source, scripted: hasScript(next.html) }
+    coming.push({ doc, source, shared, partial: host.streaming(), showing })
+    /* A document that has the runtime's last edit is not to undo a later one: the runtime keeps what it shows then.
+       During a text edit all have it, since an edit they lack was not saved. */
+    const isTyping = state.getState().editing || !!settling
+    const basis = isTyping || next.source === savedAs ? edits : undefined
+    postToFrame(win, { type: 'doop:html', html: next.html, doc, basis, reqId: doc })
   }
 
-  /** The canvas's document, when the iframe has another. */
+  /** The canvas's document, when the iframe is not to show it yet. */
   function ahead(): FrameDocument | null {
     const next = host.document()
-    return next && (next.source !== posted.source || next.shared !== posted.shared) ? next : null
-  }
-  /** That one, when the iframe can have it now: not over a text edit, nor before the last words of one are saved. */
-  function pending(): FrameDocument | null {
-    return win && !state.getState().editing && !settling ? ahead() : null
+    const { source, shared } = latest()
+    return next && (next.source !== source || next.shared !== shared) ? next : null
   }
 
   function flush() {
-    const next = pending()
-    /* made from the runtime's own edit, it is not to undo one made there since */
-    if (next) post(next, next, own?.source === next.source ? own.edit : undefined)
+    if (!win) return
+    closeUntypable()
+    const next = ahead()
+    /* a frame is read back after a save as the server has written it: that is no other document */
+    const { doc, partial, shared, showing } = latest()
+    const isSame = !!next && !!doc && !partial && next.shared === shared && sameDocument(showing.source, next.source)
+    if (next && !isSame) return post(next)
+    if (next) says(latest(), next.source)
+    /* nor does it wait any more for one it has refused */
+    if (shown.doc && !coming.length && (next || !acknowledged)) shows()
     /* the canvas has come back to the document that shows */
-    else if (undecided && posted.showing.source === posted.source) measure()
+    if (undecided && latest().showing.source === latest().source) measure()
   }
 
   /** The canvas's document may have changed: post it, a stream's chunks a few times a second. The
@@ -240,14 +278,33 @@ export function createFrameSession(frameId: string, host: FrameHost) {
    *  be about a document already out of date. */
   function update() {
     window.clearTimeout(timer)
-    const wait = acknowledged ? POST_EVERY_MS : REPLY_TIMEOUT_MS
+    const wait = coming.length ? REPLY_TIMEOUT_MS : POST_EVERY_MS
     timer = window.setTimeout(flush, Math.max(0, postedAt + wait - Date.now()))
   }
 
-  function show(showing: Posted['showing']) {
-    acknowledged = true
-    state.setState({ shown: showing })
+  /** What a message is about is what the iframe shows. */
+  function heard({ doc }: DocumentStamp) {
+    const at = coming.findIndex((posted) => posted.doc === doc)
+    if (at < 0) return
+    shown = coming[at]!
+    coming = coming.slice(at + 1)
+    postedAt = Date.now()
+    shows()
+    update()
+  }
+
+  function shows() {
+    if (!win) return
+    state.setState({ shown: shown.showing })
+    acknowledged = !coming.length
+    if (!acknowledged) return
+    if (shown.source !== null) host.shows(shown.source)
     for (const wake of [...waiting]) wake()
+  }
+
+  function says(posted: Posted, source: string) {
+    posted.source = source
+    posted.showing = { ...posted.showing, source }
   }
 
   /** Until the iframe shows the document posted last, one still loading its first included; false when it does not by
@@ -273,26 +330,46 @@ export function createFrameSession(frameId: string, host: FrameHost) {
     if (instead !== undefined) post(host.compose(instead), current)
     else {
       /* a temporary one stands in for it now */
-      if (posted.source === current.source && posted.showing.source !== current.source)
-        posted = { ...posted, source: null }
+      if (latest().showing.source !== latest().source) latest().source = null
       flush()
     }
     return whenShown(Date.now() + REPLY_TIMEOUT_MS)
   }
 
-  /** An edit made in the frame. The iframe has this document already. */
-  function edited(html: string, discrete: boolean, about: DocumentStamp) {
-    const { source, saved } = host.read(html)
+  /* ---- edits made there ---- */
+
+  /** The document `about` names was edited. `save` gets what it was, unless the iframe shows another by now, and gives
+   *  what it is. */
+  function hearEdit(about: DocumentStamp, save: (before: string | undefined) => string | undefined) {
+    heard(about)
     edits = about.edits
-    own = { source: saved, edit: about.edits }
-    /* made in an older document than the one on its way there, it is posted again over that one */
-    if (about.doc === posted.doc) {
-      posted = { ...posted, source, showing: { ...posted.showing, source } }
-      show(posted.showing)
-    }
-    host.save(saved, discrete)
+    const document = shown.doc === about.doc ? shown : null
+    const source = save(document?.showing.source)
+    if (document && source !== undefined) says(document, source)
+    savedAs = host.document()?.source
+    shows()
+    update()
+  }
+
+  function hearDocument({ html, discrete, text, about }: Extract<RuntimePortMessage, { event: 'edited' }>) {
+    hearEdit(about, (before) => {
+      const change = text ? host.saveText(text, discrete) : 'whole'
+      if (text && change !== 'whole') return void keepText(text, change)
+      const source = host.read(html)
+      host.save(source, before, discrete)
+      return source
+    })
     measure()
     frameChanged(frameId)
+  }
+
+  /** The open text stays as it is there, whichever document is shown around it. */
+  function keepText({ id, html }: TextMarkup, change: TextChange | undefined) {
+    for (const posted of [shown, ...coming]) {
+      const { source } = posted.showing
+      const kept = source === change?.from ? { html: change.to } : rewriteElement(source, id, html)
+      if (typeof kept === 'object') says(posted, kept.html)
+    }
   }
 
   /* ---- questions ---- */
@@ -302,7 +379,7 @@ export function createFrameSession(frameId: string, host: FrameHost) {
     if (!about || about.edits < edits) return false
     /* a stream is ahead of every answer */
     if (host.streaming()) return about.doc >= doc
-    return about.doc === posted.doc && (peek || !pending())
+    return about.doc === latest().doc && (peek || !ahead())
   }
 
   /** Ask the frame something, about the document the canvas has now. A question is answered about
@@ -319,7 +396,7 @@ export function createFrameSession(frameId: string, host: FrameHost) {
     while (from && from === win && !turn?.aborted) {
       /* saves still to come are what a settle waits for: nothing is put over them */
       if (!peek && type !== 'doop:settle') flush()
-      const { doc } = posted
+      const { doc } = latest()
       const reply = await askFrameWindow(from, type, payload, until - Date.now())
       if (!reply || from !== win || turn?.aborted) return null
       if (!question || answers(reply.about, doc, peek)) return reply
@@ -350,8 +427,8 @@ export function createFrameSession(frameId: string, host: FrameHost) {
     const box = rect && { rect, rotation, box: found.box ?? rect, sizable, locked }
     /* That an element is gone, or where it has gone, is for the canvas's own document to say: not for one a change has
        left behind, nor for a drag's temporary one. */
-    const current =
-      about?.doc === posted.doc && about.edits >= edits && posted.showing.source === posted.source && !ahead()
+    const { doc, source, showing, partial } = latest()
+    const current = about?.doc === doc && about.edits >= edits && showing.source === source && !ahead()
     if (box || current) place(selector, box)
     if (!current && path !== selector) {
       undecided = true
@@ -359,7 +436,7 @@ export function createFrameSession(frameId: string, host: FrameHost) {
     }
     for (const { seen, located } of watching) {
       if (box) seen.add(selector)
-      located?.({ selector, path, tag, box, seen: seen.has(selector), partial: posted.partial })
+      located?.({ selector, path, tag, box, seen: seen.has(selector), partial })
     }
   }
 
@@ -403,7 +480,8 @@ export function createFrameSession(frameId: string, host: FrameHost) {
   /* ---- editing text ---- */
 
   function startEdit(at: { x: number; y: number } | undefined, options: { caret: boolean; protectInstances: boolean }) {
-    flush()
+    over = host.typing()
+    gone = false
     state.setState({ editing: true })
     tell({ type: 'doop:edit', on: true, x: at?.x, y: at?.y, ...options })
   }
@@ -414,17 +492,48 @@ export function createFrameSession(frameId: string, host: FrameHost) {
     editEnded()
   }
 
-  /* The runtime sends its last save before it answers `doop:settle`, both down the port: until
-     then the canvas's copy is without it, and posted, would take the last words away. */
   function editEnded() {
     state.setState({ editing: false })
+    if (gone) host.deselect()
     if (!win) return
     const exit = turn('settle')
+    const end = over
+    /* the runtime sends its last save before it answers this, both down the port */
     settling = askFrameWindow(win, 'doop:settle', {}).then(() => {
-      if (exit.aborted) return
-      settling = null
-      update()
+      end()
+      if (!exit.aborted) settling = null
     })
+  }
+
+  /** The canvas's document is one nobody can type in: a script changes it, or an agent is writing it. */
+  function closeUntypable() {
+    if (!state.getState().editing) return
+    const next = host.document()
+    if (next?.source && !host.streaming() && !hasScript(next.html)) return
+    closed()
+    endEdit()
+  }
+
+  /** A newer document has closed the text, and not the person: nothing is picked in its place, now or when the edit
+   *  ends. It goes on where it can, so that no key meant for the text reaches the canvas. */
+  function closed() {
+    gone = true
+    if (lastText !== null) host.unpick(lastText)
+  }
+
+  function activated({ hit, same, gone: isGone }: Extract<FrameMessage, { type: 'doop:active' }>) {
+    if (isGone) return closed()
+    const { editing, active } = state.getState()
+    const selector = hit?.selector ?? null
+    if (hit) note(hit)
+    if (active === selector) return
+    state.setState(same ? { active: selector } : { active: selector, format: {} })
+    if (!hit) return
+    lastText = hit.selector
+    gone = false
+    /* The same text can have another address: in a newer document, or since closing it gave it another tag, which the
+       runtime says after the editor has closed it. That is no reason to take back what was picked since. */
+    host.activated(lastText, same || !editing ? active : null)
   }
 
   /* ---- what the runtime says ---- */
@@ -447,22 +556,24 @@ export function createFrameSession(frameId: string, host: FrameHost) {
 
   /* only the runtime holds the other end of the port */
   function hearPort(message: RuntimePortMessage) {
-    if (message.event === 'edited') edited(message.html, message.discrete, message.about)
+    if (message.event === 'edited') hearDocument(message)
+    else if (message.event === 'text-named') hearEdit(message.about, (before = '') => host.nameText(message, before))
     else if (message.event !== 'settled') relay(message)
     else if (win && typeof message.reqId === 'number') finishFrameSettle(win, message.reqId)
   }
 
   function hear(message: FrameMessage, from: Window) {
-    if ('about' in message && !acknowledged && posted.doc && message.about?.doc === posted.doc) {
-      postedAt = Date.now()
-      show(posted.showing)
-      update()
-    }
+    if ('about' in message && message.about) heard(message.about)
     switch (message.type) {
       case 'doop:frame-ready':
         return start(from)
       case 'doop:frame-updated':
         return measure()
+      case 'doop:html-result':
+        if (!message.outdated) return
+        /* the runtime has edited since, and kept its document: that edit is on its way */
+        coming = coming.filter(({ doc }) => doc !== message.reqId)
+        return update()
       case 'doop:bleed-want': {
         const px = Number(message.px)
         return state.setState({ bleed: Number.isFinite(px) ? Math.min(MAX_BLEED, Math.max(0, px)) : 0 })
@@ -474,21 +585,29 @@ export function createFrameSession(frameId: string, host: FrameHost) {
         return void settled().then(() => relay(message))
       case 'doop:text-state':
         return state.setState({ format: message.state ?? {} })
-      case 'doop:active': {
-        const { hit } = message
-        const { editing, active } = state.getState()
-        if (hit) note(hit)
-        if (active === (hit?.selector ?? null)) return
-        state.setState({ active: hit?.selector ?? null, format: {} })
-        /* Closing an edit can give the text another tag, which the runtime says after the editor has closed it: no
-           reason to take back what was picked since. */
-        if (hit) host.activated(hit.selector, editing ? null : active)
-      }
+      case 'doop:active':
+        return activated(message)
     }
   }
 
-  /** Talk to the runtime in `from()`'s window until the returned function is called. */
+  /** The conversation is over: nothing of it is left for the next one. */
+  function hangUp() {
+    window.clearTimeout(leaving)
+    port?.close()
+    over()
+    over = () => {}
+    port = cursor = settling = lastText = null
+    shown = nothing()
+    coming = []
+    undecided = gone = false
+    edits = 0
+    savedAs = undefined
+  }
+
+  /** Talk to the runtime in `from()`'s window until the returned function is called. In development React connects,
+   *  ends that and connects again as a frame is mounted. */
   function connect(from: () => Window | null | undefined, relayed: typeof relay): () => void {
+    hangUp()
     relay = relayed
     const off = onFrameMessage(from, (message) => {
       const source = from()
@@ -497,15 +616,14 @@ export function createFrameSession(frameId: string, host: FrameHost) {
     return () => {
       off()
       if (win) unregisterFrameWindow(frameId, win)
-      port?.close()
-      win = port = cursor = own = settling = null
-      posted = NOTHING
-      acknowledged = undecided = false
-      edits = 0
+      win = null
+      acknowledged = false
       window.clearTimeout(timer)
       for (const lane of turns.keys()) cancel(lane)
       for (const wake of [...waiting]) wake()
       state.setState(INITIAL)
+      /* the runtime sends what it has not saved yet as its document goes, which arrives after this */
+      leaving = window.setTimeout(hangUp, LAST_WORDS_MS)
     }
   }
 

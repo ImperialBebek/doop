@@ -209,9 +209,9 @@ it.each([
 })
 
 it('streamed over MCP, section by section', async () => {
-  const { id } = await made(screen('Replaced'))
+  const { id, updatedAt } = await made(screen('Replaced'))
   const append = (html_chunk: string, more = {}) => tool('append_frame_html', { frame_id: id, html_chunk, ...more })
-  await append('<!doctype html><html><head></head><body><h1>Streamed</h1>', { start: true })
+  await append('<!doctype html><html><head></head><body><h1>Streamed</h1>', { start: true, version: String(updatedAt) })
   await append(ROW.repeat(190))
   await append('<p>more</p>')
   await append('</body></html>', { done: true })
@@ -404,6 +404,23 @@ it('from a person’s editor', async () => {
   const response = await owner.patch(`/api/frames/${id}`, { html: screen('Pasted over', '<p>x</p>') })
   expect(response.status).toBe(200)
   expect(((await response.json()) as Frame).html).toContain('<h1>Pasted over</h1><p>x</p>')
+})
+
+it('a text typed in it, saved and undone by its id', async () => {
+  for (const html of [screen('Typed'), plain('Typed')]) {
+    const { id, updatedAt } = await made(html)
+    const path = `/api/frames/${id}/elements/typed1`
+    const at = { selector: 'body:nth-of-type(1) > h1:nth-of-type(1)', version: updatedAt }
+    expect((await owner.patch(path, { at })).status).toBe(200)
+    const was = '<h1 data-doop-id="typed1">Summer</h1>'
+    expect((await owner.patch(path, { html: was })).status).toBe(200)
+    const typed = (await frameNow(id)).html
+    expect(typed).toContain(`<body>${was}`)
+    expect(typed.length).toBeGreaterThan(300_000)
+    expect((await owner.patch(path, { html: '<h1>Typed</h1>', was: '<h1>Winter</h1>' })).status).toBe(409)
+    expect((await owner.patch(path, { html: '<h1>Typed</h1>', was })).status).toBe(200)
+    expect((await frameNow(id)).html).toBe(typed.replace('Summer', 'Typed'))
+  }
 })
 
 it('from the design sync', async () => {

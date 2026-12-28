@@ -1,27 +1,31 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { useStore as useVanillaStore } from 'zustand'
-import { withFontFaces } from '../../../shared/fonts'
 import { rotateVector } from '../../../shared/frameRotation'
 import type { Frame } from '../../../shared/types'
-import { withWebFontLinks } from '../../../shared/webFonts'
 import { unpark } from '../../hooks/use-parked-frames'
 import { useCamera } from '../../lib/camera'
-import { canvasFonts } from '../../lib/customFonts'
+import { withUsedFonts } from '../../lib/customFonts'
 import { editorSession } from '../../lib/editorSession'
 import { documentRect } from '../../lib/frameBleed'
-import { composeFrame, frameComposer, frameSource } from '../../lib/frameCompose'
+import { frameComposer, frameSource } from '../../lib/frameCompose'
 import { commitFrameEdit } from '../../lib/frameMutations'
 import { createFrameSession, type FrameHost, type FrameSession, type RelayedMessage } from '../../lib/frameSession'
 import { FRAME_DOCUMENTS_TAKE_ZOOM_AS_DENSITY } from '../../lib/layoutZoom'
 import { useStore } from '../../lib/store'
+import { beginTextEdit, nameText, noteShown, saveText, takesDocument } from '../../lib/textEdits'
 import { isTemporaryFrame } from './frameDuplicate'
 
-/** The store's side of a frame's session (`FrameHost`): its document there, and where its edits go. */
+/** The store's side of a frame's session (`FrameHost`): its document there, where its edits go and what they pick.
+ *  A temporary frame is replaced by the saved one: what is edited in it goes nowhere. */
 function frameHost(frameId: string): FrameHost {
   const compose = frameComposer()
   const stored = () => useStore.getState().canvas?.frames.find((f) => f.id === frameId)
   const streaming = () => !!useStore.getState().streams[frameId]
   const documentOf = (source: string) => ({ source, ...compose(source, streaming()) })
+  const isPicked = (selector: string) => {
+    const { selectedElement } = useStore.getState()
+    return selectedElement?.frameId === frameId && selectedElement.selector === selector
+  }
   return {
     document() {
       const frame = stored()
@@ -29,27 +33,29 @@ function frameHost(frameId: string): FrameHost {
     },
     streaming,
     compose: documentOf,
-    read(html) {
-      /* the runtime's document carries what was composed into it (component stylesheets,
-         token values): the store, the undo history and the server get its source */
-      const source = frameSource(html)
-      /* a newly used library font brings its @font-face along, a hosted one its stylesheet
-         link; the saved document then differs from the runtime's, so it is posted back in and
-         the face loads at once. The font scan reads the composed document, so a family named
-         through a font token or a component's rules is seen; only the faces stay in the source */
-      const library = canvasFonts()
-      const saved = frameSource(withWebFontLinks(withFontFaces(composeFrame(source), library), library))
-      return { source, saved }
+    /* the runtime's document carries what was composed into it (component stylesheets,
+       token values): the store, the undo history and the server get its source */
+    read: frameSource,
+    save(source, before, discrete) {
+      const html = stored()?.html
+      if (html === undefined || isTemporaryFrame(frameId) || !takesDocument(frameId, before)) return
+      /* a newly used font brings its @font-face or its stylesheet link along: the frame then differs from the
+         runtime's document, so it is posted back in and the face loads at once */
+      commitFrameEdit(frameId, { html }, { html: withUsedFonts(source) }, discrete)
     },
-    save(html, discrete) {
-      const before = stored()?.html
-      if (before !== undefined && !isTemporaryFrame(frameId))
-        commitFrameEdit(frameId, { html: before }, { html }, discrete)
-    },
+    typing: () => beginTextEdit(frameId),
+    nameText: (text, shown) => (isTemporaryFrame(frameId) ? shown : nameText(frameId, text, shown)),
+    saveText: (text, discrete) => (isTemporaryFrame(frameId) ? undefined : saveText(frameId, text, discrete)),
+    shows: (source) => noteShown(frameId, source),
     activated(selector, was) {
-      const s = useStore.getState()
-      if (was !== null && (s.selectedElement?.frameId !== frameId || s.selectedElement.selector !== was)) return
-      s.pickElement({ frameId, selector })
+      if (was === null || isPicked(was)) useStore.getState().pickElement({ frameId, selector })
+    },
+    unpick(selector) {
+      if (isPicked(selector)) useStore.getState().pickElement(null)
+    },
+    deselect() {
+      const { selectedElement, selectedIds, select } = useStore.getState()
+      if (!selectedElement && selectedIds.every((id) => id === frameId)) select(null)
     },
   }
 }

@@ -6,7 +6,8 @@ import { editorSession } from './editorSession'
 import { FrameRenderer } from './frameRenderer'
 import { useFrameSaves } from './frameSaves'
 import { readWindow, viewportOrder } from './frameWindow'
-import { hasLocalEdit, onLocalEditSettled } from './localEdits'
+import { getIdentity } from './identity'
+import { hasLocalEdit, isSaving, onLocalEditSettled, onSaveAnswered } from './localEdits'
 import { useStore } from './store'
 
 type Demand = { pages: ReadonlyMap<string, number>; shown: ReadonlyMap<number, readonly string[]> }
@@ -36,6 +37,13 @@ function busyStartingFrames(starts: ReadonlyMap<string, number>) {
 export function startViewportReads(canvasId: string, demand: Demand, failed: () => void) {
   const renderer = new FrameRenderer()
   const snapshots = new Set<string>()
+  /** Frames to read again though their HTML here is current: the server may have written it another way. */
+  const refreshes = new Set<string>()
+  /* The HTML of a version this tab's own save made is held here, so the frame stays open for edits. Which versions those
+     are, only the answers say: the other tabs of a browser share its client id, and the server changes frames in its
+     name too. The room often tells first, so what may be such a save waits for the answer. */
+  const written = new Map<string, Set<number>>()
+  const echoes = new Map<string, WireFrame[]>()
   let flight: Request | undefined
   let stopped = false
   let misses = 0
@@ -60,6 +68,45 @@ export function startViewportReads(canvasId: string, demand: Demand, failed: () 
     }
     useStore.setState({ pendingFrames })
     schedule()
+  }
+  function refresh(id: string) {
+    snapshots.delete(id)
+    refreshes.add(id)
+    if (flight?.ids.includes(id)) cancel()
+    schedule()
+  }
+  function forget(id: string) {
+    snapshots.delete(id)
+    refreshes.delete(id)
+    session.references.delete(id)
+  }
+
+  function answered(id: string, versions: readonly number[]) {
+    if (versions.length) written.set(id, new Set([...(written.get(id) ?? empty), ...versions]))
+    const waiting = echoes.get(id)
+    if (!waiting) return
+    while (waiting[0] && (!isSaving(id) || written.get(id)?.has(waiting[0].updatedAt))) adopt(waiting.shift()!)
+    if (!waiting.length) echoes.delete(id)
+  }
+
+  /** Take the frame's fields from the room, and read its HTML where it is not here. */
+  function adopt(frame: WireFrame) {
+    const { id, updatedAt } = frame
+    const state = useStore.getState()
+    const prior = state.canvas?.frames.find((f) => f.id === id)
+    if (
+      prior &&
+      (prior.updatedAt > updatedAt || (prior.updatedAt === updatedAt && (prior.rendered ?? 0) > (frame.rendered ?? 0)))
+    )
+      return
+    const current = !!prior && !state.pendingFrames[id] && (prior.rendered ?? 0) === (frame.rendered ?? 0)
+    if (current && !state.streams[id] && prior.updatedAt === updatedAt) return
+    const versions = written.get(id) ?? new Set()
+    const own = versions.has(updatedAt)
+    for (const version of versions) if (version <= updatedAt) versions.delete(version)
+    state.upsertFrameMeta(frame)
+    if (current && own) refresh(id)
+    else invalidate([id])
   }
 
   function tick() {
@@ -103,8 +150,7 @@ export function startViewportReads(canvasId: string, demand: Demand, failed: () 
       const pendingFrames = { ...state.pendingFrames }
       for (const frame of drop) {
         pendingFrames[frame.id] = true
-        snapshots.delete(frame.id)
-        session.references.delete(frame.id)
+        forget(frame.id)
       }
       const frames = canvas.frames.map((frame) => (keep.has(frame.id) || !frame.html ? frame : { ...frame, html: '' }))
       useStore.setState({ canvas: { ...canvas, frames }, pendingFrames })
@@ -114,7 +160,13 @@ export function startViewportReads(canvasId: string, demand: Demand, failed: () 
       cancel()
     }
     const ids = (priority ?? [...keep])
-      .filter((id) => state.pendingFrames[id] && !snapshots.has(id) && !hasLocalEdit(id) && !protectedFrames.has(id))
+      .filter(
+        (id) =>
+          (state.pendingFrames[id] || refreshes.has(id)) &&
+          !snapshots.has(id) &&
+          !hasLocalEdit(id) &&
+          !protectedFrames.has(id),
+      )
       .slice(0, BATCH_SIZE)
     if (!ids.length) return
     const request = { ids, controller: new AbortController() }
@@ -136,10 +188,15 @@ export function startViewportReads(canvasId: string, demand: Demand, failed: () 
       const protectedFrames = protectedIds()
       const pendingFrames = { ...waiting }
       let accepted = false
+      let overtaken = false
       const frames = canvas.frames.map((frame) => {
         const { id } = frame
         const view = byId.get(id)
-        if (!view || !pendingFrames[id] || protectedFrames.has(id) || hasLocalEdit(id)) return frame
+        if (!view || !(pendingFrames[id] || refreshes.has(id))) return frame
+        if (protectedFrames.has(id) || hasLocalEdit(id)) {
+          overtaken = true
+          return frame
+        }
         if (frame.updatedAt !== view.updatedAt || (frame.rendered ?? 0) !== view.rendered) return frame
         if (view.kind === 'fallback') {
           // A restarted server can know about an unfinished actor stream
@@ -147,7 +204,9 @@ export function startViewportReads(canvasId: string, demand: Demand, failed: () 
           // frame pending (read-only) until the next invalidation.
           if (!streams[id] && view.streaming !== true) return frame
           snapshots.add(id)
+          pendingFrames[id] = true
         } else delete pendingFrames[id]
+        refreshes.delete(id)
         accepted = true
         if (view.references) session.references.set(id, view.references)
         else session.references.delete(id)
@@ -156,7 +215,7 @@ export function startViewportReads(canvasId: string, demand: Demand, failed: () 
       if (accepted) {
         misses = 0
         useStore.setState({ canvas: { ...canvas, frames }, pendingFrames })
-      } else if (++misses >= 3) failed()
+      } else if (!overtaken && ++misses >= 3) failed()
     } catch {
       // The room can still supply ordinary page documents on a fresh join.
       if (flight === request) failed()
@@ -175,6 +234,7 @@ export function startViewportReads(canvasId: string, demand: Demand, failed: () 
     session.htmlDrafts.subscribe(schedule),
     session.propertyDrafts.subscribe(schedule),
     onLocalEditSettled(schedule),
+    onSaveAnswered(answered),
     useStore.subscribe((s, prev) => {
       if (
         s.activePageId !== prev.activePageId ||
@@ -199,39 +259,29 @@ export function startViewportReads(canvasId: string, demand: Demand, failed: () 
       invalidate([...ids])
     },
     forget(id: string) {
-      snapshots.delete(id)
-      session.references.delete(id)
+      forget(id)
+      written.delete(id)
+      echoes.delete(id)
     },
-    roomFrame(frame: WireFrame, own: boolean) {
+    /** A frame the room says has changed, by the client id of whoever changed it. */
+    roomFrame(frame: WireFrame, clientId?: string) {
       // The receipt carries the full frame. Keep the pre-command version
       // usable for idempotent retry while its room echo is ahead of HTTP.
-      const saving = own && session.instanceEdits.get(frame.id)
+      const saving = clientId === session.instanceEditClientId && session.instanceEdits.get(frame.id)
       if (saving) {
         const reconcile = () => {
-          if (!stopped && useStore.getState().canvas?.frames.some((f) => f.id === frame.id))
-            this.roomFrame(frame, false)
+          if (!stopped && useStore.getState().canvas?.frames.some((f) => f.id === frame.id)) adopt(frame)
         }
         void saving.then(reconcile, reconcile)
         return
       }
-      const state = useStore.getState()
-      const prior = state.canvas?.frames.find((f) => f.id === frame.id)
-      if (
-        prior &&
-        (prior.updatedAt > frame.updatedAt ||
-          (prior.updatedAt === frame.updatedAt && (prior.rendered ?? 0) > (frame.rendered ?? 0)))
-      )
+      if (clientId === getIdentity().clientId && isSaving(frame.id)) {
+        const waiting = echoes.get(frame.id) ?? []
+        echoes.set(frame.id, waiting)
+        waiting.push(frame)
         return
-      if (
-        prior &&
-        !state.streams[frame.id] &&
-        !state.pendingFrames[frame.id] &&
-        prior.updatedAt === frame.updatedAt &&
-        (prior.rendered ?? 0) === (frame.rendered ?? 0)
-      )
-        return
-      state.upsertFrameMeta(frame)
-      invalidate([frame.id])
+      }
+      adopt(frame)
     },
     stop() {
       stopped = true

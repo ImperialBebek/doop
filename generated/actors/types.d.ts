@@ -305,6 +305,7 @@ type Attribution = {
     kind: "user" | "agent"
     color: string
     clientId?: string
+    tab?: string
 }
 type BrowserEditDone = {
     reply: EditAnswer | EditError
@@ -438,6 +439,14 @@ type DryRunCommand =
           replace: string
           by: string
           inline: InlineSurface
+      } & DryRunLibraryFields)
+    | ({
+          type: "edit-element"
+          frameId: string
+          element: string
+          html: string
+          was?: string
+          by: string
       } & DryRunLibraryFields)
     | DryRunTokenCommand
     | DryRunFrameMetaCommand
@@ -758,6 +767,7 @@ type DryRunFrameMetaCommand =
           like?: string
           streaming: boolean
           elementId?: string
+          ifUpdatedAt?: number
       } & DryRunLibraryFields)
     | ({
           type: "stamp-element-ids"
@@ -984,6 +994,11 @@ type DryRunRefusal =
     | {
           kind: "supplied"
       }
+    /** an element edit (shared/elementEdit.ts `ElementLeft`) */
+    | {
+          kind: "element"
+          left: "gone" | "changed" | "malformed"
+      }
     /** a token theme list (or its renames) refused as asked, nothing written */
     | {
           kind: "themes"
@@ -1123,6 +1138,7 @@ type DryRunStreamCommand =
           actor: DryRunStreamWriter
           start?: boolean
           done?: boolean
+          ifUpdatedAt?: number
           inline?: InlineSurface
           stream?: DryRunStream | null
       } & DryRunLibraryFields)

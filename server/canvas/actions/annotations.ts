@@ -10,13 +10,14 @@ import {
   stampAll,
   type StampOutcome,
 } from '../../../shared/elementIds.ts'
-import type { ElementComment, Frame } from '../../../shared/types.ts'
+import type { Actor, ElementComment, Frame } from '../../../shared/types.ts'
 import { changeFrames } from '../frames/frameChange/change.ts'
 import { isLargeFrame } from '../frames/frameChange/size.ts'
 import { stampOne } from '../frames/frameChange/stampElement.ts'
 import { frameHoldsElement } from '../frames/frameElement.ts'
 import { loadedHtmlLength } from '../frames/frameHtml.ts'
 import { frameSnapshots } from '../frames/frameSnapshot.ts'
+import { NotSaved } from '../../db/writes/notSaved.ts'
 import { broadcast, dropKey, edit, resolveActor, stored } from './effects.ts'
 import { locateComment, loadedComment } from './commentLog.ts'
 import { isFrameStreaming } from './playback.ts'
@@ -57,8 +58,9 @@ const unsavedStamps = new Map<string, { ids: Set<string>; write?: Promise<void> 
 /** Resolves true once `id` is in a stored copy of the frame: at once for an
  *  id that was never pending, else after the write that carries it (a write
  *  already out is waited for; one that failed is retried once by this
- *  caller). False when the frame is gone or the write fails. */
-async function stampSaved(frameId: string, id: string): Promise<boolean> {
+ *  caller). False when the frame is gone or the write fails. Whoever types in the text sends it again instead: what
+ *  they type goes nowhere without the id. */
+async function stampSaved(frameId: string, id: string, typist?: Actor): Promise<boolean> {
   let tried = false
   for (;;) {
     const pending = unsavedStamps.get(frameId)
@@ -68,6 +70,7 @@ async function stampSaved(frameId: string, id: string): Promise<boolean> {
       continue
     }
     const frame = store.getFrame(frameId)
+    if (tried && frame && typist) throw new NotSaved(undefined, { resend: true })
     if (tried || !frame) return false
     tried = true
     /* the row is taken from the frame as it is now: every stamp so far goes in */
@@ -109,12 +112,13 @@ export async function ensureElementId(
   like?: string,
   /** the id to write if the element has none (the caller mints it); a fresh one without */
   id?: string,
+  { typist, overtaken }: Opening = {},
 ): Promise<StampedFrame | undefined> {
   const frame = store.getFrame(frameId)
   if (!frame || isFrameStreaming(frameId)) return undefined
   const { canvasId } = frame
-  const request = { selector: selector.slice(0, MAX_ELEMENT_SELECTOR_CHARS), like, id }
-  if (!isLargeFrame(frame)) return keepStamp(frame, stampOne(frame.html, request), by)
+  const request = { selector, like, id }
+  if (!isLargeFrame(frame)) return keepStamp(frame, stampOne(frame.html, request), by, typist)
   return changeFrames<'stampElement', Promise<StampedFrame | undefined>>({
     canvasId,
     frameId,
@@ -122,9 +126,18 @@ export async function ensureElementId(
     lane: 'editor',
     frameAlone: true,
     input: () => ({ canvasId, document: frameSnapshots()(frame), ...request }),
-    commit: ({ stamped }) => keepStamp(frame, stamped, by),
+    commit: ({ stamped }) => keepStamp(frame, stamped, by, typist),
     gone: () => Promise.resolve(undefined),
+    overtaken,
   })
+}
+
+/** What a stamp is made for, where that is a text someone opens to type in. */
+interface Opening {
+  /** whose own change it is to the room, and none to agents (server/canvas/frames/contentVersion.ts) */
+  typist?: Actor
+  /** throws once the frame has moved past the version the text was opened in */
+  overtaken?: () => void
 }
 
 interface StampedFrame {
@@ -137,11 +150,12 @@ async function keepStamp(
   { id: frameId }: Frame,
   stamped: ReturnType<typeof stampOne>,
   by: string,
+  typist?: Actor,
 ): Promise<StampedFrame | undefined> {
   if (!stamped) return undefined
   const { id, html } = stamped
   if (html === undefined) {
-    if (!(await stampSaved(frameId, id))) return undefined
+    if (!(await stampSaved(frameId, id, typist))) return undefined
     /* the frame may have been deleted while the write was awaited */
     const current = store.getFrame(frameId)
     return current ? { id, frame: current } : undefined
@@ -152,12 +166,14 @@ async function keepStamp(
   /* an operation of its own: the stamp is an annotation that stands whatever becomes of the request
      (it goes to disk here, before anything names it), and nothing is held across the write */
   const next = await detached(() =>
-    transaction(async () => store.updateFrame(frameId, { html }, by, { annotation: true })),
+    transaction(async () => store.updateFrame(frameId, { html }, by, { annotation: true, sameContent: !!typist })),
   )
-  if (!next || !(await stampSaved(frameId, id))) return undefined
+  if (!next || !(await stampSaved(frameId, id, typist))) return undefined
   /* deleted meanwhile: an update now would put it back on every screen */
   if (!store.getFrame(frameId)) return undefined
-  broadcast(next.canvasId, { type: 'frame:updated', frame: next, actor: resolveActor({ name: by, kind: 'user' }) })
+  const actor = typist ?? resolveActor({ name: by, kind: 'user' })
+  /* outside the request as well: a browser that did not hear of it would save the frame at the version before */
+  detached(() => broadcast(next.canvasId, { type: 'frame:updated', frame: next, actor }))
   return { id, frame: next }
 }
 
@@ -271,7 +287,7 @@ export async function backfillElementIds(
           runCanvasWrite(loaded.canvasId, {
             type: 'stamp-element-ids',
             frameId,
-            selectors: rows.map((row) => row.selector.slice(0, MAX_ELEMENT_SELECTOR_CHARS)),
+            selectors: rows.map(({ selector }) => (selector.length > MAX_ELEMENT_SELECTOR_CHARS ? '' : selector)),
             ids: rows.map(() => newElementId()),
           }),
         )

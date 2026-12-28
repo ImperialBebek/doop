@@ -111,7 +111,7 @@ page: [INDEX.md](INDEX.md).
   definitions saved, issues) or why it would write nothing (`refusal`: missing frame or page, an id already held
   on create (`exists`), conflict, inline data as the raw finding for the server to word, an edit not found,
   ambiguous or only in supplied blocks), the documents only while they fit an answer. Today the frame HTML
-  commands (`create-frame` with the id the server minted, `write-frame`, `edit-frame-html`), run by
+  commands (`create-frame` with the id the server minted, `write-frame`, `edit-frame-html`, `edit-element`), run by
   `runFrameCommand` (`shared/frameCommands.ts`) over `ActorCommandStore` (`actors/actorCommandStore.ts`: the
   write store plus frames' fields, its own tokens and themes, and what `settings` carries: the library fonts
   and the canvas's page ids, the first being where a frame with no page is; `server/canvas/actor/actorDryRun.ts`

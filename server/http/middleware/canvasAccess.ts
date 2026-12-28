@@ -18,16 +18,21 @@ import { holdForResponse } from './canvasLoading.ts'
    Both helpers write the error response themselves and return null. */
 /** The signed-in person as the actor of a REST write. The name is the
  *  account's, never the body's; the body's `actor.clientId` is kept, since it
- *  is only the browser tab's presence token, which lets the room tell that
- *  tab's own writes from everyone else's (the remote-edit flash). */
+ *  is only the browser's presence token, which lets the room tell that
+ *  browser's own writes from everyone else's (the remote-edit flash), and so is
+ *  `actor.tab`, which tells the pages open in it apart (server/canvas/frames/contentVersion.ts). */
 export function userActor(req: express.Request) {
-  const clientId = req.body?.actor?.clientId
+  const { clientId, tab } = req.body?.actor ?? {}
   return actions.resolveActor({
     name: req.user!.name,
     kind: 'user',
-    clientId: typeof clientId === 'string' ? clientId.slice(0, 64) : undefined,
+    clientId: clientToken(clientId),
+    tab: clientToken(tab),
   })
 }
+
+/** A random token a browser names itself by. */
+export const clientToken = (value: unknown) => (typeof value === 'string' ? value.slice(0, 64) : undefined)
 
 /** The canvas, once the caller's role on it (read from the database) allows `need`; otherwise
  *  null, with the refusal answered. Opened, and held until the response is done (a route outside

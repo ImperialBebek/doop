@@ -426,6 +426,8 @@ export interface Actor {
   kind: ActorKind
   color: string
   clientId?: string
+  /** for people: the open page they write from. All pages of a browser share one `clientId`. */
+  tab?: string
   /** for agents: display name of the user whose OAuth token authorized it */
   owner?: string
   /** for agents: the product it reads as (shared/agentBrand.ts) */
@@ -745,6 +747,9 @@ export type ClientMessage =
   | { type: 'cursor'; x: number; y: number }
   | { type: 'viewport'; viewport: PeerViewport }
   | { type: 'editing'; frameId: string | null }
+  /** a text field is open in this frame (null: none any more); sent again as the person types, so
+   *  that no agent replaces the frame under them (server/canvas/frames/frameRewrite.ts) */
+  | { type: 'typing'; frameId: string | null }
   | { type: 'frame:drag'; frameId: string; x: number; y: number; width: number; height: number; rotation?: number }
 
 export type ServerMessage =

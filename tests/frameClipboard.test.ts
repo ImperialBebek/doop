@@ -26,7 +26,7 @@ vi.stubGlobal('localStorage', {
   setItem: (k: string, v: string) => void store.set(k, v),
   removeItem: (k: string) => void store.delete(k),
 })
-vi.stubGlobal('window', { innerWidth: 1000, innerHeight: 800 })
+vi.stubGlobal('window', { innerWidth: 1000, innerHeight: 800, addEventListener: () => {} })
 vi.stubGlobal('document', { querySelector: () => null })
 
 const { useStore } = await import('../src/lib/store')

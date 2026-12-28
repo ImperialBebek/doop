@@ -12,6 +12,7 @@ import { WriteRefusedError } from '../../lib/writeRefusal.ts'
 import { canvasSupplies } from '../frames/canvasFaces.ts'
 import { htmlLoaded } from '../frames/frameHtml.ts'
 import { isActorCanvas } from '../actor/actorFrames.ts'
+import { authorOf } from '../frames/contentVersion.ts'
 import {
   chunkWrite,
   type CarriedStream,
@@ -61,7 +62,8 @@ export function adoptStreamWrite(
   const writes = step.html !== undefined || Object.keys(step.patch).length > 0
   const patch = { ...step.patch, ...(step.html !== undefined ? { html: step.html } : {}) }
   const adopted = step.updatedAt === undefined ? undefined : { updatedAt: step.updatedAt }
-  const frame = writes ? store.updateFrame(frameId, patch, step.actor.name, { adopted })! : before
+  const author = authorOf(step.actor)
+  const frame = writes ? store.updateFrame(frameId, patch, step.actor.name, { adopted, author })! : before
   /* the server's copy of the stream: a closing step finds it to close (`finishStream`) */
   const open = memoryStreams.stream(frameId)
   if (step.stream) memoryStreams.keepStream(frameId, { ...step.stream, base: step.stream.base ?? '' })
@@ -181,7 +183,8 @@ export function finishStream(frameId: string, logDone: boolean, { closed = false
      the library fonts it uses; a finished one already has them, and this is
      then a no-op */
   const html = streamClosing(streamHost(current.canvasId), frameId, current.html)?.html
-  const frame = html !== undefined ? store.updateFrame(frameId, { html }, s.actor.name)! : current
+  const author = authorOf(s.actor)
+  const frame = html !== undefined ? store.updateFrame(frameId, { html }, s.actor.name, { author })! : current
   /* the store keeps what arrived; viewers get it healed, like every chunk,
      so a script cut off mid-way never runs in their frames */
   if (html !== undefined)
@@ -223,7 +226,8 @@ function settleIdleStream(frameId: string, s: StreamState) {
   const prepared = before && settlingWrite(streamHost(before.canvasId), before.id, before.html, s.actor.name)
   if (before && prepared?.html !== undefined) {
     const prior = priorState(before)
-    const frame = store.updateFrame(frameId, { html: prepared.html }, s.actor.name)!
+    const author = authorOf(s.actor)
+    const frame = store.updateFrame(frameId, { html: prepared.html }, s.actor.name, { author })!
     noteHtmlChange(prior, s.actor, 'continue')
     /* viewers get it healed, like every chunk, so a script cut off mid-way never runs */
     broadcast(frame.canvasId, {
@@ -281,7 +285,7 @@ const appendChunk = atomic(function appendChunk(
     Date.now(),
   )
   const prior = priorState(before)
-  const frame = store.updateFrame(frameId, { html: write.html }, actor.name)!
+  const frame = store.updateFrame(frameId, { html: write.html }, actor.name, { author: authorOf(actor) })!
   /* the opening chunk replaces the design; every later one extends this burst */
   noteHtmlChange(prior, actor, write.starting ? 'replace' : 'continue')
   announceAdopted(before.canvasId, write.adopted, actor, true)

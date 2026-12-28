@@ -35,7 +35,7 @@ vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => FONTS }))
 const actions = await import('../server/canvas/actions.ts')
 const { store } = await import('../server/canvas/store.ts')
 const propagation = await import('../server/canvas/frames/propagation.ts')
-const { runCanvasWrite } = await import('../server/canvas/canvasWrites.ts')
+const { FrameVersionConflict, runCanvasWrite } = await import('../server/canvas/canvasWrites.ts')
 const { createComponentFromHtml } = await import('../server/canvas/components/componentActions.ts')
 const { describeInlineData } = await import('../server/canvas/frames/inlineData.ts')
 const { restingHtml } = await import('../server/canvas/frames/frameRest.ts')
@@ -200,7 +200,7 @@ function expectSameFrame(run: Run, frameId: string) {
 function chunk(
   frameId: string,
   text: string,
-  opts: { start?: boolean; done?: boolean; inline?: 'mcp' | 'resident' } = {},
+  opts: { start?: boolean; done?: boolean; ifUpdatedAt?: number; inline?: 'mcp' | 'resident' } = {},
   actor = agent,
   fromRow = false,
 ) {
@@ -276,6 +276,22 @@ describe.skipIf(!!sqliteUnavailable)('a stream command run by the server and as 
     expectSameFrame(await chunk(id, '<p style="color: var(--brand)">x</p>'), id)
     expectSameFrame(await chunk(id, '</section>', { done: true }), id)
     expect(frameOf(id).html.split('data-doop-fonts')).toHaveLength(2)
+  })
+
+  it('refuses the first chunk for a frame past the version it names, and leaves its design', async () => {
+    const id = newFrame('Moved on')
+    const read = frameOf(id).updatedAt
+    actions.updateFrame(id, { html: frameOf(id).html.replace('Old', 'Newer') }, human)
+    const { html, updatedAt } = frameOf(id)
+
+    const stale = await chunk(id, OPEN, { start: true, ifUpdatedAt: read, inline: 'mcp' })
+    expect(stale.actor).toMatchObject({ ok: false, conflict: { id, updatedAt } })
+    expect(stale.server).toBeInstanceOf(FrameVersionConflict)
+    expect(frameOf(id)).toMatchObject({ html, updatedAt })
+    expect(streamNow(id)).toBeNull()
+
+    expectSameFrame(await chunk(id, OPEN, { start: true, ifUpdatedAt: updatedAt, inline: 'mcp' }), id)
+    expect(actions.isFrameMidStream(id)).toBe(true)
   })
 
   it('appends to a frame no stream is open into, joined to what it holds', async () => {
@@ -489,6 +505,10 @@ describe.skipIf(!!sqliteUnavailable)('a stream command run by the server and as 
         { type: 'append-frame-html', frameId: 'f', chunk: 'x', actor: agent, start: 1 },
       ],
       ['an unknown surface', { type: 'append-frame-html', frameId: 'f', chunk: 'x', actor: agent, inline: 'web' }],
+      [
+        'a version that is not a number',
+        { type: 'append-frame-html', frameId: 'f', chunk: 'x', actor: agent, ifUpdatedAt: '1' },
+      ],
       ['no lastActivity', { type: 'settle-stream', frameId: 'f' }],
       ['a lastActivity that is not finite', { type: 'close-stream', frameId: 'f', lastActivity: Infinity }],
       ['a stream that is not one', { type: 'close-stream', frameId: 'f', lastActivity: 1, stream: 'open' }],

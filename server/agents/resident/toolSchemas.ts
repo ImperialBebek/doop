@@ -7,7 +7,13 @@ import { CHUNK_HINT, DOCUMENT_HINT, LARGE_FRAME_HINT } from './frameHtml.ts'
 import * as imageGen from '../imageGen.ts'
 import { frameListParameters } from '../residentFrames.ts'
 import { COMPOSE_CHECK } from '../guide.ts'
-import { frameScreenshotParameters, TOOL_SHAPES, type SharedToolName, type ToolShape } from '../agentToolShapes.ts'
+import {
+  frameScreenshotParameters,
+  replacedVersion,
+  TOOL_SHAPES,
+  type SharedToolName,
+  type ToolShape,
+} from '../agentToolShapes.ts'
 import { z } from 'zod'
 import { plainWording } from '../../http/zodWording.ts'
 import { COMPONENT_TOOLS } from '../componentTools.ts'
@@ -264,12 +270,8 @@ const TOOLS: Anthropic.Tool[] = [
   {
     name: 'commit_frame_rewrite',
     description:
-      'Validate and atomically apply the accumulated rewrite draft to the live frame. Fails without changing the frame if the draft is empty or not a complete HTML document.',
-    input_schema: {
-      type: 'object',
-      properties: { frame_id: { type: 'string' } },
-      required: ['frame_id'],
-    },
+      'Validate and atomically apply the accumulated rewrite draft to the live frame. Fails without changing the frame if the draft is empty or not a complete HTML document. If it is refused because someone changed the frame, the draft is kept: commit it again with the version the refusal gives, then put their change back with edit_frame_html.',
+    input_schema: jsonSchemaOf(z.object({ frame_id: z.string(), version: replacedVersion })),
   },
   {
     name: 'upload_font',

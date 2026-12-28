@@ -15,8 +15,18 @@ import {
 import { sheetOutranksInline } from './inlineStyle'
 import { isLocked, styleTarget } from './dom'
 import { layerPlacement, moveTarget, placementOrigin } from './drop'
-import { activeEl, editing } from './textSelection'
-import { activate, deactivate, editableText, endEditFromFrame, placeCaret, selectAllIn, setEdit } from './edit'
+import { activeEl } from './textSelection'
+import {
+  activate,
+  deactivate,
+  editableText,
+  endEditFromFrame,
+  placeCaret,
+  selectAllIn,
+  setEdit,
+  showDocument,
+} from './edit'
+import { flushTextSave, needed } from './save'
 import { elementGeometry, ownRotation, renderedBox, sizable } from './geometry'
 import { setHeld } from './hold'
 import {
@@ -35,7 +45,6 @@ import {
 import { setCropEditing } from './cropVisibility'
 import { imageCropTarget, replaceImage } from './images'
 import { inspect, rootFill } from './inspect'
-import { render } from './morph'
 import { editGeometry } from './move'
 import { pathInfo, setMovingDrawing, setPathEditing } from './paths'
 import { protoHtmlChanged, type ProtoMessageType } from './proto'
@@ -190,10 +199,10 @@ function setVisibility(selector: unknown, hidden: unknown): boolean {
   return !!hideEl
 }
 
-/* a lock set from the Layers panel lands on the live element too: while
-   editing, the parent withholds html, and the next text save serializes
-   this document — the attribute has to be here or the save drops it. A
-   lock over the element being typed in ends that edit. */
+/* a lock set from the Layers panel lands on the live element at once: a
+   save made before the new document is shown here serializes this one, and
+   would drop the attribute. A lock over the element being typed in closes
+   that text. */
 function setLock(selector: unknown, locked: unknown): boolean {
   const lockEl = styleTarget(selector)
   if (lockEl) {
@@ -298,7 +307,7 @@ const handlers: { [T in CommandType]: (d: EditorMessageOf<T>, ev: MessageEvent) 
     })
   },
   'doop:settle': (d) => {
-    flushStyleSave()
+    settle()
     // Undo must receive all pending saves before this acknowledgement.
     if (runtimePort) sendToEditor({ event: 'settled', reqId: d.reqId })
   },
@@ -369,22 +378,21 @@ const handlers: { [T in CommandType]: (d: EditorMessageOf<T>, ev: MessageEvent) 
     answer('doop:style-gesture-result', d.reqId, { info: changed ? inspect(d.selector) : null })
   },
   'doop:html': (d) => {
-    if (typeof d.html !== 'string' || editing) return
-    /* A document built from one of our own edits (a hosted font's link
-       added to it on save) left before any edit made since: one whose save
-       is still waiting, or one already sent. Rendering it would put those
-       edits back as they were, and the waiting save would then send the
-       older document. It is dropped; the newer edit's save comes back the
-       same way, built from that one. */
-    if (typeof d.basis === 'number' && (d.basis !== shown.edits || styleSavePending())) {
-      if (d.reqId) answer('doop:html-result', d.reqId, { outdated: true })
-      return
-    }
-    if (typeof d.doc === 'number') shown.doc = d.doc
-    render(d.html)
-    notifyFrameUpdated()
-    protoHtmlChanged()
-    if (d.reqId) answer('doop:html-result', d.reqId, {})
+    const { html, doc, basis, reqId } = d
+    if (typeof html !== 'string') return
+    const reply = (fields: { outdated?: true }) => reqId && answer('doop:html-result', reqId, fields)
+    /* A document that holds our edits up to `basis` left before any made
+       since: one whose save is still waiting, or one already sent.
+       Rendering it would put those edits back as they were, and the
+       waiting save would then send the older document. It is dropped; the
+       editor sends one that has them. */
+    if (typeof basis === 'number' && (basis < needed || styleSavePending())) return reply({ outdated: true })
+    showDocument(new DOMParser().parseFromString(html, 'text/html'), basis, () => {
+      if (typeof doc === 'number') shown.doc = doc
+      notifyFrameUpdated()
+      protoHtmlChanged()
+      reply({})
+    })
   },
   'doop:text-format': (d) => {
     if (Array.isArray(d.selectors))
@@ -483,7 +491,15 @@ function handle(d: EditorMessage, ev: MessageEvent): void {
   run(d, ev)
 }
 
+/* what has been changed here and not been sent yet goes now */
+function settle(): void {
+  flushTextSave()
+  flushStyleSave()
+}
+
 export function installCommands(): void {
+  /* the tab is left, or this frame goes from it, as with another page of the canvas */
+  for (const leaving of ['beforeunload', 'pagehide']) window.addEventListener(leaving, settle)
   window.addEventListener(
     'message',
     (ev) => {

@@ -274,6 +274,12 @@ describe('clientMessageSchema', () => {
     expect(clientMessageSchema.safeParse({ ...join, clientId: 'k'.repeat(201) }).success).toBe(false)
   })
 
+  it('takes word of the frame somebody types in, or of none', () => {
+    const typing = (frameId: unknown) => clientMessageSchema.safeParse({ type: 'typing', frameId }).success
+    expect(['f1', null].map(typing)).toEqual([true, true])
+    expect([42, undefined, '', { id: 'f1' }, 'x'.repeat(10_000)].map(typing)).toEqual(Array(5).fill(false))
+  })
+
   it('takes the page messages the browser sends and an unknown type is refused', () => {
     expect(clientMessageSchema.safeParse({ type: 'page:load', pageId: 'p1' }).success).toBe(true)
     expect(clientMessageSchema.safeParse({ type: 'pages:shown', pageIds: ['p1', 'p2'] }).success).toBe(true)

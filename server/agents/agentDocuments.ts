@@ -6,6 +6,7 @@ import type { SavedFrame } from '../canvas/frames/frameEdit.ts'
 import { fitWrittenFrame, type FitAxes, type FittedFrame } from './frameFit.ts'
 import { loadedHtmlLength } from '../canvas/frames/frameHtml.ts'
 import { reviewWrittenFrame, type FrameReview } from './frameReview.ts'
+import { versionRead } from '../canvas/frames/frameRewrite.ts'
 
 /**
  * A whole document an agent wrote, saved into a frame or as a new one, with what the agent should hear of it. The
@@ -25,6 +26,8 @@ export interface DocumentSaved {
   ok: true
   /** The live frame. Read what the answer says of it before awaiting `review`: the next save may land meanwhile. */
   frame: Frame
+  /** the version that holds what the agent wrote: `frame` may be past it already, with somebody else's change */
+  version: string
   fit: FittedFrame | undefined
   /** never rejects */
   review: Promise<FrameReview>
@@ -72,11 +75,12 @@ export async function createDocument(
 async function answer(saved: SavedFrame, { html, actor, fit }: Written): Promise<SavedDocument> {
   if (!saved) return { ok: false, missing: true }
   if ('inline' in saved) return saved
+  const version = versionRead(saved)
   const fitted = fit ? await fitWrittenFrame(saved, fit, actor) : undefined
   const frame = fitted?.frame ?? saved
   /* an empty frame is there to be streamed into: there is nothing to review yet */
   const review = loadedHtmlLength(frame)
     ? reviewWrittenFrame(frame, html)
     : Promise.resolve({ notes: componentWriteNotes(frame), asSent: html === '' })
-  return { ok: true, frame, fit: fitted, review }
+  return { ok: true, frame, version, fit: fitted, review }
 }

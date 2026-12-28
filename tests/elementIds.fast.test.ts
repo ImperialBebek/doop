@@ -53,6 +53,21 @@ describe('stampElementId', () => {
     expect(stampElementId(once.html, elementIdSelector('first0'))?.id).toBe('first0')
   })
 
+  it('gives no element the id of another', () => {
+    const { html } = stampElementId(HTML, 'body > main > h1', { id: 'first0' })!
+    expect(stampElementId(html, 'body > main > p', { id: 'first0' })).toBeUndefined()
+  })
+
+  it('resolves a path through tags with a colon or a dot in their names', () => {
+    const html = '<o:p>One</o:p><x-a.b><p>Two</p></x-a.b>'
+    expect(stampElementId(html, 'body > o\\:p:nth-of-type(1)', { id: 'first0' })?.html).toBe(
+      html.replace('<o:p>', '<o:p data-doop-id="first0">'),
+    )
+    expect(stampElementId(html, 'body > x-a\\.b > p', { id: 'second' })?.html).toBe(
+      html.replace('<p>', '<p data-doop-id="second">'),
+    )
+  })
+
   it('resolves paths from an escaped id and self-closing tags', () => {
     const fromId = stampElementId(HTML, '#price\\:usd > button:nth-of-type(1)', { id: 'buy000' })!
     expect(fromId.html).toContain('<button data-doop-id="buy000">Buy</button>')

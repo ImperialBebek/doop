@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/render/screenshot'
 import { fixtureUrl, pagePerTest, screenshotPath } from './browser'
+import { savedElement } from './savedElement'
 import type { Frame } from '../shared/types'
 
 declare global {
@@ -147,6 +148,9 @@ describe.skipIf(!findBrowserPath())('frame and element context menus', () => {
       if (pathname === '/api/frames/f') {
         if (request.method() === 'PATCH') saved = { ...saved, ...JSON.parse(request.postData()!) }
         if (request.method() === 'DELETE') deletedFrames++
+        await request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(saved) })
+      } else if (pathname.startsWith('/api/frames/f/elements/')) {
+        saved = savedElement([saved], request)!
         await request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(saved) })
       } else if (pathname === '/api/frames/f/element-id') {
         /* the server stamps a data-doop-id onto the element and answers with it */

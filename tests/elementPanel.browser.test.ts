@@ -1259,11 +1259,10 @@ describe.skipIf(!findBrowserPath())('element design controls', () => {
 
   it('keeps an edit the runtime saves while the document before it is on its way to the frame', async () => {
     await seedScrubTarget()
-    /* FrameView takes the frame's html through a throttle, which hands it over on a timer (0ms
-       when idle, as here: the runtime saves a style edit 250ms after it); the render that
-       follows and that render's effects are later tasks. The second edit is made and saved
-       from that timer, so its save reaches the editor between the render and its effects,
-       the order a busy machine gets by chance. */
+    /* The frame's session hands its html over on a timer (0ms when idle, as here: the runtime saves
+       a style edit 250ms after it), which the next change sets anew. The second edit is made and
+       saved from the one that runs, so its save is on the way as the document before it is handed
+       over, the order a busy machine gets by chance. */
     await page.evaluate(() => {
       const setTimer = window.setTimeout
       const settle = () =>
@@ -1273,9 +1272,10 @@ describe.skipIf(!findBrowserPath())('element design controls', () => {
         const html = window.commentPositionStore.getState().canvas?.frames[0]?.html ?? ''
         if (!waiting || ms || typeof handler !== 'function' || !html.includes('rotate: 10deg'))
           return setTimer(handler, ms, ...rest)
-        waiting = false
         return setTimer(() => {
           handler()
+          if (!waiting) return
+          waiting = false
           void window.elementPanelHarness.geometry('#scrub', { kind: 'rotate', value: 20 })
           // the save a settled style edit gets, asked for now (as undo asks)
           settle()

@@ -1,9 +1,9 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { store } from '../../../canvas/store.ts'
-import { inspectFrameInstances, readFrame } from '../../../canvas/frames/frameRead.ts'
+import { inspectFrameInstances } from '../../../canvas/frames/frameRead.ts'
 import { inspectInstances } from '../../../canvas/components/instanceInspection.ts'
-import { TOOL_SHAPES } from '../../agentToolShapes.ts'
+import { replacedVersion, TOOL_SHAPES } from '../../agentToolShapes.ts'
 import { runCanvasWrite } from '../../../canvas/canvasWrites.ts'
 import { FIT_NEEDS_HTML, updateFrameMetaWithFit } from '../../frameFit.ts'
 import { imagesForFrames } from '../../../assets/assets.ts'
@@ -11,6 +11,8 @@ import { COMPOSE_CHECK } from '../../guide.ts'
 import { frameEditProblem, unbalancedProblem } from '../../../canvas/components/componentActions.ts'
 import { frameSummary } from '../../canvasOverview.ts'
 import { createDocument, saveDocument } from '../../agentDocuments.ts'
+import { authorOf, hasSeen } from '../../../canvas/frames/contentVersion.ts'
+import { readDesign, rewriteFrame, versionRead } from '../../../canvas/frames/frameRewrite.ts'
 import { streamChunkNotes } from '../../frameReview.ts'
 import { loadedHtmlLength } from '../../../canvas/frames/frameHtml.ts'
 import { componentSystemPlan } from '../../../canvas/components/reuseNotes.ts'
@@ -71,16 +73,17 @@ export function registerFrameTools(server: McpServer, ctx: ToolContext): void {
         fit: fit_to_content,
       })
       if (!created.ok) return 'inline' in created ? err(created.inline) : noCanvas(canvas_id)
-      const { frame, fit, review } = created
+      const { frame, version, fit, review } = created
+      const summary = { ...frameSummary(frame), version }
       const canvas = store.getCanvas(canvas_id)
       const result = withFitNote(
         withNotesFirst(
           withEscapeNote(
             loadedHtmlLength(frame) > 0
-              ? textWithNudge({ ok: true, frame: frameSummary(frame) }, REVIEW_NUDGE)
+              ? textWithNudge({ ok: true, frame: summary }, REVIEW_NUDGE)
               : canvas
-                ? textWithNudge({ ok: true, frame: frameSummary(frame) }, componentSystemPlan(canvas))
-                : text({ ok: true, frame: frameSummary(frame) }),
+                ? textWithNudge({ ok: true, frame: summary }, componentSystemPlan(canvas))
+                : text({ ok: true, frame: summary }),
             html,
           ),
           (await review).notes,
@@ -104,7 +107,7 @@ export function registerFrameTools(server: McpServer, ctx: ToolContext): void {
     {
       title: 'Get a frame and its HTML',
       description:
-        'Get a frame including its HTML. Component instances come back as <doop-use> (see the Components section of the guide), and `instances` lists each with its id, props and overridden parts. Write them back the same way.',
+        'Get a frame including its HTML, and the `version` to pass when you replace that HTML whole. Component instances come back as <doop-use> (see the Components section of the guide), and `instances` lists each with its id, props and overridden parts. Write them back the same way.',
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       inputSchema: {
         frame_id: z.string(),
@@ -129,10 +132,11 @@ export function registerFrameTools(server: McpServer, ctx: ToolContext): void {
       const summary = frameSummary(f, images)
       /* the full form is the document as rendered: the canvas's component stylesheets
          and token values composed in (server/canvas/frames/frameCompose.ts) */
-      const { html, instances } = await readFrame(f, { rendered: expand_components, instances: true })
+      const { version, html, instances } = await readDesign(f, { rendered: expand_components, instances: true })
       return await withFeedbackNotice(
         text({
           ...summary,
+          version,
           html,
           ...(instances?.length ? { instances } : {}),
         }),
@@ -156,39 +160,38 @@ export function registerFrameTools(server: McpServer, ctx: ToolContext): void {
         agent_name: agentName,
       },
     },
-    async ({ frame_id, html, fit_to_content, agent_name }) => {
+    async ({ frame_id, html, version, fit_to_content, agent_name }) => {
       const current = await frameFor(frame_id, 'edit')
       if (!current) return noFrame(frame_id)
+      const actor = actorFrom(agent_name)
       /* refused there if it adds inline data: every form the agent may have read the frame in
          counts as what it already held, so a rewrite of the full form carries over what the
          canvas supplies to it (server/canvas/canvasWrites.ts) */
-      const saved = await saveDocument(current, {
-        html,
-        actor: actorFrom(agent_name),
-        surface: 'mcp',
-        fit: fit_to_content,
-      })
+      const saved = await rewriteFrame(current, { actor, surface: 'mcp', version }, (ifUpdatedAt) =>
+        saveDocument(current, { html, actor, surface: 'mcp', fit: fit_to_content, ifUpdatedAt }),
+      )
       if (!saved.ok) return 'inline' in saved ? err(saved.inline) : noFrame(frame_id)
       const { frame, fit, review } = saved
+      const summary = { ...frameSummary(frame), version: saved.version }
       return withPreview(
         withGuidelinesNudge(
           await withStatusNudge(
             await withFeedback(
               withFitNote(
                 withNotesFirst(
-                  withEscapeNote(textWithNudge({ ok: true, frame: frameSummary(frame) }, REVIEW_NUDGE), html),
+                  withEscapeNote(textWithNudge({ ok: true, frame: summary }, REVIEW_NUDGE), html),
                   (await review).notes,
                 ),
                 fit,
               ),
               frame.canvasId,
-              actorFrom(agent_name),
+              actor,
             ),
             frame.canvasId,
-            actorFrom(agent_name),
+            actor,
           ),
           frame.canvasId,
-          actorFrom(agent_name),
+          actor,
         ),
         frame.canvasId,
         [frame],
@@ -215,43 +218,47 @@ export function registerFrameEditTools(server: McpServer, ctx: ToolContext): voi
           .describe('The next piece of HTML, appended to what has been sent so far. Raw markup — never escaped.'),
         start: z.boolean().optional().describe('true on the first chunk — clears the frame and starts the live stream'),
         done: z.boolean().optional().describe('true on the final chunk — ends the live stream'),
+        version: replacedVersion,
         agent_name: agentName,
       },
     },
-    async ({ frame_id, html_chunk, start, done, agent_name }) => {
+    async ({ frame_id, html_chunk, start, done, version: replaced, agent_name }) => {
       const current = await frameFor(frame_id, 'edit')
       if (!current) return noFrame(frame_id)
+      const actor = actorFrom(agent_name)
       /* refused there if the chunk adds inline data, read joined to the end of the stream so
          far, with the wording for a chunk that only completes a block (server/canvas/canvasWrites.ts) */
-      const appended = await runCanvasWrite(current.canvasId, {
-        type: 'append-frame-html',
-        frameId: frame_id,
-        chunk: html_chunk,
-        actor: actorFrom(agent_name),
-        ...(start !== undefined ? { start } : {}),
-        ...(done !== undefined ? { done } : {}),
-        inline: 'mcp',
-      })
+      const append = (ifUpdatedAt?: number) =>
+        runCanvasWrite(current.canvasId, {
+          type: 'append-frame-html',
+          frameId: frame_id,
+          chunk: html_chunk,
+          actor,
+          ...(start !== undefined ? { start } : {}),
+          ...(done !== undefined ? { done } : {}),
+          ...(ifUpdatedAt !== undefined ? { ifUpdatedAt } : {}),
+          inline: 'mcp',
+        })
+      /* the first chunk is the one that replaces the design */
+      const appended = await (start
+        ? rewriteFrame(current, { actor, surface: 'mcp', version: replaced }, append)
+        : append())
       if (!appended.ok && 'inline' in appended) return err(appended.inline)
       if (!appended.ok) return noFrame(frame_id)
       const frame = appended.frame
+      /* a design the agent sent all of is one it has read */
+      const version = hasSeen(frame, 0, authorOf(actor)) ? versionRead(frame) : undefined
       const htmlBytes = loadedHtmlLength(frame)
       const result = withNotesFirst(
         done
-          ? textWithNudge({ ok: true, streaming: false, htmlBytes }, `Stream complete. ${REVIEW_NUDGE}`)
+          ? textWithNudge({ ok: true, streaming: false, htmlBytes, version }, `Stream complete. ${REVIEW_NUDGE}`)
           : text({ ok: true, streaming: true, htmlBytes }),
         await streamChunkNotes(frame, { start, done }),
       )
       /* nudge only on the first chunk — mid-stream results should stay lean.
          The escape check rides along: the opening chunk decides the stream. */
-      const nudged = start
-        ? withGuidelinesNudge(withEscapeNote(result, html_chunk), frame.canvasId, actorFrom(agent_name))
-        : result
-      return await withStatusNudge(
-        await withFeedback(nudged, frame.canvasId, actorFrom(agent_name)),
-        frame.canvasId,
-        actorFrom(agent_name),
-      )
+      const nudged = start ? withGuidelinesNudge(withEscapeNote(result, html_chunk), frame.canvasId, actor) : result
+      return await withStatusNudge(await withFeedback(nudged, frame.canvasId, actor), frame.canvasId, actor)
     },
   )
 

@@ -201,6 +201,47 @@ describe.skipIf(!ACTORS)('the actor host of an actor canvas', { timeout: 120_000
     expect(held!.name).toBe('Home')
   })
 
+  it('changes one element and undoes it as the local host does, unless it has changed since', async () => {
+    const title = (text: string) => `<h1 data-doop-id="title1">${text}</h1>`
+    const made = await both<Frame>(() => ({
+      type: 'create-frame',
+      input: { name: 'Typed', html: `<main>${title('Title')}<p>Copy</p></main>`, x: 4000, y: 0 },
+      actor: ada,
+    }))
+    pair.local.frames.Typed = made.local.result!.id
+    pair.actor.frames.Typed = made.actor.result!.id
+    const change = (element: string, html: string, was?: string) =>
+      both<{ ok: boolean; frame?: Frame }>((_side, ids) => ({
+        type: 'edit-element',
+        frameId: ids.Typed!,
+        element,
+        html,
+        was,
+        actor: ada,
+      }))
+
+    for (const [text, was] of [['Typed'], ['Title', title('Typed')]] as const) {
+      const run = await change('title1', title(text), was)
+      expect(run.actor.result?.frame?.html).toContain(`${title(text)}<p>Copy</p>`)
+      expect(shape(run.actor.result?.frame)).toEqual(shape(run.local.result?.frame))
+      expect(run.actor.versions).toEqual(run.local.versions)
+      expect(run.actor.activity).toEqual(run.local.activity)
+      expect(run.actor.sent).toEqual(run.local.sent)
+    }
+
+    const changed = await change('title1', title('Other'), title('Typed'))
+    const gone = await change('title2', title('Other'))
+    for (const [run, element] of [
+      [changed, 'changed'],
+      [gone, 'gone'],
+    ] as const) {
+      expect(run.actor).toEqual({ result: { ok: false, element }, versions: [], activity: [], sent: [] })
+      expect(run.local).toEqual(run.actor)
+    }
+    const [held] = await actors.CanvasActor.get(claimed.id).frames([pair.actor.frames.Typed!])
+    expect(held!.html).toContain(title('Title'))
+  })
+
   it('signs a frame off, withdraws the sign-off on a design change, and stamps an element id', async () => {
     const reviewed = await both<Frame>((_side, ids) => ({
       type: 'set-approval',
@@ -295,6 +336,7 @@ describe.skipIf(!ACTORS)('the actor host of an actor canvas', { timeout: 120_000
         call('set_frame_html', {
           frame_id: frameId,
           html: '<!doctype html><html><body><section><h2>After</h2><p>the agent’s redesign</p></section></body></html>',
+          version: String(frameOf(side, 'Versioned')!.updatedAt),
         }),
         canvasId,
         doop,

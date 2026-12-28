@@ -217,6 +217,9 @@ describe('over MCP', () => {
     await client.close()
   })
 
+  /* what a rewrite of somebody else's frame has to name */
+  const versionOf = (frameId: string) => String(store.getFrame(frameId)!.updatedAt)
+
   const call = async (name: string, args: Record<string, unknown>) => {
     const result = (await client.callTool({ name, arguments: { agent_name: 'Claude', ...args } })) as {
       isError?: boolean
@@ -515,7 +518,12 @@ describe('over MCP', () => {
       html_chunk: '<html><head></head><body><doop-use component="Card"><p>slot</p>',
       start: true,
     })
-    const set = await call('set_frame_html', { agent_name: 'Codex', frame_id: frameId, html: doc('') })
+    const set = await call('set_frame_html', {
+      agent_name: 'Codex',
+      frame_id: frameId,
+      html: doc(''),
+      version: versionOf(frameId),
+    })
     expect(set.isError).toBe(false)
     expect(actions.isFrameMidStream(frameId)).toBe(false)
   })
@@ -538,7 +546,11 @@ describe('over MCP', () => {
 
   it('lets a rewrite keep data the frame already had', async () => {
     const frame = imported()
-    const result = await call('set_frame_html', { frame_id: frame.id, html: doc(faceCss).replace('Hi', 'Hello') })
+    const result = await call('set_frame_html', {
+      frame_id: frame.id,
+      html: doc(faceCss).replace('Hi', 'Hello'),
+      version: versionOf(frame.id),
+    })
     expect(result.isError).toBe(false)
     expect(store.getFrame(frame.id)!.html).toContain('Hello')
   })
@@ -550,9 +562,13 @@ describe('over MCP', () => {
       actions.resolveActor({ name: 'Kevin', kind: 'user' }),
     )!
     const [head, tail] = [faceCss.slice(0, faceCss.indexOf(';base') + 5), faceCss.slice(faceCss.indexOf(';base') + 5)]
-    expect(
-      (await call('append_frame_html', { frame_id: frame.id, html_chunk: `<html><head>${head}`, start: true })).isError,
-    ).toBe(false)
+    const first = await call('append_frame_html', {
+      frame_id: frame.id,
+      html_chunk: `<html><head>${head}`,
+      start: true,
+      version: versionOf(frame.id),
+    })
+    expect(first.isError).toBe(false)
     const second = await call('append_frame_html', {
       frame_id: frame.id,
       html_chunk: `${tail}</head></html>`,
@@ -569,9 +585,10 @@ describe('over MCP', () => {
       actions.resolveActor({ name: 'Kevin', kind: 'user' }),
     )!
     const piece = 'Ab3+/9zQ'.repeat(250)
-    const send = (html_chunk: string, start = false) =>
-      call('append_frame_html', { frame_id: frame.id, html_chunk, start })
-    expect((await send(`<html><body><script>const packed="${piece}`, true)).isError).toBe(false)
+    const send = (html_chunk: string, start = {}) =>
+      call('append_frame_html', { frame_id: frame.id, html_chunk, ...start })
+    const start = { start: true, version: versionOf(frame.id) }
+    expect((await send(`<html><body><script>const packed="${piece}`, start)).isError).toBe(false)
     expect((await send(piece)).isError).toBe(false)
     /* the third piece makes it 6,000 characters */
     const third = await send(piece)
@@ -596,19 +613,20 @@ describe('over MCP', () => {
       actions.resolveActor({ name: 'Kevin', kind: 'user' }),
     )!
     const full = await call('get_frame', { frame_id: frame.id, expand_components: true })
-    const html = (JSON.parse(full.text) as { html: string }).html
-    expect(
-      (await call('set_frame_html', { frame_id: frame.id, html: html.replace('</body>', '<p>More</p></body>') }))
-        .isError,
-    ).toBe(false)
+    const { html, version } = JSON.parse(full.text) as { html: string; version: string }
+    const more = html.replace('</body>', '<p>More</p></body>')
+    expect((await call('set_frame_html', { frame_id: frame.id, html: more, version })).isError).toBe(false)
   })
 
   it('lets a later chunk of a rework carry over what the frame had before the stream', async () => {
     const frame = imported()
-    expect(
-      (await call('append_frame_html', { frame_id: frame.id, html_chunk: '<!doctype html><html>', start: true }))
-        .isError,
-    ).toBe(false)
+    const first = await call('append_frame_html', {
+      frame_id: frame.id,
+      html_chunk: '<!doctype html><html>',
+      start: true,
+      version: versionOf(frame.id),
+    })
+    expect(first.isError).toBe(false)
     const later = await call('append_frame_html', {
       frame_id: frame.id,
       html_chunk: `<head>${faceCss}</head><body>Again</body></html>`,
@@ -643,6 +661,7 @@ describe('over MCP', () => {
       frame_id: frame.id,
       html_chunk: '<!doctype html><html><body><doop-use component="Badge"></doop-use>',
       start: true,
+      version: versionOf(frame.id),
     })
     expect(first.isError).toBe(false)
     expect(store.getFrame(frame.id)!.html).toContain(';base64,')

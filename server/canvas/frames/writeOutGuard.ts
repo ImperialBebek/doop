@@ -15,6 +15,7 @@ const ON_WORKERS: readonly RegExp[] = [
   /^resident (?:get_frame_html|set_frame_html|create_frame|commit_frame_rewrite)$/,
   /^(?:design sync|website import|Meta pull|POST \/ingest\/[^/]+)$/,
   /^(?:POST \/api\/canvases\/[^/]+\/frames|PATCH \/api\/frames\/[^/]+)$/,
+  /^PATCH \/api\/frames\/[^/]+\/elements\/[^/]+$/,
   /^(?:POST \/api\/frames\/[^/]+\/append|settle stream of frame .*)$/,
   /^(?:(?:mcp|resident) restore_frame_version|(?:GET|POST) \/api\/frames\/[^/]+\/versions\/.*)$/,
   /^(?:POST \/api\/frames\/[^/]+\/(?:comments|element-id)|PATCH \/api\/comments\/[^/]+\/anchor|element id backfill)$/,

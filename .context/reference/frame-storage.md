@@ -89,7 +89,8 @@ page: [INDEX.md](INDEX.md).
   memory and the composed document is asked for. Anything else is a job (`server/canvas/frames/frameChange/readFrame.ts`): a frame
   with a component's main in it, one whose slots have to be read from HTML that is not in memory, and every inspection
   of a large frame's instances (`server/canvas/components/instanceInspection.ts`). The answer is of the frame as it was at the call,
-  whatever is written to it meanwhile, so a caller takes the version it answers with (the `ETag`) at the call too. The
+  whatever is written to it meanwhile, so a caller takes the version it answers with (the `ETag`) at the call too, as
+  `readDesign` (`server/canvas/frames/frameRewrite.ts`) does for the agent that will send it back with a rewrite. The
   HTML a job had to write out is kept for the next reader. Tests: `frameRead.test.ts`, `largeFrameSaves.server.test.ts`.
 - Many frames' HTML at once (`writtenFrames`, `server/canvas/frames/writeOut.ts`): what sends a page or a canvas whole
   first has its frames written out on a worker, and then reads each through `whole(frame)`. Read one after
@@ -242,7 +243,8 @@ page: [INDEX.md](INDEX.md).
   (`keep` in `frameAssets`, `keepInline` to an actor): undo sends back what a frame held before an edit
   or a delete, which the server can't tell from new data.
   Browser streams check each chunk together with the previous tail. Component and instance
-  edits refuse new inline data, including replacements that complete a URI.
+  edits refuse new inline data, including replacements that complete a URI. So does the save of a
+  typed text (`edit-element`): the editor sends one with a file in it as a whole document.
   `LEAN_FRAMES` (MCP guide and resident prompt)
   covers the rest: big traced SVGs as uploaded `<img>`, libraries from a CDN, sample data, no icon
   sprite sheets, a poster instead of video. Fonts go in with `upload_font` (MCP: `source_url`,
@@ -269,6 +271,12 @@ page: [INDEX.md](INDEX.md).
   counting on acknowledgement, unmount or after three seconds. The editor keeps loaded
   documents through pans and zooms. Once the
   page changes, only explicit reads, selections and edits keep its documents loaded.
+  A frame the room says has changed is read again (`src/lib/viewportReads.ts`) and takes no edits until it is
+  (`pendingFrames`). One this tab saved itself stays open for them: the save's answer names the version it made, whose
+  HTML is here already, so the frame is only read again in the background for what the server made of it. The client id
+  alone would not say so, as the tabs of a browser share it. An edit refused because the frame was waiting lets go of
+  it (`dropLocalHtml`), since no frame is read while it holds an unsaved edit. Tests: `viewportReads.test.ts`,
+  the quick edits in `overlappingEdits.browser.test.ts`.
   The browser verifies worker output against the server digest and can request the server expansion.
   A frame with an exact map is sent as its source at no cost, with where its references stand (`spans`): the worker
   that makes a map answers the digest of the HTML with it (`packWithDigest`, `server/canvas/frames/viewDigest.ts`). What a page of

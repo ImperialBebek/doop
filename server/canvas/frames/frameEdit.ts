@@ -1,9 +1,13 @@
+import { hostParsers } from '../../../shared/componentEngine.ts'
+import { editElement, type ElementLeft } from '../../../shared/elementEdit.ts'
 import { repairEscapedHtml } from '../../../shared/escapedHtml.ts'
-import { newInlineData, type InlineData, type Surface } from '../../../shared/inlineData.ts'
+import { newInlineData, type Surface } from '../../../shared/inlineData.ts'
 import type { Actor, Canvas, Frame } from '../../../shared/types.ts'
 import { refusesUnclosed, updateFrame, type PreparedEdit } from '../actions/frames.ts'
 import type {
   CreateFrameCommand,
+  EditElementCommand,
+  EditElementResult,
   EditFrameHtmlCommand,
   EditFrameHtmlResult,
   InlineRefusal,
@@ -23,14 +27,14 @@ import { store } from '../store.ts'
 import { noteCanvas } from '../workBudget.ts'
 
 /**
- * Writes of a frame's whole HTML and find-and-replace edits in it, prepared where they cost least. A small one is
+ * Writes of a frame's whole HTML, and edits of a text or an element in it, prepared where they cost least. A small one is
  * prepared here, by the actions themselves (`here`). A large frame of which little changes is prepared here too, from
  * what changes (server/canvas/frames/framePatch.ts). Anything else goes to a worker (server/canvas/frames/frameChange/), and is worked out there
  * again when the canvas changed meanwhile.
  */
 
 type Edited = NonNullable<JobOutput<'editFrame'>['edited']>
-/** why an edit was not made: its text was not there to replace, or it adds inline data */
+/** why an edit was not made: its text or element was not there to replace, or it adds inline data */
 type Refused = Exclude<Edited, { ok: true }>
 
 interface Rewrite<Result> {
@@ -47,8 +51,8 @@ interface Rewrite<Result> {
   commit: (edit: PreparedEdit) => Result
   refused: (why: Refused) => Result
   gone: () => Result
-  /** throws where the write must not be made over a newer frame */
-  overtaken?: () => void
+  /** throws where the write must not be made to the frame as it is by now */
+  check?: () => void
 }
 
 /** The frame as saved, why it was not, or nothing where there is no such frame or canvas. */
@@ -59,7 +63,7 @@ export function saveWithWorker(
   frame: Frame,
   command: WriteFrameCommand,
   commit: (edit?: PreparedEdit) => Frame | undefined,
-  { here = commit, overtaken }: { here?: () => SavedFrame; overtaken?: () => void } = {},
+  { here = commit, check }: { here?: () => SavedFrame; check?: () => void } = {},
 ): SavedFrame | Promise<SavedFrame> {
   const { patch, actor, inline, browser, replace } = command
   if (patch.html === undefined) return commit()
@@ -72,9 +76,9 @@ export function saveWithWorker(
     replace,
     here,
     commit,
-    refused: ({ inline: found }) => inlineRefusal(found, inline),
+    refused: (why) => inlineRefusal(why, inline),
     gone: () => undefined,
-    overtaken,
+    check,
   })
 }
 
@@ -92,7 +96,7 @@ export function createWithWorker(
     lane: browser ? 'editor' : 'agent',
     here: commit,
     commit,
-    refused: ({ inline: found }) => inlineRefusal(found, inline),
+    refused: (why) => inlineRefusal(why, inline),
     gone: () => undefined,
   })
 }
@@ -113,13 +117,43 @@ export function editWithWorker(
       const written = updateFrame(frameId, {}, actor, { preparedEdit })
       return written ? { ok: true, frame: written } : { ok: false, missing: true }
     },
-    refused: ({ problem, inline: found }) => (problem ? { ok: false, problem } : inlineRefusal(found, inline)),
+    refused: (why) =>
+      'problem' in why && why.problem ? { ok: false, problem: why.problem } : inlineRefusal(why, inline),
     gone: () => ({ ok: false, missing: true }),
   })
 }
 
-function inlineRefusal(found: readonly InlineData[] | undefined, surface: Surface | undefined): InlineRefusal {
-  const inline = found && describeInlineData(found, surface)
+/** One element of the frame as it is by now, whatever else in it has changed since the editor read it. */
+export function elementWithWorker(
+  frame: Frame,
+  { actor, element, html, was }: EditElementCommand,
+): EditElementResult | Promise<EditElementResult> {
+  const change = { element, html, was }
+  const saved = (written: Frame | undefined): EditElementResult =>
+    written ? { ok: true, frame: written } : { ok: false, missing: true }
+  const left = (why: ElementLeft): EditElementResult =>
+    why === 'same' ? { ok: true, frame } : { ok: false, element: why }
+  return rewrite<EditElementResult>({
+    canvasId: frame.canvasId,
+    frame,
+    change,
+    actor,
+    lane: 'editor',
+    here() {
+      const edit = editElement(frame.html, change, hostParsers)
+      return edit.ok ? saved(updateFrame(frame.id, { html: edit.html }, actor)) : left(edit.left)
+    },
+    commit: (preparedEdit) => saved(updateFrame(frame.id, {}, actor, { preparedEdit })),
+    refused(why) {
+      if (!('left' in why)) throw new Error('An element edit was refused for something else')
+      return left(why.left)
+    },
+    gone: () => ({ ok: false, missing: true }),
+  })
+}
+
+function inlineRefusal(why: Refused, surface: Surface | undefined): InlineRefusal {
+  const inline = 'inline' in why && why.inline && describeInlineData(why.inline, surface)
   if (!inline) throw new Error('An edit was refused without a reason')
   return { ok: false, inline }
 }
@@ -127,8 +161,7 @@ function inlineRefusal(found: readonly InlineData[] | undefined, surface: Surfac
 function rewrite<Result>(write: Rewrite<Result>): Result | Promise<Result> {
   const { canvasId, frame, actor, change } = write
   const canvas = store.getCanvas(canvasId)
-  const texts = 'find' in change ? [change.find, change.replace] : [change.incoming]
-  if (!canvas || !isLarge(canvas, frame, texts)) return write.here()
+  if (!canvas || !isLarge(canvas, frame, textsOf(change))) return write.here()
   noteCanvas(canvasId)
   /* also throws for a write that must wait for another agent's stream */
   const refuseUnclosed = () => refusesUnclosed(frame?.id ?? '', actor, write.replace === true)
@@ -143,11 +176,18 @@ function rewrite<Result>(write: Rewrite<Result>): Result | Promise<Result> {
     complete: ({ needs }, input) => needs && answered(input, needs),
     commit({ edited }) {
       if (!edited) throw new Error('A frame edit was committed before it was complete')
-      return edited.ok ? write.commit(edited) : write.refused(edited)
+      if (!edited.ok) return write.refused(edited)
+      write.check?.()
+      return write.commit(edited)
     },
     gone: write.gone,
-    overtaken: write.overtaken,
+    overtaken: write.check,
   })
+}
+
+function textsOf(change: EditInput['change']): string[] {
+  if ('element' in change) return [change.html]
+  return 'find' in change ? [change.find, change.replace] : [change.incoming]
 }
 
 /** The write prepared from what it changes, where that is little of the frame. */
@@ -158,6 +198,8 @@ function patchedEdit(
   actor: Actor,
   refuseUnclosed: boolean,
 ): PreparedEdit | undefined {
+  /* finding an element takes the whole document parsed */
+  if ('element' in change) return undefined
   const incoming = 'find' in change ? editAgentFrame(frame, change.find, change.replace) : change.incoming
   if (incoming === undefined) return undefined
   /* whether the frame held it already takes every form of the frame to tell */

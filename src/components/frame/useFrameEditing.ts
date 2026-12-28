@@ -3,7 +3,7 @@ import type { Frame } from '../../../shared/types'
 import type { FrameSession } from '../../lib/frameSession'
 import { linkedLayers } from '../../lib/layerTargets'
 import { loadPathEdit, type PathEditSource } from '../../lib/pathEditing'
-import { pickedIn, useStore } from '../../lib/store'
+import { canEditOpenCanvas, pickedIn, useStore } from '../../lib/store'
 import { setOpenTextEdit, setTextEditor } from '../../lib/textToolTarget'
 import type { Tool } from '../../lib/tools'
 import type { useElementMove } from '../ElementMove'
@@ -21,6 +21,9 @@ interface EditOptions {
   session: FrameSession
   iframeRef: React.RefObject<HTMLIFrameElement | null>
   selected: boolean
+  /** the canvas is not this person's to edit */
+  viewOnly: boolean
+  /** nor is the frame while its HTML is read again: no edit begins then, and the open one goes on */
   readOnly: boolean
   tool: Tool
   streaming: boolean
@@ -35,6 +38,7 @@ export function useFrameEditing({
   session,
   iframeRef,
   selected,
+  viewOnly,
   readOnly,
   tool,
   streaming,
@@ -51,23 +55,24 @@ export function useFrameEditing({
   const [shape, setShape] = useState<ShapeEdit | null>(null)
   const closeShape = useCallback(() => setShape(null), [])
 
-  /* The frame gives several answers before one of these editors opens. They count while this is the last one asked
-     for, and the frame stays selected, as it was and open to edits. */
+  /* The frame gives several answers before one of these editors opens. They count while this is the last one asked for,
+     in the document it was asked for in (a turn to open something ends with the next document), and the frame stays
+     selected. */
   function standing(turn: AbortSignal) {
+    const { tool, selectedIds } = useStore.getState()
+    return !turn.aborted && tool === 'select' && selectedIds.includes(frame.id)
+  }
+  /** The frame's HTML now, if it is still open to edits. */
+  function editableHtml() {
     const s = useStore.getState()
     const live = s.canvas?.frames.find((f) => f.id === frame.id)
-    return (
-      !turn.aborted &&
-      s.tool === 'select' &&
-      s.selectedIds.includes(frame.id) &&
-      live?.html === frame.html &&
-      !live.locked &&
-      !live.hidden
-    )
+    const isOpen = canEditOpenCanvas(s) && !s.pendingFrames[frame.id] && !live?.locked && !live?.hidden
+    return isOpen ? live?.html : undefined
   }
 
   function openShape(next: ShapeEdit) {
-    if (linkedLayers(frame, [(next.path ?? next.crop).selector])) return
+    /* its editor goes on from the HTML it was read from */
+    if (editableHtml() !== frame.html || linkedLayers(frame, [(next.path ?? next.crop).selector])) return
     dropPick()
     clearHover()
     setShape(next)
@@ -85,11 +90,11 @@ export function useFrameEditing({
 
   async function enterElementEdit(where: Point | { selector: string }) {
     if (!editable || editing || shape || useStore.getState().tool !== 'select') return
-    const turn = session.turn('edit')
     const press = elementMove.press()
     const picked = pickedIn(frame.id)
     /* a frame just made may still be loading */
     if (!(await session.show())) return
+    const turn = session.turn('open')
     /* a double-click on a picked group goes into it, as in a design tool */
     if ('x' in where && (await enterGroup(where, picked))) return
     /* The frame can answer before the second press has selected it, and selecting it later on its own must not revive a
@@ -101,14 +106,14 @@ export function useFrameEditing({
     const crop = await loadImageCrop(frame, where)
     if (!standing(turn)) return
     if (crop) openShape({ crop })
-    else if (canEdit) enterEdit('x' in where ? where : undefined)
+    else if (canEdit) await enterEdit(turn, 'x' in where ? where : undefined)
   }
 
   const cropRequest = useStore((s) => (s.cropRequest?.frameId === frame.id ? s.cropRequest : null))
   const openImageCrop = useEffectEvent(async (selector: string) => {
     if (!editable || shape) return
     session.endEdit()
-    const turn = session.turn('edit')
+    const turn = session.turn('open')
     useStore.getState().select(frame.id)
     const crop = await loadImageCrop(frame, { selector })
     if (crop && standing(turn)) openShape({ crop })
@@ -125,7 +130,10 @@ export function useFrameEditing({
   /* ---- inline text editing ---- */
 
   /** Edit the frame's text: at a point, the text under it, all of it selected or (`caret`) from where it was clicked. */
-  function enterEdit(at?: Point, caret = false) {
+  async function enterEdit(turn: AbortSignal, at?: Point, caret = false) {
+    /* A text without an id is known by where it stands, so the document shown has to be the frame as it is now. A newer
+       one is posted here and ends the turn. */
+    if (!(await session.show()) || turn.aborted || editableHtml() === undefined) return
     useStore.getState().select(frame.id)
     clearHover()
     /* A fast double-click can precede the single click's answer. Ask for its element now, so the properties panel opens
@@ -142,13 +150,13 @@ export function useFrameEditing({
 
   useEffect(() => {
     if (tool !== 'text' || !canEdit) return
-    setTextEditor(frame.id, (at) => enterEdit(at, true))
+    setTextEditor(frame.id, (at) => void enterEdit(session.turn('open'), at, true))
     return () => setTextEditor(frame.id, null)
   })
 
   /* Hand and Comment put the shield back over the document, and a comment click has to ask the frame, which an open edit
      blocks. A frame let go of, or locked by someone meanwhile, takes no more typing either: what was typed is saved. */
-  const mayType = selected && (tool === 'select' || tool === 'text') && !frame.locked && !readOnly
+  const mayType = selected && (tool === 'select' || tool === 'text') && !frame.locked && !viewOnly
   useEffect(() => {
     if (editing && !mayType) session.endEdit()
   }, [session, editing, mayType])

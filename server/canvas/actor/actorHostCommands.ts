@@ -218,7 +218,11 @@ export function filingOf(command: CanvasWrite, answer: DryRunAnswer | undefined,
         approval: { status: before.target!, user: command.user, agent: command.actor },
       }
     case 'stamp-element-id':
-      return { actor: actions.resolveActor({ name: command.by, kind: 'user' }), kind: 'annotation' }
+      return {
+        actor: command.typist ?? actions.resolveActor({ name: command.by, kind: 'user' }),
+        kind: 'annotation',
+        ...(command.typist ? { opened: true } : {}),
+      }
     case 'stamp-element-ids':
       return {
         actor: actions.resolveActor({ name: before.frame?.updatedBy ?? '', kind: 'user' }),
@@ -284,6 +288,7 @@ function streamRecord(
 export function missing(command: CanvasWrite): unknown {
   switch (command.type) {
     case 'edit-frame-html':
+    case 'edit-element':
     case 'append-frame-html':
       return { ok: false, missing: true }
     case 'frame-meta':
@@ -329,6 +334,8 @@ export async function refusedAnswer(canvasId: string, command: CanvasWrite, answ
         return { ok: false, problem: { problem: refusal.kind } }
       if (refusal.kind === 'ambiguous') return { ok: false, problem: { problem: 'ambiguous', count: refusal.count } }
       return { ok: false, missing: true }
+    case 'edit-element':
+      return refusal.kind === 'element' ? { ok: false, element: refusal.left } : missing(command)
     case 'append-frame-html': {
       if (refusal.kind !== 'inline') return { ok: false, missing: true }
       const text = inlineText(refusal, command.inline)
@@ -422,6 +429,7 @@ export function answerFor(canvasId: string, command: CanvasWrite, answer: DryRun
       return answer.ok && 'frame' in answer ? (answer.frame ? store.getFrame(answer.frame.id) : undefined) : undefined
     case 'write-frame':
       return store.getFrame(command.frameId)
+    case 'edit-element':
     case 'edit-frame-html': {
       const frame = store.getFrame(command.frameId)
       return frame ? { ok: true, frame } : { ok: false, missing: true }

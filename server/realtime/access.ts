@@ -112,9 +112,11 @@ async function recheckConnections(canvasIds: readonly string[], seq: number, { q
     release(conn.ws)
     if (quiet && unchanged) return
     send(conn.ws, { type: 'role', role, approver: conn.approver })
-    /* the room now drops this visitor's editing messages, including the one
-       that would clear their badge, so clear it for them */
-    if (!roleAllows(role, 'edit') && conn.presence.activeFrameId) {
+    /* the room now drops this visitor's editing messages, including the ones that would clear
+       their badge and close their text field, so clear both for them */
+    if (roleAllows(role, 'edit')) return
+    conn.typing = undefined
+    if (conn.presence.activeFrameId) {
       conn.presence.activeFrameId = null
       broadcast(
         conn.canvasId,

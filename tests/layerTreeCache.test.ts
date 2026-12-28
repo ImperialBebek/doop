@@ -10,7 +10,9 @@ import {
   readDocument,
   releaseLayerTrees,
   setElementHidden,
+  type LayerNode,
 } from '../src/lib/layers'
+import { elementPath } from '../shared/elementPath'
 
 const page = (body: string) => `<!doctype html><html><head></head><body>${body}</body></html>`
 const P = 'p:nth-of-type(1)'
@@ -54,6 +56,28 @@ describe('one parse per frame HTML', () => {
     expect(readDocument(html)).toBe(shared)
     expect(isElementHidden(html, P)).toBe(false)
     expect(isElementHidden(hidden, P)).toBe(true)
+  })
+})
+
+describe('the paths of a tree', () => {
+  const paths = (nodes: LayerNode[]): string[] => nodes.flatMap((node) => [node.selector, ...paths(node.children)])
+
+  it('are the ones elementPath gives each element', () => {
+    const html = page(
+      '<style></style><p class="layer">a</p><div data-doop-defs=""></div><div class="layer" id="b.c"><script></script>' +
+        '<p class="layer">b</p><section class="layer"><x:y class="layer">c</x:y></section><p class="layer">d</p></div>' +
+        '<div class="layer"><p class="layer">e</p></div>',
+    )
+    const layers = [...readDocument(html).querySelectorAll('.layer')]
+    expect(layers).toHaveLength(8)
+    expect(paths(layerTreeOf({ id: 'paths', html }))).toEqual(layers.map(elementPath))
+  })
+
+  it('are made without walking the elements side by side for each of them', () => {
+    const walked = vi.spyOn(Element.prototype, 'previousElementSibling', 'get')
+    expect(layerTreeOf({ id: 'long', html: page('<div><p>row</p></div>'.repeat(300)) })).toHaveLength(300)
+    expect(walked.mock.calls.length).toBeLessThan(10)
+    walked.mockRestore()
   })
 })
 

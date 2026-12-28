@@ -23,7 +23,16 @@ export type InlineChunk = Extract<Taken, { inline: unknown }>['inline']
 export function appendWithWorker(
   frame: Frame,
   command: AppendFrameHtmlCommand,
-  { here, refused }: { here: () => AppendFrameHtmlResult; refused: (inline: InlineChunk) => AppendFrameHtmlResult },
+  {
+    here,
+    refused,
+    check,
+  }: {
+    here: () => AppendFrameHtmlResult
+    refused: (inline: InlineChunk) => AppendFrameHtmlResult
+    /** throws where the chunk must not be added to the frame as it is by now */
+    check: () => void
+  },
 ): AppendFrameHtmlResult | Promise<AppendFrameHtmlResult> {
   const { chunk, actor, start, done } = command
   const canvas = store.getCanvas(frame.canvasId)
@@ -33,6 +42,7 @@ export function appendWithWorker(
     filed: (written) => ({ ok: true, frame: written }),
     refused,
     gone: () => ({ ok: false, missing: true }),
+    check,
   }).catch((error: unknown) => {
     chunkComesAgain(frame.id, error)
     throw error
@@ -52,9 +62,14 @@ interface Answers<Result> {
   filed: (frame: Frame) => Result
   refused: (inline: InlineChunk) => Result
   gone: () => Result
+  check?: () => void
 }
 
-function onWorker<Result>(frame: Frame, step: StreamStep, { filed, refused, gone }: Answers<Result>): Promise<Result> {
+function onWorker<Result>(
+  frame: Frame,
+  step: StreamStep,
+  { filed, refused, gone, check }: Answers<Result>,
+): Promise<Result> {
   const { id: frameId, canvasId } = frame
   return changeFrames<'streamFrame', Result>({
     canvasId,
@@ -69,9 +84,11 @@ function onWorker<Result>(frame: Frame, step: StreamStep, { filed, refused, gone
     commit({ taken }) {
       if (!taken) throw new Error('A step of a stream was committed before it was complete')
       if (!taken.ok) return refused(taken.inline)
+      check?.()
       const written = commitStreamStep(frameId, step, taken)
       return written ? filed(written) : gone()
     },
     gone,
+    overtaken: check,
   })
 }

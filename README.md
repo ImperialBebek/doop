@@ -1013,9 +1013,9 @@ read-only / destructive / idempotent annotations; the server registers no MCP pr
 | `set_page_background`    | Paint one page's canvas a color of its own, or clear it back to the theme paper                                     |
 | **Frames**               |                                                                                                                     |
 | `create_frame`           | Add a frame with HTML (auto-placed if no x/y)                                                                       |
-| `get_frame`              | Read a frame including its HTML                                                                                     |
+| `get_frame`              | Read a frame including its HTML and its `version`                                                                   |
 | `append_frame_html`      | **Stream** a design in chunks (`start=true` first, `done=true` last) — viewers watch it build up                    |
-| `set_frame_html`         | Replace a frame's design in one shot — renders live for everyone                                                    |
+| `set_frame_html`         | Replace a frame's design in one shot, at the `version` you read — renders live for everyone                         |
 | `edit_frame_html`        | Targeted exact find/replace in a frame's HTML — morphs into the render in place                                     |
 | `update_frame`           | Rename / move / resize a frame                                                                                      |
 | `delete_frame`           | Remove a frame                                                                                                      |

@@ -27,10 +27,12 @@ export interface StampParsers {
   parseFragment: typeof parseFragment
 }
 
-const PARSE5: StampParsers = { parse, parseFragment }
+/** parse5's own, outside any host's work budget. */
+export const PARSE5: StampParsers = { parse, parseFragment }
 
-/** The longest positional selector a stamp reads: anything past it is cut off. */
-export const MAX_ELEMENT_SELECTOR_CHARS = 1_000
+/** The longest positional selector there can be: browsers nest elements at most 512 deep. A longer one names nothing,
+ *  as one cut off would name an element above. */
+export const MAX_ELEMENT_SELECTOR_CHARS = 20_000
 
 /** The most selectors one write stamps (`stampAll`): the boot backfill sends a frame's
  *  comments in writes of at most this many. */
@@ -44,7 +46,7 @@ interface Step {
   nth: number
 }
 
-const STEP = /^([a-zA-Z][\w-]*)(?::nth-of-type\((\d+)\))?$/
+const STEP = /^([a-zA-Z](?:[\w\u0080-\uffff-]|\\.)*)(?::nth-of-type\((\d+)\))?$/
 
 /** CSS.escape's output back to the identifier: `\31 abc` → `1abc`, `\.` → `.`. */
 function unescapeIdent(escaped: string): string {
@@ -92,6 +94,11 @@ function findByElementId(doc: Tree.Document, id: string): Element | undefined {
   return undefined
 }
 
+/** Every element below `node` that carries an id: several once one was copied with its id inside a frame. */
+export function elementsWithId(node: ParentNode, id: string): Element[] {
+  return [...walk(node)].filter((el) => attr(el, DOOP_ATTR.id) === id)
+}
+
 function nthOfType(parent: ParentNode, step: Step): Element | undefined {
   const sameTag = elementChildren(parent).filter((el) => el.tagName.toLowerCase() === step.tag)
   return sameTag[step.nth - 1]
@@ -121,7 +128,7 @@ function walkPath(from: ParentNode | undefined, steps: string[]): Element | unde
     if (!node) return undefined
     const match = STEP.exec(raw)
     if (!match) return undefined
-    node = nthOfType(node, { tag: match[1]!.toLowerCase(), nth: match[2] ? Number(match[2]) : 1 })
+    node = nthOfType(node, { tag: unescapeIdent(match[1]!).toLowerCase(), nth: match[2] ? Number(match[2]) : 1 })
   }
   return node && 'tagName' in node ? node : undefined
 }
@@ -129,6 +136,7 @@ function walkPath(from: ParentNode | undefined, steps: string[]): Element | unde
 /** The element a runtime/Layers selector names in this document, or
  *  undefined when the path does not resolve or uses a shape we do not know. */
 function resolve(doc: Tree.Document, selector: string): Element | undefined {
+  if (selector.length > MAX_ELEMENT_SELECTOR_CHARS) return undefined
   const trimmed = selector.trim()
   const byId = elementIdOf(trimmed)
   if (byId) return findByElementId(doc, byId)
@@ -243,6 +251,8 @@ export function stampElementId(html: string, selector: string, opts: StampOption
   const tag = el.sourceCodeLocation?.startTag
   if (!tag) return undefined
   const id = opts.id ?? newElementId()
+  /* on two elements it would name neither */
+  if (findByElementId(doc, id)) return undefined
   /* The attribute goes right after the last attribute the parser saw, or
      after the tag name: an unquoted value may end in `/` (`src=/a/b/`),
      which a `/>` check would mistake for self-closing and cut into. A stale

@@ -20,7 +20,8 @@ const writers = await import('../server/canvas/actor/actorWriters.ts')
 const { setActorCanvas } = await import('../server/canvas/actor/actorFrames.ts')
 const browser = await import('../server/canvas/actor/actorBrowserEdits.ts')
 const { unloadHtml } = await import('../server/canvas/frames/frameHtml.ts')
-const { restOn, transaction } = await import('../server/db/writes/journal.ts')
+const { detached, restOn, transaction } = await import('../server/db/writes/journal.ts')
+const { committing } = await import('../server/db/writes/commitQueue.ts')
 
 /* A browser's commit on an actor canvas, on the server's side (server/canvas/actor/actorBrowserEdits.ts),
    against an actor played by the test: delivered to the feeder at once; a document read only
@@ -207,11 +208,21 @@ it('files a new edit through the app API with the frame the actor answered, read
   expect(played.renderedFrames).not.toHaveBeenCalled()
 })
 
+it('hands no edit on that was made on top of a change Postgres then refuses, and says so', async () => {
+  const other = changeOnItsWay(canvasId)
+  await vi.waitFor(() => expect(committing(canvasId)).toBe(true))
+  const edited = expect(
+    transaction(async () => browser.editThroughActor(canvasId, frameId, { x: 40 }, 'r11', ada)),
+  ).rejects.toMatchObject({ code: 'not_saved' })
+  await other.refuse()
+  await edited
+  expect(played.browserEdit).not.toHaveBeenCalled()
+})
+
 it('answers an edit the actor took as done, though others lose a change of the canvas meanwhile', async () => {
   const after = fields({ name: 'Through' })
-  const other = changeOnItsWay(canvasId)
   played.browserEdit.mockImplementation(async () => {
-    await other.refuse()
+    await detached(() => changeOnItsWay(canvasId)).refuse()
     const frame = { ...after, html: '<main><h2>Through</h2></main>' }
     return { reply: { type: 'edited', requestId: 'r11', revision: 11, frame }, event: event(11, true, after) }
   })

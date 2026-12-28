@@ -641,7 +641,11 @@ const OPERATIONS: Record<string, Case> = {
     run: ({ canvas, mainFrame }) =>
       resident(
         'set_frame_html',
-        { frame_id: mainFrame.id, html: framed(mainFrame.id).replace('class="btn"', 'class="btn big"') },
+        {
+          frame_id: mainFrame.id,
+          html: framed(mainFrame.id).replace('class="btn"', 'class="btn big"'),
+          version: String(store.getFrame(mainFrame.id)!.updatedAt),
+        },
         canvas,
       ),
   },

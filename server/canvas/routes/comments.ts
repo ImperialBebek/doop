@@ -9,6 +9,7 @@ import { refundUnlessDone } from '../../workspaces/chargedWork.ts'
 import * as allowance from '../../workspaces/allowance.ts'
 import { mentionedRole } from '../../../shared/agents.ts'
 import { runCanvasWrite } from '../canvasWrites.ts'
+import { keep } from '../../db/writes/journal.ts'
 import { requireCanvas, refuseAgentMention, requireFrame } from '../../http/middleware/canvasAccess.ts'
 import { loadCanvasContent } from '../../http/middleware/canvasLoading.ts'
 
@@ -72,6 +73,8 @@ export function mountCommentRoutes(app: express.Express): void {
       elementId: newElementId(),
     })
     if (!stamped) return res.status(409).json({ error: 'the element could not be found in the frame right now' })
+    /* the id is all that was asked for, and it is stored */
+    keep()
     res.json({ elementId: stamped.id, frameUpdatedAt: stamped.frame.updatedAt })
   })
 

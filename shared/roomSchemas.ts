@@ -53,6 +53,7 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('cursor'), x: finite, y: finite }),
   z.object({ type: z.literal('viewport'), viewport: peerViewportSchema }),
   z.object({ type: z.literal('editing'), frameId: id.nullable() }),
+  z.object({ type: z.literal('typing'), frameId: id.nullable() }),
   z.object({
     type: z.literal('frame:drag'),
     frameId: id,

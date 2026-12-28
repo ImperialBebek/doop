@@ -188,8 +188,13 @@ it.each([
   const badge = blankComponent(() => 'cbadge0001', { name: 'Badge', by: 'owner', now: 1 })
   store.getCanvas(canvasId)!.components = [{ ...badge, template: '<b>New</b>' }]
   const agent = await mcpClient()
+  const replaces = name === 'set_frame_html' || name === 'append_frame_html'
+  const version = replaces ? { version: String(store.getFrame(firstId)!.updatedAt) } : {}
   try {
-    const result = await agent.callTool({ name, arguments: { frame_id: firstId, agent_name: 'Tester', ...args } })
+    const result = await agent.callTool({
+      name,
+      arguments: { frame_id: firstId, agent_name: 'Tester', ...args, ...version },
+    })
     expect(result.isError, JSON.stringify(result.content)).toBeFalsy()
     /* what the write leaves for later has run too: a read of another frame would load its page */
     await new Promise((resolve) => setTimeout(resolve, 50))

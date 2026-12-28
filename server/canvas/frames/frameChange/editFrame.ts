@@ -1,4 +1,6 @@
 import type { ComponentDef } from '../../../../shared/components.ts'
+import { hostParsers } from '../../../../shared/componentEngine.ts'
+import { editElement, type ElementChange } from '../../../../shared/elementEdit.ts'
 import { repairEscapedHtml } from '../../../../shared/escapedHtml.ts'
 import { frameForms, heldText, matchFrameEdit } from '../../../../shared/frameCommands.ts'
 import { contextFor, type FrameWriteStore } from '../../../../shared/framePipeline.ts'
@@ -8,9 +10,9 @@ import { documentOf, writtenOut } from '../workerDocument.ts'
 import { workerOperation } from '../workerOperation.ts'
 import { onCopy, prepareOnCopy, type CanvasCopy } from './canvasCopy.ts'
 
-/** A whole document, or a find-and-replace in the frame. `inline`: the surface an agent's document came through,
- *  which refuses inline data the frame did not hold. */
-type FrameChangeText = { incoming: string; inline?: Surface } | { find: string; replace: string }
+/** A whole document, a find-and-replace in the frame, or one element of it. `inline`: the surface an agent's document
+ *  came through, which refuses inline data the frame did not hold. */
+type FrameChangeText = { incoming: string; inline?: Surface } | { find: string; replace: string } | ElementChange
 
 export interface EditInput extends CanvasCopy {
   /** '' for a frame that is not made yet */
@@ -44,6 +46,7 @@ function prepare(input: EditInput, prior: string, snapshot: FrameWriteStore, sav
 }
 
 function incomingOf({ change, defs, supplies }: EditInput, html: string, snapshot: FrameWriteStore) {
+  if ('element' in change) return editElement(html, change, hostParsers)
   const forms = () => frameForms(html, { components: defs, ...supplies }, contextFor(snapshot))
   if ('find' in change) return matchFrameEdit(forms(), change.find, change.replace, defs)
   const { incoming, inline } = change

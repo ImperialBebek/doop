@@ -26,6 +26,9 @@ const storage = {
   },
 }
 
+/** This page, for as long as it is open. Every page of the browser has the same `clientId`. */
+export const tabId = nanoid(12)
+
 const ADJ = ['Amber', 'Cobalt', 'Mossy', 'Velvet', 'Copper', 'Ivory', 'Indigo', 'Scarlet', 'Dusky', 'Golden']
 const ANIMAL = ['Fox', 'Heron', 'Otter', 'Lynx', 'Moth', 'Wren', 'Badger', 'Ibis', 'Newt', 'Hare']
 

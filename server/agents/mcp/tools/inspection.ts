@@ -3,6 +3,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { frameScreenshotParameters, TOOL_SHAPES } from '../../agentToolShapes.ts'
 import { inspectFrame } from '../../../render/screenshot.ts'
+import { versionRead } from '../../../canvas/frames/frameRewrite.ts'
 import { renderedHeight } from '../../../lib/renderLimits.ts'
 import { stampRender } from '../../../canvas/frames/frameCompose.ts'
 import { renderStamp } from '../../../canvas/frames/styleVersion.ts'
@@ -37,9 +38,10 @@ export function registerInspectionTools(server: McpServer, ctx: ToolContext): vo
       if (!f) return noFrame(frame_id)
       arrive(f.canvasId, agent_name)
       try {
+        const version = versionRead(f)
         const inspection = await inspectFrame({ ...f }, { selectors })
         return await withFeedbackNotice(
-          text({ ...inspection, ...actions.frameStatusView(f) }),
+          text({ ...inspection, version, ...actions.frameStatusView(f) }),
           f.canvasId,
           agent_name ? actorFrom(agent_name) : undefined,
         )

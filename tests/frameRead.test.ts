@@ -16,6 +16,7 @@ const { composedHtml } = await import('../server/canvas/frames/frameCompose.ts')
 const { forgetView, htmlAtHand, withHtml } = await import('../server/canvas/frames/frameHtml.ts')
 const { keepFrameMap, standingMap } = await import('../server/canvas/frames/frameMaps.ts')
 const { inspectFrameInstances, readFrame } = await import('../server/canvas/frames/frameRead.ts')
+const { readDesign, rewriteFrame } = await import('../server/canvas/frames/frameRewrite.ts')
 const { runOperation } = await import('../server/canvas/workBudget.ts')
 
 const user: Actor = { name: 'Ada', kind: 'user', color: '#2743ee' }
@@ -112,6 +113,37 @@ it('answers of the frame as it was asked about, not of a write that came meanwhi
   expect(html).toContain('>Before</h1>')
   expect(html).toContain('--ink:#123456')
   expect(frame.html).toContain('>After</h1>')
+})
+
+describe('to be rewritten (server/canvas/frames/frameRewrite.ts)', () => {
+  const claude = actions.resolveActor({ name: 'Claude', kind: 'agent' })
+  const restyle = (frame: Frame) =>
+    actions.updateFrame(frame.id, { html: frame.html.replace('<body', '<body class="new"') }, user)
+
+  it('comes with the version that was read, not one written meanwhile', async () => {
+    const frame = held(ROWS)
+    const version = String(frame.updatedAt)
+    const reading = asAgent(() => readDesign(frame, { rendered: true }))
+    restyle(frame)
+    const design = await reading
+    expect(design.html).not.toContain('class="new"')
+    expect(design.version).toBe(version)
+    expect(String(frame.updatedAt)).not.toBe(version)
+  })
+
+  it('is refused for a change the agent has not seen without being read on this thread', async () => {
+    const frame = held(`${ROWS}<div data-doop-component="${card}" class="card"><h3>Mine</h3></div>`)
+    const { version } = await asAgent(() => readDesign(frame))
+    restyle(frame)
+    keepFrameMap(frame, restingMap(frame.html, store.getComponents(canvasId)).map)
+    forgetView(frame)
+    const write = vi.fn()
+    const rewriting = runOperation('mcp set_frame_html', canvasId, () =>
+      rewriteFrame(frame, { actor: claude, surface: 'mcp', version }, write),
+    )
+    await expect(rewriting).rejects.toThrow('Refused, nothing was written: this frame was changed by Ada')
+    expect(write).not.toHaveBeenCalled()
+  })
 })
 
 it('leaves the frame written out for whoever reads it next', async () => {

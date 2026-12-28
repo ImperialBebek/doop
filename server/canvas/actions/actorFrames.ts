@@ -3,6 +3,7 @@ import { store } from '../store.ts'
 import { noteRefsUnknown } from '../actor/actorRefs.ts'
 import * as thumbs from '../../render/thumbs.ts'
 import { frameMeta } from '../frames/frameHtml.ts'
+import { authorOf } from '../frames/contentVersion.ts'
 import type { Actor, Frame } from '../../../shared/types.ts'
 import { broadcast, logActivity } from './effects.ts'
 import { recordFrameWork } from './tasks.ts'
@@ -10,8 +11,15 @@ import { priorStateWithout, noteHtmlChange } from './versions.ts'
 
 /** canvas-actors: HTML the canvas's actor rewrote as an annotation (element ids stamped, a
  *  token or theme rename): sign-off stands, no version, no activity line; the room hears it. */
-export function adoptAnnotation(frameId: string, html: string, updatedAt: number, actor: Actor): Frame | undefined {
-  const next = store.updateFrame(frameId, { html }, actor.name, { annotation: true, adopted: { updatedAt } })
+export function adoptAnnotation(
+  frameId: string,
+  html: string,
+  updatedAt: number,
+  actor: Actor,
+  sameContent?: boolean,
+): Frame | undefined {
+  const adopted = { updatedAt }
+  const next = store.updateFrame(frameId, { html }, actor.name, { annotation: true, adopted, sameContent })
   if (!next) return undefined
   afterCommit(() => thumbs.purge(frameId))
   broadcast(next.canvasId, { type: 'frame:updated', frame: next, actor })
@@ -50,7 +58,9 @@ export function adoptUnloadedFrame(
   if (!before) return undefined
   const prior = { ...priorStateWithout(before), html: replaced?.html ?? '' }
   const { name: prevName, hidden: prevHidden, locked: prevLocked } = before
-  const frame = store.updateFrame(frameId, patch, actor.name, { adopted: { updatedAt } })
+  const adopted = { updatedAt }
+  const sameContent = !htmlChanged
+  const frame = store.updateFrame(frameId, patch, actor.name, { adopted, sameContent, author: authorOf(actor) })
   if (!frame) return undefined
   if (replaced) noteHtmlChange(prior, actor, 'replace')
   broadcast(frame.canvasId, { type: 'frame:updated', frame: frameMeta(frame) as Frame, actor })
@@ -71,8 +81,14 @@ export function adoptUnloadedFrame(
  *  memory (an element id stamped in, a token renamed in its source), filed as
  *  `adoptAnnotation` files one in memory: sign-off and author stand, no version, no activity
  *  line; the room is told its fields. */
-export function adoptUnloadedAnnotation(frameId: string, updatedAt: number, actor: Actor): Frame | undefined {
-  const frame = store.updateFrame(frameId, {}, actor.name, { annotation: true, adopted: { updatedAt } })
+export function adoptUnloadedAnnotation(
+  frameId: string,
+  updatedAt: number,
+  actor: Actor,
+  sameContent?: boolean,
+): Frame | undefined {
+  const adopted = { updatedAt }
+  const frame = store.updateFrame(frameId, {}, actor.name, { annotation: true, adopted, sameContent })
   if (!frame) return undefined
   broadcast(frame.canvasId, { type: 'frame:updated', frame: frameMeta(frame) as Frame, actor })
   /* its row is written without HTML, so its asset refs are worked out from the HTML read back */

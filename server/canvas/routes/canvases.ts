@@ -38,7 +38,7 @@ import { recordActorVisitor } from '../../workspaces/accessReads.ts'
 import { actorFrameGrant, isActorCanvas, noteActorTicket } from '../actor/actorFrames.ts'
 import { actorCanvasReady } from '../actor/actorLoad.ts'
 import * as userEvents from '../../http/userEvents.ts'
-import { userActor, requireCanvas, ROLE_DENIED } from '../../http/middleware/canvasAccess.ts'
+import { clientToken, userActor, requireCanvas, ROLE_DENIED } from '../../http/middleware/canvasAccess.ts'
 import { agentsInRoom } from '../../realtime/presence.ts'
 import { joinMark } from '../../realtime/access.ts'
 import { loadActorTicket, loadCanvas, loadCanvasContent } from '../../http/middleware/canvasLoading.ts'
@@ -203,7 +203,7 @@ export function mountCanvasRoutes(app: express.Express): void {
       console.error('[canvas actors] could not ready the canvas for a ticket', canvas.id, error)
       return res.status(503).set('Retry-After', '5').json({ error: 'canvas actor unavailable' })
     }
-    const clientId = typeof req.query.clientId === 'string' ? req.query.clientId.slice(0, 64) : undefined
+    const [clientId, tab] = [clientToken(req.query.clientId), clientToken(req.query.tab)]
     const user = req.user!
     let role: CanvasRole | null = null
     /* read after the actor's access version, so a revocation in between voids the ticket */
@@ -223,7 +223,13 @@ export function mountCanvasRoutes(app: express.Express): void {
       if (visitor && !(await recordActorVisitor(user.id, canvas.id))) return undefined
       noteActorTicket(user.id, canvas.id, role)
       return {
-        by: { name: user.name, kind: 'user', color: colorFor(user.name), ...(clientId ? { clientId } : {}) },
+        by: {
+          name: user.name,
+          kind: 'user',
+          color: colorFor(user.name),
+          ...(clientId ? { clientId } : {}),
+          ...(tab ? { tab } : {}),
+        },
         readOnly: !!req.impersonatedBy || !roleAllows(role, 'edit'),
       }
     }).then(

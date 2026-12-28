@@ -157,10 +157,9 @@ export function saveFrameHtml(frame: Frame, html: string) {
 /* ---- locks ---- */
 
 /** Set or clear the element's own lock; false when the selector no longer
- *  resolves. The live document gets the attribute as well: FrameView
- *  withholds html from a frame in text-edit mode, and that mode's next save
- *  serializes the live document — without the attribute there, the save
- *  would silently drop the lock. */
+ *  resolves. The live document gets the attribute at once: a save made
+ *  before the new html is shown there serializes that document — without the
+ *  attribute in it, the save would silently drop the lock. */
 export function setLayerLocked(frame: Frame, selector: string, locked: boolean): boolean {
   return setLayersLocked(frame, [selector], locked)
 }
@@ -413,7 +412,7 @@ export function setLayersHidden(frame: Frame, selectors: string[], hidden: boole
   const html = setElementsHidden(frame.html, selectors, hidden)
   if (html === null) return false
   if (html !== frame.html) saveFrameHtml(frame, html)
-  // Text editing withholds HTML updates; its next save serializes the live iframe.
+  // A save the iframe makes before the new HTML is shown there serializes it as it is.
   for (const selector of selectors) void requestFrame(frame.id, 'doop:visibility', { selector, hidden })
   return true
 }

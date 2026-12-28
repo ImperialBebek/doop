@@ -1144,7 +1144,7 @@ export type FrameApproval = {
 }
 
 /** Who made a change: shared/types.ts `Actor`. */
-export type Attribution = { name: string; kind: 'user' | 'agent'; color: string; clientId?: string }
+export type Attribution = { name: string; kind: 'user' | 'agent'; color: string; clientId?: string; tab?: string }
 
 /** Anything JSON: the actor keeps it as given and reads nothing in it. */
 export type Json = { [key: string]: unknown }
@@ -1230,6 +1230,14 @@ export type DryRunCommand =
       replace: string
       by: string
       inline: InlineSurface
+    } & DryRunLibraryFields)
+  | ({
+      type: 'edit-element'
+      frameId: string
+      element: string
+      html: string
+      was?: string
+      by: string
     } & DryRunLibraryFields)
   | DryRunTokenCommand
   | DryRunFrameMetaCommand
@@ -1352,6 +1360,7 @@ export type DryRunFrameMetaCommand =
       like?: string
       streaming: boolean
       elementId?: string
+      ifUpdatedAt?: number
     } & DryRunLibraryFields)
   | ({
       type: 'stamp-element-ids'
@@ -1426,6 +1435,8 @@ export type DryRunRefusal =
   | { kind: 'not_found' }
   | { kind: 'ambiguous'; count: number }
   | { kind: 'supplied' }
+  /** an element edit (shared/elementEdit.ts `ElementLeft`) */
+  | { kind: 'element'; left: 'gone' | 'changed' | 'malformed' }
   /** a token theme list (or its renames) refused as asked, nothing written */
   | { kind: 'themes'; message: string }
   | { kind: 'nothing' }
@@ -1926,6 +1937,7 @@ export type DryRunStreamCommand =
       actor: DryRunStreamWriter
       start?: boolean
       done?: boolean
+      ifUpdatedAt?: number
       inline?: InlineSurface
       stream?: DryRunStream | null
     } & DryRunLibraryFields)
@@ -2011,6 +2023,8 @@ function streamAnswer(
 ): DryRunAnswer {
   if (!outcome.ok) {
     if ('missing' in outcome) return { ok: false, revision, refusal: { kind: 'missing' } }
+    if ('conflict' in outcome)
+      return { ok: false, revision, refusal: { kind: 'conflict', updatedAt: outcome.conflict.updatedAt } }
     const found = outcome.inline.map(({ mime, bytes }) => ({ mime, bytes }))
     return { ok: false, revision, refusal: { kind: 'inline', found, completes: outcome.completes } }
   }
@@ -2670,6 +2684,7 @@ function refusalOfOutcome(outcome: Exclude<FrameCommandOutcome, { ok: true }>): 
   if ('exists' in outcome) return { kind: 'exists' }
   if ('conflict' in outcome) return { kind: 'conflict', updatedAt: outcome.conflict.updatedAt }
   if ('inline' in outcome) return { kind: 'inline', found: outcome.inline.map(({ mime, bytes }) => ({ mime, bytes })) }
+  if ('element' in outcome) return { kind: 'element', left: outcome.element }
   const { problem } = outcome
   return problem.problem === 'ambiguous' ? { kind: 'ambiguous', count: problem.count } : { kind: problem.problem }
 }

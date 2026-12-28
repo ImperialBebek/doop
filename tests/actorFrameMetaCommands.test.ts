@@ -402,6 +402,22 @@ describe.skipIf(!!sqliteUnavailable)('a frame command run by the server and as a
       expect(again.server).toMatchObject({ id: server.id })
     })
 
+    it('stamps nothing into a frame that has moved past the version it is asked for', async () => {
+      const { html, updatedAt } = frameOf(screen)
+      const stamp = {
+        type: 'stamp-element-id' as const,
+        frameId: screen,
+        selector: 'body > main',
+        by: 'Ada',
+        elementId: 'opened',
+        ifUpdatedAt: updatedAt - 1,
+      }
+      const run = await bothHosts({ ...stamp, streaming: false }, stamp)
+      expect(run.server).toBeInstanceOf(FrameVersionConflict)
+      expect(run.actor).toMatchObject({ ok: false, conflict: { id: screen, updatedAt } })
+      expect(frameOf(screen).html).toBe(html)
+    })
+
     it('refuses a selector that names nothing, or not the element described', async () => {
       const nowhere = await bothHosts(
         {
@@ -594,7 +610,7 @@ describe.skipIf(!!sqliteUnavailable)('a frame command run by the server and as a
     ],
     [
       'a selector longer than a stamp reads',
-      { type: 'stamp-element-ids', frameId: 'f', selectors: ['b'.repeat(1001)], streaming: false },
+      { type: 'stamp-element-ids', frameId: 'f', selectors: ['b'.repeat(20_001)], streaming: false },
     ],
     [
       'ids that are not one per selector',

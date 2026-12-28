@@ -207,7 +207,12 @@ describe('the work budget', () => {
 
     const response = (await client.callTool({
       name: 'set_frame_html',
-      arguments: { frame_id: mainFrame.id, html, agent_name: 'Tester' },
+      arguments: {
+        frame_id: mainFrame.id,
+        html,
+        version: String(store.getFrame(mainFrame.id)!.updatedAt),
+        agent_name: 'Tester',
+      },
     })) as { content: { text?: string }[]; isError?: boolean }
     expect(response.isError).toBe(true)
     const text = response.content.map((block) => block.text ?? '').join('\n')

@@ -1,7 +1,8 @@
 import type { WireComponentDef } from '../../shared/components'
-import { newElementId } from '../../shared/elementId'
-import { elementPath } from '../../shared/elementPath'
+import { elementIdSelector, newElementId } from '../../shared/elementId'
+import { childPaths, elementPath } from '../../shared/elementPath'
 import { holdsPlaced } from './groupLayout'
+import { markupOf, takeMarks } from './markup'
 import { DOOP_ATTR } from '../../shared/doopAttrs'
 
 /**
@@ -142,8 +143,8 @@ function detailOf(el: Element): string {
   return cls ? '.' + cls : ''
 }
 
-function toNode(el: Element, internal: boolean): LayerNode {
-  const node = defaultNode(el, internal)
+function toNode(el: Element, selector: string, internal: boolean): LayerNode {
+  const node = defaultNode(el, selector, internal)
   if (internal) node.internal = true
   const name = el.getAttribute(DOOP_ATTR.name)?.trim()
   if (!name) return node
@@ -167,11 +168,11 @@ function nameOverrides(el: Element): string[] {
   }
 }
 
-function defaultNode(el: Element, internal: boolean): LayerNode {
+function defaultNode(el: Element, selector: string, internal: boolean): LayerNode {
   const tag = el.tagName.toLowerCase()
   const drawingName = el.hasAttribute(DOOP_ATTR.drawing) ? el.getAttribute('data-name') : null
   const base = {
-    selector: elementPath(el),
+    selector,
     tag,
     detail: drawingName ? '' : detailOf(el),
     hidden: el.hasAttribute(DOOP_ATTR.hidden),
@@ -185,7 +186,7 @@ function defaultNode(el: Element, internal: boolean): LayerNode {
   if (el.namespaceURI === 'http://www.w3.org/2000/svg')
     return { ...base, label: drawingName ?? 'svg', kind: 'svg', children: [] }
   if (IMAGE_TAGS.has(el.tagName)) return { ...base, label: drawingName ?? tag, kind: 'image', children: [] }
-  const children = layerChildren(el, internal || el.hasAttribute(DOOP_ATTR.instance))
+  const children = layerChildren(el, selector, internal || el.hasAttribute(DOOP_ATTR.instance))
   const text = ownText(el)
   if (children.length === 0 && text) {
     return { ...base, label: text.length > 60 ? text.slice(0, 57) + '…' : text, detail: '', kind: 'text', children }
@@ -193,11 +194,12 @@ function defaultNode(el: Element, internal: boolean): LayerNode {
   return { ...base, label: drawingName ?? tag, kind: 'box', children }
 }
 
-function layerChildren(el: Element, internal = false): LayerNode[] {
+function layerChildren(el: Element, path: string, internal = false): LayerNode[] {
   const out: LayerNode[] = []
-  for (const child of el.children) {
+  for (const [child, selector] of childPaths(el, path)) {
     /* an imported file's gradients and clips ride in a hidden defs host */
-    if (!HIDDEN_TAGS.has(child.tagName) && !child.hasAttribute(DOOP_ATTR.defs)) out.push(toNode(child, internal))
+    if (HIDDEN_TAGS.has(child.tagName) || child.hasAttribute(DOOP_ATTR.defs)) continue
+    out.push(toNode(child, selector, internal))
   }
   return out
 }
@@ -205,7 +207,8 @@ function layerChildren(el: Element, internal = false): LayerNode[] {
 /** The frame's layer tree: the body's children, in document order. */
 export function buildLayerTree(html: string): LayerNode[] {
   if (!html) return []
-  return layerChildren(readDocument(html).body)
+  const { body } = readDocument(html)
+  return layerChildren(body, elementPath(body))
 }
 
 /* Every view of one frame's layers (the Layers panel, the element panel, the
@@ -289,7 +292,7 @@ function parse(html: string): Document {
 }
 
 function serialize(doc: Document): string {
-  return '<!doctype html>\n' + doc.documentElement.outerHTML
+  return '<!doctype html>\n' + markupOf(doc.documentElement)
 }
 
 /** The element's own markup, for the clipboard. */
@@ -340,6 +343,62 @@ export function clearElementId(html: string, selector: string): string | null {
   if (!el) return null
   el.removeAttribute(DOOP_ATTR.id)
   return serialize(doc)
+}
+
+/** The frame's HTML with the element at `selector` given this `data-doop-id`; null when none is there, or it has one. */
+export function stampElement(html: string, selector: string, id: string): string | null {
+  const doc = parse(html)
+  const el = find(doc, selector)
+  if (!el || el.hasAttribute(DOOP_ATTR.id)) return null
+  el.setAttribute(DOOP_ATTR.id, id)
+  return serialize(doc)
+}
+
+/** Whether both documents have the same body: a selector then names the same element in one as in the other. */
+export function sameBody(a: string, b: string): boolean {
+  return a === b || readDocument(a).body.outerHTML === readDocument(b).body.outerHTML
+}
+
+/** Whether both read as the same document, however each is written: a save is read back in the server's hand. */
+export function sameDocument(a: string, b: string): boolean {
+  return a === b || readDocument(a).documentElement.isEqualNode(readDocument(b).documentElement)
+}
+
+/** Whether both read as the same text, however each is written and whatever marks its layer had (shared/layerMarks.ts). */
+export function sameText(a: string, b: string): boolean {
+  if (a === b) return true
+  const [one, other] = [document.createElement('template'), document.createElement('template')]
+  one.innerHTML = a
+  other.innerHTML = b
+  const [text, layer] = [one.content.firstElementChild, other.content.firstElementChild]
+  if (text && layer) takeMarks(text, layer)
+  return one.content.isEqualNode(other.content)
+}
+
+/** The frame's HTML with the element that carries this `data-doop-id` written as `markup`, its own tag included but for
+ *  the marks of its layer, and what it said `before` and says `after` (shared/elementEdit.ts is the server's side).
+ *  Otherwise why it could not be: no element carries the id, or several do; the markup does not read as that one element
+ *  there. */
+export function rewriteElement(
+  html: string,
+  id: string,
+  markup: string,
+): { html: string; before: string; after: string } | 'gone' | 'malformed' {
+  const doc = parse(html)
+  const [el, another] = doc.querySelectorAll(elementIdSelector(id))
+  if (!el?.parentElement || another) return 'gone'
+  const holder = el.parentElement.cloneNode() as Element
+  holder.innerHTML = markup
+  const written = holder.firstElementChild
+  if (!written || holder.childNodes.length > 1 || written.querySelector(elementIdSelector(id))) return 'malformed'
+  written.setAttribute(DOOP_ATTR.id, id)
+  takeMarks(written, el)
+  const [before, after] = [markupOf(el), markupOf(written)]
+  el.replaceWith(written)
+  const now = serialize(doc)
+  /* a list in a <p> ends the paragraph once the document is read again, and what held the list is left empty */
+  const read = readDocument(now).querySelector(elementIdSelector(id))
+  return read && markupOf(read) === after ? { html: now, before, after } : 'malformed'
 }
 
 /** Store a layer caption without changing its text, alt text, id or styles.

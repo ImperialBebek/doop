@@ -145,6 +145,8 @@ export function dryRunOf(command: CanvasWrite, before: Known): DryRunCommand | u
       }
     case 'edit-frame-html':
       return { ...pick(command, ['type', 'frameId', 'find', 'replace', 'inline']), by: by! } as DryRunCommand
+    case 'edit-element':
+      return { ...pick(command, ['type', 'frameId', 'element', 'html', 'was']), by: by! } as DryRunCommand
     case 'frame-meta':
       return { type: 'frame-meta', frameId: command.frameId, patch: command.patch, by: by! }
     case 'restack-frames':
@@ -191,6 +193,7 @@ export function dryRunOf(command: CanvasWrite, before: Known): DryRunCommand | u
         ...(command.like !== undefined ? { like: command.like } : {}),
         streaming: !!before.streaming,
         elementId: command.elementId,
+        ...(command.ifUpdatedAt !== undefined ? { ifUpdatedAt: command.ifUpdatedAt } : {}),
       }
     case 'stamp-element-ids':
       return {
@@ -220,6 +223,7 @@ export function dryRunOf(command: CanvasWrite, before: Known): DryRunCommand | u
         actor: { name: command.actor.name, kind: command.actor.kind, color: command.actor.color },
         ...(command.start !== undefined ? { start: command.start } : {}),
         ...(command.done !== undefined ? { done: command.done } : {}),
+        ...(command.ifUpdatedAt !== undefined ? { ifUpdatedAt: command.ifUpdatedAt } : {}),
         ...(command.inline ? { inline: command.inline } : {}),
       }
     case 'settle-stream':

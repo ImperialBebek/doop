@@ -46,10 +46,11 @@ function cleanClone(root: HTMLElement): HTMLElement {
   return root
 }
 
-export function serialize(): string {
+/** A copy of the document as it is saved. */
+export function savedDocument(): HTMLElement {
   const root = document.documentElement.cloneNode(true) as HTMLElement
   dropScriptMadeStyles(root)
-  return '<!doctype html>\n' + cleanClone(root).outerHTML
+  return cleanClone(root)
 }
 
 /* A style a design script wrote into the head is what that script makes

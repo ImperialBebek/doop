@@ -6,7 +6,14 @@ import { editorSession } from '../editorSession'
 import { useStore } from '../store'
 import { savedByOthersSince } from '../theirSaves'
 import { isConflict, type Command, type Direction, type Entry } from './entries'
-import { applyExistence, applyLayerName, applyStack, applyUpdate, recreateReplacements } from './frameCommands'
+import {
+  applyElement,
+  applyExistence,
+  applyLayerName,
+  applyStack,
+  applyUpdate,
+  recreateReplacements,
+} from './frameCommands'
 import { applyGuide, applyPageBackground, applyPages } from './pageCommands'
 
 /* A frame a guarded transfer would write over or delete in `direction`,
@@ -199,6 +206,8 @@ export async function apply(e: Entry, direction: Direction, guarded = false): Pr
     case 'stack':
       await applyStack(e, direction)
       return e
+    case 'element':
+      return applyElement(e, direction)
     case 'layer-name':
       return applyLayerName(e, direction)
     case 'update':

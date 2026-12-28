@@ -291,6 +291,43 @@ describe('share link roles', () => {
     })
   })
 
+  it('has agents wait for somebody typing in a frame only while that person may edit it', async () => {
+    const ownerKey = (await (await owner.post('/api/agent-keys', { name: 'owner-agent' })).json()).secret
+    const redesign = (title: string) =>
+      fetch(`${server.base}/api/v1/frames/${frameId}/html`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${ownerKey}`, 'Doop-Agent': 'Designer', 'Content-Type': 'text/html' },
+        body: `<h1>${title}</h1>`,
+      })
+    await setLink('view')
+    const watcher = await Room.join(owner, canvasId)
+    const room = await Room.join(visitor, canvasId)
+    /* what one connection sends is taken in order: the cursor is here, so the typing has been heard */
+    const type = async (x: number) => {
+      room.send({ type: 'typing', frameId })
+      room.send({ type: 'cursor', x, y: 0 })
+      await watcher.waitFor((m) => m.type === 'cursor' && m.x === x)
+    }
+    try {
+      await type(1)
+      expect((await redesign('While a viewer claims to type')).status).toBe(200)
+
+      await setLink('edit')
+      await room.waitFor((m) => m.type === 'role' && m.role === 'edit')
+      await type(2)
+      const refused = await redesign('While an editor types')
+      expect([refused.status, refused.headers.get('retry-after')]).toEqual([503, '1'])
+      expect(await refused.text()).toContain('is typing in this frame, so nothing was written')
+
+      await setLink('view')
+      await room.waitFor((m) => m.type === 'role' && m.role === 'view')
+      expect((await redesign('Once the editor is a viewer again')).status).toBe(200)
+    } finally {
+      watcher.close()
+      room.close()
+    }
+  })
+
   it('lets an editor turn off capture and delete a decision for everyone on that canvas', async () => {
     await setLink('edit')
     const room = await Room.join(owner, canvasId)

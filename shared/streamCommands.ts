@@ -306,6 +306,8 @@ export type StreamCommand =
       actor: StreamWriter
       start?: boolean
       done?: boolean
+      /** written only while the frame is still at this version */
+      ifUpdatedAt?: number
       inline?: Surface
       stream?: CarriedStream | null
     }
@@ -345,6 +347,7 @@ export type StreamCommandOutcome =
       started: boolean
     }
   | { ok: false; missing: true }
+  | { ok: false; conflict: FrameFields }
   | { ok: false; inline: InlineData[]; completes: boolean }
 
 /** Run a stream command over a store, in the order the server's local host runs it
@@ -371,6 +374,8 @@ function appendChunk(
 ): StreamCommandOutcome {
   const before = store.frame(command.frameId)
   if (!before) return { ok: false, missing: true }
+  if (command.ifUpdatedAt !== undefined && before.updatedAt !== command.ifUpdatedAt)
+    return { ok: false, conflict: before }
   /* what the chunk is joined to is derived from: the frame rendered whole */
   const prior = store.frameHtml(command.frameId) ?? ''
   /* read once: the guard and the chunk both work from it */
@@ -547,6 +552,8 @@ export function checkStreamCommand(command: unknown): asserts command is StreamC
     for (const flag of ['start', 'done'] as const)
       if (command[flag] !== undefined && typeof command[flag] !== 'boolean')
         throw new InvalidCommandError(`${flag} is not a boolean`)
+    if (command.ifUpdatedAt !== undefined && !Number.isFinite(command.ifUpdatedAt))
+      throw new InvalidCommandError('ifUpdatedAt is not a finite number')
     if (command.inline !== undefined && !SURFACES.includes(command.inline))
       throw new InvalidCommandError('unknown surface')
     return

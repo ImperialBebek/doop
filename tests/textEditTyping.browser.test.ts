@@ -30,15 +30,16 @@ describe.skipIf(!findBrowserPath())('typing into text opened by a double-click',
     await page.setViewport({ width: 1400, height: 900 })
     await page.evaluateOnNewDocument(() => {
       if (window !== window.top) return
+      /* what a frame says down its port is held while the body says so, and then heard in its order */
       window.MessageChannel = class extends MessageChannel {
         constructor() {
           super()
           this.port1.addEventListener('message', (event) => {
-            if (event.data?.event !== 'settled' || !document.body?.dataset.holdSettle) return
+            if (!document.body?.dataset.holdPort) return
             event.stopImmediatePropagation()
-            document.body.dataset.settling = 'true'
+            document.body.dataset.held += ` ${event.data.event}`
             window.addEventListener(
-              'release-settle',
+              'release-port',
               () => this.port1.dispatchEvent(new MessageEvent('message', { data: event.data })),
               { once: true },
             )
@@ -123,24 +124,26 @@ describe.skipIf(!findBrowserPath())('typing into text opened by a double-click',
     },
   )
 
-  it.each(['Escape', 'peer lock'])('waits for the final edit on %s before posting another document', async (exit) => {
+  it.each(['Escape', 'peer lock'])('shows no other document without the final edit on %s', async (exit) => {
     const doc = await doubleClickAndType('Card', 'Edit me', await textPoint('Card', 70, 62), 'typed')
     await page.evaluate(() => {
-      document.body.dataset.holdSettle = 'true'
+      document.body.dataset.holdPort = 'true'
     })
     if (exit === 'Escape') await page.keyboard.press('Escape')
     else await page.evaluate(() => window.canvasPageHarness.patchFrame('frame', { locked: true }))
-    await page.waitForSelector('body[data-settling]')
-    await page.waitForFunction(() => window.canvasPageHarness.frameHtml('frame').includes('typed'))
-    await page.evaluate(() => window.canvasPageHarness.patchFrame('frame', { html: '<body>Peer edit</body>' }))
-    /* Hold the reply past the former half-second cutoff. */
-    await new Promise((resolve) => setTimeout(resolve, 600))
-    expect(await doc.$eval('#copy', (p) => p.textContent)).toBe('typed')
+    await page.waitForSelector('body[data-held~="edited"][data-held~="settled"]')
     await page.evaluate(() => {
-      delete document.body.dataset.holdSettle
-      window.dispatchEvent(new Event('release-settle'))
+      const { frameHtml, patchFrame } = window.canvasPageHarness
+      patchFrame('frame', { html: frameHtml('frame').replace('</p>', '</p><i>Peer edit</i>') })
     })
-    await shown('Card', 'Peer edit')
+    /* long enough for it to be tried a few times */
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    expect(await doc.$eval('body', (body) => body.textContent)).toBe('typed')
+    await page.evaluate(() => {
+      delete document.body.dataset.holdPort
+      window.dispatchEvent(new Event('release-port'))
+    })
+    await shown('Card', 'typedPeer edit')
   })
 
   it('types over the selected text of a standalone text shape instead of running shortcuts', async () => {

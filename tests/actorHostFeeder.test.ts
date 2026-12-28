@@ -30,10 +30,11 @@ const { store } = await import('../server/canvas/store.ts')
 const persist = await import('../server/db/persist.ts')
 const { canvases } = await import('../server/db/schema.ts')
 const { RowBatch } = await import('../server/db/writes/rowBatch.ts')
-const { runCanvasWrite } = await import('../server/canvas/canvasWrites.ts')
+const { FrameVersionConflict, runCanvasWrite } = await import('../server/canvas/canvasWrites.ts')
 const host = await import('../server/canvas/actor/actorHost.ts')
 import type { Commit, HostActor } from '../server/canvas/actor/actorHost.ts'
 import type { CanvasWrite } from '../server/canvas/canvasWrites.ts'
+import type { Conn } from '../server/realtime/rooms.ts'
 const writers = await import('../server/canvas/actor/actorWriters.ts')
 const { openActorCanvas, readActorFrames, closeActorCanvas, isActorFrame, actorCanvasOf, setActorCanvas } =
   await import('../server/canvas/actor/actorFrames.ts')
@@ -42,6 +43,8 @@ const { runOperation, WorkBudgetError } = await import('../server/canvas/workBud
 const { createComponentFromHtml, deleteComponent } = await import('../server/canvas/components/componentActions.ts')
 const propagation = await import('../server/canvas/frames/propagation.ts')
 const { openTransaction, restOn } = await import('../server/db/writes/journal.ts')
+const { findTypistsThrough } = await import('../server/canvas/frames/frameInUse.ts')
+const { joinConnection, leaveConnection, typistIn } = await import('../server/realtime/rooms.ts')
 const { MAX_PAGES } = await import('../server/canvas/store.ts')
 const { canvasPages } = await import('../shared/pages.ts')
 
@@ -106,6 +109,7 @@ beforeEach(() => {
     (_canvasId: string, message: { type: string; rerender?: boolean }) => void sent.push(message),
     () => {},
   )
+  findTypistsThrough(typistIn)
   const canvas = store.createCanvas(`feeder ${Math.random()}`, 'ada')
   canvasId = canvas.id
   frameIds = ['One', 'Two'].map(
@@ -346,6 +350,28 @@ describe('the feeder of an actor canvas', () => {
     ).rejects.toMatchObject({ code: 'not_saved' })
     await other.refuse()
     await written
+    expect(played.run).not.toHaveBeenCalled()
+  })
+
+  it('does not send a redesign of a frame somebody has begun to type in while it waited', async () => {
+    const [one] = frameIds
+    const agent: Actor = { name: 'Vega', kind: 'agent', color: '#111111' }
+    const other = changeOnItsWay(canvasId)
+    const redesign = {
+      type: 'write-frame',
+      frameId: one!,
+      patch: { html: '<h1>New</h1>' },
+      replace: true,
+      actor: agent,
+    }
+    const written = expect(
+      runOperation('a redesign', canvasId, () => runCanvasWrite(canvasId, redesign as CanvasWrite)),
+    ).rejects.toMatchObject({ name: 'FrameInUseError' })
+    const typist = { ws: {}, canvasId, presence: { name: 'Ada' }, typing: { frameId: one!, at: Date.now() } } as Conn
+    joinConnection(typist)
+    await other.take()
+    await written
+    leaveConnection(typist.ws)
     expect(played.run).not.toHaveBeenCalled()
   })
 
@@ -1013,6 +1039,48 @@ describe('the feeder, as reviewed', () => {
     ).rejects.toThrow(/refused the write \(request\)/)
     expect(played.run).toHaveBeenCalledTimes(1)
     expect(store.getFrame(one!)!.name).toBe(name)
+  })
+
+  describe('a write that lost to another one', () => {
+    /** The actor refuses it: the frame is past the version it names, as of `revision`. */
+    function refusedAt(revision: number) {
+      const frame = store.getFrame(frameIds[0]!)!
+      const refusal = { kind: 'conflict', updatedAt: frame.updatedAt + revision }
+      played.run.mockResolvedValueOnce({ revision, committed: false, answer: { ok: false, revision, refusal } })
+      return runCanvasWrite(canvasId, {
+        type: 'write-frame',
+        frameId: frame.id,
+        patch: { x: 5 },
+        actor: ada,
+        ifUpdatedAt: frame.updatedAt,
+      }).catch((error: unknown) => error)
+    }
+
+    it('is answered with the frame as that one left it, once its commit is in', async () => {
+      host.feederLimits.gapMs = 10_000
+      const lost = refusedAt(11)
+      await vi.waitFor(() => expect(played.run).toHaveBeenCalled())
+      await host.deliver(canvasId, renamed(frameIds[0]!, 'Won', 11))
+      expect(await lost).toBeInstanceOf(FrameVersionConflict)
+      expect(await lost).toMatchObject({ frame: { name: 'Won' } })
+      expect(played.index).not.toHaveBeenCalled()
+    })
+
+    it('has the canvas read again where that commit does not come', async () => {
+      const frame = store.getFrame(frameIds[0]!)!
+      const won = { ...actorFrame(frame.id, '<main><h1>Won</h1></main>'), name: 'Won' }
+      played.index.mockResolvedValue({
+        type: 'frames-index',
+        revision: 11,
+        frames: frameIds.map((id) => ({
+          id,
+          updatedAt: id === frame.id ? won.updatedAt : store.getFrame(id)!.updatedAt,
+          htmlLength: 1,
+        })),
+      })
+      played.renderedFrames.mockResolvedValue(rendered([won], { revision: 11 }))
+      expect(await refusedAt(11)).toMatchObject({ frame: { name: 'Won', html: '<main><h1>Won</h1></main>' } })
+    })
   })
 
   it('takes sign-off as the actor committed it, loaded or not', async () => {

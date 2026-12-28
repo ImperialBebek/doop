@@ -2,11 +2,29 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { Frame, Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/render/screenshot'
 import { fixtureUrl, frameBarrier, pagePerTest } from './browser'
+import type { DocumentStamp } from '../src/frame-runtime/protocol'
 import type { TextFormatCommand } from '../src/lib/richText'
 import type { ElementInfo, StylePatch } from '../src/lib/frameBridge'
 
 type Fixture = {
-  messages: { type: string; reqId?: string; html?: string; state?: Record<string, boolean>; info?: ElementInfo }[]
+  messages: {
+    type: string
+    reqId?: string
+    html?: string
+    /** of a text given an id */
+    id?: string
+    selector?: string
+    /** the document it is about, and how many edits have been sent, with this one */
+    about?: DocumentStamp
+    /** the open text alone, in an edit that changed nothing else */
+    text?: { id: string; html: string; was: string }
+    /** a document that was not shown */
+    outdated?: true
+    /** the open text was closed by a newer document */
+    gone?: true
+    state?: Record<string, boolean>
+    info?: ElementInfo
+  }[]
 }
 
 describe.skipIf(!findBrowserPath())('rich text editing', { timeout: 30_000 }, () => {
@@ -79,6 +97,156 @@ describe.skipIf(!findBrowserPath())('rich text editing', { timeout: 30_000 }, ()
       () => (window as unknown as Fixture).messages.filter((m) => m.type === 'doop:edited').at(-1)!.html!,
     )
   }
+
+  const heard = (type: string) =>
+    page.evaluate((type) => (window as unknown as Fixture).messages.filter((m) => m.type === type), type)
+  /** the next edit the runtime sends after `change` */
+  async function edited(change: () => Promise<unknown>) {
+    const before = (await heard('doop:edited')).length
+    await change()
+    await expect.poll(async () => (await heard('doop:edited')).length).toBeGreaterThan(before)
+    return (await heard('doop:edited'))[before]!
+  }
+
+  it('gives a text an id as it is opened, says where it stands, and sends its edits by themselves', async () => {
+    await render('<main><p id="text" style="margin:0;font:24px Arial">Hello</p><p id="other">After</p></main>')
+    const [named] = await heard('doop:text-named')
+    expect(named).toMatchObject({
+      id: expect.stringMatching(/^[a-z0-9]{6}$/),
+      /* counted from the body: a design may repeat the id #text */
+      selector: 'body:nth-of-type(1) > main:nth-of-type(1) > p:nth-of-type(1)',
+    })
+    const typed = await edited(() => page.keyboard.type('Summer'))
+    const start = `<p id="text" style="margin:0;font:24px Arial" data-doop-id="${named!.id}"`
+    expect(typed.text).toEqual({
+      id: named!.id,
+      html: `${start} data-doop-text="">Summer</p>`,
+      was: `${start}>Hello</p>`,
+    })
+    expect(typed.html).toContain(typed.text!.html)
+    expect((await edited(() => style({ color: 'red' }))).text?.html).toContain('color: red')
+    const elsewhere = await edited(() => ask('doop:style', { selector: '#other', styles: { color: 'blue' } }))
+    expect(elsewhere.text).toBeUndefined()
+    expect(elsewhere.html).toContain('color: blue')
+  })
+
+  it('opens a text by the id it has', async () => {
+    await render('<p id="text" data-doop-id="text01" style="margin:0;font:24px Arial">Hello</p>')
+    expect((await edited(() => page.keyboard.type('Summer'))).text?.id).toBe('text01')
+    expect(await heard('doop:text-named')).toEqual([])
+  })
+
+  it.each([
+    ['is in an instance', '<div data-doop-instance="card"><p id="text">Hello</p></div>'],
+    ['holds an instance', '<div id="text" data-doop-text>Hello <b data-doop-instance="card">you</b></div>'],
+    ['shares its id', '<p id="text" data-doop-id="text01">Hello</p><p data-doop-id="text01">Other</p>'],
+    ['has an id of another kind', '<p id="text" data-doop-id="Hero Title">Hello</p>'],
+  ])('sends the document when the text %s, and gives it no id', async (_what, html) => {
+    await render(html)
+    const typed = await edited(() => page.keyboard.type('Summer'))
+    expect(typed.text).toBeUndefined()
+    expect(typed.html).toContain('Summer')
+    expect(await heard('doop:text-named')).toEqual([])
+  })
+
+  describe('with a newer document while a text is open', () => {
+    const STYLE = 'margin:0;font:24px Arial'
+    const text = (says: string, more = '') => `<p id="text" data-doop-id="text01" style="${STYLE}"${more}>${says}</p>`
+    const ABOVE = '<h1 style="margin:0;height:0">Above</h1>'
+    const design = (says: string) => `${ABOVE}<main>${text(says)}<p id="other">After</p></main>`
+    /** shows a document that holds the edits up to `basis`, and says how the runtime answers */
+    async function show(html: string, basis = 0) {
+      const before = (await heard('doop:html-result')).length
+      await send({ type: 'doop:html', html, basis, reqId: 'newer' })
+      await expect.poll(async () => (await heard('doop:html-result')).length).toBe(before + 1)
+      return (await heard('doop:html-result'))[before]!
+    }
+    async function expectClosed() {
+      await expect.poll(async () => (await heard('doop:active')).at(-1)).toMatchObject({ gone: true })
+      expect(await frame.$('[contenteditable]')).toBeNull()
+      await page.keyboard.type('Lost')
+      expect(await frame.$eval('body', (body) => body.textContent)).not.toContain('Lost')
+    }
+    const bodyOf = (html = '') => /<body>(.*)<\/body>/s.exec(html)?.[1]
+
+    it.each<[string, (text: string) => string]>([
+      ['something put above it', (text) => `${ABOVE}<nav>New</nav><main>${text}<p id="other">After</p></main>`],
+      ['something put beside it', (text) => `${ABOVE}<main><i>New</i>${text}<p id="other">After</p></main>`],
+      ['what was above it gone', (text) => `<main>${text}<p id="other">After</p></main>`],
+      ['what comes after it changed', (text) => `${ABOVE}<main class="new">${text}</main><p>New</p>`],
+      ['another element around it', (text) => `${ABOVE}<section>${text}<p id="other">After</p></section>`],
+    ])('keeps the text and its caret with %s', async (_what, around) => {
+      await render(design('Hello'))
+      await page.keyboard.press('Home')
+      await page.keyboard.type('Oh ')
+      expect(await show(around(text('Hello')))).not.toHaveProperty('outdated')
+      const typed = await edited(() => page.keyboard.type('my '))
+      expect(bodyOf(typed.html)).toBe(around(text('Oh my Hello', ' data-doop-text=""')))
+      expect(typed.text!.was).toBe(text('Hello'))
+    })
+
+    it('goes on from what somebody else has made of the text, once all that was typed is saved', async () => {
+      await render(design('Hello'))
+      const { about } = await edited(() => page.keyboard.type('Summer'))
+      await show(design('Winter<br>s<b>ale</b>'), about!.edits)
+      const typed = await edited(() => page.keyboard.type('time'))
+      expect(typed.text).toMatchObject({
+        html: text('Wintertime<br>s<b>ale</b>', ' data-doop-text=""'),
+        was: text('Winter<br>s<b>ale</b>'),
+      })
+    })
+
+    it.each([
+      ['a letter', 'Hello world', 0, 5],
+      ['a word past a line break', 'Hello<br>big world', 6, 9],
+      ['a word of several parts', 'He<b>ll</b>o wo<i>rld</i>', 6, 11],
+    ])('has the same characters selected in it: %s', async (_what, theirs, from, to) => {
+      await render(design('Hello world'))
+      await select(from, to)
+      await show(design(theirs))
+      expect(await frame.evaluate(() => getSelection()!.toString())).toBe('Hello world'.slice(from, to))
+    })
+
+    it.each([
+      ['is not there', '<main><p id="other">After</p></main>'],
+      ['is there twice', `<main>${text('Summer')}${text('Summer')}</main>`],
+      ['was locked', `<main>${text('Summer', ' data-doop-locked=""')}</main>`],
+    ])('closes a text that %s', async (_what, body) => {
+      await render(design('Hello'))
+      const { about } = await edited(() => page.keyboard.type('Summer'))
+      await show(body, about!.edits)
+      await expectClosed()
+    })
+
+    it('opens a text again that has lost its id, once and only before anything is typed in it', async () => {
+      const unnamed = `<p id="text" style="${STYLE}">Hello</p>`
+      await render(unnamed)
+      await show(unnamed, (await heard('doop:text-named'))[0]!.about!.edits)
+      const [first, second] = await heard('doop:text-named')
+      expect(second!.id).not.toBe(first!.id)
+      expect((await heard('doop:active')).at(-1)).toMatchObject({ hit: { elementId: second!.id } })
+      await show(unnamed, second!.about!.edits)
+      await expectClosed()
+    })
+
+    it('refuses one without an edit made outside the text', async () => {
+      await render(design('Hello'))
+      const { about } = await edited(() => ask('doop:style', { selector: '#other', styles: { color: 'blue' } }))
+      expect(await show(design('Winter'), about!.edits - 1)).toMatchObject({ outdated: true })
+      expect(await frame.$eval('#text', (text) => text.textContent)).toBe('Hello')
+      expect(await frame.$eval('#other', (other) => (other as HTMLElement).style.color)).toBe('blue')
+    })
+  })
+
+  it('sends what was typed last once, as soon as the edit ends', async () => {
+    await render('<p id="text" style="margin:0;font:24px Arial">Hello</p>')
+    await page.keyboard.type('Summer')
+    const typed = await edited(() => send({ type: 'doop:edit', on: false }))
+    expect(typed.text?.html).toContain('>Summer</p>')
+    /* past the pause that saves typing */
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    expect(await heard('doop:edited')).toHaveLength(1)
+  })
 
   it.each([
     ['bold', 'fontWeight', '700'],

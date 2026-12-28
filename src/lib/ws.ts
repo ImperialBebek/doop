@@ -287,6 +287,16 @@ export function loadFramePages(frameIds: readonly string[]): Promise<void> {
   ).finally(() => release?.())
 }
 
+/** Read a frame's HTML again: the copy here is not what the server has. */
+export function rereadFrame(frameId: string) {
+  if (views) return views.invalidate([frameId])
+  const { canvas, setPageStale } = useStore.getState()
+  if (!canvas) return
+  if (actorReadsActive(canvas.id)) return rereadFrames([frameId])
+  const frame = canvas.frames.find(({ id }) => id === frameId)
+  if (frame) setPageStale(framePageId(canvas, frame))
+}
+
 /** Wait until the pages `wanted` names (asked again on every store change)
  *  are all here, asking the room for them meanwhile; an Error from `wanted`
  *  ends the wait with it. */
@@ -348,8 +358,8 @@ function renderRevOf(def: { rev: number; renderRev?: number }): number {
 /** A frame from the room, or from an answer that leaves its HTML out: with its HTML as it always was;
  *  without it, for a browser that reads frames from the canvas's actor, its fields alone, keeping the
  *  HTML held here. */
-export function upsertRoomFrame(frame: WireFrame, own = false) {
-  if (views && frame.html === undefined) return views.roomFrame(frame, own)
+export function upsertRoomFrame(frame: WireFrame, clientId?: string) {
+  if (views && frame.html === undefined) return views.roomFrame(frame, clientId)
   const s = useStore.getState()
   if (!actorReadsActive(s.canvas?.id)) return s.upsertFrame(frame)
   if (frame.html === undefined) return s.upsertFrameMeta(frame)
@@ -507,7 +517,7 @@ function handle(msg: ServerMessage) {
       if (msg.actor.clientId !== me) s.flash(msg.frame.id, msg.actor.color)
       break
     case 'frame:updated':
-      upsertRoomFrame(msg.frame, msg.actor.clientId === editorSession().instanceEditClientId)
+      upsertRoomFrame(msg.frame, msg.actor.clientId)
       /* the server rendered the frame again from a changed component: the actor renders it so */
       if (msg.rerender && msg.frame.html === undefined) rereadFrames([msg.frame.id])
       if (msg.actor.clientId === me || msg.actor.clientId === editorSession().instanceEditClientId) break

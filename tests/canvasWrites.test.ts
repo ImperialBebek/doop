@@ -1011,8 +1011,9 @@ describe('a rejected canvas write inside each kind of operation', () => {
     const frame = actions.createFrame(canvasId, { name: 'Home', html: doc('<p>before</p>') }, user)!
     sent = []
     const fails = refuseNextWrite()
+    const input = { frame_id: frame.id, html: doc('<p>after</p>'), version: String(frame.updatedAt) }
     const result = await execTool(
-      { type: 'tool_use', id: 't1', name: 'set_frame_html', input: { frame_id: frame.id, html: doc('<p>after</p>') } },
+      { type: 'tool_use', id: 't1', name: 'set_frame_html', input },
       canvasId,
       actions.resolveActor({ name: roleName(DEFAULT_ROLE_ID), kind: 'agent' }),
       newRunState(),

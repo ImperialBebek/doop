@@ -2,7 +2,7 @@ import type { ViewMode } from '../../shared/frameViews.ts'
 import type { WebSocket } from 'ws'
 import { store } from '../canvas/store.ts'
 import type { CanvasRole } from '../../shared/canvasRole.ts'
-import type { Presence } from '../../shared/types.ts'
+import type { Frame, Presence } from '../../shared/types.ts'
 import type { SentFrames } from '../canvas/frames/legacyFrames.ts'
 
 export interface Conn {
@@ -15,6 +15,8 @@ export interface Conn {
   role: CanvasRole
   /** may it mark frames approved (never a silent connection) */
   approver: boolean
+  /** the frame a text field is open in, and when its browser last said so (`typing`) */
+  typing?: { frameId: string; at: number }
   /** the newest access re-check that started for it (`recheckConnections`) */
   recheck?: number
   presence: Presence
@@ -62,6 +64,16 @@ const emptyRoom: ReadonlySet<Conn> = new Set()
 
 export function room(canvasId: string): ReadonlySet<Conn> {
   return byCanvas.get(canvasId) ?? emptyRoom
+}
+
+/** How long a text field counts as being typed in after its last sign of it: one left open must not keep agents out. */
+const TYPING_MS = 60_000
+
+/** The name of somebody typing in a frame, if anybody is. */
+export function typistIn({ id, canvasId }: Frame, now = Date.now()): string | undefined {
+  for (const { typing, presence } of room(canvasId))
+    if (typing?.frameId === id && now - typing.at < TYPING_MS) return presence.name
+  return undefined
 }
 
 /** The canvases with a room open: what a notice for many canvases goes to. */

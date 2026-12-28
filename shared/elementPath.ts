@@ -8,19 +8,23 @@
  * (shared/elementId.ts), which is a selector too and is read the same way.
  */
 export function elementPath(el: Element | null): string {
-  const parts: string[] = []
-  for (let at = el; at && at !== at.ownerDocument.documentElement; at = at.parentElement) {
-    if (at.id) {
-      parts.unshift('#' + escapeIdent(at.id))
-      break
-    }
-    let nth = 1
-    for (let s = at.previousElementSibling; s; s = s.previousElementSibling) {
-      if (s.tagName === at.tagName) nth++
-    }
-    parts.unshift(`${at.tagName.toLowerCase()}:nth-of-type(${nth})`)
-  }
-  return parts.join(' > ')
+  return pathOf(el, true)
+}
+
+/** The same counted from the body, whatever ids it passes: a design can use one twice. */
+export function pathFromBody(el: Element | null): string {
+  return pathOf(el, false)
+}
+
+/** An element's children with their paths, made from its own `path`. Asked for one by one, the paths
+ *  of a few thousand elements side by side take seconds. */
+export function childPaths(el: Element, path: string): [child: Element, path: string][] {
+  const seen = new Map<string, number>()
+  return Array.from(el.children, (child) => {
+    const nth = (seen.get(child.tagName) ?? 0) + 1
+    seen.set(child.tagName, nth)
+    return [child, child.id ? idStep(child) : `${path} > ${placeStep(child, nth)}`]
+  })
 }
 
 /** The body's own path, while it has no id. */
@@ -31,6 +35,25 @@ export function lastStep(path: string): string {
   return path.split(' > ').at(-1) ?? path
 }
 
-function escapeIdent(id: string): string {
-  return typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : id
+function pathOf(el: Element | null, byId: boolean): string {
+  const steps: string[] = []
+  for (let at = el; at && at !== at.ownerDocument.documentElement; at = at.parentElement) {
+    if (byId && at.id) {
+      steps.unshift(idStep(at))
+      break
+    }
+    let nth = 1
+    for (let s = at.previousElementSibling; s; s = s.previousElementSibling) {
+      if (s.tagName === at.tagName) nth++
+    }
+    steps.unshift(placeStep(at, nth))
+  }
+  return steps.join(' > ')
+}
+
+const idStep = (el: Element) => '#' + escapeIdent(el.id)
+const placeStep = (el: Element, nth: number) => `${escapeIdent(el.localName)}:nth-of-type(${nth})`
+
+function escapeIdent(name: string): string {
+  return typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(name) : name
 }

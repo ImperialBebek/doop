@@ -51,12 +51,14 @@ page: [INDEX.md](INDEX.md).
   throws afterwards undoes nothing the actor kept; a revision counts as applied once it committed.
   A command is sent once the commits on their way on its canvas are over (`lastCommit`), and refused as not saved when
   what it was built on is undone (`mustHold`): the actor would keep a frame on a page Postgres did not take, out of reach
-  for good. Nothing may wait between that check and the sending.
+  for good. An agent's redesign is refused then, too, when somebody has begun to type in the frame. Nothing may wait
+  between these checks and the sending.
   The actor has the change, so that operation stands, and so does the one that asked for the write, from before it is
   sent (`stand` in [canvas-writes.md](canvas-writes.md)): when Postgres does not take their rows (the activity line, the canvas's own
-  row), the write is answered as done and they are stored later. An element's id (`stamp-element-id`) is only made for a
-  comment or a link, so the operation that asks for it does not stand: a comment whose row is refused is answered as not
-  saved, and sending it again finds the id. A commit that cannot be applied to memory has the
+  row), the write is answered as done and they are stored later. An element's id (`stamp-element-id`) is made for a
+  comment by the way, so the operation that asks for it does not stand: a comment whose row is refused is answered as not
+  saved, and sending it again finds the id. For a link to an element, or a text that somebody opens, the id is all that
+  was asked for, and the route keeps it once it is stored (`keep()`). A commit that cannot be applied to memory has the
   canvas read again from the actor (its activity line, and the version a browser's edit replaced, are lost). Each
   frame goes through the action that files it locally, with `adopted` (`createFrame` with `store.adoptFrame`, `updateFrame`,
   `deleteFrame` without releasing mains, `setFrameApproval`, `adoptAnnotation`), so versions (the replaced HTML from
@@ -142,7 +144,8 @@ page: [INDEX.md](INDEX.md).
   and the server is out of its path. The actor runs the `edit` as the `write-frame` command the app API's save
   runs (`editAsCommand`, the code `run` runs, one transaction), the patch being `shared/actorEdits.ts`'s
   `ACTOR_EDIT_FIELDS` (the raw edit's fields and a rotation, normalised as the route does, null straightening; a page
-  move always goes through the app API, which holds the page list current) and its `ifUpdatedAt` the version check,
+  move always goes through the app API, which holds the page list current) and its `ifUpdatedAt` the version check
+  (settled as the edit first goes out, since opening the socket takes a while, and the same on every try),
   and answers that browser alone (`edited`, the frame as memory holds it, its fields and version alone when the
   edit left the HTML alone, which renders nothing, or when it cannot be read back) or with an error whose `code` it acts on: `conflict` carries the frame as it stands, which
   `api.updateFrame` turns into the app API's 409 (`EditConflict`); anything else (`needs`, a component a workspace
@@ -152,7 +155,7 @@ page: [INDEX.md](INDEX.md).
   Every edit carries one request id from first try to
   last, kept with the commit and its event in `browser_edits` (apart from `write_requests`; 500, a day): an edit
   whose answer was lost (a timeout, a closed socket) is sent again under it on a fresh socket, then through the app
-  API with `requestId`, which on an actor canvas hands it to the actor (`CanvasActor.browserEdit`,
+  API with `requestId` (the app API alone once the page is left, when no socket opens any more), which on an actor canvas hands it to the actor (`CanvasActor.browserEdit`,
   `server/canvas/actor/actorBrowserEdits.ts` `editThroughActor`, before the route's own version check; 10 s in all with one
   retry, else a 503 with `Retry-After`, which the browser sends again after that wait under the same id, three
   tries in all, `sendUnderRequestId` in `src/lib/api.ts`; a 409 carries the frame only whole). A repeat under a kept id is answered `repeated`, so it is never written twice. The `committed-write` of a browser's edit carries

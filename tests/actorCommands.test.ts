@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ComponentDef } from '../shared/components.ts'
 import type { CustomFont } from '../shared/fonts.ts'
 import type { FrameCommandOutcome, FrameFields, FrameHtmlCommand } from '../shared/frameCommands.ts'
@@ -509,6 +509,99 @@ describe.skipIf(!!sqliteUnavailable)('a frame HTML command run by the server and
 
   it('takes the settings the server builds', () => {
     expect(() => checkCommandSettings(dryRunSettingsFor(store.getCanvas(canvas.id)!))).not.toThrow()
+  })
+
+  describe('one element edited', () => {
+    const TITLE = '<h1 data-doop-id="title0">Before</h1>'
+    const around = (title: string) =>
+      page(`<main>${title}<doop-use component="Badge" label="Open"></doop-use><p class='price'>From $10</p></main>`)
+    const edit = (frameId: string, change: { element: string; html: string; was?: string }) =>
+      bothHosts(() => ({ type: 'edit-element', frameId, ...change, by: human.name }), {
+        type: 'edit-element',
+        frameId,
+        ...change,
+        actor: human,
+      })
+
+    beforeEach(async () => {
+      await runCanvasWrite(canvas.id, {
+        type: 'write-frame',
+        frameId: screen,
+        patch: { html: around(TITLE) },
+        actor: human,
+      })
+    })
+
+    it('changes that element and nothing else, supplied with what it names', async () => {
+      const before = frameOf(screen).html
+      const now = '<h1 data-doop-id="title0" style="font-family: &quot;Brand Sans&quot;">After</h1>'
+      const run = await edit(screen, { element: 'title0', html: now })
+      expectSameFrame(run, screen)
+      const { html } = frameOf(screen)
+      expect(html).toContain('data-doop-fonts')
+      const body = (document: string) => document.slice(document.indexOf('<body>'))
+      expect(body(html)).toBe(body(before).replace(TITLE, now))
+    })
+
+    it('leaves the lock and the name that somebody has given it meanwhile', async () => {
+      const marks = ' data-doop-locked="true" data-doop-name="Hero"'
+      const marked = around(TITLE.replace('>Before', `${marks}>Before`))
+      await runCanvasWrite(canvas.id, { type: 'write-frame', frameId: screen, patch: { html: marked }, actor: human })
+      const run = await edit(screen, { element: 'title0', html: TITLE.replace('Before', 'After'), was: TITLE })
+      expectSameFrame(run, screen)
+      expect(frameOf(screen).html).toContain(`<h1 data-doop-id="title0"${marks}>After</h1>`)
+    })
+
+    it('writes nothing for an element that reads as asked, and says it is there', async () => {
+      const version = frameOf(screen).updatedAt
+      const run = await edit(screen, { element: 'title0', html: TITLE, was: '<h1>Long gone</h1>' })
+      expectSameFrame(run, screen)
+      expect(run.actor).toMatchObject({ ok: true, stored: null })
+      expect(run.server).toMatchObject({ ok: true, frame: { id: screen } })
+      expect(frameOf(screen).updatedAt).toBe(version)
+    })
+
+    it.each([
+      ['gone', { element: 'other0', html: '<h1>After</h1>' }],
+      ['changed', { element: 'title0', html: '<h1>After</h1>', was: '<h1>Something else</h1>' }],
+      ['malformed', { element: 'title0', html: '<h1>After</h1><p>and more</p>' }],
+    ])('refuses one that is %s', async (why, change) => {
+      const before = { ...frameOf(screen) }
+      const run = await edit(screen, change)
+      expect(run.actor).toEqual({ ok: false, element: why })
+      expect(run.server).toEqual({ ok: false, element: why })
+      expect(frameOf(screen).html).toBe(before.html)
+      expect(frameOf(screen).updatedAt).toBe(before.updatedAt)
+    })
+
+    it('answers a frame that is not there as any edit does', async () => {
+      const run = await edit('nowhere', { element: 'title0', html: TITLE })
+      expect(run.actor).toEqual({ ok: false, missing: true })
+      expect(run.server).toEqual({ ok: false, missing: true })
+    })
+
+    it('folds a text of a main into its component', async () => {
+      const label = /<b[^>]*badge-label[^>]*>/
+      const named = frameOf(mains).html.replace(label, (tag) => tag.replace('>', ' data-doop-id="label0">'))
+      await runCanvasWrite(canvas.id, { type: 'write-frame', frameId: mains, patch: { html: named }, actor: human })
+      const { rev } = defs().find((def) => def.id === badge.id)!
+      const text = /<b[^>]*data-doop-id="label0"[^>]*>[^<]*<\/b>/.exec(frameOf(mains).html)![0]
+      const run = await edit(mains, { element: 'label0', html: text.replace(/>[^<]*</, '>Brand new<') })
+      expectSameFrame(run, mains)
+      expect(run.saved.map((def) => def.rev)).toEqual([rev + 1])
+      expect(run.saved[0]!.template).toContain('Brand new')
+      expect(run.saved[0]!.template).not.toContain('label0')
+    })
+
+    it.each([
+      ['no element id', { element: 'TITLE!', html: TITLE }],
+      ['no markup', { element: 'title0' }],
+      ['what it was as something else', { element: 'title0', html: TITLE, was: 1 }],
+    ])('is refused with %s', (_what, change) => {
+      expect(() => checkFrameHtmlCommand({ type: 'edit-element', frameId: screen, by: 'Ada', ...change })).toThrow(
+        InvalidCommandError,
+      )
+    })
   })
 
   describe('edit_frame_html', () => {

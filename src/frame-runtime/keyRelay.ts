@@ -16,7 +16,8 @@ import {
   type KeyField,
 } from './channel'
 import { editing } from './textSelection'
-import { dropPendingTextSave, endEditFromFrame, postEdited } from './edit'
+import { endEditFromFrame } from './edit'
+import { flushTextSave } from './save'
 import { protoOn } from './proto'
 import { setTimeout } from './timers'
 
@@ -60,7 +61,7 @@ function relayKey(ev: KeyboardEvent): void {
   const shellChord = newCanvas || (plainMod && /^(Digit[1-9]|Comma)$/.test(String(k.code)))
   /* the shell is about to leave this canvas: text typed in the last
      400ms goes first, down the key's own port so it arrives ahead of it */
-  if (shellChord && editing && apply(readType, ev, []) === 'keydown' && dropPendingTextSave()) postEdited()
+  if (shellChord && editing && apply(readType, ev, []) === 'keydown') flushTextSave()
   if (!shellChord) {
     if (editing) return
     const t = apply(readTarget, ev, []) as EventTarget | null

@@ -3,6 +3,7 @@ import { env } from '../env.ts'
 import { writeServerProperty } from './frames/serverPropertyEdit.ts'
 import { withTokenRestyles } from './components/tokenRestyle.ts'
 import type { Actor, Frame } from '../../shared/types.ts'
+import type { ElementChange } from '../../shared/elementEdit.ts'
 import { newIdSeed } from '../../shared/elementId.ts'
 import type { TokenCommand } from '../../shared/tokenCommands.ts'
 import { carriedFor } from '../../shared/libraryCommands.ts'
@@ -42,7 +43,13 @@ import {
   detachAllInstances,
 } from './components/componentActions.ts'
 import { canvasPages } from '../../shared/pages.ts'
-import { createWithWorker, editWithWorker, saveWithWorker, type SavedFrame } from './frames/frameEdit.ts'
+import {
+  createWithWorker,
+  editWithWorker,
+  elementWithWorker,
+  saveWithWorker,
+  type SavedFrame,
+} from './frames/frameEdit.ts'
 import {
   createFromElementWithWorker,
   createFromHtmlWithWorker,
@@ -57,10 +64,11 @@ import { appendWithWorker, settleWithWorker, type InlineChunk } from './frames/f
 import { inOrder, writesAhead } from './frames/frameChange/order.ts'
 import { onlyInPlace } from './frames/frameChange/place.ts'
 import { frameAssets, INLINE_REFUSAL } from './frames/frameAssets.ts'
+import { refuseOverTyping } from './frames/frameInUse.ts'
 import { WriteRefusedError } from '../lib/writeRefusal.ts'
 import { componentReuseNotes } from './components/reuseNotes.ts'
 import * as propagation from './frames/propagation.ts'
-import type { FrameEdit } from '../../shared/frameCommands.ts'
+import type { ElementRefusal, FrameEdit } from '../../shared/frameCommands.ts'
 import { newInlineData, type Existing, type Surface } from '../../shared/inlineData.ts'
 import { chunkInlineData } from '../../shared/streamCommands.ts'
 import {
@@ -162,6 +170,14 @@ export type EditFrameHtmlCommand = {
   inline: Surface
 }
 
+/** One element of a frame, by its id, given the markup a person typed into it or an undo puts back. It goes into the
+ *  frame as the host holds it, so nothing else in the frame is written over (shared/elementEdit.ts). */
+export type EditElementCommand = ElementChange & {
+  type: 'edit-element'
+  frameId: string
+  actor: Actor
+}
+
 /** Rename, move, resize, turn or (un)lock a frame, or move it to another page
  *  (pageTools.updateFrameMeta, which checks the patch first). */
 export type FrameMetaCommand = {
@@ -226,6 +242,11 @@ export type StampElementIdCommand = {
   by: string
   like?: string
   elementId: string
+  /** The person `by` is, opening this text in their editor to type in it: the room is told it is their own change, and
+   *  no agent has to have seen it (server/canvas/frames/contentVersion.ts). */
+  typist?: Actor
+  /** written only while the frame is still at this version */
+  ifUpdatedAt?: number
 }
 
 /** Several elements of one frame made addressable by id at once, in one annotation write
@@ -263,6 +284,8 @@ export type AppendFrameHtmlCommand = {
   actor: Actor
   start?: boolean
   done?: boolean
+  /** written only while the frame is still at this version */
+  ifUpdatedAt?: number
   inline?: Surface
 }
 
@@ -434,6 +457,7 @@ export type CanvasWrite =
   | CloseStreamCommand
   | WriteFrameCommand
   | EditFrameHtmlCommand
+  | EditElementCommand
   | FrameMetaCommand
   | RestackFramesCommand
   | SetApprovalCommand
@@ -452,6 +476,12 @@ export type EditFrameHtmlResult =
   | { ok: false; problem: Exclude<FrameEdit, { html: string }> }
   | UnbalancedRefusal
   | InlineRefusal
+
+/** What an element edit did: the frame, which reads as asked now, or why nothing was written. */
+export type EditElementResult =
+  | { ok: true; frame: Frame }
+  | { ok: false; missing: true }
+  | { ok: false; element: ElementRefusal }
 
 /** An edit that would leave `<doop-use>` or `<template>` tags unpaired: refused, nothing
  *  written, with what to do instead (componentActions.unbalancedEdit). */
@@ -745,6 +775,10 @@ const local = {
       return themes && { themes, tokens: store.getTokens(canvasId) }
     }),
   'edit-frame-html': (_canvasId, command) => editLocally(command),
+  'edit-element': (_canvasId, command): EditElementResult | Promise<EditElementResult> => {
+    const frame = store.getFrame(command.frameId)
+    return frame ? elementWithWorker(frame, command) : { ok: false, missing: true }
+  },
   'frame-meta': (canvasId, command) => {
     const canvas = store.getCanvas(canvasId)
     if (!canvas) return { ok: false as const, error: 'canvas not found' }
@@ -759,8 +793,11 @@ const local = {
     actions.agentSetFrameApproval(command.frameId, command.status, command.user, command.actor),
   'delete-frame': (_canvasId, command) => actions.deleteFrame(command.frameId, command.actor),
   'restore-version': (_canvasId, command) => restoreWithWorker(command),
-  'stamp-element-id': (_canvasId, command) =>
-    actions.ensureElementId(command.frameId, command.selector, command.by, command.like, command.elementId),
+  'stamp-element-id': (canvasId, command) =>
+    actions.ensureElementId(command.frameId, command.selector, command.by, command.like, command.elementId, {
+      typist: command.typist,
+      overtaken: () => checkCommand(canvasId, command),
+    }),
   'stamp-element-ids': (_canvasId, command) => actions.stampElementIds(command.frameId, command.selectors, command.ids),
   'copy-page': (canvasId, command) => actions.copyPageLocally(canvasId, command.pageId, command.actor),
 } satisfies {
@@ -889,6 +926,7 @@ export function runCanvasWrite<const C extends CanvasWrite>(
 const WRITES_HTML: ReadonlySet<CanvasWrite['type']> = new Set([
   'write-frame',
   'edit-frame-html',
+  'edit-element',
   'append-frame-html',
   'settle-stream',
   'close-stream',
@@ -981,7 +1019,10 @@ function checkComponentFiles(canvasId: string, command: CanvasWrite) {
 }
 
 /** What the caller asserts, checked as the write starts: the frame is on `canvasId`, and still
- *  at `ifUpdatedAt`. A frame that is not there is the handler's to answer, as before. */
+ *  at `ifUpdatedAt`. A frame that is not there is the handler's to answer, as before.
+ *
+ *  Nor is a design replaced while somebody types in it. Opening a text changes nothing in the
+ *  frame, so a document worked out meanwhile still fits it: this is checked again as it lands. */
 function checkCommand(canvasId: string, command: CanvasWrite) {
   checkComponentFiles(canvasId, command)
   if (command.type === 'change-instances') {
@@ -996,8 +1037,14 @@ function checkCommand(canvasId: string, command: CanvasWrite) {
   const frame = store.getFrame(command.frameId)
   if (!frame) return
   if (frame.canvasId !== canvasId) throw new CanvasMismatchError(canvasId, command.frameId)
-  if ('ifUpdatedAt' in command && command.ifUpdatedAt !== undefined && frame.updatedAt !== command.ifUpdatedAt)
-    throw new FrameVersionConflict(frame)
+  refuseOverTyping(command)
+  /* the editor sends a text that has a file in it with its whole document */
+  if (command.type === 'edit-element' && newInlineData(command.html, () => storedHtmlOf(frame)).length)
+    throw new WriteRefusedError(INLINE_REFUSAL)
+  const version = 'ifUpdatedAt' in command ? command.ifUpdatedAt : undefined
+  if (version === undefined || version === frame.updatedAt) return
+  /* a browser reads from the canvas's actor, which can be ahead of the frame here: it checks the version itself */
+  if (version < frame.updatedAt || !isActorCanvas(canvasId)) throw new FrameVersionConflict(frame)
 }
 
 /** The version a person's last save gave each frame. */
@@ -1014,7 +1061,7 @@ function saveBrowserFrame(canvasId: string, frame: Frame, command: WriteFrameCom
     requireFeeder(canvasId, 'a write that waited its turn')
     const version = frame.updatedAt
     if (version !== submitted && version !== lastBrowserSave.get(frame)) throw new FrameVersionConflict(frame)
-    const overtaken = () => {
+    const check = () => {
       if (frame.updatedAt !== version) throw new FrameVersionConflict(frame)
     }
     const assets = command.patch.html
@@ -1027,7 +1074,7 @@ function saveBrowserFrame(canvasId: string, frame: Frame, command: WriteFrameCom
         { ...command, patch },
         (preparedEdit) => {
           if (store.getFrame(frameId) !== frame) return undefined
-          overtaken()
+          check()
           const canvas = store.getCanvas(canvasId)
           if (!canvas || (patch.pageId !== undefined && !canvasPages(canvas).some((page) => page.id === patch.pageId)))
             return undefined
@@ -1035,7 +1082,7 @@ function saveBrowserFrame(canvasId: string, frame: Frame, command: WriteFrameCom
           if (saved) lastBrowserSave.set(frame, saved.updatedAt)
           return saved
         },
-        { overtaken },
+        { check },
       )
     return assets ? assets.save(actor.name, command.uploaderId).then(save) : save()
   })
@@ -1053,7 +1100,7 @@ function saveLocally(canvasId: string, command: WriteFrameCommand): SavedFrame |
     return refused ? { ok: false as const, inline: refused } : save()
   }
   if (!frame) return here()
-  return saveWithWorker(frame, command, save, { here, overtaken: () => checkCommand(canvasId, command) })
+  return saveWithWorker(frame, command, save, { here, check: () => checkCommand(canvasId, command) })
 }
 
 /** The find-and-replace, the inline-data check on its result and the write, in the order the
@@ -1145,9 +1192,11 @@ function heldOf(frame: Frame, surface: Surface): Existing {
 function appendLocally(command: AppendFrameHtmlCommand): AppendFrameHtmlResult | Promise<AppendFrameHtmlResult> {
   const frame = store.getFrame(command.frameId)
   if (!frame) return { ok: false, missing: true }
+  const { canvasId } = frame
   return appendWithWorker(frame, command, {
     here: () => appendInline(command),
     refused: (found) => chunkRefusal(found, command.inline),
+    check: () => checkCommand(canvasId, command),
   })
 }
 

@@ -47,6 +47,14 @@ export const frameScreenshotParameters = z.object({
 
 const pageId = (description: string) => z.string().optional().describe(description)
 
+/** What a call that replaces a frame's whole design says it replaces (server/canvas/frames/frameRewrite.ts). */
+export const replacedVersion = z
+  .string()
+  .optional()
+  .describe(
+    'The `version` you were given with the design you are replacing, when you read the frame or last wrote all of it. Needed once anyone else has worked on the frame. If the design has changed after that version, by your own edit_frame_html too, nothing is written and you are told what changed.',
+  )
+
 const exportScale = (description: string) =>
   z.number().min(MIN_EXPORT_SCALE).max(MAX_EXPORT_SCALE).optional().describe(description)
 
@@ -253,6 +261,7 @@ export const TOOL_SHAPES = {
   set_frame_html: {
     frame_id: z.string(),
     html: z.string(),
+    version: replacedVersion,
     fit_to_content: z.enum(FIT_AXES).optional().describe(FIT_ON.set),
   },
   export_layer: {

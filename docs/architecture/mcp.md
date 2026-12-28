@@ -164,8 +164,8 @@ find-and-replace edits. Agents see a component instance as a short `<doop-use>` 
 | ----------------------- | ---------------------------------------------------------------------- | ---- |
 | `create_frame`          | Makes a frame, usually empty to stream into                            | W    |
 | `append_frame_html`     | Streams a frame a section at a time while viewers watch it build       | W    |
-| `get_frame`             | A frame's summary and HTML                                             | R    |
-| `set_frame_html`        | Replaces the whole document                                            | W    |
+| `get_frame`             | A frame's summary, HTML and version                                    | R    |
+| `set_frame_html`        | Replaces the whole document, at the version the agent has read         | W    |
 | `edit_frame_html`       | Exact find-and-replace that must match once                            | W    |
 | `update_frame`          | Renames, moves, resizes, rotates, locks, or moves it to another page   | W    |
 | `set_frame_approval`    | Marks a frame ready for dev, or back to draft                          | W    |

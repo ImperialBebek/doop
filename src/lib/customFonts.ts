@@ -1,6 +1,8 @@
 import { create } from 'zustand'
 import { api } from './api'
-import type { CustomFont } from '../../shared/fonts'
+import { withFontFaces, type CustomFont } from '../../shared/fonts'
+import { withWebFontLinks } from '../../shared/webFonts'
+import { composeFrame, frameSource } from './frameCompose'
 
 /** The font library of the canvas being edited (its workspace's, or its
  *  owner's), which the Design panel offers and the frame save path reads to
@@ -29,6 +31,14 @@ export function loadCanvasFonts(canvasId: string): void {
   )
 }
 
-export function canvasFonts(): CustomFont[] {
+function canvasFonts(): CustomFont[] {
   return useCanvasFonts.getState().fonts
+}
+
+/** A frame's source with the `@font-face` rules and stylesheet links of the fonts it uses. */
+export function withUsedFonts(source: string): string {
+  const library = canvasFonts()
+  /* the scan reads the composed document, so a family named through a font token or a component's rules is seen; only
+     the faces stay in the source */
+  return frameSource(withWebFontLinks(withFontFaces(composeFrame(source), library), library))
 }

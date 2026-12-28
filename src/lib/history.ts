@@ -5,7 +5,7 @@ import { stackOf, type StackWrite } from '../../shared/frameStack'
 import { samePages } from '../../shared/pages'
 import { relinkHistory } from './history/frameCommands'
 import type { CanvasGuide, CanvasPageInfo, Frame, WireFrame } from '../../shared/types'
-import type { Entry, Patch, Recreation, Snapshot, Direction } from './history/entries'
+import type { Command, Entry, Patch, Recreation, Snapshot, Direction } from './history/entries'
 import { apply, PrerequisiteFailed, recreateFailed, recreates } from './history/replay'
 import { t } from './i18n'
 import { api } from './api'
@@ -13,6 +13,7 @@ import { relinkCopies } from './copiedFrames'
 import { settleFrames } from './frameBridge'
 import { useStore } from './store'
 import { frameHtmlReady } from './pages'
+import { endOpenTextEdit } from './textToolTarget'
 import { loadFramePages } from './ws'
 import { posthog } from './posthog'
 
@@ -89,6 +90,33 @@ export function recordUpdate(frameId: string, before: Patch, after: Patch, discr
   }
   push(entry)
   return entry
+}
+
+/** One element's markup changed (a text that is typed in). Typing that goes on where it stopped is one step. */
+export function recordElement(change: Omit<Command<'element'>, 'type' | 'at' | 'discrete'>, discrete: boolean) {
+  const { undo, redo } = editorSession().history
+  const top = undo.at(-1)
+  if (
+    top?.type === 'element' &&
+    !discrete &&
+    !top.discrete &&
+    top.frameId === change.frameId &&
+    top.elementId === change.elementId &&
+    top.after === change.before &&
+    Date.now() - top.at < COALESCE_MS
+  ) {
+    top.after = change.after
+    top.at = Date.now()
+    redo.length = 0
+  } else push({ type: 'element', ...change, at: Date.now(), discrete })
+}
+
+/** Forget the steps of an element whose last ones were not saved. */
+export function dropElementSteps(frameId: string, elementId: string) {
+  const { history } = editorSession()
+  const others = (e: Entry) => e.type !== 'element' || e.frameId !== frameId || e.elementId !== elementId
+  history.undo = history.undo.filter(others)
+  history.redo = history.redo.filter(others)
 }
 
 export function recordLayerName(
@@ -518,6 +546,8 @@ async function step(direction: Direction) {
     const from = direction === 'undo' ? history.undo : history.redo
     entry = from.pop()
     if (!entry) return
+    /* what is typed in an open text is saved, and part of what is undone; a layer's name is not in the text */
+    if (entry.type !== 'layer-name') endOpenTextEdit()
     pending = recreations(entry, direction)
     const applied = await apply(entry, direction)
     if (applied && !session.disposed && pending.length) await relinkRecreations(pending)

@@ -3,7 +3,7 @@ import { designRect } from './bleed'
 import { patchStyle } from './inlineStyle'
 import { isLocked, styleTarget } from './dom'
 import { elementGeometry } from './geometry'
-import { dropPendingTextSave, postEdited } from './edit'
+import { flushTextSave, inOpenText, postEdited, saveTextSoon } from './save'
 import { holdStill, releaseStill } from './sheets'
 import {
   clearTextRuns,
@@ -50,6 +50,7 @@ export interface StyleEdit extends TextRunEdit {
   range?: boolean
 }
 
+const STYLE_SETTLE_MS = 250
 let styleTimer: number | null = null
 export let styleEdit: StyleEdit | null = null
 let panelSelection: string[] | null = null
@@ -61,17 +62,23 @@ function activeStyleEdits(): StyleEdit[] {
 }
 
 /* a slider fires many of these a second: one save once it settles */
-function scheduleStyleSave(): void {
+function scheduleStyleSave(el: Element): void {
+  if (inOpenText(el)) return saveTextSoon(STYLE_SETTLE_MS)
   if (styleTimer) clearTimeout(styleTimer)
   styleTimer = setTimeout(() => {
     styleTimer = null
     postEdited()
-  }, 250)
+  }, STYLE_SETTLE_MS)
 }
 
-/** whether a style save is still waiting to go */
+/** whether a style change here is in no document sent yet: its save waits, or it is being dragged in the open text,
+ *  which stays as it is when a newer document is shown */
 export function styleSavePending(): boolean {
-  return styleTimer !== null
+  const inText = ({ selector }: StyleEdit) => {
+    const el = styleTarget(selector)
+    return !!el && inOpenText(el)
+  }
+  return styleTimer !== null || activeStyleEdits().some(inText)
 }
 
 /** a style save still waiting goes now: before an undo, or another action */
@@ -202,7 +209,7 @@ export function beginStyleEdit(selector: unknown, followers: unknown): boolean {
   // a save landing mid-gesture would carry the preview, which a cancel
   // then has nothing to replace.
   flushStyleSave()
-  if (dropPendingTextSave()) postEdited()
+  flushTextSave()
   styleEdit = newStyleEdit(selector, el)
   styleEdit.followers = gestureFollowers(el, followers)
   holdStill()
@@ -222,19 +229,19 @@ export function endStyleEdit(selector: unknown, cancel: boolean): boolean {
   panelEdits.clear()
   styleEdit = null
   try {
-    let changed = false
+    const changed: Element[] = []
     for (const edit of edits) {
-      if (finishStyleEdit(edit, styleTarget(edit.selector), cancel)) changed = true
+      const el = styleTarget(edit.selector)
+      if (el && finishStyleEdit(edit, el, cancel)) changed.push(el, ...edit.followers.map((follower) => follower.el))
     }
-    if (changed) postEdited(true)
+    if (changed.length) postEdited(true, changed.every(inOpenText))
     return true
   } finally {
     releaseStill()
   }
 }
 
-function finishStyleEdit(edit: StyleEdit, el: HTMLElement | null, cancel: boolean): boolean {
-  if (!el) return false
+function finishStyleEdit(edit: StyleEdit, el: HTMLElement, cancel: boolean): boolean {
   if (cancel) {
     restoreTextRuns(edit)
     edit.followers.forEach((follower) => {
@@ -316,7 +323,7 @@ function applyStyleNow(selector: unknown, styles: StylePatch, uniformText?: bool
     paintShapes(vector.shapes, vector.paint)
     styles = vector.rest
     if (!Object.keys(styles).length) {
-      if (!gesture) scheduleStyleSave()
+      if (!gesture) scheduleStyleSave(el)
       return true
     }
   }
@@ -339,7 +346,7 @@ function applyStyleNow(selector: unknown, styles: StylePatch, uniformText?: bool
       noteRuns(previewTextRange(el, styles))
     } else {
       styleTextRange(el, styles)
-      scheduleStyleSave()
+      scheduleStyleSave(el)
     }
     postTextState()
     return true
@@ -354,6 +361,6 @@ function applyStyleNow(selector: unknown, styles: StylePatch, uniformText?: bool
   }
   patchStyle(el, styles)
   if (!el.getAttribute('style')) el.removeAttribute('style')
-  scheduleStyleSave()
+  scheduleStyleSave(el)
   return true
 }

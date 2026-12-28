@@ -40,7 +40,7 @@ beforeEach(async () => {
   frameId = actions.createFrame(canvasId, { name: 'Home', width: 390, height: 844, html: BEFORE }, person())!.id
   /* the agent's redesign, at another size: what it replaced is filed */
   const redesign = await execTool(
-    call('set_frame_html', { frame_id: frameId, html: AFTER }),
+    call('set_frame_html', { frame_id: frameId, html: AFTER, version: String(store.getFrame(frameId)!.updatedAt) }),
     canvasId,
     agent(),
     newRunState(),
