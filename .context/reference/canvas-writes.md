@@ -75,6 +75,10 @@ page: [INDEX.md](INDEX.md).
     does not count and needs no call (the pictures in a frame it saves, a token renewed, a task charged): nobody sees
     that when the rest is undone, and to be told "done" would lose the rest unheard. An operation that was undone already
     writes nothing at once (`onWrite` in `server/db/writes/lifecycle.ts`).
+  - What is stored at once is told at once, `detached` from the operation (a workspace's sharing, statuses or agents, a
+    canvas that moved: `startAccessChecks` in `server/realtime/access.ts`). With `afterCommit`, or a room message sent
+    as part of the operation, open tabs would not hear of it when the operation fails later. Nothing that can fail goes
+    between the write and telling of it.
   - What is stored elsewhere stands: a page copy, a guarded property edit, a write on an actor, a card, a canvas's
     deletion. The operation calls `stand()` before it sends it, which refuses one that was undone already, and is not
     undone for its own rows either: the ones Postgres does not take are kept and stored later (`owe`), without the ones

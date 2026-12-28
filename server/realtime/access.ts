@@ -2,6 +2,7 @@ import { store } from '../canvas/store.ts'
 import * as actions from '../canvas/actions.ts'
 import { connectionsAccess } from '../workspaces/access.ts'
 import { forgetPeopleAccess, readActorRevocations } from '../workspaces/accessReads.ts'
+import { detached } from '../db/writes/journal.ts'
 import { roleAllows } from '../../shared/canvasRole.ts'
 import * as workspaces from '../workspaces/workspaces.ts'
 import { tellMembers } from '../workspaces/workspaceMembers.ts'
@@ -135,14 +136,17 @@ export function sharingClosed(canvasId: string): Promise<void> {
   return refreshRoomRoles(canvasId)
 }
 
+/** Connects the rooms to the changes that decide what they show. Its listeners hear of a change once
+ *  it is stored, and tell it at once, `detached` from the operation that stored it: a message sent as
+ *  part of that one is dropped when it fails later. */
 export function startAccessChecks(): void {
   resumeActorRevocations()
   /* a canvas's owner, link, workspace, folder or invites changed (server/canvas/store.ts): its room is
      decided again, and only then hears its new team, so a connection that lost access never does */
   store.onAccessChanged((canvasId, teamChanged) => {
-    refreshRoomRoles(canvasId)
-      .then(() => (teamChanged ? actions.announceTeam(canvasId) : undefined))
-      .catch((error: unknown) => console.error('[access] a room could not be told its new team', canvasId, error))
+    detached(() =>
+      refreshRoomRoles(canvasId).then(() => (teamChanged ? actions.announceTeam(canvasId) : undefined)),
+    ).catch((error: unknown) => console.error('[access] a room could not be told its new team', canvasId, error))
   })
 
   setInterval(
@@ -152,9 +156,9 @@ export function startAccessChecks(): void {
 
   workspaces.onCanvasSharingClosed(sharingClosed)
   workspaces.onFrameStatusesChanged((workspaceId) => {
-    actions
-      .broadcastFrameStatuses(workspaceId)
-      .catch((error: unknown) => console.error('[access] open canvases could not be told', workspaceId, error))
+    detached(() => actions.broadcastFrameStatuses(workspaceId)).catch((error: unknown) =>
+      console.error('[access] open canvases could not be told', workspaceId, error),
+    )
   })
 
   /* Who may see what inside a workspace changed (a folder's sharing, a group, a

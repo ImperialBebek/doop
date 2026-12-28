@@ -2,6 +2,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { WebSocket } from 'ws'
 import * as actions from '../server/canvas/actions.ts'
 import { store } from '../server/canvas/store.ts'
+import { transaction } from '../server/db/writes/journal.ts'
+import { startAccessChecks } from '../server/realtime/access.ts'
 import { broadcast } from '../server/realtime/broadcast.ts'
 import { joinRoom } from '../server/realtime/join.ts'
 import { connectionFor, leaveConnection } from '../server/realtime/rooms.ts'
@@ -10,7 +12,9 @@ import type { ServerMessage } from '../shared/types.ts'
 vi.mock('../server/workspaces/access.ts', () => ({
   canvasRole: async () => 'view',
   canvasAccessFor: async () => ({ role: 'view', approver: false }),
+  connectionsAccess: async (people: unknown[]) => people.map(() => ({ role: 'view', approver: false })),
 }))
+vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts'))
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 afterEach(() => vi.restoreAllMocks())
@@ -70,4 +74,22 @@ it('closes a join whose canvas cannot be read, so the browser retries instead of
   await join()
   expect(closed()).toBe(1011)
   expect(messages).toEqual([])
+})
+
+it('tells a room its new team although the operation that stored the change fails later', async () => {
+  const { canvasId, ws, join, messages } = visitor()
+  const types = () => messages.map((message) => message.type)
+  actions.wire(broadcast, () => {})
+  startAccessChecks()
+  await join()
+  const operation = transaction(async () => {
+    store.detachWorkspace([canvasId])
+    /* the room is decided again, and then hears its team, while the operation is still at work */
+    await vi.waitFor(() => expect(types()).toContain('role'))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    throw new Error('failed later')
+  })
+  await expect(operation).rejects.toThrow('failed later')
+  await vi.waitFor(() => expect(types()).toContain('team'))
+  ws.close()
 })

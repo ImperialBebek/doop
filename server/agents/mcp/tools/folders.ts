@@ -6,7 +6,6 @@ import { copyHome, moveCanvasWorkspace } from '../../../canvas/canvasPlacement.t
 import * as actions from '../../../canvas/actions.ts'
 import { countFolderCanvases } from '../../../canvas/canvasRows.ts'
 import * as folders from '../../../workspaces/folders.ts'
-import { afterCommit, checkpoint } from '../../../db/writes/journal.ts'
 import { store } from '../../../canvas/store.ts'
 import * as workspaces from '../../../workspaces/workspaces.ts'
 import { isWorkspaceMember, tellMembers } from '../../../workspaces/workspaceMembers.ts'
@@ -81,8 +80,6 @@ export function registerFolderTools(server: McpServer, ctx: ToolContext): void {
       }
       const folder = await folders.createFolder(ws.id, name, parent?.id ?? null, ownerId)
       if (folder === 'too_deep') return err(`folders go ${MAX_FOLDER_DEPTH} levels deep at most`)
-      /* the new folder is stored before this account's access to it is read */
-      await checkpoint()
       return text(await listed(folder))
     },
   )
@@ -227,7 +224,7 @@ export function registerFolderTools(server: McpServer, ctx: ToolContext): void {
             : "this account cannot add canvases to the workspace's top level",
         )
       if (!(await store.setFolder(canvas.id, folder?.id))) return err('the canvas could not be moved')
-      afterCommit(() => void tellMembers(workspaceId))
+      void tellMembers(workspaceId)
       return moved()
     },
   )

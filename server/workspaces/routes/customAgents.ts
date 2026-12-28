@@ -13,6 +13,7 @@ import {
   updateCustomAgent,
 } from '../customAgents.ts'
 import { broadcastCustomAgents } from '../../canvas/actions.ts'
+import { detached } from '../../db/writes/journal.ts'
 import { captureFeature } from '../../ops/featureEvents.ts'
 
 /** /api/agents: the custom agents Settings and Workspace manage, and under
@@ -23,8 +24,9 @@ import { captureFeature } from '../../ops/featureEvents.ts'
 export const customAgentsRouter = Router()
 const on = routesOn(customAgentsRouter, '/api/agents')
 
+/** At once: the change is stored already, whatever becomes of the request. */
 function announce(scope: AgentScope, userId: string) {
-  broadcastCustomAgents('workspaceId' in scope ? scope : { ownerId: userId })
+  detached(() => broadcastCustomAgents('workspaceId' in scope ? scope : { ownerId: userId }))
 }
 
 on('GET /api/agents', library, ({ scope, user }) => listCustomAgents(scope, user.id))

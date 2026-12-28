@@ -8,7 +8,7 @@ import { db } from '../db/index.ts'
 import * as t from '../db/schema.ts'
 import * as authSchema from '../db/authSchema.ts'
 import { store } from '../canvas/store.ts'
-import { afterCommit, checkpoint, keep } from '../db/writes/journal.ts'
+import { keep } from '../db/writes/journal.ts'
 import { revokeActorAccess } from '../canvas/actor/actorFrames.ts'
 import * as billing from './billing.ts'
 import * as workspaceBilling from './workspaceBilling.ts'
@@ -29,7 +29,7 @@ import { dropWorkspaceAgents } from './customAgents.ts'
 import { dropWorkspaceSkills } from './skills.ts'
 import { notifyUsers } from '../http/userEvents.ts'
 import * as folders from './folders.ts'
-import { accessWrite, forgetPeopleAccess, pendingActorRevoke, workspaceCanvasIds } from './accessReads.ts'
+import { accessWrite, forgetPeopleAccess, pendingActorRevoke } from './accessReads.ts'
 import { mustSave, NotSaved } from '../db/writes/notSaved.ts'
 import { countWorkspaceCanvases } from '../canvas/canvasRows.ts'
 import { avatarUrl } from '../../shared/avatar.ts'
@@ -264,9 +264,7 @@ export function onFrameStatusesChanged(listener: (workspaceId: string) => void) 
  *  their category (shared/frameStatuses.ts), so nothing is rewritten. */
 async function setFrameStatuses(id: string, frameStatuses: FrameStatus[] | null): Promise<void> {
   await storeSettings(id, { frameStatuses })
-  afterCommit(() => statusesChanged(id))
-  /* stored already: open canvases hear of it, whatever becomes of the rest of the request */
-  await checkpoint()
+  statusesChanged(id)
 }
 
 /* Who hears that a canvas went private without a request on that canvas: the
@@ -296,23 +294,22 @@ async function setLinkSharing(id: string, linkSharing: LinkSharingPolicy): Promi
      by hand included), in the same transaction, so allowing sharing again re-opens nothing by itself.
      A listing waits for this policy (`persist.writeCanvasListing` reads it under a share lock) and no
      content save writes one, so nothing queued can list a canvas here again */
-  const stored = await accessWrite(
+  const canvases = await accessWrite(
     db.transaction(async (tx) => {
       await tx.update(t.workspaces).set({ linkSharing, updatedAt: Date.now() }).where(eq(t.workspaces.id, id))
-      if (linkSharing === 'allowed') return []
-      return tx.update(t.canvases).set(PRIVATE).where(sharedOrListedIn(id)).returning({ id: t.canvases.id })
+      if (linkSharing === 'allowed') return undefined
+      const ids = { id: t.canvases.id }
+      const closed = await tx.update(t.canvases).set(PRIVATE).where(sharedOrListedIn(id)).returning(ids)
+      const all = await tx.select(ids).from(t.canvases).where(eq(t.canvases.workspaceId, id))
+      return { closed, all }
     }),
   )
-  if (linkSharing === 'allowed') return
+  if (!canvases) return
   /* the server's copies of every canvas of it follow, a row made private by hand included */
-  const held = store.closePublicSharing(await workspaceCanvasIds(id))
-  const closed = [...new Set([...stored.map((row) => row.id), ...held])]
-  afterCommit(() => {
-    for (const canvasId of closed) sharingClosed(canvasId)
-    revokeActorAccess(...closed)
-  })
-  /* stored already: its visitors go, whatever becomes of the rest of the request */
-  await checkpoint()
+  const held = store.closePublicSharing(canvases.all.map((row) => row.id))
+  const closed = [...new Set([...canvases.closed.map((row) => row.id), ...held])]
+  for (const canvasId of closed) sharingClosed(canvasId)
+  revokeActorAccess(...closed)
 }
 
 /** Keep approval to approvers, or give it back to everyone who can edit. Open

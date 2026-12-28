@@ -5,7 +5,6 @@ import * as authSchema from '../../db/authSchema.ts'
 import { countFolderCanvases } from '../../canvas/canvasRows.ts'
 import * as folders from '../folders.ts'
 import { canManageFolder, folderAccess, folderRoleFor } from '../access.ts'
-import { checkpoint } from '../../db/writes/journal.ts'
 import { provided, Refusal, refuse, routesOn, type Gate, type SessionUser } from '../../http/apiRoute.ts'
 import { workspace, type WorkspaceRecord } from '../workspaces.ts'
 import { isWorkspaceMember, roleAtLeast } from '../workspaceMembers.ts'
@@ -151,8 +150,6 @@ on('POST /api/workspaces/:id/folders', workspace(), async ({ workspace: ws, user
   }
   const folder = await folders.createFolder(ws.id, name, parentId, user.id)
   if (folder === 'too_deep') return refuse(400, `folders go ${MAX_FOLDER_DEPTH} levels deep at most`)
-  /* the new folder is stored before the viewer's access to it is read */
-  await checkpoint()
   return summaryOf(folder, await folderAccess(user.id), 0) ?? folderNotFound
 })
 

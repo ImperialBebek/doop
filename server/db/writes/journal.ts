@@ -410,7 +410,8 @@ export function checkpoint(): Promise<void> | undefined {
 }
 
 /** Run `work` with no transaction around it, whatever it was started from: a queue's tick
- *  scheduled inside a request must not join that request. */
+ *  scheduled inside a request must not join that request. Nor may what tells of a change that is
+ *  stored already: queued with the request (`afterCommit`), it is dropped when that fails later. */
 export function detached<T>(work: () => T): T {
   return scope.run(undefined, work)
 }

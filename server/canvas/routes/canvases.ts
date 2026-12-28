@@ -24,7 +24,6 @@ import { publishableFrames } from './community.ts'
 import * as workspaces from '../../workspaces/workspaces.ts'
 import { isWorkspaceMember, tellMembers } from '../../workspaces/workspaceMembers.ts'
 import * as folders from '../../workspaces/folders.ts'
-import { afterCommit } from '../../db/writes/journal.ts'
 import { db } from '../../db/index.ts'
 import * as authSchema from '../../db/authSchema.ts'
 import * as persist from '../../db/persist.ts'
@@ -257,7 +256,7 @@ export function mountCanvasRoutes(app: express.Express): void {
       return refuse(403, 'only the canvas owner or a workspace admin can move it')
     if (!(await mayFileIn(user.id, workspaceId, target))) return refuse(403, 'you cannot add canvases to that folder')
     await store.setFolder(canvas.id, target)
-    afterCommit(() => void tellMembers(workspaceId))
+    void tellMembers(workspaceId)
     return { ok: true }
   })
 
