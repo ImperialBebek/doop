@@ -5,7 +5,7 @@ export interface ActorTypes {
 interface $CanvasActorContract {
     Metadata: SocketMetadata
     Incoming: FrameCommand
-    Outgoing: FramesIndex | FramesRead | EditError | EditAnswer
+    Outgoing: FramesIndex | FramesRead | ViewsRead | EditError | EditAnswer
     State: {
         committed: FramesEvent | null
     }
@@ -300,6 +300,24 @@ type ActorToken = {
     updatedAt: number
     token: Json
 }
+type ActorView =
+    | {
+          frameId: string
+          kind: "missing" | "unavailable" | "too-large"
+      }
+    | {
+          frameId: string
+          updatedAt: number
+          kind: "source"
+          source: string
+          digest: string
+      }
+    | {
+          frameId: string
+          updatedAt: number
+          kind: "expanded"
+          html: string
+      }
 type Attribution = {
     name: string
     kind: "user" | "agent"
@@ -1302,6 +1320,12 @@ type FrameCommand =
           ids: string[]
       }
     | {
+          type: "views"
+          readId: string
+          ids: string[]
+          whole?: true
+      }
+    | {
           type: "edit"
           frameId: string
           patch: ActorEditPatch
@@ -1441,6 +1465,13 @@ type SocketMetadata = {
     by: Attribution
     readOnly: boolean
     accessVersion: number
+}
+type ViewsRead = {
+    type: "views-read"
+    readId: string
+    views: ActorView[]
+    /** the read failed: nothing was answered */
+    error?: string
 }
 type WriteRefusal = {
     kind: "request"

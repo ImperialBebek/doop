@@ -21,7 +21,8 @@ import {
 import { mappedBrowserSource } from '../server/canvas/frames/browserSource.ts'
 import { sentWhole } from '../server/canvas/frames/frameViews.ts'
 import prepare from '../server/canvas/frames/pageFrameWorker.ts'
-import { packWithDigest, viewDigest } from '../server/canvas/frames/viewDigest.ts'
+import { packWithDigest } from '../server/canvas/frames/viewDigest.ts'
+import { viewDigest } from '../shared/viewDigest.ts'
 import { currentFrameMap, frameMapOf, keepFrameMap, standingMap } from '../server/canvas/frames/frameMaps.ts'
 import { onOperation } from '../server/canvas/workBudget.ts'
 

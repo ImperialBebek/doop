@@ -167,3 +167,17 @@ export const propertyHistory = sqliteTable('property_history', {
   updatedBy: text().notNull(),
   event: text().notNull(),
 })
+
+/** What a frame's source renders to, as a hash, and what that was worked out from (actors/actorViews.ts): a browser
+ *  checks its own rendering against it. Only ever a saving, and never the word on a frame: a row whose source or
+ *  components are not the ones held is worked out again. */
+export const frameDigests = sqliteTable('frame_digests', {
+  frameId: text().primaryKey(),
+  /** a hash of the frame's stored HTML */
+  source: text().notNull(),
+  /** the components it was rendered from, each with its version, as JSON */
+  components: text().notNull(),
+  digest: text().notNull(),
+  /** the length of the rendered HTML */
+  chars: integer().notNull(),
+})

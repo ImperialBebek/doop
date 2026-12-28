@@ -33,13 +33,16 @@ import {
   insertFrameRow,
   writeCanvasSetting,
   writeComponent,
+  writeFrameDigest,
   writeRevisions,
   writeTokenRow,
+  type FrameDigestRow,
   type SqlDatabase,
 } from './actor-db/rows.ts'
 import { ActorDefinitions } from './actorDefinitions.ts'
 import { ActorCommandStore, checkCommandSettings, checkDryRun } from './actorCommandStore.ts'
 import { ActorUsage } from './actorUsage.ts'
+import { VIEWS_ANSWER_CHARS, viewReader } from './actorViews.ts'
 import type { WriteStoreOptions } from './actorWriteStore.ts'
 import {
   asLibraryFields,
@@ -50,6 +53,7 @@ import {
   isDryTokenCommand,
   needsAnswer,
 } from './actorDryRuns.ts'
+import { frameViewLimit } from '../shared/frameViews.ts'
 import { baseDigest, isStreamCommand, runStreamCommand, type StreamCommandOutcome } from '../shared/streamCommands.ts'
 import { ActorStreamStore } from './actorStreamStore.ts'
 import type { LibraryFields } from './actorCommandStore.ts'
@@ -79,7 +83,7 @@ import { slimRun, withRunEffects, type Versioning } from './actorRuns.ts'
 export class CanvasActor extends Actor<
   SocketMetadata,
   FrameCommand,
-  FramesIndex | FramesRead | EditError | EditAnswer
+  FramesIndex | FramesRead | ViewsRead | EditError | EditAnswer
 > {
   @Persisted private revision = 0
   @Persisted private accessRevision = 0
@@ -115,6 +119,7 @@ export class CanvasActor extends Actor<
     if (command.type === 'index') return socket.send(await this.index())
     /* a browser reading frames (step 7a): any socket may, a read-only one included */
     if (command.type === 'read') return socket.send(await this.readForSocket(command))
+    if (command.type === 'views') return this.answerViews(socket, command)
     /* a browser's edit is run as a command (.context/plans/actor-owns-writes.md, step 5b) */
     return socket.send(await this.runBrowserEdit(socket.metadata, command))
   }
@@ -437,6 +442,17 @@ export class CanvasActor extends Actor<
     return stored
   }
 
+  /** The first of these frames as stored, about `VIEWS_ANSWER_CHARS` of them or one larger frame; `later` where one
+   *  is held and left for the next read. */
+  private async firstFrames(ids: string[]): Promise<Map<string, ActorFrame | 'later'>> {
+    const sizes = await this.frameSizes(ids)
+    let bytes = 0
+    const held = ids.filter((id) => sizes.has(id))
+    const first = held.filter((id, at) => (bytes += sizes.get(id)!.length) <= VIEWS_ANSWER_CHARS || at === 0)
+    const stored = await this.storedFrames(first)
+    return new Map(held.map((id) => [id, stored.get(id) ?? 'later']))
+  }
+
   /**
    * A browser's read of frames on its socket (.context/plans/actor-owns-writes.md, step 7a): the
    * frames as `renderedFrames` answers them (each one's source with its instances written out,
@@ -478,6 +494,54 @@ export class CanvasActor extends Actor<
         error: error instanceof Error ? error.message : 'The frames could not be read',
       }
     }
+  }
+
+  /**
+   * A browser's read of frames to show, in the order it wants them (src/lib/actorViews.ts): each as actors/actorViews.ts
+   * has it, as many as one answer carries. One frame is rendered per turn of the event loop, and the read ends where
+   * the canvas moves on between turns, so every frame in it is of one revision. The digests it worked out are kept
+   * once it is answered.
+   */
+  private async answerViews(
+    socket: ActorSocketOf<CanvasActor>,
+    { readId, ids, whole }: Extract<FrameCommand, { type: 'views' }>,
+  ) {
+    const answer: ViewsRead = { type: 'views-read', readId: String(readId).slice(0, 200), views: [] }
+    const digests: FrameDigestRow[] = []
+    try {
+      if (!Array.isArray(ids) || ids.length > frameViewLimit || !ids.every((id) => typeof id === 'string'))
+        throw new Error('Invalid frame ids')
+      const { revision, streaming } = await this.frameStreams(ids)
+      const read = viewReader(this.db, ids, () => this.definitions.read(), { budget, notify: sayOnce, whole: !!whole })
+      const stored = await this.firstFrames(ids.filter((id) => !streaming.includes(id)))
+      let chars = 0
+      for (const id of ids) {
+        const frame = stored.get(id)
+        if (frame === 'later') break
+        const { view, digest, rendered, ...size } = frame
+          ? read(frame)
+          : {
+              view: { frameId: id, kind: streaming.includes(id) ? 'unavailable' : 'missing' } as const,
+              chars: 0,
+              rendered: false,
+            }
+        if (digest) digests.push(digest)
+        chars += size.chars
+        if (answer.views.length && chars > VIEWS_ANSWER_CHARS) break
+        answer.views.push(view)
+        if (!rendered) continue
+        await nextTurn()
+        if (this.revision !== revision) break
+      }
+      socket.send(answer)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'The frames could not be read'
+      return socket.send({ ...answer, views: [], error: message })
+    }
+    if (digests.length)
+      await this.db.transaction(async () => {
+        for (const digest of digests) writeFrameDigest(this.db, digest)
+      })
   }
 
   async frame(id: string): Promise<ActorFrame | null> {
@@ -698,6 +762,7 @@ export class CanvasActor extends Actor<
     this.definitions.forgetFrames()
     await this.db.transaction(async () => {
       await this.orm.delete(frames)
+      await this.orm.delete(frameDigests)
       this.definitions.forgetAll()
       await this.orm.delete(components)
       await this.orm.delete(componentRevisions)
@@ -2140,6 +2205,7 @@ export type WriteRefusal = { kind: 'request' }
 export type FrameCommand =
   | { type: 'index' }
   | { type: 'read'; readId: string; ids: string[] }
+  | { type: 'views'; readId: string; ids: string[]; whole?: true }
   | { type: 'edit'; frameId: string; patch: ActorEditPatch; requestId: string; ifUpdatedAt?: number }
 
 /** What a browser may change directly (shared/actorEdits.ts `ACTOR_EDIT_FIELDS`). Pages, sign-off
@@ -2248,6 +2314,23 @@ export type FramesRead = {
   error?: string
 }
 
+/** A frame as a browser is sent it, in the form of the server's own views (shared/frameViews.ts `FrameView`): its
+ *  source and the digest of what that renders, or its HTML. `unavailable`: only the server can show it (it has a
+ *  stream open, or could not be rendered in full). */
+export type ActorView =
+  | { frameId: string; kind: 'missing' | 'unavailable' | 'too-large' }
+  | { frameId: string; updatedAt: number; kind: 'source'; source: string; digest: string }
+  | { frameId: string; updatedAt: number; kind: 'expanded'; html: string }
+
+/** The answer to a browser's `views`: the first of the frames asked for, in that order. The rest are asked for again. */
+export type ViewsRead = {
+  type: 'views-read'
+  readId: string
+  views: ActorView[]
+  /** the read failed: nothing was answered */
+  error?: string
+}
+
 /**
  * A write the actor committed, pushed to every socket (`committed`), small at any size: the
  * revision, who wrote it (a command the server sent, by its request id, or a browser's edit the
@@ -2353,6 +2436,7 @@ const {
   propertyEdits,
   propertyHistory,
   replacedHtml,
+  frameDigests,
 } = schema
 const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value)
 

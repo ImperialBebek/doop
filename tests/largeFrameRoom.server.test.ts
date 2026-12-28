@@ -2,7 +2,7 @@ import WebSocket from 'ws'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { FrameViewPage } from '../shared/frameViews.ts'
 import type { Canvas, Frame, ServerMessage } from '../shared/types.ts'
-import { viewDigest } from '../server/canvas/frames/viewDigest.ts'
+import { viewDigest } from '../shared/viewDigest.ts'
 import { Client, startServer, type Server } from './harness.ts'
 
 /* A large frame of components is held as its references (server/canvas/frames/frameMaps.ts). Whoever is in

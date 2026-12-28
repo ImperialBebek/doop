@@ -687,11 +687,18 @@ it('keeps another tab’s instance edit out of undo when both room updates arriv
   }
 })
 
+/** Frame views, on a canvas not kept in an actor: the server answers every read (tests/actorViewsClient.test.ts has
+ *  one that is). */
 async function paged() {
   connect('c1')
   await until(() => room?.sent.some((m) => m.type === 'join'))
   expect(room!.sent[0]).toMatchObject({ frameViews: { mode: 'source', version: 1, ifEnabled: true } })
-  roomSays({ ...(init(false) as Extract<ServerMessage, { type: 'init' }>), frameViews: { mode: 'source', version: 1 } })
+  const joined = init(false) as Extract<ServerMessage, { type: 'init' }>
+  roomSays({
+    ...joined,
+    canvas: { ...joined.canvas, frameStore: undefined },
+    frameViews: { mode: 'source', version: 1 },
+  })
 }
 
 it('loads the active page nearest first, keeps it across pans and releases targeted reads on other pages', async () => {

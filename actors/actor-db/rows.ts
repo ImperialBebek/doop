@@ -8,6 +8,7 @@ import {
   componentRevisions,
   components,
   designTokens,
+  frameDigests,
   frames,
   propertyEdits,
   propertyHistory,
@@ -199,7 +200,21 @@ export function updateFrameRow(db: SqlDatabase, row: Omit<typeof frames.$inferIn
 export function deleteFrameRow(db: SqlDatabase, frameId: string) {
   capturePrior(db, frameId)
   run(db, build.delete(propertyHistory).where(eq(propertyHistory.frameId, frameId)))
+  run(db, build.delete(frameDigests).where(eq(frameDigests.frameId, frameId)))
   run(db, build.delete(frames).where(eq(frames.id, frameId)))
+}
+
+export type FrameDigestRow = typeof frameDigests.$inferSelect
+
+/** What is kept of these frames' renderings (actors/actorViews.ts), a bounded few at a time. */
+export function frameDigestRows(db: SqlDatabase, frameIds: readonly string[]): FrameDigestRow[] {
+  return run(db, build.select().from(frameDigests).where(inArray(frameDigests.frameId, frameIds)))
+}
+
+/** Keep a frame's digest, in place of the one it had. */
+export function writeFrameDigest(db: SqlDatabase, row: FrameDigestRow) {
+  const { frameId: _frameId, ...set } = row
+  run(db, build.insert(frameDigests).values(row).onConflictDoUpdate({ target: frameDigests.frameId, set }))
 }
 
 /** Every frame's id, back to front as the server's memory lists them (shared/frameStack.ts

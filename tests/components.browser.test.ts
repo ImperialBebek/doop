@@ -1015,6 +1015,72 @@ describe.skipIf(!findBrowserPath())('components in the editor', { timeout: 60_00
     },
   )
 
+  it.skipIf(!process.env.DURABLE_ACTORS_CONTROL_PLANE_URL)(
+    'shows a changed frame from its actor, without its HTML passing through the server',
+    async () => {
+      await enableActors()
+      const ids = await page.evaluate(async () => {
+        const post = async (url: string, data: unknown) => {
+          const response = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data),
+          })
+          if (!response.ok) throw new Error(await response.text())
+          return (await response.json()) as { id: string }
+        }
+        const { id } = await post('/api/canvases', { name: 'Read from the actor' })
+        await post('/api/canvases/' + id + '/components', { name: 'Tag', html: '<b data-doop-prop="label">Tag</b>' })
+        const html = '<main><doop-use component="Tag" label="Before"></doop-use></main>'
+        const frame = await post('/api/canvases/' + id + '/frames', { name: 'Card', x: 100, y: 100, html })
+        return { canvas: id, frame: frame.id }
+      })
+      const network = await page.createCDPSession()
+      await network.send('Network.enable')
+      const actorSockets = new Set<string>()
+      let opened = false
+      let answers = 0
+      let reads = 0
+      network.on('Network.webSocketCreated', ({ requestId, url }) => {
+        if (!url.endsWith('/ws')) actorSockets.add(requestId)
+      })
+      network.on('Network.webSocketHandshakeResponseReceived', ({ requestId }) => {
+        opened ||= actorSockets.has(requestId)
+      })
+      network.on('Network.webSocketFrameReceived', ({ requestId, response }) => {
+        if (actorSockets.has(requestId) && response.payloadData.includes('"views-read"')) answers++
+      })
+      network.on('Network.requestWillBeSent', ({ request }) => {
+        if (request.url.includes('/frame-views?')) reads++
+      })
+      const shown = (label: string) =>
+        poll(async () => {
+          for (const child of page.frames())
+            if (
+              await child.evaluate((t) => document.querySelector('main b')?.textContent === t, label).catch(() => false)
+            )
+              return true
+          return false
+        })
+      await page.goto(web.origin + '/c/' + ids.canvas)
+      await shown('Before')
+      await poll(() => opened)
+      const before = reads
+      await page.evaluate(async (id) => {
+        const response = await fetch('/api/frames/' + id, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ html: '<main><doop-use component="Tag" label="After"></doop-use></main>' }),
+        })
+        if (!response.ok) throw new Error(await response.text())
+      }, ids.frame)
+      await shown('After')
+      expect(answers).toBeGreaterThan(0)
+      expect(reads).toBe(before)
+      await network.detach()
+    },
+  )
+
   it('paints linked SVG shapes and commits only the final gradient stop color', async () => {
     const created = await page.evaluate(async () => {
       const post = async (url: string, data: unknown) => {

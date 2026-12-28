@@ -44,7 +44,7 @@ beforeEach(async () => {
   })
   openEditorSession('c1')
   useStore.getState().setCanvas({ id: 'c1', name: 'Canvas', frames: [read] } as unknown as WireCanvas)
-  reads = startViewportReads('c1', { pages: new Map(), shown: new Map() }, failed)
+  reads = startViewportReads('c1', { pages: new Map(), shown: new Map(), fromActor: false }, failed)
 })
 afterEach(() => {
   reads.stop()

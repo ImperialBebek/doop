@@ -4,6 +4,7 @@ import type { WireComponentDef } from '../../shared/components'
 import type { MappedText } from '../../shared/frameMap'
 import type { FrameView, WorkerFallback } from '../../shared/frameViews'
 import type { Frame } from '../../shared/types'
+import type { ActorViews } from './actorViews'
 import { urlOf } from './apiUrl'
 import type { Viewport } from './camera'
 import type { FrameRenderer } from './frameRenderer'
@@ -31,8 +32,14 @@ export function viewportOrder(frames: readonly Frame[], viewport: Viewport, widt
   return ranked.sort((a, b) => a.distance - b.distance).map((f) => f.id)
 }
 
-async function fetchBatch(canvasId: string, ids: readonly string[], signal: AbortSignal, fallback?: WorkerFallback) {
-  const query = { mode: 'source', version: '1', renderer: fallback ? 'server' : 'worker', frameId: ids } as const
+async function fetchBatch(
+  canvasId: string,
+  ids: readonly string[],
+  signal: AbortSignal,
+  renderer: 'worker' | 'server' = 'worker',
+  fallback?: WorkerFallback,
+) {
+  const query = { mode: 'source', version: '1', renderer, frameId: ids } as const
   const res = await fetch(urlOf('GET /api/canvases/:id/frame-views', { id: canvasId, query }), {
     signal,
     cache: 'no-store',
@@ -52,14 +59,22 @@ async function fetchBatch(canvasId: string, ids: readonly string[], signal: Abor
   return page.views
 }
 
+type WrittenView = Extract<FrameView, { kind: 'expanded' | 'fallback' }> & { references?: MappedText }
+
+const isWritten = (view: FrameView): view is WrittenView => view.kind === 'expanded' || view.kind === 'fallback'
+
+/** `actor`: where the canvas's frames are read first; the server answers what it does not. */
 export async function readWindow(
   canvasId: string,
   ids: readonly string[],
   definitions: readonly WireComponentDef[],
   renderer: FrameRenderer,
   signal: AbortSignal,
+  actor?: Pick<ActorViews, 'read'>,
 ) {
-  const views = await fetchBatch(canvasId, ids, signal)
+  const direct = await actor?.read(ids, signal)
+  signal.throwIfAborted()
+  const views = direct ?? (await fetchBatch(canvasId, ids, signal))
   signal.throwIfAborted()
   const inputs = views.flatMap((v) =>
     v.kind === 'source' && v.digest ? [{ frameId: v.frameId, source: v.source, digest: v.digest }] : [],
@@ -70,32 +85,39 @@ export async function readWindow(
   })
   signal.throwIfAborted()
   const rendered = new Map(inputs.map((v, i) => [v.frameId, results[i]]))
-  const missed = views.filter((v) => v.kind === 'source' && rendered.get(v.frameId) == null).map((v) => v.frameId)
-  // An expanded answer can be shorter than a page of sources. Only retry
-  // unverified entries, and only advance as far as the matching prefix.
-  const fallback = missed.length ? await fetchBatch(canvasId, missed, signal, reason) : []
-  const canonical = new Map(fallback.map((view) => [view.frameId, view]))
-  const read: (Extract<FrameView, { kind: 'expanded' | 'fallback' }> & { references?: MappedText })[] = []
+  const read = new Map<string, WrittenView>()
+  const unverified = new Set<string>()
   for (const view of views) {
-    if (view.kind === 'source') {
-      const html = rendered.get(view.frameId)
-      if (html != null) {
-        read.push({
-          frameId: view.frameId,
+    const { frameId } = view
+    if (isWritten(view)) read.set(frameId, view)
+    else if (view.kind === 'source') {
+      const html = rendered.get(frameId)
+      if (html == null) unverified.add(frameId)
+      else
+        read.set(frameId, {
+          frameId,
           updatedAt: view.updatedAt,
           rendered: view.rendered,
-          kind: 'expanded' as const,
+          kind: 'expanded',
           html,
           ...(view.spans ? { references: { source: view.source, view: html, spans: unpackSpans(view.spans) } } : {}),
         })
-      } else {
-        const server = canonical.get(view.frameId)
-        if (!server) break
-        if (server.kind !== 'expanded' && server.kind !== 'fallback') throw new Error('No server expansion')
-        read.push(server)
-      }
-    } else if (view.kind === 'expanded' || view.kind === 'fallback') read.push(view)
-    else throw new Error('Frame view not available')
+      // A frame being written, or whose component is gone, is only the server's to show.
+    } else if (!direct) throw new Error('Frame view not available')
   }
-  return read
+  if (direct && unverified.size) {
+    for (const view of (await actor?.read([...unverified], signal, true)) ?? [])
+      if (isWritten(view) && unverified.delete(view.frameId)) read.set(view.frameId, view)
+    signal.throwIfAborted()
+  }
+  const missed = views.map((v) => v.frameId).filter((id) => !read.has(id))
+  if (missed.length) {
+    for (const view of await fetchBatch(canvasId, missed, signal, 'server', unverified.size ? reason : undefined)) {
+      if (!isWritten(view)) throw new Error('No server expansion')
+      read.set(view.frameId, view)
+    }
+  }
+  // An expanded answer can be shorter than a page of sources. Only advance as far as the matching prefix.
+  const end = views.findIndex((v) => !read.has(v.frameId))
+  return views.slice(0, end < 0 ? undefined : end).map((v) => read.get(v.frameId)!)
 }

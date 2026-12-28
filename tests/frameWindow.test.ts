@@ -75,3 +75,43 @@ it('rejects empty, reordered and unrelated view responses', async () => {
     )
   }
 })
+
+it('has the actor write out what it could not verify, and the server what the actor cannot show', async () => {
+  const requested: string[][] = []
+  const renderer = new FrameRenderer()
+  vi.spyOn(renderer, 'render').mockResolvedValue(['verified', null])
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    const query = new URL(url, 'https://example.org').searchParams
+    requested.push(query.getAll('frameId'))
+    expect(query.get('renderer')).toBe('server')
+    /* the actor wrote out what this browser rendered differently: nothing here to report */
+    expect(new Headers(init.headers).has('X-Doop-Render-Fallback')).toBe(false)
+    return Response.json({
+      version: 1,
+      views: [{ frameId: 'streaming', updatedAt: 1, rendered: 3, kind: 'fallback', html: 'half', readOnly: true }],
+    })
+  })
+  const source = (frameId: string) => ({
+    frameId,
+    updatedAt: 1,
+    kind: 'source' as const,
+    source: 'ref',
+    digest: 'hash',
+  })
+  const read = vi.fn(async (ids: readonly string[], _signal: AbortSignal, whole?: true) =>
+    whole
+      ? ids.map((frameId) => ({ frameId, updatedAt: 1, kind: 'expanded' as const, html: 'exact' }))
+      : [source('a'), { frameId: 'streaming', kind: 'unavailable' as const }, source('b')],
+  )
+  const views = await readWindow('c', ['a', 'streaming', 'b'], [], renderer, signal, { read })
+  expect(read.mock.calls.map(([ids, , whole]) => [ids, whole])).toEqual([
+    [['a', 'streaming', 'b'], undefined],
+    [['b'], true],
+  ])
+  expect(requested).toEqual([['streaming']])
+  expect(views).toMatchObject([
+    { frameId: 'a', html: 'verified' },
+    { frameId: 'streaming', kind: 'fallback', html: 'half' },
+    { frameId: 'b', html: 'exact' },
+  ])
+})

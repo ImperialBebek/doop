@@ -1,6 +1,7 @@
 import { sourceOf } from '../../shared/frameCompose'
 import { framePageId } from '../../shared/pages'
 import type { WireFrame } from '../../shared/types'
+import { ActorViews } from './actorViews'
 import { useCamera } from './camera'
 import { editorSession } from './editorSession'
 import { FrameRenderer } from './frameRenderer'
@@ -10,7 +11,12 @@ import { getIdentity } from './identity'
 import { hasLocalEdit, isSaving, onLocalEditSettled, onSaveAnswered } from './localEdits'
 import { useStore } from './store'
 
-type Demand = { pages: ReadonlyMap<string, number>; shown: ReadonlyMap<number, readonly string[]> }
+type Demand = {
+  pages: ReadonlyMap<string, number>
+  shown: ReadonlyMap<number, readonly string[]>
+  /** the canvas is kept in an actor, which answers this browser's reads itself */
+  fromActor: boolean
+}
 const empty = [] as const
 function protectedIds() {
   const ids = new Set(Object.keys(useFrameSaves.getState().pending))
@@ -21,9 +27,12 @@ function protectedIds() {
   return ids
 }
 
-type Request = { ids: string[]; controller: AbortController }
+type Request = { ids: string[]; controller: AbortController; direct?: ActorViews }
 
 const BATCH_SIZE = 12
+// How long a frame read at a later version than the room has told of waits for the room, and how often in a row.
+const ROOM_WAIT_MS = 500
+const MAX_ROOM_WAITS = 10
 // Hundreds of unfinished iframe loads can block even the next page's documents.
 // Allow two batches to start together. A missing acknowledgement must never
 // hold up the rest of the page indefinitely.
@@ -36,6 +45,7 @@ function busyStartingFrames(starts: ReadonlyMap<string, number>) {
 
 export function startViewportReads(canvasId: string, demand: Demand, failed: () => void) {
   const renderer = new FrameRenderer()
+  const actor = demand.fromActor ? new ActorViews(canvasId) : undefined
   const snapshots = new Set<string>()
   /** Frames to read again though their HTML here is current: the server may have written it another way. */
   const refreshes = new Set<string>()
@@ -44,9 +54,12 @@ export function startViewportReads(canvasId: string, demand: Demand, failed: () 
      name too. The room often tells first, so what may be such a save waits for the answer. */
   const written = new Map<string, Set<number>>()
   const echoes = new Map<string, WireFrame[]>()
+  const ahead = new Set<string>()
   let flight: Request | undefined
   let stopped = false
   let misses = 0
+  let roomWaits = 0
+  let roomTimer: ReturnType<typeof setTimeout> | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
 
   function schedule() {
@@ -58,11 +71,19 @@ export function startViewportReads(canvasId: string, demand: Demand, failed: () 
     flight = undefined
     pending?.controller.abort()
   }
+  function waitForRoom() {
+    roomTimer ??= setTimeout(() => {
+      roomTimer = undefined
+      ahead.clear()
+      schedule()
+    }, ROOM_WAIT_MS)
+  }
   function invalidate(ids: readonly string[]) {
     if (!ids.length) return
     const pendingFrames = { ...useStore.getState().pendingFrames }
     for (const id of ids) {
       snapshots.delete(id)
+      ahead.delete(id)
       pendingFrames[id] = true
       if (flight?.ids.includes(id)) cancel()
     }
@@ -71,12 +92,14 @@ export function startViewportReads(canvasId: string, demand: Demand, failed: () 
   }
   function refresh(id: string) {
     snapshots.delete(id)
+    ahead.delete(id)
     refreshes.add(id)
     if (flight?.ids.includes(id)) cancel()
     schedule()
   }
   function forget(id: string) {
     snapshots.delete(id)
+    ahead.delete(id)
     refreshes.delete(id)
     session.references.delete(id)
   }
@@ -159,27 +182,31 @@ export function startViewportReads(canvasId: string, demand: Demand, failed: () 
       if (flight.ids.some((id) => keep.has(id))) return
       cancel()
     }
-    const ids = (priority ?? [...keep])
-      .filter(
-        (id) =>
-          (state.pendingFrames[id] || refreshes.has(id)) &&
-          !snapshots.has(id) &&
-          !hasLocalEdit(id) &&
-          !protectedFrames.has(id),
-      )
-      .slice(0, BATCH_SIZE)
-    if (!ids.length) return
-    const request = { ids, controller: new AbortController() }
+    const wanted = (priority ?? [...keep]).filter(
+      (id) =>
+        (state.pendingFrames[id] || refreshes.has(id)) &&
+        !snapshots.has(id) &&
+        !ahead.has(id) &&
+        !hasLocalEdit(id) &&
+        !protectedFrames.has(id),
+    )
+    const [first] = wanted
+    if (first === undefined) return
+    // What is streaming or being revealed is only the server's to show, so those frames are read apart.
+    const live = (id: string) => !!state.streams[id]
+    const direct = live(first) ? undefined : actor
+    const ids = (actor ? wanted.filter((id) => live(id) === live(first)) : wanted).slice(0, BATCH_SIZE)
+    const request = { ids, controller: new AbortController(), direct }
     flight = request
     void load(request)
   }
 
   async function load(request: Request) {
-    const { controller, ids } = request
+    const { controller, ids, direct } = request
     const deadline = setTimeout(() => controller.abort(), 15_000)
     try {
       const defs = useStore.getState().canvas?.components ?? empty
-      const views = await readWindow(canvasId, ids, defs, renderer, controller.signal)
+      const views = await readWindow(canvasId, ids, defs, renderer, controller.signal, direct)
       if (flight !== request) return
       controller.signal.throwIfAborted()
       const { canvas, pendingFrames: waiting, streams } = useStore.getState()
@@ -197,7 +224,13 @@ export function startViewportReads(canvasId: string, demand: Demand, failed: () 
           overtaken = true
           return frame
         }
-        if (frame.updatedAt !== view.updatedAt || (frame.rendered ?? 0) !== view.rendered) return frame
+        if (view.updatedAt > frame.updatedAt) {
+          // The actor is ahead of the room, whose message for this version reads the frame again.
+          ahead.add(id)
+          return frame
+        }
+        if (frame.updatedAt !== view.updatedAt) return frame
+        if (view.rendered !== undefined && (frame.rendered ?? 0) !== view.rendered) return frame
         if (view.kind === 'fallback') {
           // A restarted server can know about an unfinished actor stream
           // before the room does. Show the snapshot once, keeping the
@@ -213,9 +246,10 @@ export function startViewportReads(canvasId: string, demand: Demand, failed: () 
         return { ...frame, html: sourceOf(view.html, canvas.components ?? empty) }
       })
       if (accepted) {
-        misses = 0
+        misses = roomWaits = 0
         useStore.setState({ canvas: { ...canvas, frames }, pendingFrames })
-      } else if (!overtaken && ++misses >= 3) failed()
+      } else if (ahead.size ? ++roomWaits >= MAX_ROOM_WAITS : !overtaken && ++misses >= 3) return failed()
+      if (ahead.size) waitForRoom()
     } catch {
       // The room can still supply ordinary page documents on a fresh join.
       if (flight === request) failed()
@@ -223,6 +257,7 @@ export function startViewportReads(canvasId: string, demand: Demand, failed: () 
       clearTimeout(deadline)
       if (flight === request) {
         flight = undefined
+        void actor?.open()
         schedule()
       }
     }
@@ -286,6 +321,8 @@ export function startViewportReads(canvasId: string, demand: Demand, failed: () 
     stop() {
       stopped = true
       clearTimeout(timer)
+      clearTimeout(roomTimer)
+      actor?.stop()
       cancel()
       renderer.stop()
       for (const off of unsubscribe) off()

@@ -64,6 +64,13 @@
       "when": 1797227861941,
       "tag": "0008_property_history",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798378839293,
+      "tag": "0009_frame_digests",
+      "breakpoints": true
     }
   ]
 }

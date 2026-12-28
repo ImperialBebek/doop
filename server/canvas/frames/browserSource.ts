@@ -7,9 +7,9 @@ import { definitionSerial } from '../../../shared/frameRest.ts'
 import type { SourceHtml } from '../../../shared/frameHtml.ts'
 import { rendersFrom } from '../../../shared/frameLift.ts'
 import type { FrameMap } from '../../../shared/frameMap.ts'
-import { viewDigest } from './viewDigest.ts'
+import { viewDigest } from '../../../shared/viewDigest.ts'
 import type { Frame } from '../../../shared/types.ts'
-import { maxWorkerSourceChars, type FrameView } from '../../../shared/frameViews.ts'
+import { maxWorkerSourceChars, sendableSource, type FrameView } from '../../../shared/frameViews.ts'
 import { RenderCache } from '../../../shared/renderCache.ts'
 import type verify from './browserSourceWorker.ts'
 import { reportRender } from '../components/componentRenderReports.ts'
@@ -128,7 +128,7 @@ export function mappedBrowserSource(frame: Frame, defs: readonly ComponentDef[],
   const standing = currentStanding(frame, defs)
   /* one held as its source that is not current waits for a changed component: it has no map until then */
   const map = standing ?? (!rendersOnRead(frame) && mapAtHand(frame) ? currentFrameMap(frame, defs) : undefined)
-  if (!map || !sendable(map)) return
+  if (!map || !sendableSource(map)) return
   const digest = digestOf(map) ?? viewDigest(standing ? written() : map.view)
   digests.set(map, digest)
   return { source: map.source, digest, spans: packSpans(map.spans) }
@@ -137,7 +137,7 @@ export function mappedBrowserSource(frame: Frame, defs: readonly ComponentDef[],
 /** Is `mappedBrowserSource` answered from what is in memory, without the frame's HTML? */
 export function browserSourceAtHand(frame: Frame, defs: readonly ComponentDef[]): boolean {
   const map = currentStanding(frame, defs)
-  return !!map && sendable(map) && digestOf(map) !== undefined
+  return !!map && sendableSource(map) && digestOf(map) !== undefined
 }
 
 function currentStanding(frame: Frame, defs: readonly ComponentDef[]) {
@@ -146,6 +146,3 @@ function currentStanding(frame: Frame, defs: readonly ComponentDef[]) {
 }
 
 const digestOf = (map: FrameMap) => map.digest ?? digests.get(map)
-
-const sendable = ({ exact, source }: FrameMap) =>
-  exact && source.length <= maxWorkerSourceChars && !source.includes(DOOP_ATTR.component)

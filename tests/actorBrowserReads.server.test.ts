@@ -3,8 +3,11 @@ import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import { Client, startServer, type Server } from './harness'
-import type { CommittedWrite, EditError, FramesRead } from '../actors/actor'
+import type { CommittedWrite, EditError, FramesRead, ViewsRead } from '../actors/actor'
+import type { FrameViewPage } from '../shared/frameViews'
 import type { Canvas, Frame, ServerMessage } from '../shared/types'
+import { viewDigest } from '../shared/viewDigest'
+import { actors } from '../server/canvas/actor/actorClient.ts'
 import { until } from './support/until'
 
 /* Browsers that read frames from the canvas's actor (.context/plans/actor-owns-writes.md, step
@@ -133,6 +136,41 @@ describe.skipIf(!ACTORS)('browsers that read frames from the actor', { timeout: 
     reader.close()
   })
 
+  it('answers frame views as the server does', async () => {
+    const reader = await readSocket(ada)
+    const [view] = (await reader.views([frame.id])).views
+    const { views } = await json<FrameViewPage>(
+      ada.get(`/api/canvases/${canvas.id}/frame-views?frameId=${frame.id}&mode=source&version=1&renderer=server`),
+    )
+    /* its source, whose rendering is the HTML the server writes it out as */
+    expect(view).toMatchObject({ frameId: frame.id, kind: 'source' })
+    expect(view).toHaveProperty('source', expect.stringContaining('<doop-use'))
+    const [served] = views
+    if (served?.kind !== 'expanded') throw new Error('not written out')
+    expect(view).toHaveProperty('digest', viewDigest(served.html))
+    expect(view).toHaveProperty('updatedAt', served.updatedAt)
+
+    expect((await reader.views(['nobody', frame.id])).views.map((v) => v.kind)).toEqual(['missing', 'source'])
+
+    /* a frame being written is the server's to show */
+    const written = await json<Frame>(
+      ada.post(`/api/canvases/${canvas.id}/frames`, { name: 'Streamed', html: '<p>Start</p>' }),
+    )
+    await actors.CanvasActor.get(canvas.id).run(
+      { type: 'append-frame-html', frameId: written.id, actor: { name: 'Ada' }, start: true, chunk: '<main>' },
+      { leanFrames: true, compactFrames: true, fonts: [], pages: canvas.pages?.map((page) => page.id) ?? [] },
+      { requestId: 'stream-for-views' },
+    )
+    expect((await reader.views([written.id, frame.id])).views.map((v) => v.kind)).toEqual(['unavailable', 'source'])
+    reader.close()
+  })
+
+  it('answers them for a view-only visitor', async () => {
+    const reader = await readSocket(bob)
+    expect((await reader.views([frame.id])).views[0]).toMatchObject({ frameId: frame.id, kind: 'source' })
+    reader.close()
+  })
+
   it('sends the HTML through the room to a join without actor reads', async () => {
     const room = await joinRoom(ada, {})
     expect(room.init().actorReads).toBeUndefined()
@@ -165,22 +203,24 @@ describe.skipIf(!ACTORS)('browsers that read frames from the actor', { timeout: 
         const committed = (m as { changes?: { committed?: CommittedWrite } }).changes?.committed
         return m.type === 'state_update' && committed?.type === 'committed-write' ? [committed] : []
       })
+    async function ask<T extends FramesRead | ViewsRead>(type: string, answers: T['type'], ids: string[]): Promise<T> {
+      const readId = crypto.randomUUID()
+      ws.send(JSON.stringify({ type, readId, ids }))
+      let answer: T | undefined
+      await until(() => {
+        answer = messages.find((m) => m.type === answers && m.readId === readId) as T | undefined
+        return !!answer
+      })
+      expect(answer!.error).toBeUndefined()
+      return answer!
+    }
     return {
       role,
       get events() {
         return events()
       },
-      async read(ids: string[]): Promise<FramesRead> {
-        const readId = crypto.randomUUID()
-        ws.send(JSON.stringify({ type: 'read', readId, ids }))
-        let answer: FramesRead | undefined
-        await until(() => {
-          answer = messages.find((m) => m.type === 'frames-read' && m.readId === readId) as FramesRead | undefined
-          return !!answer
-        })
-        expect(answer!.error).toBeUndefined()
-        return answer!
-      },
+      read: (ids: string[]) => ask<FramesRead>('read', 'frames-read', ids),
+      views: (ids: string[]) => ask<ViewsRead>('views', 'views-read', ids),
       async edit(id: string, patch: Record<string, unknown>): Promise<EditError | Record<string, unknown>> {
         const requestId = crypto.randomUUID()
         ws.send(JSON.stringify({ type: 'edit', frameId: id, patch, requestId }))

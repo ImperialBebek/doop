@@ -386,7 +386,12 @@ function handle(msg: ServerMessage) {
         if (msg.frameViews?.mode === 'source' && msg.frameViews.version === 1) {
           stopActorReads()
           const id = msg.canvas.id
-          views = startViewportReads(id, { pages: awaited, shown: shownFrames }, () => {
+          const demand = {
+            pages: awaited,
+            shown: shownFrames,
+            fromActor: !joinedAsGuest && msg.canvas.frameStore === 'actor',
+          }
+          views = startViewportReads(id, demand, () => {
             viewReadsOff.add(id)
             stopViews()
             if (currentCanvasId === id) socket?.close()
