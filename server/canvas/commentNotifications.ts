@@ -1,5 +1,5 @@
 import { blockedAuthors, blockedRecipients } from '../workspaces/userBlocks.ts'
-import * as actions from './actions.ts'
+import { readComment, readThread } from '../db/persist.ts'
 import { store } from './store.ts'
 import { workspaceMemberIds } from '../workspaces/workspaceMembers.ts'
 import { canAccessCanvas, durableHolders, readersOf } from '../workspaces/access.ts'
@@ -58,7 +58,7 @@ export async function recipientsFor(canvas: Canvas, comment: ElementComment, act
   if (canvas.workspaceId) durable.push(...(await workspaceMemberIds(canvas.workspaceId)))
   /* share-link visitors leave no durable trace — the thread they wrote in is
      the only record that they care about it, and the link may still let them in */
-  const writers = actions.commentThread(comment).flatMap((c) => (c.fromUserId ? [c.fromUserId] : []))
+  const writers = (await readThread(comment)).flatMap((c) => (c.fromUserId ? [c.fromUserId] : []))
   const [holders, readers] = await Promise.all([
     durableHolders([...new Set(durable)], canvas, 'view'),
     readersOf([...new Set(writers)], canvas),
@@ -166,12 +166,8 @@ async function flush(key: string) {
     const blocked = await blockedAuthors(batch.userId)
     const items = batch.items.filter(({ comment }) => !comment.fromUserId || !blocked.has(comment.fromUserId))
     if (!items.length) return
-    /* A pin move replaces the object we queued. Use the latest wording
-       even when the author edited after moving it. */
-    for (const item of items) {
-      const current = actions.commentThread(item.comment).find((c) => c.id === item.comment.id)
-      if (current?.editedAt) item.comment = current
-    }
+    /* the author may have edited it since */
+    for (const item of items) item.comment = (await readComment(item.comment.id)) ?? item.comment
     await sendMail(digest(person, canvas, items))
   } catch (err) {
     console.error(`[comments] notification email to ${batch.userId} failed`, err)

@@ -59,6 +59,12 @@ export type CommentAnchorInput =
     }
   | { pageId: string; x: number; y: number }
 
+/** Where a comment sits, as it is kept. */
+export type CommentPlace = Pick<
+  ElementComment,
+  'frameId' | 'elementId' | 'snippet' | 'pageId' | 'x' | 'y' | 'elementOrigin'
+>
+
 /** Whether a dropped anchor is where the thread already sits: the same
  *  element and placement, or a frame-wide or canvas pin at the same point. */
 export function sameCommentAnchor(c: ElementComment, anchor: CommentAnchorInput): boolean {

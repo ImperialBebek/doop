@@ -1,5 +1,6 @@
 import { Piscina } from 'piscina'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi, type MockInstance } from 'vitest'
+import { storedComments } from './support/persistStandIn.ts'
 import { blankComponent } from '../shared/framePipeline.ts'
 import type { Canvas, ElementComment, Frame } from '../shared/types.ts'
 
@@ -16,20 +17,30 @@ const mocks = vi.hoisted(() => ({
   /* runs while a frame write is out, for whatever a person does meanwhile */
   duringFrameWrite: undefined as (() => Promise<unknown>) | undefined,
 }))
-vi.mock('../server/db/persist.ts', async () =>
-  (await import('./support/persistStandIn.ts')).persistStandIn({
-    saveComment: (_rows, c) => void writes.push(`comment:${c.id}`),
+vi.mock('../server/db/persist.ts', async () => {
+  const { persistStandIn } = await import('./support/persistStandIn.ts')
+  const { insertComment, changeComments, moveThread } = persistStandIn()
+  const noted = async (changing: Promise<ElementComment[]>) => {
+    const changed = await changing
+    writes.push(...changed.map(({ id }) => `comment:${id}`))
+    return changed
+  }
+  return persistStandIn({
+    insertComment: (...args) => noted(insertComment(...args)),
+    changeComments: (...args) => noted(changeComments(...args)),
+    moveThread: (...args) => noted(moveThread(...args)),
     deleteFrame: (id) => void writes.push(`delete:${id}`),
     saveFrameNow: async (f) => {
       await mocks.duringFrameWrite?.()
       if (mocks.frameFails) throw new Error('db down')
       writes.push(`frame:${f.id}`)
     },
-  }),
-)
+  })
+})
 vi.mock('../server/canvas/distill.ts', () => ({ onDecision: () => {} }))
 
 const actions = await import('../server/canvas/actions.ts')
+const persist = await import('../server/db/persist.ts')
 const { setActorCanvas } = await import('../server/canvas/actor/actorCanvasRegistry.ts')
 const { store } = await import('../server/canvas/store.ts')
 
@@ -58,6 +69,12 @@ const comment = (id: string, frameId: string, extra: Partial<ElementComment> = {
   ...extra,
 })
 
+const legacy = (id: string, selector: string) => ({
+  id,
+  frameId: storedComments.find((c) => c.id === id)!.frameId!,
+  selector,
+})
+
 let canvas: Canvas
 const broadcast = vi.fn()
 
@@ -81,28 +98,28 @@ beforeEach(async () => {
     tasks: new Map(),
     feedback: new Map(),
   })
-  actions.setComments('c1', [
+  storedComments.splice(
+    0,
+    Infinity,
     comment('k1', 'f1'),
     comment('k2', 'f1'),
     comment('k3', 'f1'),
     comment('k4', 'f2'),
     comment('k5', 'f2', { parentId: 'k4' }),
     comment('gone', 'f9'),
-  ])
+  )
 })
 
 describe('backfillElementIds', () => {
   it('stamps each frame once, writes it before the comments naming its ids, and broadcasts both', async () => {
-    const counts = await actions.backfillElementIds(
-      new Map([
-        ['k1', 'body > p:nth-of-type(1)'],
-        ['k2', 'body > p:nth-of-type(2)'],
-        ['k3', 'body > p:nth-of-type(1)'],
-        ['k4', 'body > section > p'],
-        ['k5', 'body > section > p'],
-        ['gone', 'body > p'],
-      ]),
-    )
+    const counts = await actions.backfillElementIds([
+      legacy('k1', 'body > p:nth-of-type(1)'),
+      legacy('k2', 'body > p:nth-of-type(2)'),
+      legacy('k3', 'body > p:nth-of-type(1)'),
+      legacy('k4', 'body > section > p'),
+      legacy('k5', 'body > section > p'),
+      legacy('gone', 'body > p'),
+    ])
     expect(counts).toEqual({ stamped: 5, lost: 0, failed: 0 })
     expect(writes).toEqual([
       'frame:f1',
@@ -114,7 +131,7 @@ describe('backfillElementIds', () => {
       'comment:k5',
     ])
     const [k1, k2, k3, k4, k5] = await Promise.all(
-      ['k1', 'k2', 'k3', 'k4', 'k5'].map(async (id) => (await actions.comment(id))!),
+      ['k1', 'k2', 'k3', 'k4', 'k5'].map(async (id) => (await persist.readComment(id))!),
     )
     /* two comments on one element share its id; the reply inherits the root's */
     expect(k1!.elementId).toMatch(/^[a-z0-9]{6}$/)
@@ -130,23 +147,21 @@ describe('backfillElementIds', () => {
   })
 
   it('leaves a lost anchor where the path no longer resolves, and isolates a row that throws', async () => {
-    const counts = await actions.backfillElementIds(
-      new Map([
-        ['k1', 'body > p:nth-of-type(7)'],
-        ['k2', '#\\ffffff > p'],
-        ['k3', 'body > p:nth-of-type(2)'],
-      ]),
-    )
+    const counts = await actions.backfillElementIds([
+      legacy('k1', 'body > p:nth-of-type(7)'),
+      legacy('k2', '#\\ffffff > p'),
+      legacy('k3', 'body > p:nth-of-type(2)'),
+    ])
     expect(counts).toEqual({ stamped: 1, lost: 2, failed: 0 })
-    expect((await actions.comment('k1'))!.elementId).toBeUndefined()
-    expect((await actions.comment('k2'))!.elementId).toBeUndefined()
-    expect((await actions.comment('k3'))!.elementId).toMatch(/^[a-z0-9]{6}$/)
+    expect((await persist.readComment('k1'))!.elementId).toBeUndefined()
+    expect((await persist.readComment('k2'))!.elementId).toBeUndefined()
+    expect((await persist.readComment('k3'))!.elementId).toMatch(/^[a-z0-9]{6}$/)
     expect(writes).toEqual(['frame:f1', 'comment:k3', 'comment:k1', 'comment:k2'])
   })
 
   it('writes no comment when the frame write fails, so the selectors stay for the next boot', async () => {
     mocks.frameFails = true
-    const counts = await actions.backfillElementIds(new Map([['k1', 'body > p:nth-of-type(1)']]))
+    const counts = await actions.backfillElementIds([legacy('k1', 'body > p:nth-of-type(1)')])
     expect(counts).toEqual({ stamped: 0, lost: 0, failed: 1 })
     expect(writes).toEqual([])
     expect(broadcast).not.toHaveBeenCalledWith('c1', expect.objectContaining({ type: 'comment' }))
@@ -158,15 +173,13 @@ describe('backfillElementIds', () => {
       await actions.moveComment('k1', { pageId: 'p1', x: 40, y: 50 }, 'bob')
       writes.push('moved')
     }
-    const counts = await actions.backfillElementIds(
-      new Map([
-        ['k1', 'body > p:nth-of-type(1)'],
-        ['k2', 'body > p:nth-of-type(2)'],
-      ]),
-    )
+    const counts = await actions.backfillElementIds([
+      legacy('k1', 'body > p:nth-of-type(1)'),
+      legacy('k2', 'body > p:nth-of-type(2)'),
+    ])
     expect(counts).toEqual({ stamped: 1, lost: 0, failed: 0 })
     expect(writes).toEqual(['comment:k1', 'moved', 'frame:f1', 'comment:k2'])
-    const k1 = (await actions.comment('k1'))!
+    const k1 = (await persist.readComment('k1'))!
     expect(k1).toMatchObject({ pageId: 'p1', x: 40, y: 50 })
     expect(k1.frameId).toBeUndefined()
     expect(k1.elementId).toBeUndefined()
@@ -179,7 +192,7 @@ describe('backfillElementIds', () => {
   it('survives frame HTML nested deeper than the call stack', async () => {
     const deep = '<div>'.repeat(20_000) + '<p>bottom</p>' + '</div>'.repeat(20_000)
     store.init([{ ...canvas, frames: [frame('f1', deep)] }])
-    const counts = await actions.backfillElementIds(new Map([['k1', '#nothing > p']]))
+    const counts = await actions.backfillElementIds([legacy('k1', '#nothing > p')])
     expect(counts).toEqual({ stamped: 0, lost: 1, failed: 0 })
     /* parsing 20,000 levels takes ~1s here and several on a busy CI runner */
   }, 30_000)
@@ -349,13 +362,11 @@ describe('an element of a large frame, which a worker reads', () => {
 
   it('is stamped by the backfill, a few to a write where the frame is very large', async () => {
     actions.updateFrame('f1', { html: `<h1>Hi</h1><p>One</p><p>Two</p>${FILLER.repeat(30)}` }, user)
-    const counts = await actions.backfillElementIds(
-      new Map([
-        ['k1', 'body > p:nth-of-type(1)'],
-        ['k2', 'body > p:nth-of-type(2)'],
-        ['k3', 'body > p:nth-of-type(9)'],
-      ]),
-    )
+    const counts = await actions.backfillElementIds([
+      legacy('k1', 'body > p:nth-of-type(1)'),
+      legacy('k2', 'body > p:nth-of-type(2)'),
+      legacy('k3', 'body > p:nth-of-type(9)'),
+    ])
     expect(counts).toEqual({ stamped: 2, lost: 1, failed: 0 })
     expect(jobsRun()).toEqual(['stampElements', 'stampElements'])
     expect(html().slice(0, 200)).toMatch(/<p data-doop-id="\w{6}">One<\/p><p data-doop-id="\w{6}">Two<\/p>/)

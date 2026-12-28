@@ -21,7 +21,21 @@ import { parseCardScope } from '../../shared/cardScope.ts'
 import fs from 'node:fs'
 import path from 'node:path'
 import { nanoid } from 'nanoid'
-import { and, desc, eq, getTableColumns, inArray, isNotNull, isNull, ne, notExists, notInArray, sql } from 'drizzle-orm'
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  getTableColumns,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  notExists,
+  notInArray,
+  or,
+  sql,
+} from 'drizzle-orm'
 import { db, type Db } from './index.ts'
 import { pendingActorRevoke } from '../workspaces/accessReads.ts'
 import { fileActorOutline } from '../canvas/actor/actorBackend.ts'
@@ -32,6 +46,7 @@ import * as t from './schema.ts'
 import { AGENT_ROLES, isJobWorker, roleByAgentName } from '../../shared/agents.ts'
 import { isCommunityCategory } from '../../shared/types.ts'
 import { storedLinkAccess, type CanvasRole, type LinkAccess } from '../../shared/canvasRole.ts'
+import type { CommentPlace } from '../../shared/comments.ts'
 import type { ComponentDef, LibraryComponent } from '../../shared/components.ts'
 import type { DesignToken, TokenType } from '../../shared/designTokens.ts'
 import { storable } from '../../shared/storableText.ts'
@@ -1055,15 +1070,7 @@ export async function canvasesWithWaitingComments(canvasIds: readonly string[]):
   const rows = await db
     .selectDistinct({ canvasId: t.comments.canvasId })
     .from(t.comments)
-    .where(
-      and(
-        eq(t.comments.forAgent, true),
-        isNull(t.comments.claimedBy),
-        isNull(t.comments.failedAt),
-        isNull(t.comments.resolvedAt),
-        inArray(t.comments.canvasId, [...canvasIds]),
-      ),
-    )
+    .where(and(COMMENT_IS.waiting, inArray(t.comments.canvasId, [...canvasIds])))
   return new Set(rows.map((row) => row.canvasId))
 }
 
@@ -1141,66 +1148,31 @@ export async function settleInterruptedWork(now = Date.now()): Promise<void> {
   await Promise.all(writes)
 }
 
-export function saveComment(rows: RowBatch, c: ElementComment) {
-  rows.put(
-    t.comments,
-    {
-      id: c.id,
-      canvasId: c.canvasId,
-      frameId: c.frameId ?? null,
-      elementId: c.elementId ?? null,
-      elementOrigin: c.elementOrigin ?? null,
-      /* the pre-element-id anchor is spent once the comment is saved again */
-      selector: null,
-      snippet: c.snippet,
-      pageId: c.pageId ?? null,
-      x: c.x ?? null,
-      y: c.y ?? null,
-      fromName: c.from,
-      fromUserId: c.fromUserId ?? null,
-      authorKind: c.authorKind ?? null,
-      editedAt: c.editedAt ?? null,
-      text: c.text,
-      at: c.at,
-      forAgent: c.forAgent ?? false,
-      targetAgent: c.targetAgent ?? null,
-      claimedBy: c.claimedBy ?? null,
-      claimedAt: c.claimedAt ?? null,
-      failedAt: c.failedAt ?? null,
-      failureReason: c.failureReason ?? null,
-      resolvedBy: c.resolvedBy ?? null,
-      resolvedAt: c.resolvedAt ?? null,
-      parentId: c.parentId ?? null,
-    },
-    [
-      'text',
-      'editedAt',
-      /* a moved thread keeps its id and takes a new anchor */
-      'frameId',
-      'elementId',
-      'elementOrigin',
-      'selector',
-      'snippet',
-      'pageId',
-      'x',
-      'y',
-      /* a request handed back to the person is no longer the agent's */
-      'forAgent',
-      'claimedBy',
-      'claimedAt',
-      'failedAt',
-      'failureReason',
-      'resolvedBy',
-      'resolvedAt',
-    ],
-  )
+/* Comments are never in memory: a look at them reads them, and a change is one write that takes a comment only while it
+   is as the change expects. */
+
+/** How many comments of a canvas are shown, newest first. */
+const COMMENTS_SHOWN = 100
+
+const COMMENT_IS = {
+  open: isNull(t.comments.resolvedAt),
+  /* asks an agent for work that no agent took yet */
+  waiting: and(
+    eq(t.comments.forAgent, true),
+    isNull(t.comments.claimedBy),
+    isNull(t.comments.failedAt),
+    isNull(t.comments.resolvedAt),
+  ),
+  failed: and(isNotNull(t.comments.failedAt), isNull(t.comments.resolvedAt)),
+  /* still anchored by a positional CSS path from before element ids */
+  unstamped: isNotNull(t.comments.selector),
 }
 
-/* A canvas's comments are read into memory when the canvas is in use (actions.comments) and
-   dropped when it is left; boot reads none. What spans canvases asks the table. */
-
-/** How many comments of a canvas memory keeps, newest first. */
-const COMMENTS_KEPT = 100
+/** The conversation a comment belongs to: its root and the replies. */
+function threadOf({ canvasId, id, parentId }: Pick<ElementComment, 'canvasId' | 'id' | 'parentId'>) {
+  const rootId = parentId ?? id
+  return and(eq(t.comments.canvasId, canvasId), or(eq(t.comments.id, rootId), eq(t.comments.parentId, rootId)))
+}
 
 function commentOf(row: typeof t.comments.$inferSelect): ElementComment {
   return {
@@ -1231,56 +1203,157 @@ function commentOf(row: typeof t.comments.$inferSelect): ElementComment {
   }
 }
 
-/** A canvas's newest `COMMENTS_KEPT` comments, newest first. */
+/** A canvas's newest `COMMENTS_SHOWN` comments, newest first. */
 export async function readComments(canvasId: string): Promise<ElementComment[]> {
   const rows = await db
     .select()
     .from(t.comments)
     .where(eq(t.comments.canvasId, canvasId))
     .orderBy(desc(t.comments.at))
-    .limit(COMMENTS_KEPT)
+    .limit(COMMENTS_SHOWN)
   return rows.map(commentOf)
 }
 
-/** The canvas a comment is on, by its id alone (a link, a route), or undefined for none. */
-export async function readCommentCanvas(commentId: string): Promise<string | undefined> {
-  const [row] = await db.select({ canvasId: t.comments.canvasId }).from(t.comments).where(eq(t.comments.id, commentId))
-  return row?.canvasId
+export async function readComment(id: string): Promise<ElementComment | undefined> {
+  const [row] = await db.select().from(t.comments).where(eq(t.comments.id, id))
+  return row && commentOf(row)
 }
 
-/** Does a comment on this canvas ask an agent for work nobody has taken yet? */
-export async function hasOpenAgentComments(canvasId: string): Promise<boolean> {
-  const [row] = await db
-    .select({ id: t.comments.id })
-    .from(t.comments)
-    .where(
-      and(
-        eq(t.comments.canvasId, canvasId),
-        eq(t.comments.forAgent, true),
-        isNull(t.comments.claimedBy),
-        isNull(t.comments.failedAt),
-        isNull(t.comments.resolvedAt),
-      ),
-    )
-    .limit(1)
-  return !!row
+/** The whole conversation a comment belongs to, oldest first. */
+export async function readThread(comment: ElementComment): Promise<ElementComment[]> {
+  const rows = await db.select().from(t.comments).where(threadOf(comment)).orderBy(asc(t.comments.at))
+  return rows.map(commentOf)
+}
+
+/** A canvas's comments that ask an agent for work no agent took yet, oldest first. */
+export async function readWaitingComments(canvasId: string): Promise<ElementComment[]> {
+  const waiting = and(eq(t.comments.canvasId, canvasId), COMMENT_IS.waiting)
+  const rows = await db.select().from(t.comments).where(waiting).orderBy(asc(t.comments.at))
+  return rows.map(commentOf)
+}
+
+/* Each write answers the comments it stored or changed, as they are now. */
+
+/** The columns of a comment's `CommentPlace`. */
+const COMMENT_PLACE = {
+  frameId: t.comments.frameId,
+  elementId: t.comments.elementId,
+  elementOrigin: t.comments.elementOrigin,
+  snippet: t.comments.snippet,
+  pageId: t.comments.pageId,
+  x: t.comments.x,
+  y: t.comments.y,
+}
+
+/** Store a new comment, unless its canvas is deleted. A reply goes where its thread is by now, later than all of it
+ *  (`at` puts a thread in order), and there is none once the thread is resolved. */
+export function insertComment(comment: ElementComment): Promise<ElementComment[]> {
+  return db.transaction(async (tx) => {
+    /* locked, so a deletion of the canvas waits, and takes the comment too */
+    const canvas = eq(t.canvases.id, comment.canvasId)
+    const kept = await tx.select({ id: t.canvases.id }).from(t.canvases).where(canvas).for('key share')
+    if (!kept.length) return []
+    const { from, ...row } = comment
+    let place: Partial<typeof t.comments.$inferInsert> = {}
+    if (comment.parentId) {
+      const root = and(eq(t.comments.id, comment.parentId), COMMENT_IS.open)
+      /* locked, so the thread is neither resolved nor moved until the reply is in it */
+      const [thread] = await tx.select(COMMENT_PLACE).from(t.comments).where(root).for('update')
+      if (!thread) return []
+      place = thread
+    }
+    const next = tx
+      .select({ at: sql`max(${t.comments.at}) + 1` })
+      .from(t.comments)
+      .where(threadOf(comment))
+    const rows = await tx
+      .insert(t.comments)
+      .values({
+        ...storable({ ...row, fromName: from }),
+        ...place,
+        at: sql`greatest(${comment.at}::bigint, (${next}))`,
+      })
+      .returning()
+    return rows.map(commentOf)
+  })
+}
+
+/** Change these comments, the ones that are still in this state. */
+export async function changeComments(
+  ids: string[],
+  state: keyof typeof COMMENT_IS,
+  set: Partial<typeof t.comments.$inferInsert>,
+): Promise<ElementComment[]> {
+  const those = and(inArray(t.comments.id, ids), COMMENT_IS[state])
+  const rows = await db.update(t.comments).set(storable(set)).where(those).returning()
+  return rows.map(commentOf)
+}
+
+/** Reword a comment, unless it was resolved or edited since it was read. */
+export async function rewordComment({ id, at, editedAt }: ElementComment, text: string): Promise<ElementComment[]> {
+  const asRead = editedAt === undefined ? isNull(t.comments.editedAt) : eq(t.comments.editedAt, editedAt)
+  const rows = await db
+    .update(t.comments)
+    .set(storable({ text, editedAt: Math.max(Date.now(), (editedAt ?? at) + 1) }))
+    .where(and(eq(t.comments.id, id), COMMENT_IS.open, asRead))
+    .returning()
+  return rows.map(commentOf)
+}
+
+/** Wait for a reply on its way to this comment's thread, which holds the same lock: the next statement sees it. */
+const lockComment = (tx: Pick<Db, 'select'>, id: string) =>
+  tx.select({ id: t.comments.id }).from(t.comments).where(eq(t.comments.id, id)).for('update')
+
+/** Take a whole thread to another place. */
+export function moveThread(root: ElementComment, anchor: CommentPlace): Promise<ElementComment[]> {
+  const nowhere = {
+    frameId: null,
+    elementId: null,
+    elementOrigin: null,
+    selector: null,
+    pageId: null,
+    x: null,
+    y: null,
+  }
+  return db.transaction(async (tx) => {
+    await lockComment(tx, root.id)
+    const place = storable({ ...nowhere, ...anchor })
+    const rows = await tx.update(t.comments).set(place).where(threadOf(root)).returning()
+    return rows.map(commentOf)
+  })
+}
+
+/** Resolve a comment, and with a root the open replies under it. */
+export function resolveComments(comment: ElementComment, by: string): Promise<ElementComment[]> {
+  const closing = and(comment.parentId ? eq(t.comments.id, comment.id) : threadOf(comment), COMMENT_IS.open)
+  return db.transaction(async (tx) => {
+    await lockComment(tx, comment.id)
+    const rows = await tx.update(t.comments).set({ resolvedBy: by, resolvedAt: Date.now() }).where(closing).returning()
+    return rows.map(commentOf)
+  })
+}
+
+/** A comment still anchored by a positional CSS path, from before element ids. */
+export interface LegacyComment {
+  id: string
+  frameId: string
+  selector: string
 }
 
 /** At boot: a request an agent had claimed but not finished when the process stopped will not
- *  be finished, so it is failed, for the person to retry. Then the comments still anchored by a
- *  positional CSS path from before element ids: comment id -> that path. */
-async function bootComments(): Promise<Map<string, string>> {
+ *  be finished, so it is failed, for the person to retry. Then the comments still anchored the old way. */
+async function bootComments(): Promise<LegacyComment[]> {
   await db
     .update(t.comments)
     .set({ failedAt: Date.now(), failureReason: 'The agent stopped before finishing. Retry when you are ready.' })
     .where(and(isNotNull(t.comments.claimedBy), isNull(t.comments.resolvedAt), isNull(t.comments.failedAt)))
   const legacy = await db
-    .select({ id: t.comments.id, selector: t.comments.selector })
+    .select({ id: t.comments.id, frameId: t.comments.frameId, selector: t.comments.selector })
     .from(t.comments)
     .where(
       and(isNull(t.comments.elementId), isNotNull(t.comments.frameId), notInArray(t.comments.selector, ['', 'body'])),
     )
-  return new Map(legacy.flatMap(({ id, selector }) => (selector ? [[id, selector] as const] : [])))
+  return legacy.flatMap(({ id, frameId, selector }) => (frameId && selector ? [{ id, frameId, selector }] : []))
 }
 
 /* Activity lines are never held in memory: each is written here and sent to the canvas's room
@@ -1414,9 +1487,8 @@ export async function settleWrites(getFrame: (id: string) => Frame | undefined):
 /* ------------------------------------------------------------------ */
 
 export interface Hydrated {
-  /** comment id -> the positional CSS path an element comment was anchored
-   *  by before element ids; `backfillElementIds` turns each into a stamp */
-  legacyCommentSelectors: Map<string, string>
+  /** `backfillElementIds` turns the path of each into a stamp */
+  legacyComments: LegacyComment[]
 }
 
 const LOG_CAP = 100
@@ -1427,10 +1499,10 @@ const { legacyHistory: _legacyHistory, ...componentColumns } = getTableColumns(t
 /** What boot reads: no canvas (each is read when something opens it, `store.open`), only the
  *  comments still anchored the old way. */
 export async function hydrate(): Promise<Hydrated> {
-  const legacyCommentSelectors = await bootComments()
+  const legacyComments = await bootComments()
   /* earlier revisions are read per canvas when something needs them (store.loadRevisions) */
   forgetRevisionsFiled()
-  return { legacyCommentSelectors }
+  return { legacyComments }
 }
 
 /** Has the database any canvas at all? What boot asks before it seeds or imports, since it reads

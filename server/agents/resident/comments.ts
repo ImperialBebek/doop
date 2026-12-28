@@ -1,4 +1,5 @@
 import * as actions from '../../canvas/actions.ts'
+import { readComment } from '../../db/persist.ts'
 import { resolvePersonMentions, withoutAgentMentions, type Mentionable } from '../../../shared/personMentions.ts'
 import type { Actor, ElementComment } from '../../../shared/types.ts'
 import type { RunState } from './runState.ts'
@@ -23,7 +24,7 @@ export async function replyInThread(
   /* agents' @mentions become plain names; people's stay, and are emailed */
   const clean = withoutAgentMentions(text, actions.canvasRoster(canvasId), people).trim()
   if (!clean) return { ok: false, error: 'empty reply' }
-  const found = await actions.comment(commentId)
+  const found = await readComment(commentId)
   if (!found || found.canvasId !== canvasId) return { ok: false, error: 'no such comment on this canvas' }
   const open = await actions.openThread(commentId)
   if (!open) return { ok: false, error: 'thread resolved, or its frame is gone' }

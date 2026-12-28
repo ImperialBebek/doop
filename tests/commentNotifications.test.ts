@@ -3,6 +3,7 @@ vi.mock('../server/workspaces/userBlocks.ts', () => ({
   blockedAuthors: mocks.blockedAuthors,
 }))
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { storedComments } from './support/persistStandIn.ts'
 import type { Canvas, Frame } from '../shared/types.ts'
 
 /* The notifier sits on the canvas event bus behind the real action layer, so
@@ -107,7 +108,7 @@ beforeEach(async () => {
     tasks: new Map(),
     feedback: new Map(),
   })
-  actions.setComments(CANVAS.id, [])
+  storedComments.length = 0
   vi.spyOn(store, 'getFrame').mockImplementation((id) => (id === FRAME.id ? FRAME : undefined))
   /* a comment stamps its element's id into the frame: apply it to the fixture */
   vi.spyOn(store, 'keepFrame').mockImplementation((frame, fields, { html = frame.html } = {}) =>
@@ -292,14 +293,14 @@ describe('@mentions', () => {
     expect(sentTo()).toEqual(['bob@example.com'])
     await actions.moveComment(root.id, { pageId: 'p1', x: 1, y: 1 }, 'alice')
     const people = [{ id: 'bob', name: 'bob' }]
-    const edited = actions.editComment(root, 'alice', '@bob 42px', undefined, people)
+    const edited = await actions.editComment(root, '@bob 42px', undefined, people)
     expect(edited).toMatchObject({ text: '@bob 42px' })
     await deliver()
     expect(sentTo()).toEqual(['bob@example.com', 'carol@example.com'])
     expect(mails()[1]?.text).toContain('@bob 42px')
     expect(mails()[1]?.text).not.toContain('24px')
     if (typeof edited === 'string') throw Error(edited)
-    actions.editComment(edited, 'alice', '@bob 48px', edited.editedAt, people)
+    await actions.editComment(edited, '@bob 48px', edited.editedAt, people)
     await deliver()
     expect(mails()).toHaveLength(2)
   })

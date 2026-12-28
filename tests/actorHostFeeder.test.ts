@@ -435,10 +435,10 @@ describe('the feeder of an actor canvas', () => {
         },
       }
     })
-    vi.spyOn(persist, 'saveComment').mockImplementation((rows, { id }) =>
-      rows.put(canvases, { id, name: 'A comment', createdAt: 1, updatedAt: 1 }),
-    )
-    vi.spyOn(RowBatch.prototype, 'store').mockRejectedValueOnce(new Error('database unavailable')).mockResolvedValue()
+    vi.spyOn(persist, 'insertComment')
+      .mockRejectedValueOnce(new Error('database unavailable'))
+      .mockImplementation(async (comment) => [comment])
+    vi.spyOn(RowBatch.prototype, 'store').mockResolvedValue()
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const comment = () =>
       runOperation('a comment', canvasId, () => {
@@ -446,9 +446,7 @@ describe('the feeder of an actor canvas', () => {
         return actions.addElementComment(one!, { selector: 'body > main', text: 'Bigger' }, 'Ada', 'ada')
       })
     await expect(comment()).rejects.toMatchObject({ code: 'not_saved' })
-    expect(await actions.comments(canvasId)).toEqual([])
     await expect(comment()).resolves.toMatchObject({ elementId: 'abc123' })
-    expect(await actions.comments(canvasId)).toHaveLength(1)
   })
 
   it('keeps what the actor committed when the caller throws afterwards', async () => {

@@ -26,10 +26,9 @@ change made in the database, only after a restart, and a table loaded at start g
 
 ### Read from memory: one canvas, while it is in use
 
-| What                     | Where                                 | Package |
-| ------------------------ | ------------------------------------- | ------- |
-| Comments                 | `server/canvas/actions/commentLog.ts` | B       |
-| Agent tasks and feedback | `server/canvas/actions/taskLog.ts`    | C       |
+| What                     | Where                              | Package |
+| ------------------------ | ---------------------------------- | ------- |
+| Agent tasks and feedback | `server/canvas/actions/taskLog.ts` | C       |
 
 ### Belongs in memory
 
@@ -46,7 +45,7 @@ change made in the database, only after a restart, and a table loaded at start g
 - **E.** Folders and groups are read from Postgres.
 - **A2.** So is what a workspace pays for, from tables of its own (`server/workspaces/workspaceBilling.ts`). Left: drop
   the old billing columns of `workspaces`, one release later.
-- **B, design memory.** So are decisions and suggested rules (`server/canvas/actions/memory.ts`).
+- **B.** So are comments (`server/canvas/actions/comments.ts`), decisions and suggested rules (`memory.ts` beside it).
 - **F, reading.** So are workspaces, their settings and their members (`server/workspaces/workspaces.ts`,
   `workspaceMembers.ts`). An open canvas holds what it needs of its workspace (`server/canvas/heldWorkspaces.ts`).
 
@@ -76,20 +75,10 @@ change made in the database, only after a restart, and a table loaded at start g
 
 ## Packages
 
-### B. Comments (medium)
-
-- **Problem:** `commentLog.ts` holds a canvas's comments while it is in use.
-- **Do:** read and write them in Postgres and delete the list, its loading and its eviction. `work.ts` (what the
-  resident agent picks up next) becomes async here. A join reads them as it reads decisions (`hearWhileReading`).
-- **Files:** `server/canvas/actions/commentLog.ts`, `comments.ts`, `annotations.ts`, `work.ts`,
-  `server/realtime/join.ts`, `server/agents/mcp/tools/collaboration.ts`, the comment parts of
-  `server/db/persist.ts`.
-- **Tests:** `canvasCommentsRoute`, `commentsOnDemand`.
-
 ### C. Agent tasks and feedback (large)
 
 - **Problem:** the same for `taskLog.ts`, and claims are settled in memory.
-- **Do:** as in B. Claiming a card or a reply is one `UPDATE … WHERE`. `resumeUntil` (`tasks.ts`) is keyed by the task
+- **Do:** as comments do it. Claiming a card or a reply is one `UPDATE … WHERE`. `resumeUntil` (`tasks.ts`) is keyed by the task
   object today and needs the task's id.
 - **Watch:** `set_status` runs often. Measure a tool call before and after.
 - **Files:** `server/canvas/actions/taskLog.ts`, `tasks.ts`, `cards.ts`, `feedback.ts`, `work.ts`, `server/agents/resident.ts`,
@@ -119,11 +108,11 @@ change made in the database, only after a restart, and a table loaded at start g
 
 ## Order
 
-| Wave | Packages | Why then                                                |
-| ---- | -------- | ------------------------------------------------------- |
-| 1    | F, B     | F is small; B is the most changed and touches `join.ts` |
-| 2    | C, G     | C after B (both change `work.ts` and `join.ts`)         |
-| 3    | H        | holds what a canvas needs, as `heldWorkspaces.ts` does  |
+| Wave | Packages | Why then                                               |
+| ---- | -------- | ------------------------------------------------------ |
+| 1    | C, F     | C is the largest; F is small                           |
+| 2    | G        | its lists do not depend on each other                  |
+| 3    | H        | holds what a canvas needs, as `heldWorkspaces.ts` does |
 
 ## Queries in one place
 

@@ -98,7 +98,7 @@ describe('addRepoCards', () => {
       'kevin',
       'user-1',
     )
-    expect(await actions.nextWorkPayer(canvasId, AGENT)).toBe('user-1')
+    expect((await actions.nextWork(canvasId, AGENT))?.payer).toBe('user-1')
     const claimed = await actions.takeQueuedCardsFor(canvasId, AGENT, 'user-1')
     expect(claimed).toHaveLength(1)
     expect(claimed[0]!.agentName).toBe(AGENT)
@@ -158,7 +158,7 @@ describe('cards for the requester’s own MCP agent', () => {
     const cards = await queueOutside()
     expect(cards.every((c) => c.payload?.outside === true)).toBe(true)
     expect(await actions.pendingWorkAgents(canvasId)).toEqual([])
-    expect(await actions.nextWorkPayer(canvasId, AGENT)).toBeUndefined()
+    expect((await actions.nextWork(canvasId, AGENT))?.payer).toBeUndefined()
     expect(await actions.takeQueuedCardsFor(canvasId, AGENT, 'user-1')).toEqual([])
     expect(await actions.waitingOutsideCards(canvasId, 'user-1')).toHaveLength(3)
   })

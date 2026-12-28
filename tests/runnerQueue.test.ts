@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { storedComments } from './support/persistStandIn.ts'
 
 /* The queue mirrors into Postgres and broadcasts; this test only cares about
    which work a run claims. */
@@ -25,7 +26,7 @@ beforeEach(async () => {
     feedback: new Map(),
   })
   canvasId = store.createCanvas('runner queue', 'alice').id
-  actions.setComments(canvasId, [])
+  storedComments.length = 0
 })
 
 describe('a card with a runner pick', () => {
@@ -86,8 +87,7 @@ describe('claiming work per connection', () => {
     await actions.addQueuedCard(canvasId, 'one', 'alice', ['doop'], [], 'alice', undefined, plan)
     await actions.addQueuedCard(canvasId, 'two', 'alice', ['doop'], [], 'alice', undefined, chatgpt)
     const skip = new Set([actions.workKey('alice', plan)])
-    expect((await actions.nextWork(canvasId, DOOP, skip))?.runner).toEqual(chatgpt)
-    expect(await actions.nextWorkPayer(canvasId, DOOP, skip)).toBe('alice')
+    expect(await actions.nextWork(canvasId, DOOP, skip)).toMatchObject({ payer: 'alice', runner: chatgpt })
   })
   it('takes every card when no connection filter is given, as callers that bill but do not run do', async () => {
     await actions.addQueuedCard(canvasId, 'one', 'alice', ['doop'], [], 'alice', undefined, plan)

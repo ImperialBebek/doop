@@ -7,7 +7,6 @@ import type { Actor } from '../../../shared/types.ts'
 import { broadcast, dropThumb, logActivity } from './effects.ts'
 import { forgetFrameHistory } from './versions.ts'
 import { dropTaskLogs } from './taskLog.ts'
-import { dropComments } from './commentLog.ts'
 
 /** Remove a canvas with everything attached to it; viewers are told to leave. An operation of its
  *  own, awaited: its rows and invites are gone when this answers, so nobody keeps access to it; when
@@ -37,7 +36,6 @@ export const dropCanvas = atomic(function dropCanvas(canvasId: string): boolean 
   }
   broadcast(canvasId, { type: 'canvas:deleted' })
   dropTaskLogs(canvasId)
-  dropComments(canvasId)
   return true
 })
 

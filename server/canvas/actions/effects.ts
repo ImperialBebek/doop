@@ -7,7 +7,6 @@ import {
   type ActivityItem,
   type AgentTask,
   type DesignDecision,
-  type ElementComment,
   type Frame,
   type ServerMessage,
   type TaskFeedback,
@@ -68,7 +67,6 @@ function asItStands<T extends ServerMessage | CanvasEvent>(told: T): T {
 export const stored = {
   saveTask: (canvasId: string, task: AgentTask) => storeRow(canvasId, (rows) => persist.saveTask(rows, canvasId, task)),
   saveFeedback: (feedback: TaskFeedback) => storeRow(feedback.canvasId, (rows) => persist.saveFeedback(rows, feedback)),
-  saveComment: (comment: ElementComment) => storeRow(comment.canvasId, (rows) => persist.saveComment(rows, comment)),
   saveActivity: (canvasId: string, item: ActivityItem) =>
     storeRow(canvasId, (rows) => persist.saveActivity(rows, canvasId, item)),
   saveDecision: (canvasId: string, decision: DesignDecision) =>

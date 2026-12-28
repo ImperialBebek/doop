@@ -346,13 +346,17 @@ describe('a canvas write that rejects', () => {
 })
 
 describe('a change Postgres does not take', () => {
-  /* one row of several is refused, the line of activity: none of the others may land without it */
+  /* one row of several is refused, the line of activity: none of the others may land without it. A comment is stored
+     before its line, so there it is the comment itself */
   beforeAll(async () => {
     await server.sql(
       `CREATE FUNCTION refuse_row() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''refused''; END'`,
     )
     await server.sql(
       `CREATE TRIGGER refuse_row BEFORE INSERT ON activity FOR EACH ROW WHEN (NEW.message LIKE '%unstorable%') EXECUTE FUNCTION refuse_row()`,
+    )
+    await server.sql(
+      `CREATE TRIGGER refuse_comment BEFORE INSERT ON comments FOR EACH ROW WHEN (NEW.text = 'unstorable') EXECUTE FUNCTION refuse_row()`,
     )
   })
   afterAll(() => server.sql('DROP FUNCTION refuse_row CASCADE'))
@@ -390,11 +394,12 @@ describe('a change Postgres does not take', () => {
     ],
   ]
 
-  it.each(requests)('%s over REST: answered 503, to be sent again, and nothing has changed', async (_what, ask) => {
+  it.each(requests)('%s over REST: answered 503, to be sent again, and nothing has changed', async (what, ask) => {
     await changesNothing(async () => {
       const refused = await ask()
       expect(refused.status).toBe(503)
-      expect(refused.headers.get('retry-after')).toBe('1')
+      /* the editor sends no comment again by itself: one that was stored after all would be there twice */
+      expect(refused.headers.get('retry-after')).toBe(what === 'a comment' ? null : '1')
       expect(await refused.json()).toEqual({ error: "Couldn't save that change. Try again.", code: 'not_saved' })
     })
   })

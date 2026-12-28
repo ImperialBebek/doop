@@ -106,8 +106,6 @@ export function startRoomEviction(): void {
     () => {
       const dropped = store.evictIdle(env.CANVAS_IDLE_MS)
       if (dropped) console.log(`[store] dropped the frame HTML of ${dropped} idle page(s)`)
-      /* after the pages: a canvas's comments go once it is idle */
-      actions.evictIdleComments(env.CANVAS_IDLE_MS)
     },
     Math.min(60_000, Math.max(1_000, env.CANVAS_IDLE_MS / 2)),
   ).unref()

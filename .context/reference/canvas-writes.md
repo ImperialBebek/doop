@@ -38,7 +38,7 @@ page: [INDEX.md](INDEX.md).
   replayed copy, for every write operation) and `writeBoundary.server.test.ts` (the real server: a
   refused write leaves the canvas's rows as they were, one that lands survives a reboot).
 - Commits (`server/db/writes/commitQueue.ts`): the rows an operation changed are in Postgres before its caller is answered and
-  before the room hears of it. Those are the canvas's own row, comments, activity, tasks, feedback, guidelines and
+  before the room hears of it. Those are the canvas's own row, activity, tasks, feedback, guidelines and
   their versions, tokens, library components, decisions and proposals. The commit puts each as it is by then into one
   `RowBatch` (`server/db/writes/rowBatch.ts`), a single statement: all of them land or none, and no transaction is
   held open (PGlite has one connection). The HTTP middleware holds the response back meanwhile
@@ -119,7 +119,7 @@ page: [INDEX.md](INDEX.md).
   browser send it again), to an agent the same sentence as its tool call's error, over MCP and in a Doop Agent run. A
   job does its work over, as after any `RetryLaterError`. The write comes last in its operation: the journal undoes
   memory, not a stored row. Shutdown and `settleWrites` wait for it.
-  Billing and the names of folders and groups use it, and access writes through `accessWrite`, whose
+  Billing, comments and the names of folders and groups use it, and access writes through `accessWrite`, whose
   `AccessNotSaved` keeps the code `access_not_saved`; a route defined with a `failure` text answers that one as a 500
   in those words ([access.md](access.md#folders-and-user-groups)).
   Tests: `notSaved.test.ts`, `routeRejections.test.ts`, `sharedToolHandlers.test.ts`.

@@ -9,9 +9,8 @@ import * as actions from '../../canvas/actions.ts'
 import { mentionableIds } from '../../canvas/canvasPeople.ts'
 import { db } from '../../db/index.ts'
 import { user } from '../../db/authSchema.ts'
-import { taskCanvasId } from '../../db/persist.ts'
+import { readComment, taskCanvasId } from '../../db/persist.ts'
 import { canvases, comments, safetyReports, safetyTerms, userBlocks } from '../../db/schema.ts'
-import { lastCommit } from '../../db/writes/commitQueue.ts'
 import { holdForResponse } from '../../http/middleware/canvasLoading.ts'
 import { NO_PAGES, store } from '../../canvas/store.ts'
 import { humanAuthor } from '../../workspaces/userBlocks.ts'
@@ -53,20 +52,12 @@ async function readableCanvas(res: express.Response, userId: string, canvasId: s
   return store.getCanvas(canvasId)
 }
 
-// Android can still display comments outside the server’s 100-entry cache.
 async function reportedComment(canvasId: string, id: string) {
-  const live = (await actions.comments(canvasId)).find((item) => item.id === id)
-  if (live) return live
-  await lastCommit(canvasId)
-  const [stored] = await db
-    .select({ fromUserId: comments.fromUserId, authorKind: comments.authorKind, parentId: comments.parentId })
-    .from(comments)
-    .where(and(eq(comments.canvasId, canvasId), eq(comments.id, id)))
-  return stored
+  const comment = await readComment(id)
+  return comment?.canvasId === canvasId ? comment : undefined
 }
 
 async function wroteComment(canvasId: string, userId: string) {
-  if ((await actions.comments(canvasId)).some((item) => humanAuthor(item) === userId)) return true
   const [stored] = await db
     .select({ id: comments.id })
     .from(comments)

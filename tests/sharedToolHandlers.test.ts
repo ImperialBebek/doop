@@ -1,7 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { decisionsOf } from './support/persistStandIn.ts'
+import { decisionsOf, storedComments } from './support/persistStandIn.ts'
 
 /* Both surfaces write the canvas; these tests only compare what each answers, so
    persistence is stubbed. */
@@ -63,7 +63,7 @@ beforeEach(async () => {
     () => {},
   )
   canvasId = store.createCanvas('Shared', OWNER).id
-  actions.setComments(canvasId, [])
+  storedComments.length = 0
   frameId = actions.createFrame(canvasId, { name: 'Home', width: 390, height: 844, html, x: 0, y: 0 }, actor())!.id
   const server = buildMcpServer('Test Owner', OWNER)
   client = new Client({ name: 'shared-handlers-test', version: '1.0.0' })

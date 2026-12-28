@@ -2,7 +2,7 @@ import { canvasPages } from '../../../shared/pages.ts'
 import type { Canvas } from '../../../shared/types.ts'
 import type express from 'express'
 import { NO_PAGES, store, type HoldScope } from '../../canvas/store.ts'
-import * as actions from '../../canvas/actions.ts'
+import * as persist from '../../db/persist.ts'
 
 /* Each canvas route declares what it needs after the session gate. The loader holds
    the pages until the response closes, including while a handler awaits a slow operation.
@@ -112,10 +112,9 @@ async function frameRouteTarget(req: express.Request): Promise<LoadTarget | unde
 }
 
 /** What a comment route reads: the frame it is pinned to and the frame a
- *  move takes it to (an element's id is stamped there). A canvas comment reads none.
- *  Finding the comment reads its canvas's comments when they are not in memory. */
+ *  move takes it to (an element's id is stamped there). A canvas comment reads none. */
 async function commentRouteTarget(req: express.Request): Promise<LoadTarget | undefined> {
-  const comment = await actions.comment(String(req.params.id))
+  const comment = await persist.readComment(String(req.params.id))
   if (!comment) return undefined
   const canvasId = comment.canvasId
   if (!(await store.open(canvasId))) return undefined

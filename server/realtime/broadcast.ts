@@ -51,7 +51,12 @@ function forGuest(msg: ServerMessage): ServerMessage | null {
 }
 
 /** What `init` brings that a join reads from Postgres. */
-const READ_AT_JOIN: ReadonlySet<ServerMessage['type']> = new Set(['decision', 'decision:deleted', 'proposal'])
+const READ_AT_JOIN: ReadonlySet<ServerMessage['type']> = new Set([
+  'comment',
+  'decision',
+  'decision:deleted',
+  'proposal',
+])
 /** the joins reading it now, and what their rooms heard of it since they began */
 const reads = new Set<{ canvasId: string; heard: ServerMessage[] }>()
 

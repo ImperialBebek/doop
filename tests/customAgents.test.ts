@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { storedComments } from './support/persistStandIn.ts'
 import type { ElementComment, TaskFeedback } from '../shared/types.ts'
 import { optionalJobWorkers } from '../shared/optionalExtensions.ts'
 import type { CustomAgent } from '../shared/customAgents.ts'
@@ -172,7 +173,7 @@ describe('work addressed to an agent the canvas no longer has', () => {
       tasks: new Map(),
       feedback: new Map([[CANVAS, [{ ...reply }]]]),
     })
-    actions.setComments(CANVAS, [{ ...comment }])
+    storedComments.push({ ...comment })
     expect(await actions.pendingWorkAgents(CANVAS)).toEqual([DEFAULT_ROLE_NAME])
     expect((await actions.takeAgentCommentsFor(CANVAS, DEFAULT_ROLE_NAME)).map((c) => c.id)).toEqual(['c1'])
     expect((await actions.takeFeedbackFor(CANVAS, { name: DEFAULT_ROLE_NAME })).map((f) => f.id)).toEqual(['f1'])

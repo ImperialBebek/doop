@@ -11,6 +11,7 @@ import { inspectFrameInstances } from '../../canvas/frames/frameRead.ts'
 import { inlineDataRefusal, storedHtmlOf } from '../../canvas/frames/inlineData.ts'
 import { webFontFamilies } from '../../../shared/webFonts.ts'
 import * as actions from '../../canvas/actions.ts'
+import { readComment } from '../../db/persist.ts'
 import { captureFeature } from '../../ops/featureEvents.ts'
 import { inspectFrame } from '../../render/screenshot.ts'
 import { fitNotes, readFitAxes, updateFrameMetaWithFit } from '../frameFit.ts'
@@ -636,10 +637,9 @@ export async function runResidentTool(
       case 'reply_to_comment': {
         const awaiting = (block.input as { awaiting_answer?: unknown }).awaiting_answer === true
         const commentId = String(input.comment_id ?? '')
-        /* a run about a card may answer a thread whose comments are not in memory yet: read here */
-        const thread = await actions.comment(commentId)
+        const thread = await readComment(commentId)
         const canvas = store.getCanvas(canvasId)
-        const people = canvas && thread ? await commentPeople(canvas, threadAuthorIds(thread)) : []
+        const people = canvas && thread ? await commentPeople(canvas, await threadAuthorIds(thread)) : []
         const posted = await replyInThread(
           canvasId,
           commentId,

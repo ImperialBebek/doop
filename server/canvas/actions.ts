@@ -88,22 +88,7 @@ export {
   stopCard,
   retryCard,
 } from './actions/cards.ts'
-export {
-  loadAgentComments,
-  evictIdleComments,
-  setComments,
-  commentsInMemory,
-  comments,
-  comment,
-} from './actions/commentLog.ts'
-export {
-  canvasesWithWaitingWork,
-  type NextWork,
-  workKey,
-  pendingWorkAgents,
-  nextWork,
-  nextWorkPayer,
-} from './actions/work.ts'
+export { canvasesWithWaitingWork, type NextWork, workKey, pendingWorkAgents, nextWork } from './actions/work.ts'
 export {
   streamState,
   openStreams,
@@ -130,7 +115,6 @@ export {
   addCanvasComment,
   replyToComment,
   openThread,
-  commentThread,
   takeAgentCommentsFor,
   failComment,
   retryComment,

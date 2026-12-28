@@ -15,9 +15,9 @@ import type * as persist from './db/persist.ts'
 export function startBackfills(data: persist.Hydrated): void {
   /* comments anchored before element ids: stamped now, while serving, so a
      slow or failing row can never keep the server from coming up */
-  if (data.legacyCommentSelectors.size > 0) {
+  if (data.legacyComments.length > 0) {
     outsideOperation('boot backfill: each frame is stamped and stored before its comments name the ids', () =>
-      actions.backfillElementIds(data.legacyCommentSelectors),
+      actions.backfillElementIds(data.legacyComments),
     )
       .then(({ stamped, lost, failed }) =>
         console.log(

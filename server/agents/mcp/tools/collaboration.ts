@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { store } from '../../../canvas/store.ts'
 import { TOOL_SHAPES } from '../../agentToolShapes.ts'
 import * as actions from '../../../canvas/actions.ts'
+import * as persist from '../../../db/persist.ts'
 import { mentionedRole } from '../../../../shared/agents.ts'
 import { checkCommentRecipients } from '../../../canvas/canvasPeople.ts'
 import * as allowance from '../../../workspaces/allowance.ts'
@@ -57,7 +58,7 @@ export function registerCollaborationTools(server: McpServer, ctx: ToolContext):
         if (!frame || frame.canvasId !== canvas_id) return noFrame(frame_id)
       }
       arrive(canvas_id, agent_name)
-      const comments = (await actions.comments(canvas_id))
+      const comments = (await persist.readComments(canvas_id))
         .filter((comment) => frame_id === undefined || comment.frameId === frame_id)
         .filter((comment) => include_resolved || comment.resolvedAt === undefined)
       // Deliberately omit withFeedback: inspecting comments must not claim work.
@@ -80,7 +81,7 @@ export function registerCollaborationTools(server: McpServer, ctx: ToolContext):
     },
     async ({ canvas_id, comment_id, text: body, agent_name }) => {
       if (!(await canvasFor(canvas_id, 'comment'))) return noCanvas(canvas_id)
-      const found = await actions.comment(comment_id)
+      const found = await persist.readComment(comment_id)
       if (!found || found.canvasId !== canvas_id) return noComment(comment_id)
       const canvas = store.getCanvas(canvas_id)
       const thread = body.trim() && canvas && (await actions.openThread(comment_id))

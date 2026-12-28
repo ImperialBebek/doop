@@ -54,9 +54,11 @@ it('sends init before any room updates when a broadcast lands during the feedbac
   ws.close()
 })
 
-it('sends what the room hears of decisions and suggestions while they are read right after init', async () => {
+it('sends what the room hears of comments and decisions while they are read right after init', async () => {
   const { canvasId, ws, join, messages } = visitor()
+  const pin = { id: 'c1', canvasId, pageId: 'p1', x: 1, y: 2, snippet: '', from: 'Ada', text: 'Bigger', at: 1 }
   const told = [
+    { type: 'comment', comment: pin },
     { type: 'decision', decision: { id: 'd1', text: 'Round corners', source: 'chat', from: 'Ada', at: 1 } },
     { type: 'decision:deleted', id: 'd0' },
   ] as const satisfies ServerMessage[]
@@ -67,10 +69,10 @@ it('sends what the room hears of decisions and suggestions while they are read r
     return []
   })
   await join()
-  expect(messages.map((message) => message.type)).toEqual(['init', 'decision', 'decision:deleted'])
+  expect(messages.map((message) => message.type)).toEqual(['init', 'comment', 'decision', 'decision:deleted'])
   expect(messages.slice(1)).toEqual(told)
   broadcast(canvasId, told[0])
-  expect(messages).toHaveLength(4)
+  expect(messages).toHaveLength(5)
   ws.close()
 })
 

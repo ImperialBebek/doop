@@ -1,7 +1,7 @@
 import { store } from '../../canvas/store.ts'
 import { skillsForCanvas } from '../../workspaces/skills.ts'
 import { skillsBlock } from '../../../shared/skills.ts'
-import * as actions from '../../canvas/actions.ts'
+import { readThread } from '../../db/persist.ts'
 import { AGENT_ROLES } from '../../../shared/agents.ts'
 import type { AgentRole, Roster } from '../../../shared/agents.ts'
 import {
@@ -87,8 +87,8 @@ export interface FeedbackItem {
 }
 
 /** What came before a comment in its thread, oldest first: a reply reads against it. */
-export function earlierInThread(comment: ElementComment): ElementComment[] {
-  const thread = actions.commentThread(comment)
+export async function earlierInThread(comment: ElementComment): Promise<ElementComment[]> {
+  const thread = await readThread(comment)
   return thread.slice(
     0,
     thread.findIndex((x) => x.id === comment.id),
@@ -100,7 +100,8 @@ export function earlierInThread(comment: ElementComment): ElementComment[] {
  *  its task named and a reply the one named earlier in its thread, so "make it
  *  bigger" after /brand-check still gets it. Instructions a team wrote for the
  *  running agent name skills too: a reviewer told to apply /brand-check gets it
- *  on every run; the shipped briefs are never scanned. */
+ *  on every run; the shipped briefs are never scanned. `work.comments` are the
+ *  requests with what came before them (`earlierInThread`). */
 export function requestedSkillsPrompt(
   canvas: { workspaceId?: string | null; ownerId?: string | null },
   work: { items: FeedbackItem[]; cards: AgentTask[]; comments: ElementComment[] },
@@ -110,7 +111,7 @@ export function requestedSkillsPrompt(
     role?.custom || role?.briefByTeam ? role.brief : '',
     ...work.items.flatMap((item) => [item.text, item.about]),
     ...work.cards.map((card) => card.status),
-    ...work.comments.flatMap((comment) => [comment.text, ...earlierInThread(comment).map((x) => x.text)]),
+    ...work.comments.map((comment) => comment.text),
   ].join('\n')
   return skillsBlock(skillsForCanvas(canvas), text)
 }

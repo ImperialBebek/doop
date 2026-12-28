@@ -23,8 +23,7 @@ export function mountHealthRoutes(app: express.Express): void {
   app.get('/healthz/store', (_req, res) => {
     res.json({
       ...store.stats(),
-      /* canvases with their comments in memory (actions.comments), and with their tasks */
-      comments: actions.commentsInMemory(),
+      /* canvases with their tasks in memory */
       tasks: actions.tasksInMemory(),
       writeFailures: persist.writeFailureCounts(),
     })
@@ -46,7 +45,6 @@ export function mountHealthRoutes(app: express.Express): void {
       expireAgentPresence(Date.now() + env.CANVAS_IDLE_MS)
       await persist.settleWrites((id) => store.getFrame(id))
       store.evictIdle(0)
-      actions.evictIdleComments(0)
       actions.endBursts()
       const { canvasId } = req.query
       res.json({

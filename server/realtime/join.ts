@@ -15,7 +15,7 @@ import { canvasAccessFor, canvasRole, guestCanvasRole } from '../workspaces/acce
 import { auth } from '../accounts/auth.ts'
 import * as demo from '../canvas/demo.ts'
 import { teamOfCanvas } from '../workspaces/customAgents.ts'
-import { colorFor, type Canvas, type ClientMessage, type ElementComment, type Presence } from '../../shared/types.ts'
+import { colorFor, type Canvas, type ClientMessage, type Presence } from '../../shared/types.ts'
 import { isActorCanvas } from '../canvas/actor/actorFrames.ts'
 import { pendingSeed } from '../canvas/actor/actorCanvases.ts'
 import { rememberTokens, type SentFrames } from '../canvas/frames/legacyFrames.ts'
@@ -54,23 +54,18 @@ async function loadForJoin(
   canvas: Canvas,
   msg: { pageId?: unknown; frameId?: unknown },
   onDemand: boolean,
-  /** a member's join: the canvas's comments are shown as it opens, read beside its page */
-  withComments: boolean,
   metadataOnly = false,
-): Promise<{ pageId: string; comments: ElementComment[] } | undefined> {
+): Promise<string | undefined> {
   try {
     /* the page a library canvas opens on is told by its components (landingPageOf) */
     await store.loadContent(canvas.id)
     const pageId = joinPage(canvas, msg)
-    const [, comments] = await Promise.all([
-      metadataOnly
-        ? store.loadPages(canvas.id, [])
-        : onDemand
-          ? store.loadPages(canvas.id, [pageId])
-          : store.load(canvas.id),
-      withComments ? actions.comments(canvas.id) : [],
-    ])
-    return { pageId, comments }
+    await (metadataOnly
+      ? store.loadPages(canvas.id, [])
+      : onDemand
+        ? store.loadPages(canvas.id, [pageId])
+        : store.load(canvas.id))
+    return pageId
   } catch (error) {
     console.error('[room] could not load canvas for a join', canvas.id, error)
     if (ws.readyState === WebSocket.OPEN) ws.close(1011, 'canvas could not be loaded')
@@ -191,7 +186,7 @@ export async function joinRoom(
       /* only a canvas the guest may open is loaded for them, and no more of it than they are sent */
       let pageId: string | undefined
       if (canvas && (await guestCanvasRole(canvas))) {
-        pageId = (await loadForJoin(ws, canvas, msg, onDemand, false, !!frameViews))?.pageId
+        pageId = await loadForJoin(ws, canvas, msg, onDemand, !!frameViews)
         if (pageId === undefined) return
         canvas = store.getCanvas(msg.canvasId)
       }
@@ -213,10 +208,8 @@ export async function joinRoom(
       return
     }
     /* only the page the browser opens on is read; it asks for others as it opens them */
-    const joined = await loadForJoin(ws, canvas, msg, onDemand, true, !!frameViews)
-    if (!joined) return
-    /* the canvas's comments as they are in memory: the list stays current until it is sent */
-    const { pageId, comments } = joined
+    const pageId = await loadForJoin(ws, canvas, msg, onDemand, !!frameViews)
+    if (!pageId) return
     /* a socket that closed while it waited must not join: its close
        already ran, so it would sit in the room and pin the canvas */
     if (ws.readyState !== WebSocket.OPEN) return
@@ -231,10 +224,11 @@ export async function joinRoom(
     /* Tasks and feedback stay current in memory while the canvas is held. Finish the reads
        before joining so a room broadcast cannot reach the socket ahead of init. */
     reading = hearWhileReading(msg.canvasId)
-    const [{ role, approver }, tasks, feedback, decisions, proposals] = await Promise.all([
+    const [{ role, approver }, tasks, feedback, comments, decisions, proposals] = await Promise.all([
       canvasAccessFor(session.user.id, canvas),
       actions.tasks(msg.canvasId),
       actions.feedback(msg.canvasId),
+      persist.readComments(msg.canvasId),
       persist.readDecisions(msg.canvasId),
       persist.readProposals(msg.canvasId),
     ])

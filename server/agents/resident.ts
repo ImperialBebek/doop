@@ -146,9 +146,8 @@ async function sweep(canvasId: string) {
   try {
     /* only a canvas with work is loaded (wake() asks the table which canvases have work before it
        sweeps them). It is opened first (a timer or a job may name one left idle: store.open); its
-       comments are read when one of them asks an agent for work; its tasks are read by asking */
+       tasks are read by asking */
     await store.open(canvasId)
-    await actions.loadAgentComments(canvasId)
     if (!(await actions.pendingWorkAgents(canvasId)).length) return
     await store.load(canvasId)
     release = store.hold(canvasId)
@@ -207,28 +206,24 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
      account was disconnected, or before metering tightened — and it must
      fail visibly with a fix, not crash on a key that was never meant to pay. */
   const actor = actions.resolveActor({ name: role.name, kind: 'agent' })
-  /* in one operation: a part claimed alone would stay picked up with no run on it */
-  const claim = async () => ({
+  /* claim this agent's open work — the UI flips to "picked up" instantly.
+     Claiming happens before the try so an agent with nothing to do never
+     shows up in presence. In one operation, or a part claimed alone would stay
+     picked up with no run on it; the comments last, since their claim is stored at once */
+  const { claimed, allCards, comments } = await unattended(async () => ({
     claimed: await actions.takeResidentFeedbackFor(canvasId, role.name, payer, runnerFilter),
-    comments: await actions.takeAgentCommentsFor(canvasId, role.name, payer, runnerFilter),
     allCards: await actions.takeQueuedCardsFor(canvasId, role.name, payer, runnerFilter),
-  })
+    comments: await actions.takeAgentCommentsFor(canvasId, role.name, payer, runnerFilter),
+  }))
   if (!model.userId && RESIDENT_TASK_LIMIT <= 0) {
     const reason =
       'The Doop Agent needs a connected account — connect your ChatGPT subscription or an OpenAI, OpenRouter, Gemini, DeepSeek, Kimi or Claude API key in Settings, then retry.'
-    await unattended(async () => {
-      const work = await claim()
-      for (const f of work.claimed) await actions.failTaskFeedback(canvasId, f.id, reason)
-      for (const c of work.comments) await actions.failComment(c.id, reason)
-      for (const c of work.allCards) await actions.failCard(canvasId, c.id, reason)
-    })
+    for (const f of claimed) await actions.failTaskFeedback(canvasId, f.id, reason)
+    for (const c of comments) await actions.failComment(c.id, reason)
+    for (const c of allCards) await actions.failCard(canvasId, c.id, reason)
     stalled.add(key)
     return 'no-model'
   }
-  /* claim this agent's open work — the UI flips to "picked up" instantly.
-     Claiming happens before the try so an agent with nothing to do never
-     shows up in presence. */
-  const { claimed, comments, allCards } = await unattended(claim)
   if (claimed.length === 0 && comments.length === 0 && allCards.length === 0) {
     /* nothing actually claimable for this payer — do not re-pick them */
     stalled.add(key)
@@ -347,17 +342,18 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
             .join('\n'),
       )
     }
+    const conversations = await Promise.all(
+      comments.map(async (comment) => ({ comment, earlier: await earlierInThread(comment) })),
+    )
     if (comments.length > 0) {
       sections.push(
         `New comments addressed to you (each is pinned to a specific element inside a frame, or to a point on the canvas):\n` +
-          comments
-            .map((c) => {
+          conversations
+            .map(({ comment: c, earlier }) => {
               /* a reply carries the conversation it answers, so "make it
                  bigger" reads against what was said before */
-              const earlier = earlierInThread(c)
-                .map((x) => `    ${x.from}: "${x.text}"`)
-                .join('\n')
-              const thread = earlier ? `\n  earlier in this thread:\n${earlier}` : ''
+              const said = earlier.map((x) => `    ${x.from}: "${x.text}"`).join('\n')
+              const thread = said ? `\n  earlier in this thread:\n${said}` : ''
               return `- comment ${c.id} from ${c.from}, ${describeCommentAnchor(c, canvas)}${thread}\n  comment: "${c.text}"`
             })
             .join('\n'),
@@ -469,7 +465,8 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
       const postHogConnected =
         !!runState.requesterId && !!(await getPostHogConnection(runState.requesterId).catch(() => undefined))
       const runTools = toolsForRun(postHogConnected, allowNoChange)
-      const skillsPrompt = canvas && requestedSkillsPrompt(canvas, { items, cards, comments }, role)
+      const said = conversations.flatMap(({ comment, earlier }) => [comment, ...earlier])
+      const skillsPrompt = canvas && requestedSkillsPrompt(canvas, { items, cards, comments: said }, role)
       const system = [{ text: systemFor(role, roster), cache: true }]
       if (skillsPrompt) system.push({ text: skillsPrompt, cache: true })
       const noVisionBlock = runState.vision

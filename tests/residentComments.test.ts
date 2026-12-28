@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { storedComments } from './support/persistStandIn.ts'
 import type { Frame } from '../shared/types.ts'
 
 /* Replies are persisted and broadcast like any comment; these tests only
@@ -6,6 +7,7 @@ import type { Frame } from '../shared/types.ts'
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 const actions = await import('../server/canvas/actions.ts')
+const persist = await import('../server/db/persist.ts')
 const { store } = await import('../server/canvas/store.ts')
 const { replyInThread, settleComments } = await import('../server/agents/resident.ts')
 const { DEFAULT_ROLE_ID, roleName } = await import('../shared/agents.ts')
@@ -35,7 +37,7 @@ beforeEach(async () => {
     tasks: new Map(),
     feedback: new Map(),
   })
-  actions.setComments(CANVAS, [])
+  storedComments.length = 0
   /* the canvas in memory, as the entry point that reached it opened it */
   store.init([{ id: CANVAS, name: 'Canvas', createdAt: 0, updatedAt: 0, frames: [] }])
   vi.spyOn(store, 'getFrame').mockImplementation((id) => (id === FRAME.id ? FRAME : undefined))
@@ -54,7 +56,7 @@ async function ask(text = `@${DEFAULT_ROLE_ID} make it bigger`) {
 }
 
 const texts = async (id: string) =>
-  actions.commentThread((await actions.comment(id))!).map((c) => `${c.from}: ${c.text}`)
+  (await persist.readThread((await persist.readComment(id))!)).map((c) => `${c.from}: ${c.text}`)
 
 describe('the resident agent replying in a thread', () => {
   it('posts the reply under the root as the agent and remembers the thread', async () => {
@@ -67,7 +69,7 @@ describe('the resident agent replying in a thread', () => {
       `${AGENT}: Which size did you have in mind?`,
     ])
     expect(state.repliedThreads.has(c.id)).toBe(true)
-    expect((await actions.comment(c.id))?.resolvedAt).toBeUndefined()
+    expect((await persist.readComment(c.id))?.resolvedAt).toBeUndefined()
   })
 
   it('never queues work from its own words: a quoted @mention becomes a plain name', async () => {
@@ -127,9 +129,9 @@ describe('settling the comments a run was about', () => {
       `alice: @${DEFAULT_ROLE_ID} make it bigger`,
       `${AGENT}: Raised the heading to 48px.`,
     ])
-    const root = (await actions.comment(c.id))!
+    const root = (await persist.readComment(c.id))!
     expect(root.resolvedBy).toBe(AGENT)
-    const reply = actions.commentThread(root)[1]!
+    const reply = (await persist.readThread(root))[1]!
     expect(reply.resolvedAt).toBeDefined()
   })
 
@@ -137,7 +139,7 @@ describe('settling the comments a run was about', () => {
     const c = await ask()
     await settleComments(CANVAS, [c], actor(), { ok: false, reason: `${AGENT} hit a snag before finishing.` }, run())
     expect((await texts(c.id))[1]).toBe(`${AGENT}: ${AGENT} hit a snag before finishing.`)
-    const root = (await actions.comment(c.id))!
+    const root = (await persist.readComment(c.id))!
     expect(root.resolvedAt).toBeUndefined()
     expect(root.failedAt).toBeDefined()
     expect(root.failureReason).toContain('hit a snag')
@@ -151,14 +153,14 @@ describe('settling the comments a run was about', () => {
     await replyInThread(CANVAS, c.id, 'Set it to 48px; shout if you wanted larger.', actor(), state)
     await settleComments(CANVAS, [c], actor(), { ok: true, summary: 'Raised the heading to 48px.' }, state)
     expect(await texts(c.id)).toHaveLength(2)
-    expect((await actions.comment(c.id))?.resolvedAt).toBeDefined()
+    expect((await persist.readComment(c.id))?.resolvedAt).toBeDefined()
   })
 
   it('resolves without a reply when there is nothing to say', async () => {
     const c = await ask()
     await settleComments(CANVAS, [c], actor(), { ok: true, summary: '   ' }, run())
     expect(await texts(c.id)).toHaveLength(1)
-    expect((await actions.comment(c.id))?.resolvedAt).toBeDefined()
+    expect((await persist.readComment(c.id))?.resolvedAt).toBeDefined()
   })
 
   it('posts the closing words even when they quote the @mention', async () => {
@@ -171,7 +173,7 @@ describe('settling the comments a run was about', () => {
       run(),
     )
     expect((await texts(c.id))[1]).toBe(`${AGENT}: Did what "${DEFAULT_ROLE_ID} make it bigger" asked.`)
-    expect((await actions.comment(c.id))?.resolvedAt).toBeDefined()
+    expect((await persist.readComment(c.id))?.resolvedAt).toBeDefined()
   })
 
   it('tells a thread once when several of its comments were claimed together', async () => {
@@ -181,7 +183,7 @@ describe('settling the comments a run was about', () => {
     expect(claimed).toHaveLength(2)
     await settleComments(CANVAS, claimed, actor(), { ok: false, reason: 'hit a snag' }, run())
     expect((await texts(c.id)).filter((line) => line.endsWith('hit a snag'))).toHaveLength(1)
-    for (const item of claimed) expect((await actions.comment(item.id))?.failedAt).toBeDefined()
+    for (const item of claimed) expect((await persist.readComment(item.id))?.failedAt).toBeDefined()
   })
 
   it('hands a thread back to the person when the agent asked and stopped', async () => {
@@ -189,7 +191,7 @@ describe('settling the comments a run was about', () => {
     const state = run()
     await replyInThread(CANVAS, c.id, 'Bigger how — the heading, or the whole hero?', actor(), state, true)
     await settleComments(CANVAS, [c], actor(), { ok: true, summary: 'Asked which part to enlarge.' }, state)
-    const root = (await actions.comment(c.id))!
+    const root = (await persist.readComment(c.id))!
     expect(await texts(c.id)).toHaveLength(2)
     expect(root.resolvedAt).toBeUndefined()
     expect(root.claimedBy).toBeUndefined()
@@ -197,7 +199,7 @@ describe('settling the comments a run was about', () => {
     /* the thread takes their answer, and an @mention in it is new work with the whole conversation */
     const answer = (await actions.replyToComment(c.id, `@${DEFAULT_ROLE_ID} the heading`, 'alice', 'alice'))!
     expect((await actions.takeAgentCommentsFor(CANVAS, AGENT, 'alice')).map((x) => x.id)).toEqual([answer.id])
-    expect(actions.commentThread(answer)).toHaveLength(3)
+    expect(await persist.readThread(answer)).toHaveLength(3)
   })
 
   it('still resolves a thread the agent closed itself during the run', async () => {
@@ -205,6 +207,6 @@ describe('settling the comments a run was about', () => {
     await actions.resolveComment(c.id, AGENT)
     await settleComments(CANVAS, [c], actor(), { ok: true, summary: 'Answered above.' }, run())
     expect(await texts(c.id)).toHaveLength(1)
-    expect((await actions.comment(c.id))?.resolvedBy).toBe(AGENT)
+    expect((await persist.readComment(c.id))?.resolvedBy).toBe(AGENT)
   })
 })

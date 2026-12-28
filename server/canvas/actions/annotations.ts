@@ -1,21 +1,20 @@
 import type { CanvasWriteResults } from '../canvasWrites.ts'
 import { runOperation } from '../workBudget.ts'
-import { atomic, detached, transaction } from '../../db/writes/journal.ts'
+import { detached, transaction } from '../../db/writes/journal.ts'
 import { store } from '../store.ts'
 import * as persist from '../../db/persist.ts'
-import { FRAME_COMMENT_SELECTOR } from '../../../shared/comments.ts'
+import { FRAME_COMMENT_SELECTOR, type CommentPlace } from '../../../shared/comments.ts'
 import { isElementId, newElementId } from '../../../shared/elementId.ts'
 import { MAX_ELEMENT_SELECTOR_CHARS, MAX_STAMPS_PER_WRITE } from '../../../shared/elementIds.ts'
 import { stampRequestOf, type FrameMetaOutcome } from '../../../shared/frameMetaCommands.ts'
-import type { Actor, ElementComment, Frame } from '../../../shared/types.ts'
+import type { Actor, Frame } from '../../../shared/types.ts'
 import { changeFrames } from '../frames/frameChange/change.ts'
 import { isLargeFrame } from '../frames/frameChange/size.ts'
 import { frameHoldsElement } from '../frames/frameElement.ts'
 import { loadedHtmlLength } from '../frames/frameHtml.ts'
 import { frameSnapshots } from '../frames/frameSnapshot.ts'
 import { tellFrame } from './annotate.ts'
-import { broadcast, edit, resolveActor, stored } from './effects.ts'
-import { locateComment, loadedComment } from './commentLog.ts'
+import { broadcast, resolveActor } from './effects.ts'
 import { runFrameDetails, type StampsMade } from './frameDetails.ts'
 import { isFrameStreaming } from './playback.ts'
 import { noteStamp, stampSaved } from './stamps.ts'
@@ -171,9 +170,7 @@ export async function frameAnchor(frame: Frame, input: FrameAnchorInput, by: str
 
 /** The anchor as it is written onto a comment; what the anchor does not
  *  carry is absent, so a moved comment sheds its old frame, element or page. */
-export function anchorFields(
-  anchor: CommentAnchor,
-): Pick<ElementComment, 'frameId' | 'elementId' | 'snippet' | 'pageId' | 'x' | 'y' | 'elementOrigin'> {
+export function anchorFields(anchor: CommentAnchor): CommentPlace {
   if ('frame' in anchor) {
     return {
       frameId: anchor.frame.id,
@@ -195,21 +192,14 @@ export function anchorFields(
  *  snippet, no pin): HTML only drifts further, so retrying it would not help.
  *  A malformed selector, a frame that will not parse or a failed write is
  *  logged and left for the next boot; one bad row never stops the others.
- *  The comments are in memory and displayed throughout; pins appear as the
+ *  The comments are displayed throughout; pins appear as the
  *  stamps land, with the frames broadcast to anyone already in the room. */
 export async function backfillElementIds(
-  legacy: Map<string, string>,
+  legacy: persist.LegacyComment[],
 ): Promise<{ stamped: number; lost: number; failed: number }> {
-  const byFrame = new Map<string, Array<{ comment: ElementComment; selector: string }>>()
-  for (const [commentId, selector] of legacy) {
-    /* its canvas's comments are read for it, and dropped again once the canvas is idle */
-    const comment = await locateComment(commentId)
-    /* whether its frame is still there is asked below, as its canvas opens (`store.loadFrame`) */
-    if (!comment?.frameId) continue
-    const list = byFrame.get(comment.frameId) ?? []
-    list.push({ comment, selector })
-    byFrame.set(comment.frameId, list)
-  }
+  /* whether a frame is still there is asked below, as its canvas opens (`store.loadFrame`) */
+  const byFrame = new Map<string, persist.LegacyComment[]>()
+  for (const comment of legacy) byFrame.set(comment.frameId, [...(byFrame.get(comment.frameId) ?? []), comment])
   const counts = { stamped: 0, lost: 0, failed: 0 }
   const { runCanvasWrite } = await canvasWrites()
   for (const [frameId, all] of byFrame)
@@ -218,8 +208,8 @@ export async function backfillElementIds(
       const loaded = await store.loadFrame(frameId)
       if (!loaded) break
       rows = all.slice(at, at + stampsPerWrite(loaded))
-      const found: Array<{ comment: ElementComment; id: string }> = []
-      const lost: ElementComment[] = []
+      const found: Array<{ comment: persist.LegacyComment; elementId: string }> = []
+      const lost: persist.LegacyComment[] = []
       const leave = (err?: unknown) => {
         counts.failed += rows.length
         console.error(`[comments] element id backfill: frame ${frameId} not written, left for the next boot:`, err)
@@ -246,9 +236,9 @@ export async function backfillElementIds(
         leave('the frame is gone, being streamed into, or refused the write')
         continue
       }
-      rows.forEach(({ comment }, i) => {
+      rows.forEach((comment, i) => {
         const stamp = written.stamps[i]
-        if (stamp && 'id' in stamp) found.push({ comment, id: stamp.id })
+        if (stamp && 'id' in stamp) found.push({ comment, elementId: stamp.id })
         else if (stamp && 'lost' in stamp) lost.push(comment)
         else {
           counts.failed++
@@ -256,7 +246,7 @@ export async function backfillElementIds(
         }
       })
       try {
-        for (const { comment, id } of found) if (await anchorTo(comment, id)) counts.stamped++
+        for (const { comment, elementId } of found) if (await anchorTo(comment, elementId)) counts.stamped++
         for (const comment of lost) if (await anchorTo(comment)) counts.lost++
       } catch (err) {
         counts.failed += found.length + lost.length
@@ -272,17 +262,13 @@ const STAMPED_CHARS_PER_WRITE = 2_000_000
 const stampsPerWrite = (frame: Frame) =>
   Math.min(MAX_STAMPS_PER_WRITE, Math.ceil(STAMPED_CHARS_PER_WRITE / Math.max(1, loadedHtmlLength(frame))))
 
-/** Store a comment on the element its selector named, or on none (`persist.saveComment` spends the
- *  selector). False for a thread moved while the backfill awaited a write: the move replaced the
- *  comment in the log and saved its new anchor, so the object the backfill holds is stale and
- *  writing it would undo the move. */
-const anchorTo = atomic(async (comment: ElementComment, elementId?: string): Promise<boolean> => {
-  if (loadedComment(comment.id) !== comment) return false
-  if (elementId) edit(comment).elementId = elementId
-  stored.saveComment(comment)
-  if (elementId) broadcast(comment.canvasId, { type: 'comment', comment })
-  return true
-})
+/** Store a comment on the element its selector named, or on none, which spends the selector. False for a thread moved
+ *  while the backfill awaited a write: the move spent it already. */
+async function anchorTo({ id }: persist.LegacyComment, elementId?: string): Promise<boolean> {
+  const [comment] = await persist.changeComments([id], 'unstamped', { selector: null, elementId })
+  if (comment && elementId) broadcast(comment.canvasId, { type: 'comment', comment })
+  return !!comment
+}
 
 /** The element ids of several positional selectors in one frame (the boot backfill): every
  *  stamp made into the frame's HTML, then one annotation write, shown to the room when its

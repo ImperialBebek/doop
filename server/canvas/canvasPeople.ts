@@ -7,7 +7,7 @@ import type { CanvasPerson } from '../../shared/api/members.ts'
 import { avatarUrl } from '../../shared/avatar.ts'
 import { resolvePersonMentions, type ResolvedMentions } from '../../shared/personMentions.ts'
 import type { Canvas, ElementComment } from '../../shared/types.ts'
-import { commentThread } from './actions.ts'
+import { readThread } from '../db/persist.ts'
 import { reportError } from '../ops/errorReports.ts'
 import { blockedInteraction } from '../workspaces/userBlocks.ts'
 
@@ -58,7 +58,7 @@ export async function checkCommentRecipients(
     let mentions: ResolvedMentions = { ids: [], roleText: text }
     if (text.includes('@')) {
       const [target] = thread
-      const people = await readCommentPeople(canvas, target ? threadAuthorIds(target) : [])
+      const people = await readCommentPeople(canvas, target ? await threadAuthorIds(target) : [])
       mentions = resolvePersonMentions(text, people, pickedIds(picked))
     }
     if (await blockedInteraction(sender, mentions.ids, thread)) return 'blocked'
@@ -85,8 +85,8 @@ export async function commentPeople(canvas: Canvas, authorIds: readonly string[]
 }
 
 /** The accounts that already wrote in a comment's thread. */
-export function threadAuthorIds(comment: ElementComment): string[] {
-  return commentThread(comment).flatMap((c) => (c.fromUserId ? [c.fromUserId] : []))
+export async function threadAuthorIds(comment: ElementComment): Promise<string[]> {
+  return (await readThread(comment)).flatMap((c) => (c.fromUserId ? [c.fromUserId] : []))
 }
 
 /** The ids a request sent as its picks, if they are a short list of strings. */
