@@ -1,3 +1,4 @@
+import { blockedRecipients } from './userBlocks.ts'
 import { reportError } from '../ops/errorReports.ts'
 import { env } from '../env.ts'
 import express from 'express'
@@ -545,6 +546,8 @@ on('POST /api/workspaces/:id/members', canGrow, async ({ workspace: ws, user, bo
     .from(authSchema.user)
     .where(eq(authSchema.user.email, email))
   if (row) {
+    if ((await blockedRecipients(user.id, [row.id])).size)
+      return refuse(403, 'This person is unavailable for invitations.')
     if (!(await addMember(ws.id, row.id, role, user.id))) return refuse(400, 'already a member')
     const { id: userId, name, image } = row
     return { member: { userId, name, email: row.email, image: avatarUrl(image), role, addedAt: Date.now() } }

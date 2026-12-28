@@ -1,3 +1,5 @@
+import { room } from './realtime/rooms.ts'
+import { createSafetyRouter, requireAndroidTerms } from './accounts/routes/contentSafety.ts'
 import { localAgentRouter } from './models/routes/localAgent.ts'
 import express from 'express'
 import { emptyBodyByDefault, routeErrorAnswer, storableBody } from './http/http.ts'
@@ -92,7 +94,14 @@ export function createApp(trackRequests: express.RequestHandler): express.Expres
   mountCliSessionRoutes(app)
 
   app.use('/api', composeFrames)
+  app.use(['/api/canvases', '/api/frames', '/api/comments'], requireAndroidTerms)
   mountCanvasLoading(app)
+  app.use(
+    '/api/safety',
+    createSafetyRouter((canvasId, userId) =>
+      [...room(canvasId)].some((conn) => !conn.silent && conn.userId === userId),
+    ),
+  )
 
   mountMeRoutes(app)
   mountMcpConsentRoutes(app)

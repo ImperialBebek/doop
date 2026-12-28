@@ -58,7 +58,7 @@ describe('routePattern', () => {
   })
 
   it("fails safe on a path it does not know: only the routes' own words are kept", () => {
-    expect(routePattern('/api/agents/reviewer/reports/weekly')).toBe('/api/agents/:id/:id/:id')
+    expect(routePattern('/api/agents/reviewer/unlisted-example/weekly')).toBe('/api/agents/:id/:id/:id')
     expect(routePattern('/api/brand-new/reviewer/duplicate')).toBe('/api/:id/:id/duplicate')
     expect(routePattern('/somewhere/else')).toBe('/:id/:id')
     expect(routePattern('/ingest/sk_live_secret')).toBe('/ingest/:id')

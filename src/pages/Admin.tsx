@@ -19,8 +19,10 @@ import {
   GridIcon,
   LockIcon,
   MessageSquareIcon,
+  ShieldIcon,
   UsersIcon,
 } from '../components/ui/icons'
+import { SafetyReportQueue } from '../components/SafetyReportQueue'
 import { SignInSettings } from '../components/SignInSettings'
 import { Tabs, TabsList, TabsTrigger } from '../components/ui/tabs'
 import { Button } from '../components/ui/button'
@@ -65,9 +67,10 @@ const LINK_TITLE = {
   edit: 'admin.linkAccessEdit',
 } as const satisfies Record<SharedAccess, PlainMessageKey>
 
-type Tab = 'canvases' | 'users' | 'feedback' | 'signin'
+const TABS = ['canvases', 'users', 'feedback', 'safety', 'signin'] as const
+type Tab = (typeof TABS)[number]
 function isTab(value: string | null): value is Tab {
-  return value === 'canvases' || value === 'users' || value === 'feedback' || value === 'signin'
+  return TABS.some((tab) => tab === value)
 }
 
 /* the header's search, for the tabs that are lists */
@@ -77,16 +80,6 @@ const SEARCH_LABEL: Partial<Record<Tab, PlainMessageKey>> = {
   feedback: 'admin.searchFeedback',
 }
 
-/**
- * The instance index: every canvas, every account. Read-only apart from
- * support fixes on an account (ban, add to a workspace) — the way to
- * look inside someone's canvas is "view as", which hands you a real (but
- * read-only, 15-minute) session as its owner rather than granting admins a
- * privileged read path through the canvas gate.
- *
- * Its own screen, like Settings: a rail of its panes and the way back,
- * rather than the app rail with the instance tacked on under everything else.
- */
 export function Admin() {
   const t = useT()
   const [data, setData] = useState<{ total: number; canvases: AdminCanvas[] } | null>(null)
@@ -97,6 +90,7 @@ export function Admin() {
      window.confirm is a silent "cancel" in the desktop shell's webview */
   const [confirmBan, setConfirmBan] = useState<{ user: AdminUser; banned: boolean } | null>(null)
   const [addingToWorkspace, setAddingToWorkspace] = useState<AdminUser | null>(null)
+  const [accountError, setAccountError] = useState<PlainMessageKey | null>(null)
   const [q, setQ] = useState('')
   const [denied, setDenied] = useState(false)
 
@@ -115,20 +109,27 @@ export function Admin() {
       .catch(() => {})
   }, [])
 
-  async function viewAs(userId: string) {
-    await adminApi.impersonate(userId)
+  async function viewAs(userId: string, destination = '/') {
+    setAccountError(null)
+    try {
+      await adminApi.impersonate(userId)
+    } catch {
+      setAccountError('admin.viewAsFailed')
+      return
+    }
     /* the session cookie has been replaced — every piece of client state now
        belongs to the wrong person. Reload rather than reconcile. */
-    location.assign('/')
+    location.assign(destination)
   }
 
   async function setBanned(u: AdminUser, banned: boolean) {
+    setAccountError(null)
     try {
       if (banned) await adminApi.ban(u.id)
       else await adminApi.unban(u.id)
       setUsers((list) => (list ? list.map((x) => (x.id === u.id ? { ...x, banned } : x)) : list))
-    } catch (e) {
-      console.error(e)
+    } catch {
+      setAccountError('admin.banFailed')
     }
   }
 
@@ -199,6 +200,14 @@ export function Admin() {
           </DashNavItem>
           <DashNavItem
             density="rail"
+            icon={<ShieldIcon size="rail" />}
+            active={tab === 'safety'}
+            onClick={() => setTab('safety')}
+          >
+            {t('admin.safetyNav')}
+          </DashNavItem>
+          <DashNavItem
+            density="rail"
             icon={<LockIcon size="rail" />}
             active={tab === 'signin'}
             onClick={() => setTab('signin')}
@@ -252,7 +261,7 @@ export function Admin() {
           </div>
 
           <Tabs value={tab} onValueChange={(next) => setTab(next as Tab)} className="mt-4 flex md:hidden">
-            <TabsList variant="card">
+            <TabsList variant="card" className="justify-start overflow-x-auto">
               <TabsTrigger value="canvases">
                 <GridIcon size="rail" /> {t('admin.canvasesTab', { count: stats?.canvases ?? '…' })}
               </TabsTrigger>
@@ -262,11 +271,19 @@ export function Admin() {
               <TabsTrigger value="feedback">
                 <MessageSquareIcon size="rail" /> {t('admin.feedbackTab', { count: stats?.agentFeedback ?? '…' })}
               </TabsTrigger>
+              <TabsTrigger value="safety">
+                <ShieldIcon size="rail" /> {t('admin.safetyNav')}
+              </TabsTrigger>
               <TabsTrigger value="signin">
                 <LockIcon size="rail" /> {t('admin.signInTab')}
               </TabsTrigger>
             </TabsList>
           </Tabs>
+          {accountError && (
+            <p role="alert" className="mt-4 text-copy text-accent-ink">
+              {t(accountError)}
+            </p>
+          )}
 
           {tab === 'canvases' ? (
             <>
@@ -315,6 +332,13 @@ export function Admin() {
             </>
           ) : tab === 'feedback' ? (
             <AgentFeedbackList q={q} />
+          ) : tab === 'safety' ? (
+            <SafetyReportQueue
+              canvases={data?.canvases ?? []}
+              users={users ?? []}
+              onViewAs={viewAs}
+              onBan={(user) => setConfirmBan({ user, banned: true })}
+            />
           ) : tab === 'signin' ? (
             <SignInSettings />
           ) : (

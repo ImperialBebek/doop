@@ -731,7 +731,10 @@ export type ClientMessage =
       actorReads?: boolean
       pageId?: string
       frameId?: string
+      /** The server closes with 1009 when uncompressed UTF-8 JSON exceeds this byte limit. */
+      maxEventBytes?: number
     }
+  | { type: 'room:limits' }
   /** the browser opens a page whose frames' HTML it does not hold (or holds stale) */
   | { type: 'page:load'; pageId: string }
   /** the pages the browser shows (the editor's page, a prototype's screens):
@@ -747,6 +750,7 @@ export type ClientMessage =
   | { type: 'frame:drag'; frameId: string; x: number; y: number; width: number; height: number; rotation?: number }
 
 export type ServerMessage =
+  | { type: 'room:limits'; version: 1 }
   | {
       type: 'init'
       canvas: WireCanvas

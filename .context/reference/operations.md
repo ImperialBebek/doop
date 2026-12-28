@@ -103,6 +103,12 @@ page: [INDEX.md](INDEX.md).
     and the most queries waiting for one at any once-a-second look since the last line, with the
     share of samples with waiting queries. Left out on PGlite, which has no pool.
     `sockets` is the room WebSockets open.
+- Room message limit (`limitMessages` in `server/realtime/delivery.ts`): a client that cannot take a message of any
+  size sends `maxEventBytes` with `join`, and a message whose JSON is over that many UTF-8 bytes closes its socket
+  with 1009 instead of being sent, the first `init` included. A malformed limit closes with 1008; without one
+  nothing is limited. The server says it knows the limit in the upgrade header `Doop-Room-Limits: 1` and, for a
+  proxy that drops headers, by answering `room:limits` before the join. `node android/scripts/check-room.mjs
+  <origin>` checks a server for it (without an origin it asks doop.design). Tests: `roomCompression.server.test.ts`.
 - Heap jumps (`server/ops/heapJumps.ts`, read on the stall watchdog's 500 ms heartbeat): the server
   keeps the lowest heap of the last minute, and once the heap is `HEAP_JUMP_LOG_MB` (1024 in
   production, off elsewhere; 0 switches it off) above it logs the increase, elapsed time and affected memory spaces,

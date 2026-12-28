@@ -40,6 +40,7 @@ const join = z.object({
   actorReads: z.boolean().optional(),
   pageId: z.string().optional(),
   frameId: z.string().optional(),
+  maxEventBytes: z.int().positive().optional(),
 })
 
 /** a camera followers can apply: finite, with a positive zoom and stage (shared/viewport.ts) */
@@ -47,6 +48,7 @@ const peerViewportSchema = z.custom<PeerViewport>(isPeerViewport, 'not a usable 
 
 export const clientMessageSchema = z.discriminatedUnion('type', [
   join,
+  z.object({ type: z.literal('room:limits') }),
   z.object({ type: z.literal('page:load'), pageId: id }),
   /* a list of any length: the server keeps the known pages and caps them (shownPages) */
   z.object({ type: z.literal('pages:shown'), pageIds: z.array(z.string()) }),

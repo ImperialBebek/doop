@@ -1,3 +1,4 @@
+import type { SafetyReport } from '../contentSafety.ts'
 import { z } from 'zod'
 import type { AgentFeedbackKind, AgentFeedbackReport } from '../agentFeedback.ts'
 import type { LinkAccess } from '../canvasRole.ts'
@@ -66,6 +67,11 @@ export interface AdminInstanceSettings {
 const instanceSettings = json<AdminInstanceSettings>()
 
 export const adminRoutes = {
+  'GET /api/admin/safety-reports': {
+    query: z.object({ after: z.string().optional() }),
+    answer: json<SafetyReport[]>(),
+  },
+  'POST /api/admin/safety-reports/:id/resolve': { answer: json<{ ok: true }>() },
   /** the ones changed last, newest first */
   'GET /api/admin/canvases': { answer: json<{ total: number; canvases: AdminCanvas[] }>() },
   'GET /api/admin/stats': { answer: json<AdminStats>() },

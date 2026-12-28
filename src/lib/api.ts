@@ -772,6 +772,8 @@ export const adminApi = {
   updateInstanceSettings: (patch: InstanceSettingsPatch) => call('PATCH /api/admin/instance-settings', { body: patch }),
   stats: () => call('GET /api/admin/stats'),
   users: () => call('GET /api/admin/users'),
+  safetyReports: (after?: string) => call('GET /api/admin/safety-reports', { query: { after } }),
+  resolveSafetyReport: (id: string) => call('POST /api/admin/safety-reports/:id/resolve', { id }),
   workspaces: () => call('GET /api/admin/workspaces'),
   /** runs the workspace's own addMember: access, canvas list and seats follow at once */
   addWorkspaceMember: (workspaceId: string, userId: string, role: GivenRole) =>

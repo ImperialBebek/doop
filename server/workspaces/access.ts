@@ -435,6 +435,7 @@ export async function mayFileIn(userId: string | undefined, workspaceId: string,
 export function roomMessageNeeds(msg: ClientMessage): CanvasRole {
   switch (msg.type) {
     case 'join':
+    case 'room:limits':
     case 'page:load':
     case 'cursor':
     case 'viewport':

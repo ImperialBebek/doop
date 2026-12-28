@@ -1,3 +1,4 @@
+import { blockedAuthors, blockedRecipients } from '../workspaces/userBlocks.ts'
 import * as actions from './actions.ts'
 import { store } from './store.ts'
 import { workspaceMemberIds } from '../workspaces/workspaceMembers.ts'
@@ -96,6 +97,7 @@ export function onCanvasEvent(canvasId: string, event: CanvasEvent): void {
 async function tellMentioned(canvasId: string, item: PendingComment, ids: string[]) {
   try {
     const people = await mailableForComments(ids)
+    const blocked = await blockedRecipients(item.comment.fromUserId, ids)
     /* access is read after the lookup: it may have changed meanwhile */
     const canvas = store.canvasIfLoaded(canvasId) ?? (await store.open(canvasId))
     if (!canvas) return
@@ -107,7 +109,7 @@ async function tellMentioned(canvasId: string, item: PendingComment, ids: string
     )
     await Promise.all(
       people
-        .filter((person) => readers.has(person.id))
+        .filter((person) => readers.has(person.id) && !blocked.has(person.id))
         .map((person) =>
           sendMail(mentionEmail(person, canvas, item)).catch((err: unknown) => {
             console.error(`[comments] mention email to ${person.id} failed`, err)
@@ -161,13 +163,16 @@ async function flush(key: string) {
     if (!canvas || !(await canAccessCanvas(batch.userId, canvas))) return
     const [person] = await mailableForComments([batch.userId])
     if (!person) return
+    const blocked = await blockedAuthors(batch.userId)
+    const items = batch.items.filter(({ comment }) => !comment.fromUserId || !blocked.has(comment.fromUserId))
+    if (!items.length) return
     /* A pin move replaces the object we queued. Use the latest wording
        even when the author edited after moving it. */
-    for (const item of batch.items) {
+    for (const item of items) {
       const current = actions.commentThread(item.comment).find((c) => c.id === item.comment.id)
       if (current?.editedAt) item.comment = current
     }
-    await sendMail(digest(person, canvas, batch.items))
+    await sendMail(digest(person, canvas, items))
   } catch (err) {
     console.error(`[comments] notification email to ${batch.userId} failed`, err)
   }

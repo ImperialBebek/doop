@@ -9,7 +9,7 @@ import type { Canvas, ElementComment } from '../../../shared/types.ts'
 import { canEditCanvas } from '../../workspaces/access.ts'
 import * as actions from '../actions.ts'
 import { provided, refuse, routesOn } from '../../http/apiRoute.ts'
-import { readCommentPeople, resolveCommentMentions, threadAuthorIds } from '../canvasPeople.ts'
+import { readCommentPeople, checkCommentRecipients, threadAuthorIds } from '../canvasPeople.ts'
 import { runCanvasWrite } from '../canvasWrites.ts'
 import { charged } from '../../workspaces/chargedWork.ts'
 import { keep } from '../../db/writes/journal.ts'
@@ -38,9 +38,11 @@ async function post(
   { canvas, user }: { canvas: Canvas; user: { id: string } },
   { text, mentions: picked }: { text: string; mentions?: string[] },
   write: (mentions: ResolvedMentions) => Promise<ElementComment | undefined>,
-  authorIds: string[] = [],
+  thread: ElementComment[] = [],
 ) {
-  const mentions = await resolveCommentMentions(canvas, text, { authorIds, picked })
+  const mentions = await checkCommentRecipients(canvas, text, user.id, { thread, picked })
+  if (mentions === 'blocked') return refuse(403, 'This interaction is unavailable.')
+  if (mentions === 'unavailable') return refuse(503, 'Could not check who this comment reaches. Try again.')
   if (!mentionedRole(mentions.roleText, actions.canvasRoster(canvas.id))) return write(mentions)
   if (!(await canEditCanvas(user.id, canvas)))
     return refuse(403, 'asking an agent to change the canvas needs edit access')
@@ -86,12 +88,13 @@ export function mountCommentRoutes(app: express.Express): void {
   })
 
   on('POST /api/comments/:id/replies', comment('comment'), async ({ comment, canvas, body, user }) => {
-    if (!body.text || !(await actions.openThread(comment.id))) return refuse(404, 'thread resolved or empty text')
+    const thread = body.text && (await actions.openThread(comment.id))
+    if (!thread) return refuse(404, 'thread resolved or empty text')
     const posted = await post(
       { canvas, user },
       body,
       (mentions) => actions.replyToComment(comment.id, body.text, user.name, user.id, 'user', mentions),
-      threadAuthorIds(comment),
+      [comment, thread.root],
     )
     return posted ?? refuse(409, 'thread resolved meanwhile')
   })

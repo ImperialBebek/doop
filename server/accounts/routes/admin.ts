@@ -1,3 +1,4 @@
+import { mountModerationRoutes } from './contentSafety.ts'
 import express from 'express'
 import { refuse, routesOn, signedIn } from '../../http/apiRoute.ts'
 import { eq, inArray, count } from 'drizzle-orm'
@@ -33,6 +34,8 @@ adminRouter.use((req, res, next) => {
   if (!isAdmin(req.user)) return res.status(404).end()
   next()
 })
+
+mountModerationRoutes(adminRouter)
 
 /** The canvases changed last on the instance, newest first, with their owners, from their rows:
  *  the name, last change, frame count and preview of a canvas the server holds from its copy,

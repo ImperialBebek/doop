@@ -18,6 +18,9 @@ page: [INDEX.md](INDEX.md).
   entry. Pending digests use corrected wording. Sent mail and the original activity excerpt remain as posted.
   Tests: `canvasCommentsRoute.server.test.ts`, `commentNotifications.test.ts`, `commentReplies.test.ts`,
   `commentsPanel.test.tsx`, `commentThreadStack.browser.test.ts`.
+- Blocked people (`server/workspaces/userBlocks.ts`): a comment or reply that mentions, or answers a thread of, someone who
+  blocked its author is refused (403, over REST and MCP `reply_to_comment`), and the author's comments are left out
+  of that person's email. How a block is made: Community safety in [accounts-and-billing.md](accounts-and-billing.md).
 - Comments in memory (`server/canvas/actions/commentLog.ts`, `persist.readComments`): a canvas's newest 100 comments are in memory while
   the canvas is in use, never from boot. Callers of `server/canvas/actions.ts` use actions that read them
   when they are not in memory: `actions.comments(canvasId)`, `actions.comment(id)` (which finds the canvas from the

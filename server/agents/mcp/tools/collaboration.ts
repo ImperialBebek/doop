@@ -4,7 +4,7 @@ import { store } from '../../../canvas/store.ts'
 import { TOOL_SHAPES } from '../../agentToolShapes.ts'
 import * as actions from '../../../canvas/actions.ts'
 import { mentionedRole } from '../../../../shared/agents.ts'
-import { resolveCommentMentions, threadAuthorIds } from '../../../canvas/canvasPeople.ts'
+import { checkCommentRecipients } from '../../../canvas/canvasPeople.ts'
 import * as allowance from '../../../workspaces/allowance.ts'
 import { text, err } from '../responses.ts'
 import { describeFeedback } from '../feedback.ts'
@@ -83,10 +83,11 @@ export function registerCollaborationTools(server: McpServer, ctx: ToolContext):
       const found = await actions.comment(comment_id)
       if (!found || found.canvasId !== canvas_id) return noComment(comment_id)
       const canvas = store.getCanvas(canvas_id)
-      if (!body.trim() || !canvas || !(await actions.openThread(comment_id)))
-        return err('thread resolved or empty text')
-      /* people it tags are emailed; a person's name is never an agent's */
-      const mentions = await resolveCommentMentions(canvas, body.trim(), { authorIds: threadAuthorIds(found) })
+      const thread = body.trim() && canvas && (await actions.openThread(comment_id))
+      if (!thread) return err('thread resolved or empty text')
+      const mentions = await checkCommentRecipients(canvas, body.trim(), ownerId, { thread: [found, thread.root] })
+      if (mentions === 'blocked') return err('this interaction is unavailable')
+      if (mentions === 'unavailable') return err('could not check who this reply reaches, try again')
       /* an @mention commands the resident agent to change frames — the REST
          reply route holds comment-only visitors to the same rule */
       const mentioned = mentionedRole(mentions.roleText, actions.canvasRoster(canvas_id))
