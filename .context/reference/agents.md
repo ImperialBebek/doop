@@ -245,7 +245,7 @@ page: [INDEX.md](INDEX.md).
   `pageId` too (a run's comment pin places the frame only when it lands on the pin's page); both surfaces run
   `server/canvas/pageTools.ts`, the resident discovers frames by name or page through paginated `list_frames` and reads page details with `get_canvas`. A
   run whose only work was arranging counts as delivered (`arrangeWrites`). Tests: the page and
-  `update_canvas` cases in `mcp-tools.test.ts`, `residentPageTools.chrome.test.ts`.
+  `update_canvas` cases in `mcpTools.test.ts`, `residentPageTools.chrome.test.ts`.
 - Fitting a frame to its content (`server/agents/frameFit.ts`, `measureContent` in
   `server/render/screenshot.ts`): `fit_to_content` (`FIT_AXES`: `"height"`, `"width"`, `"both"`) on
   `update_frame`, `create_frame` and `set_frame_html`, for MCP agents and the resident alike

@@ -11,7 +11,7 @@ import { auth, loginProvidersConfig } from '../auth.ts'
 import { getInstanceSettings, loginPolicy } from '../instanceSettings.ts'
 import { legacyOAuthRequest, OAuthRequestError } from '../mcpOAuth.ts'
 import { db } from '../../db/index.ts'
-import * as authSchema from '../../db/auth-schema.ts'
+import * as authSchema from '../../db/authSchema.ts'
 
 export function mountAuthRoutes(app: express.Express): void {
   /* better-auth handles /api/auth/* — mounted before express.json (it reads

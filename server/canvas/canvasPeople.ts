@@ -1,6 +1,6 @@
 import { and, eq, inArray, or, isNull } from 'drizzle-orm'
 import { db } from '../db/index.ts'
-import * as authSchema from '../db/auth-schema.ts'
+import * as authSchema from '../db/authSchema.ts'
 import { workspaceMemberIds } from '../workspaces/workspaces.ts'
 import { durableHolders } from '../workspaces/access.ts'
 import type { CanvasPerson } from '../../shared/api/members.ts'

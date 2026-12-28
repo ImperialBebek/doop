@@ -259,6 +259,29 @@
       }
     },
     {
+      // How files are named (.context/CODESTYLE.md#file-names): this override and the two after it. Where two match a
+      // file, the later one counts. cli/doop-storybook.ts has the name of the command it is built into.
+      "files": ["{server,shared,actors,cli,tests}/**", "src/{lib,frame-runtime}/**", "vscode-extension/src/**"],
+      "excludeFiles": ["cli/doop-storybook.ts"],
+      "rules": {
+        "unicorn/filename-case": ["error", { "case": "camelCase" }]
+      }
+    },
+    {
+      // A component, page or context has the name it exports; hooks and helpers beside it are camelCase.
+      "files": ["src/*", "src/{components,integrations,pages,stories}/**"],
+      "rules": {
+        "unicorn/filename-case": ["error", { "cases": { "camelCase": true, "pascalCase": true } }]
+      }
+    },
+    {
+      // Scripts are named like commands, and shadcn's generator names its files this way in the two src/ folders.
+      "files": ["scripts/**", "ios/scripts/**", "desktop/scripts/**", "src/components/ui/**", "src/hooks/**"],
+      "rules": {
+        "unicorn/filename-case": ["error", { "case": "kebabCase" }]
+      }
+    },
+    {
       // The component layer: a screen under src/pages, src/components or src/integrations uses the ui primitives, not
       // <button>/<input>/<select>/<textarea> or a role="button" div, sizes type and corners with the named steps (no
       // text-[Npx] / rounded-[Npx], no stock text-sm / rounded-lg, no leading-[…] / tracking-[…]), stops at

@@ -2,7 +2,7 @@ import { isWidePreview, preferredPreview } from '../../shared/canvasPreview.ts'
 import { nanoid } from 'nanoid'
 import { and, desc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm'
 import { db } from '../db/index.ts'
-import { user } from '../db/auth-schema.ts'
+import { user } from '../db/authSchema.ts'
 import * as t from '../db/schema.ts'
 import { isCanvasRole, toLinkAccess, type CanvasRole, type LinkAccess } from '../../shared/canvasRole.ts'
 import {

@@ -150,7 +150,7 @@ page: [INDEX.md](INDEX.md).
   agent feedback, ingest, the import routes, CLI device sign-ins) is a `rateLimiter({ limit, windowMs })`: a sliding
   window in this process's memory, where a refused take uses nothing and keys whose window has
   passed are swept, so the map follows recent callers. `retryAfter` says when a slot frees (the
-  upload refusal's "Retry in Ns"). Tests: `rateLimit.fast.test.ts`, `rate-limit-wiring.test.ts`.
+  upload refusal's "Retry in Ns"). Tests: `rateLimit.fast.test.ts`, `rateLimitWiring.test.ts`.
 - PGlite upgrade (`server/db/pgliteUpgrade.ts`): a directory PGlite 0.5 wrote is PostgreSQL 18, which 0.6
   (PostgreSQL 19) cannot open, so
   `initDb` upgrades it first (`server/db/pgliteUpgrade.ts`): the 0.5 engine
@@ -212,7 +212,7 @@ page: [INDEX.md](INDEX.md).
     canvases, whose counts of frames, components, revisions (20 for one component in twenty),
     tokens, guidelines, activity, tasks, comments and decisions follow sample distributions.
     A second account and its agent key build the component-heavy canvas over MCP
-    (`scripts/bench/componentCanvas.ts`, shared with the canvas benchmark): an `Icon`
+    (`scripts/bench/component-canvas.ts`, shared with the canvas benchmark): an `Icon`
     sprite (one `<svg>` of 105 glyphs, about 85 KB,
     whose CSS shows only the glyph its `name` enum prop picks, so every copy carries all 105), a
     `Button`, and a `Card` that nests both; one page holds a frame with 84 Icons (about 8 MB with
@@ -223,7 +223,7 @@ page: [INDEX.md](INDEX.md).
     server's CPU time per round beside it, and the share of the row's time the server's event loop
     was busy and its worst delay (`eventLoopUtilization`, and `monitorEventLoopDelay` sampling every
     10 ms, so an idle loop reads 10-16 ms), all read by a probe preloaded into the server
-    (`scripts/bench/memoryProbe.ts`), which also reads heap and RSS after a full GC. "boot to
+    (`scripts/bench/memory-probe.ts`), which also reads heap and RSS after a full GC. "boot to
     ready" runs from spawn until `/healthz` answers, which is after the hydrate. "cold open" is a
     probe canvas opened for the first time since boot as the editor opens it (the room's `init`
     and the fonts request; closing the room afterwards is not timed, though its server CPU counts);
@@ -280,7 +280,7 @@ page: [INDEX.md](INDEX.md).
     The script reads the canvas and downloads its assets into the ignored `fixtures/doop-site/` directory.
     Use the same sample throughout a comparison. The asset
     server on port 4499 (`BENCH_ASSET_PORT`) serves both. The component-heavy canvas the server bench also
-    measures (`scripts/bench/componentCanvas.ts`: an `Icon` sprite of 105 glyphs, a `Button`, a `Card` nesting
+    measures (`scripts/bench/component-canvas.ts`: an `Icon` sprite of 105 glyphs, a `Button`, a `Card` nesting
     both; one page with a frame of 84 Icons, about 8 MB with its copies written out, and 20 screens of about 1 MB,
     the mains on a page of their own) is built by an agent key over MCP and opened two ways, each its own table:
     `components-icons` on the 84-icon frame and `components-page` on the first screen. The page's frames all load

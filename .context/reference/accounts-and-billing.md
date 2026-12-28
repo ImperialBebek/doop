@@ -118,7 +118,7 @@ page: [INDEX.md](INDEX.md).
   Migration `0074_oauth_provider` creates them and copies 1.6's `oauth_application`,
   `oauth_access_token` and `oauth_consent` rows over, hashing in SQL, so agents connected before
   the upgrade keep their tokens, secrets and approvals; the three old tables are left as they
-  were (`legacyOauth*` in `server/db/auth-schema.ts`) and are no longer read.
+  were (`legacyOauth*` in `server/db/authSchema.ts`) and are no longer read.
   What agents and identity providers stored from 1.6 still answers, by a rewrite of the request
   ahead of better-auth (`legacyOAuthRequest`, called by the `/api/auth/*` mount):
   `/api/auth/mcp/{authorize,token,register,userinfo,jwks}`, `/api/auth/oauth2/callback/:id` and

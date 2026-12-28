@@ -48,7 +48,7 @@ everything else goes: [INDEX.md](INDEX.md#where-new-documentation-goes).
 
 - PostgreSQL 16 (`postgres:16-alpine` in `docker-compose.yml`) - primary database.
 - drizzle-orm 0.45.4 + drizzle-kit - schema in `server/db/schema.ts` and
-  `server/db/auth-schema.ts`; migrations generated via `npx drizzle-kit generate` into
+  `server/db/authSchema.ts`; migrations generated via `npx drizzle-kit generate` into
   `server/db/migrations`, applied at boot by `server/db/index.ts` (never by drizzle-kit itself).
 - `@electric-sql/pglite` 0.6.3 (PostgreSQL 19) - embedded Postgres for `bun run dev`, kept in `./data/pg`.
   The Docker image uses PostgreSQL 16, so nothing may rely on what only 19 does.

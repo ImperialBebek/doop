@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm'
 import { db } from '../db/index.ts'
-import * as authSchema from '../db/auth-schema.ts'
+import * as authSchema from '../db/authSchema.ts'
 import { MAX_AVATAR_BYTES } from '../../shared/avatar.ts'
 import { sniffMime, storeAsset } from '../assets/assets.ts'
 import { InputError } from '../http/inputError.ts'

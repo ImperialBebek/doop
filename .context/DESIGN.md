@@ -36,7 +36,7 @@ White system (Doop UI v2, canvas guideline `doop-ui-system`): neutral greys, no 
   home greeting, and nothing else. The three faces are served from Doop's origin (`src/fonts.css`,
   the woff2 files of the `@fontsource` packages, split by `unicode-range`, `font-display: swap`),
   never from Google Fonts, and the build preloads Inter's latin file from `index.html`
-  (`scripts/vite/fontPreload.ts`, which finds its hashed name in the bundle). Text drawn before a face
+  (`scripts/vite/font-preload.ts`, which finds its hashed name in the bundle). Text drawn before a face
   arrives uses `'Inter Fallback'` / `'Geist Mono Fallback'`, local Arial and Menlo / Courier New
   scaled to the face's width and line metrics (the numbers and how they were worked out are in
   `src/fonts.css`), so the swap does not move the layout. Every font stack lists `'Doop Keys'`

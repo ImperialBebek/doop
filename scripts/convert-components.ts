@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import type { Db } from '../server/db/index.ts'
 import * as schema from '../server/db/schema.ts'
-import { checkAllCanvases, runMaintenance, type Operation } from './componentMaintenance.ts'
+import { checkAllCanvases, runMaintenance, type Operation } from './component-maintenance.ts'
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,

@@ -36,9 +36,9 @@ export async function propagationIdle(env: Record<string, string>): Promise<void
 }
 
 /** The server's environment: production's write checks, no actors, and the memory probe
- *  (memoryProbe.ts) on a port of its own. */
+ *  (memory-probe.ts) on a port of its own. */
 export async function benchEnv(): Promise<Record<string, string>> {
-  const probe = pathToFileURL(path.join(import.meta.dirname, 'memoryProbe.ts')).href
+  const probe = pathToFileURL(path.join(import.meta.dirname, 'memory-probe.ts')).href
   return {
     PORT: String(await freePort()),
     BENCH_PROBE_PORT: String(await freePort()),

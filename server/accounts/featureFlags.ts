@@ -1,7 +1,7 @@
 import { and, count, eq, inArray, sql } from 'drizzle-orm'
 import { db } from '../db/index.ts'
 import * as t from '../db/schema.ts'
-import * as authSchema from '../db/auth-schema.ts'
+import * as authSchema from '../db/authSchema.ts'
 
 /**
  * Per-user feature flags, one `feature_flags` row per user a flag is on for.

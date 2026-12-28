@@ -3,7 +3,7 @@ import { copyFileSync, mkdirSync, mkdtempDisposableSync, readFileSync, writeFile
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, vi } from 'vitest'
-import { viteBuild } from '../scripts/bench-canvas/viteBuild.ts'
+import { viteBuild } from '../scripts/bench-canvas/vite-build.ts'
 import { serverCommand } from './harness.ts'
 
 vi.mock('../server/optionalEnv.ts', () => ({

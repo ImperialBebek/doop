@@ -17,7 +17,7 @@ import { statementLogger } from './writes/lifecycle.ts'
  *                       (a directory from an older PGlite is upgraded first: pgliteUpgrade.ts)
  * Same dialect, same schema, same queries either way.
  *
- * Schema changes: edit schema.ts / auth-schema.ts, then `npx drizzle-kit
+ * Schema changes: edit schema.ts / authSchema.ts, then `npx drizzle-kit
  * generate` — the SQL lands in ./migrations and is applied here at boot.
  * Migration 0000 doubles as a baseline: fully idempotent, so databases
  * created by the pre-migration boot DDL adopt the journal cleanly.

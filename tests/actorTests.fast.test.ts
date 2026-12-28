@@ -2,9 +2,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { expect, it } from 'vitest'
-import { ACTOR_SETTING, actorTestFiles } from '../scripts/actorTests.ts'
+import { ACTOR_SETTING, actorTestFiles } from '../scripts/actor-tests.ts'
 
-/* Which files `bun run test:actors`, and so CI's actor job, runs (scripts/actorTests.ts). The
+/* Which files `bun run test:actors`, and so CI's actor job, runs (scripts/actor-tests.ts). The
    gates below are put together from ACTOR_SETTING, so this file is not one of them. */
 
 const read = `process.env.${ACTOR_SETTING}CONTROL_PLANE_URL`

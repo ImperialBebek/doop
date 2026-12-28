@@ -11,7 +11,7 @@ import { keep } from '../db/writes/journal.ts'
 import { store } from '../canvas/store.ts'
 import { durableHolders, hasDurableCanvasAccess } from '../workspaces/access.ts'
 import { canvasLink, commentLink, frameLink, settingsLink } from '../lib/links.ts'
-import * as authSchema from '../db/auth-schema.ts'
+import * as authSchema from '../db/authSchema.ts'
 import { mailerConfigured, sendMail } from '../ops/mailer.ts'
 import { InputError } from '../http/inputError.ts'
 import {

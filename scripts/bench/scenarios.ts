@@ -5,7 +5,7 @@ import WebSocket from 'ws'
 import { COMPOSES_HEADER } from '../../shared/frameCompose.ts'
 import { Client, type Server } from '../../tests/harness.ts'
 import { BENCH_PASSWORD, type Seed } from './seed.ts'
-import { ICON_FRAME, ICON_TITLE, SCREENS, screenHeading, screenName } from './componentCanvas.ts'
+import { ICON_FRAME, ICON_TITLE, SCREENS, screenHeading, screenName } from './component-canvas.ts'
 import { loop, mcpCall, memory, propagationIdle, serverCpu, signedIn, type Row } from './server.ts'
 
 const AGENT = 'Bench Agent'

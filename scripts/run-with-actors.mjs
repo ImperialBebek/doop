@@ -6,7 +6,7 @@ import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { startLocalActors } from 'durable-actors/dev'
-import { actorTestFiles } from './actorTests.ts'
+import { actorTestFiles } from './actor-tests.ts'
 const entrypoint = 'actors/actor.ts'
 
 const root = fileURLToPath(new URL('../', import.meta.url))

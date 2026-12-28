@@ -1,7 +1,7 @@
 import express from 'express'
 import { inArray } from 'drizzle-orm'
 import { db } from '../../db/index.ts'
-import * as authSchema from '../../db/auth-schema.ts'
+import * as authSchema from '../../db/authSchema.ts'
 import { countFolderCanvases } from '../../canvas/canvasRows.ts'
 import * as folders from '../folders.ts'
 import { canManageFolder, folderAccess, folderRoleFor } from '../access.ts'

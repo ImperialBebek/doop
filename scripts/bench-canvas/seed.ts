@@ -17,7 +17,7 @@ import {
 import { createServer, type Server as HttpServer } from 'node:http'
 import path from 'node:path'
 import { boot, freePort, type Client, type Server } from '../../tests/harness.ts'
-import { ICON_FRAME, buildComponentCanvas, screenName } from '../bench/componentCanvas.ts'
+import { ICON_FRAME, buildComponentCanvas, screenName } from '../bench/component-canvas.ts'
 import { mcpCall, signedIn } from '../bench/server.ts'
 import { canvasPages } from '../../shared/pages.ts'
 import type { CanvasPageInfo } from '../../shared/types.ts'
@@ -69,7 +69,7 @@ interface FixtureCanvas {
 /** The seed for the working tree's schema, built when missing. */
 export async function ensureSeed(): Promise<Seed> {
   const inputs = createHash('sha1')
-  for (const file of ['seed.ts', 'synthetic.ts', '../bench/componentCanvas.ts'])
+  for (const file of ['seed.ts', 'synthetic.ts', '../bench/component-canvas.ts'])
     inputs.update(readFileSync(path.join(import.meta.dirname, file)))
   if (existsSync(SITE)) inputs.update(readFileSync(SITE))
   inputs.update(`${lastMigration(ROOT)}|${ASSETS}`)

@@ -72,7 +72,7 @@ jobs:
       - run: bun run test -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
   # The tests that need the local actor runtime, which skip themselves in the shards above.
-  # The command finds them itself (scripts/actorTests.ts). The browser tests get a runner of their
+  # The command finds them itself (scripts/actor-tests.ts). The browser tests get a runner of their
   # own: beside them the longest file, canvasActors.server.test.ts, took a fifth longer.
   test-actors:
     runs-on: ubuntu-24.04

@@ -2,7 +2,7 @@ import { and, count, desc, eq, ilike, inArray, lt, or, type SQL } from 'drizzle-
 import { nanoid } from 'nanoid'
 import { db } from '../db/index.ts'
 import { agentFeedback } from '../db/schema.ts'
-import * as authSchema from '../db/auth-schema.ts'
+import * as authSchema from '../db/authSchema.ts'
 import { capture } from '../ops/analytics.ts'
 import { agentReport } from './glassray.ts'
 import { keep } from '../db/writes/journal.ts'

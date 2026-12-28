@@ -7,7 +7,7 @@ import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlink
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { freePort, serverCommand } from '../../tests/harness.ts'
-import { viteBuild } from './viteBuild.ts'
+import { viteBuild } from './vite-build.ts'
 
 export const ROOT = path.join(import.meta.dirname, '..', '..')
 export const WORK_DIR = privateDir(path.join(tmpdir(), 'doop-bench-canvas'))

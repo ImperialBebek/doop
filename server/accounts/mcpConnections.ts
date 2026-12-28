@@ -1,6 +1,6 @@
 import { and, eq, gt, isNull } from 'drizzle-orm'
 import { db } from '../db/index.ts'
-import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken } from '../db/auth-schema.ts'
+import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken } from '../db/authSchema.ts'
 import type { McpConnectionInfo } from '../../shared/api/agentSettings.ts'
 
 interface Seen {

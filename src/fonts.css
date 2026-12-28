@@ -4,7 +4,7 @@
    (OFL); Vite fingerprints them into /assets. Only the faces and scripts the
    chrome draws are declared, and unicode-range keeps a browser from fetching a
    script's file until a page shows text in it. Inter's latin file is
-   preloaded from index.html (scripts/vite/fontPreload.ts). This is the chrome alone:
+   preloaded from index.html (scripts/vite/font-preload.ts). This is the chrome alone:
    fonts inside frames are the frame's (shared/webFonts.ts).
    Each rule's file and unicode-range are copied from the package's own CSS
    (wght.css, 300.css) at the version package.json pins, in the package's

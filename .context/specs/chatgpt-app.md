@@ -15,7 +15,7 @@ read 2026-10-14.
 | Protected-resource metadata whose `authorization_servers` equals the issuer                                                     | `/.well-known/oauth-protected-resource[/mcp]`, `authorization_servers: [BETTER_AUTH_URL]`                           |
 | AS metadata with `code_challenge_methods_supported: ["S256"]`, `registration_endpoint`, `token_endpoint_auth_methods_supported` | `@better-auth/oauth-provider` at `/.well-known/oauth-authorization-server` and `/.well-known/openid-configuration`  |
 | Client registration: CIMD preferred, DCR accepted                                                                               | DCR at `/api/auth/oauth2/register`. `server/accounts/mcpOAuth.ts` keeps `/api/auth/mcp/register` as a legacy alias. |
-| Explicit `readOnlyHint` / `destructiveHint` / `openWorldHint` on every tool                                                     | `server/agents/mcp/tools/` and extensions, enforced by `tests/mcp-tools.test.ts`                                    |
+| Explicit `readOnlyHint` / `destructiveHint` / `openWorldHint` on every tool                                                     | `server/agents/mcp/tools/` and extensions, enforced by `tests/mcpTools.test.ts`                                     |
 | A human-readable `title` per tool                                                                                               | same                                                                                                                |
 | Optional `openai/profile` tool for multi-account                                                                                | `get_profile`                                                                                                       |
 
@@ -144,7 +144,7 @@ the package; the dashboard rejects them.
 
 ## Updating published MCP tools
 
-1. Run `bun run test tests/mcp-tools.test.ts tests/glassraySignals.test.ts` to check the local
+1. Run `bun run test tests/mcpTools.test.ts tests/glassraySignals.test.ts` to check the local
    tool definitions, including the configuration with Glassray enabled.
 2. After deploying changes to `/mcp`, check the published plugin's **MCP** tab. If the scan
    reports an OAuth error, reconnect the review account. Use **Rescan** to check the deployed tools.

@@ -75,7 +75,7 @@ demand (not auto-imported): open it before writing or debugging a server or brow
   Silicon the container uses Debian's Chromium, since Chrome for Testing has no Linux arm64 build.
 - A test that needs the local actor runtime skips itself on `process.env.DURABLE_ACTORS_CONTROL_PLANE_URL`, so the
   ordinary run needs none. `bun run test:actors` starts a runtime and runs every test file that names a
-  `DURABLE_ACTORS_*` setting (`scripts/actorTests.ts`); CI's `test-actors` job is that command, its browser tests on
+  `DURABLE_ACTORS_*` setting (`scripts/actor-tests.ts`); CI's `test-actors` job is that command, its browser tests on
   a runner of their own. So the gate itself puts a file in the job, in any project, for the whole file or one test of
   it, with no name or list to keep up. Write it in the test file: a gate in a helper under `tests/` is refused, by the
   command and by `tests/actorTests.fast.test.ts`.

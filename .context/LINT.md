@@ -28,6 +28,9 @@ or a lint test. The rules code has to follow are in [CODESTYLE.md](CODESTYLE.md#
     nothing else is).
   - `doop/isolated-functions` on `server/`, `shared/` and `cli/`
     ([CODESTYLE.md](CODESTYLE.md#isolated-functions)).
+- `unicorn/filename-case` checks file names ([CODESTYLE.md](CODESTYLE.md#file-names)) through three overrides, one per
+  style. The last one that matches a file counts, so `src/components/ui/**` comes after `src/components/**`.
+  `tests/fileNamesLint.fast.test.ts` checks a good and a bad name in each folder.
 - `public/**/*.js` (the embeddable snippet) is treated as plain, unbundled, ES5-flavoured browser
   JS on purpose - it ships as-is to run wherever the host page runs. It gets a relaxed rule set
   (no-unused-expressions off, unused-vars allows caught errors) rather than the TS-project rules.

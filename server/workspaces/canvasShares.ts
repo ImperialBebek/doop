@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm'
 import { db } from '../db/index.ts'
-import * as authSchema from '../db/auth-schema.ts'
+import * as authSchema from '../db/authSchema.ts'
 import { mailerConfigured, sendMail } from '../ops/mailer.ts'
 import { canvasLink } from '../lib/links.ts'
 import type { Canvas } from '../../shared/types.ts'

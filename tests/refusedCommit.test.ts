@@ -54,7 +54,7 @@ vi.mock('../server/agents/imageGen.ts', async (importOriginal) => ({
 
 const { db } = await import('../server/db/index.ts')
 const t = await import('../server/db/schema.ts')
-const { user } = await import('../server/db/auth-schema.ts')
+const { user } = await import('../server/db/authSchema.ts')
 const allowance = await import('../server/workspaces/allowance.ts')
 const { RowBatch } = await import('../server/db/writes/rowBatch.ts')
 const { writeCounts } = await import('../server/db/writes/lifecycle.ts')

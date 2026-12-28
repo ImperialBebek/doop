@@ -7,7 +7,7 @@ import { residentUsage } from '../db/schema.ts'
 import { swallow, untilStored } from '../db/writes/lifecycle.ts'
 import { detached, recordUndo } from '../db/writes/journal.ts'
 import { mustSave } from '../db/writes/notSaved.ts'
-import { oauthAccessToken, oauthClient } from '../db/auth-schema.ts'
+import { oauthAccessToken, oauthClient } from '../db/authSchema.ts'
 import type { Allowance } from '../../shared/api/agentSettings.ts'
 
 /**

@@ -1,7 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm'
 import { db } from '../db/index.ts'
 import { notificationPrefs } from '../db/schema.ts'
-import * as authSchema from '../db/auth-schema.ts'
+import * as authSchema from '../db/authSchema.ts'
 import type { NotificationPrefs } from '../../shared/notifications.ts'
 
 /**

@@ -6,7 +6,7 @@ import { routesOn, signedIn } from '../../http/apiRoute.ts'
 import { auth, isBanned } from '../auth.ts'
 import * as agentKeys from '../agentKeys.ts'
 import { db } from '../../db/index.ts'
-import * as authSchema from '../../db/auth-schema.ts'
+import * as authSchema from '../../db/authSchema.ts'
 import {
   EDITOR_EMBED_PATH,
   EDITOR_EMBED_TICKET_PATH,

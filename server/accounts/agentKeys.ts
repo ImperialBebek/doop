@@ -5,7 +5,7 @@ import { db } from '../db/index.ts'
 import { capture } from '../ops/analytics.ts'
 import { agentConnectionEvent } from '../extensions.ts'
 import { agentKeys } from '../db/schema.ts'
-import { session as authSession } from '../db/auth-schema.ts'
+import { session as authSession } from '../db/authSchema.ts'
 import type { AgentKeyInfo } from '../../shared/api/agentSettings.ts'
 
 /**

@@ -37,6 +37,15 @@
   Express request typing is extended in this repo).
 - Run `bun run lint` / `bun run lint:fix` (`lint:fix` lets oxlint autofix; review its edits).
 
+## File names
+
+`unicorn/filename-case` holds each folder to its style:
+
+- `someFile.ts` in `server/`, `shared/`, `actors/`, `cli/`, `tests/`, `vscode-extension/`, `src/lib/` and
+  `src/frame-runtime/`, and for hooks and helpers beside a component.
+- `SomeFile.tsx` for a component, page or context: the name it exports.
+- `some-file.ts` in `scripts/`, and in `src/components/ui/` and `src/hooks/`, as shadcn generates them.
+
 ## Dead code (knip)
 
 - `bun run knip` (CI's lint job) fails on a file nothing imports, an export nothing outside its own module uses,
