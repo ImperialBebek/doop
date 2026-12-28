@@ -218,6 +218,9 @@ async function cancelDuplicate(workspaceId: string, { row }: stripe.CurrentSubsc
 /** End what a workspace about to be deleted pays for: nobody should keep paying for a thing that no longer exists. */
 export async function endSubscriptions(workspaceId: string): Promise<void> {
   if (!stripe.billingEnabled()) return
+  /* first the pages it could still be paid on */
+  const customerId = (await readBilling(workspaceId))?.stripeCustomerId
+  if (customerId) await stripe.closeCheckouts(customerId)
   /* every one of them, not only the one that counts: one not paid yet could still be */
   const theirs = await db
     .select({ id: t.stripeSubscriptions.id })

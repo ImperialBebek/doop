@@ -405,7 +405,7 @@ describe('a billing change is stored before it is answered', () => {
     expect(stripe.customers).toHaveLength(customers + 1)
     const customer = stripe.customers.at(-1)!.id
     expect(await billingRow(id)).toMatchObject({ seats_bought: 4, customer })
-    expect(stripe.checkouts.at(-1)).toEqual({ customer, quantity: 4 })
+    expect(stripe.checkouts.at(-1)).toMatchObject({ customer, quantity: 4 })
     expect((await summary(id)).billing.portal).toBe(true)
   })
 
@@ -529,6 +529,13 @@ describe('a billing change is stored before it is answered', () => {
       expect(await server.sql(`select id from workspace_subscriptions where workspace_id = '${id}'`)).toEqual([])
     },
   )
+
+  it('closes the checkout pages of a workspace that is deleted, and no other', async () => {
+    const [id, other] = [await workspace('Deleted before paying'), await workspace('Still there')]
+    for (const ws of [id, id, other]) expect((await checkout(ws, 1)).status).toBe(200)
+    expect((await owner.delete(`/api/workspaces/${id}`)).status).toBe(200)
+    expect(stripe.checkouts.slice(-3).map(({ status }) => status)).toEqual(['expired', 'expired', 'open'])
+  })
 
   it('unlocks the workspace whose checkout the browser comes back from, and no other', async () => {
     const [id, other] = [await workspace('Back from checkout'), await workspace('Someone else’s session')]

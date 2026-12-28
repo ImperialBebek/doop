@@ -375,5 +375,7 @@ page: [INDEX.md](INDEX.md).
     between the question and the write (a row's `xmin` changed), nothing is stored and Stripe's next delivery asks again.
   - Of two live subscriptions of a workspace the one bought last stays. The other is cancelled before either is stored:
     if Stripe refuses that, the webhook answers 500 and the event's next delivery tries again.
+  - Deleting a workspace first closes its open checkout pages and cancels every Stripe subscription it has
+    (`endSubscriptions`). If Stripe refuses either, the workspace stays.
   - Tests: `workspaceBilling.test.ts` (the reads, and the copy of the old columns), `billing.server.test.ts`, with Stripe's API stood in for on the same machine (`tests/stripeStandIn.ts`, through
     `STRIPE_API_URL`), and `billingCheckout.test.ts`.

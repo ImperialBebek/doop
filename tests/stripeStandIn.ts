@@ -16,7 +16,7 @@ export interface StripeStandIn {
   subscriptions: Map<string, StandInSubscription>
   customers: { id: string; name: string; email: string }[]
   /** the Checkout Sessions opened, oldest first */
-  checkouts: { customer: string; quantity: number }[]
+  checkouts: { id: string; status: 'open' | 'expired'; customer: string; quantity: number }[]
   /** while true, every call is refused the way a declined card is */
   refuses: boolean
   /** while true, no subscription can be cancelled */
@@ -62,11 +62,27 @@ export async function startStripe(): Promise<StripeStandIn> {
       return [200, { object: 'customer', ...customer }]
     }
     if (route === 'POST /v1/checkout/sessions') {
+      const id = `cs_opened_${stripe.checkouts.length + 1}`
       stripe.checkouts.push({
+        id,
+        status: 'open',
         customer: form.get('customer') ?? '',
         quantity: Number(form.get('line_items[0][quantity]')),
       })
-      return [200, { id: 'cs_1', object: 'checkout.session', url: 'https://checkout.example.test' }]
+      return [200, { id, object: 'checkout.session', url: 'https://checkout.example.test' }]
+    }
+    if (route === 'GET /v1/checkout/sessions') {
+      if (!stripe.customers.some(({ id }) => id === form.get('customer')))
+        return refusal(400, { type: 'invalid_request_error', code: 'resource_missing', message: 'No such customer' })
+      const asked = stripe.checkouts.filter(
+        ({ customer, status }) => customer === form.get('customer') && status === form.get('status'),
+      )
+      return [200, { object: 'list', has_more: false, data: asked }]
+    }
+    const closing = stripe.checkouts.find((checkout) => route === `POST /v1/checkout/sessions/${checkout.id}/expire`)
+    if (closing) {
+      closing.status = 'expired'
+      return [200, { object: 'checkout.session', ...closing }]
     }
     if (route === 'POST /v1/billing_portal/sessions')
       return [200, { object: 'billing_portal.session', url: `https://portal.example.test/${form.get('customer')}` }]
@@ -96,7 +112,9 @@ export async function startStripe(): Promise<StripeStandIn> {
       const used = typeof key === 'string' ? keys.get(key) : undefined
       if (used && used.form !== form.toString())
         return send(res, refusal(400, { type: 'idempotency_error', message: 'Keys can only be used once' }))
-      const reply = used?.answer ?? answer(`${req.method} ${req.url?.split('?')[0]}`, form)
+      const url = new URL(req.url ?? '/', 'http://stripe.test')
+      const reply =
+        used?.answer ?? answer(`${req.method} ${url.pathname}`, req.method === 'GET' ? url.searchParams : form)
       if (typeof key === 'string') keys.set(key, { form: form.toString(), answer: reply })
       send(res, reply)
     })

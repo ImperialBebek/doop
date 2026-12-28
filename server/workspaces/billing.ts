@@ -189,6 +189,17 @@ export async function syncSeats(subscriptionId: string, seats: number): Promise<
   return item.quantity
 }
 
+/** Close the checkout pages a customer has open: nothing can be paid on them any more. */
+export async function closeCheckouts(customer: string): Promise<void> {
+  const { sessions } = stripe().checkout
+  try {
+    for await (const { id } of sessions.list({ customer, status: 'open' })) await sessions.expire(id)
+  } catch (err) {
+    /* a customer that is gone has none open */
+    if (!isUnknownToStripe(err)) throw err
+  }
+}
+
 /** End a subscription now: that of a deleted workspace, or one bought twice. */
 export async function cancelSubscription(id: string): Promise<void> {
   try {
