@@ -1,10 +1,10 @@
-import type { ActivityItem, FrameVersion } from '../../shared/types.ts'
+import type { ActivityItem, DesignDecision, FrameVersion } from '../../shared/types.ts'
 
 /*
  * server/db/persist.ts for a test that runs without a database: one that takes every write and
- * holds nothing to read. Activity lines and frame versions are remembered, since the server keeps
- * neither in memory: it lists them from here as it would from Postgres, and a test reads them with
- * `activityOf` and `filedVersions`.
+ * holds nothing to read. Activity lines, decisions and frame versions are remembered, since the server
+ * keeps none of them in memory: it lists them from here as it would from Postgres, and a test reads them
+ * with `activityOf`, `decisionsOf` and `filedVersions`.
  *
  *   vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
  *
@@ -22,6 +22,20 @@ export function activityOf(canvasId: string): ActivityItem[] {
     .filter((entry) => entry.canvasId === canvasId)
     .map((entry) => entry.item)
     .reverse()
+}
+
+const decisions: { canvasId: string; decision: DesignDecision }[] = []
+
+/** A canvas's decisions as stored, newest first. */
+export function decisionsOf(canvasId: string): DesignDecision[] {
+  return decisions
+    .filter((entry) => entry.canvasId === canvasId)
+    .map((entry) => entry.decision)
+    .reverse()
+}
+
+export function forgetDecisions(): void {
+  decisions.length = 0
 }
 
 /** Every frame version filed, oldest first. A test empties it with `filedVersions.length = 0`. */
@@ -97,10 +111,14 @@ const standIn: Persist = {
   saveGuidelineVersion: nothing,
   listGuidelineVersions: none,
   guidelineCounts: async () => new Map(),
-  saveDecision: nothing,
-  deleteDecision: nothing,
-  saveProposal: nothing,
-  readMemoryLogs: async () => ({ decisions: [], proposals: [] }),
+  saveDecision: (_rows, canvasId, decision) => void decisions.push({ canvasId, decision }),
+  setDecisionSummary: notFound,
+  deleteDecision: notFound,
+  insertProposal: async () => true,
+  answerProposal: notFound,
+  readDecisions: async (canvasId) => decisionsOf(canvasId),
+  hasDecision: async (canvasId, text) => decisionsOf(canvasId).some((decision) => decision.text === text),
+  readProposals: none,
 
   /* tasks, feedback, comments and activity */
   saveTask: nothing,

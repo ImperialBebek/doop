@@ -106,8 +106,6 @@ beforeEach(async () => {
   actions.hydrateLogs({
     tasks: new Map(),
     feedback: new Map(),
-    decisions: new Map(),
-    proposals: new Map(),
   })
   actions.setComments(CANVAS.id, [])
   vi.spyOn(store, 'getFrame').mockImplementation((id) => (id === FRAME.id ? FRAME : undefined))

@@ -33,8 +33,6 @@ function seed(tasks: AgentTask[]) {
   actions.hydrateLogs({
     tasks: new Map([[CANVAS, tasks]]),
     feedback: new Map(),
-    decisions: new Map(),
-    proposals: new Map(),
   })
 }
 

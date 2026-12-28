@@ -488,7 +488,7 @@ class Store {
   }
 
   /** What another module keeps in memory for each open canvas (its agent tasks:
-   *  server/canvas/actions/logs.ts) is read with the canvas's content (`loadContent`) and let go once the
+   *  server/canvas/actions/taskLog.ts) is read with the canvas's content (`loadContent`) and let go once the
    *  canvas is idle (`evictIdle`): no page in memory, nothing loading, holding or using it. */
   keepPerCanvas(kept: KeptPerCanvas) {
     this.keptPerCanvas.push(kept)

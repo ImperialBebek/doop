@@ -154,12 +154,9 @@ describe('human feedback on read-only MCP tools', () => {
 describe('openFeedbackFor', () => {
   it('lists what takeFeedbackFor would claim and leaves it unclaimed', async () => {
     const entry: TaskFeedback = { ...FEEDBACK, id: 'fb-real', canvasId: 'c-open' }
-    const empty = new Map()
     actions.hydrateLogs({
-      tasks: empty,
+      tasks: new Map(),
       feedback: new Map([['c-open', [entry]]]),
-      decisions: empty,
-      proposals: empty,
     })
     expect((await actions.openFeedbackFor('c-open', { name: 'Claude' })).map((f) => f.id)).toEqual(['fb-real'])
     expect(entry.deliveredAt).toBeUndefined()

@@ -50,7 +50,21 @@ function forGuest(msg: ServerMessage): ServerMessage | null {
   return msg.type === 'presence:join' ? { ...msg, presence: guestPresence(msg.presence) } : msg
 }
 
+/** What `init` brings that a join reads from Postgres. */
+const READ_AT_JOIN: ReadonlySet<ServerMessage['type']> = new Set(['decision', 'decision:deleted', 'proposal'])
+/** the joins reading it now, and what their rooms heard of it since they began */
+const reads = new Set<{ canvasId: string; heard: ServerMessage[] }>()
+
+/** Keep what the room hears of the lists a join is about to read, until `stop`: the read may have missed it, so the join
+ *  sends it after `init`. Hearing of a record that was read already changes nothing. */
+export function hearWhileReading(canvasId: string): { heard: readonly ServerMessage[]; stop(): void } {
+  const read = { canvasId, heard: [] as ServerMessage[] }
+  reads.add(read)
+  return { heard: read.heard, stop: () => void reads.delete(read) }
+}
+
 export function broadcast(canvasId: string, msg: ServerMessage, excludeClientId?: string) {
+  if (READ_AT_JOIN.has(msg.type)) for (const read of reads) if (read.canvasId === canvasId) read.heard.push(msg)
   /* composed once for the connections that cannot compose, however many they are */
   let legacy: LegacyFrame | undefined
   const composed = (frame: WireFrame) => (legacy ??= legacyFrameOf(canvasId, frame))

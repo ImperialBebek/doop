@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { WebSocket } from 'ws'
 import * as actions from '../server/canvas/actions.ts'
 import { store } from '../server/canvas/store.ts'
+import * as persist from '../server/db/persist.ts'
 import { transaction } from '../server/db/writes/journal.ts'
 import { startAccessChecks } from '../server/realtime/access.ts'
 import { broadcast } from '../server/realtime/broadcast.ts'
@@ -50,6 +51,26 @@ it('sends init before any room updates when a broadcast lands during the feedbac
   await join()
   broadcast(canvasId, cursor)
   expect(messages.map((message) => message.type)).toEqual(['init', 'cursor'])
+  ws.close()
+})
+
+it('sends what the room hears of decisions and suggestions while they are read right after init', async () => {
+  const { canvasId, ws, join, messages } = visitor()
+  const told = [
+    { type: 'decision', decision: { id: 'd1', text: 'Round corners', source: 'chat', from: 'Ada', at: 1 } },
+    { type: 'decision:deleted', id: 'd0' },
+  ] as const satisfies ServerMessage[]
+  vi.spyOn(persist, 'readDecisions').mockImplementationOnce(async () => {
+    await Promise.resolve()
+    broadcast('another-canvas', told[0])
+    for (const message of told) broadcast(canvasId, message)
+    return []
+  })
+  await join()
+  expect(messages.map((message) => message.type)).toEqual(['init', 'decision', 'decision:deleted'])
+  expect(messages.slice(1)).toEqual(told)
+  broadcast(canvasId, told[0])
+  expect(messages).toHaveLength(4)
   ws.close()
 })
 

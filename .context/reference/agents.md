@@ -77,6 +77,14 @@ page: [INDEX.md](INDEX.md).
   resolved agent comments and `save_decision` on both agent surfaces. Existing decisions and rules stay in
   place. Editors can delete individual decisions, which also dismisses pending suggestions that use them.
   The original comments, feedback and accepted rules stay intact.
+  Decisions and suggested rules (`decisions`, `memory_proposals`; `server/canvas/actions/memory.ts`) are never in memory:
+  a join and the distiller (`server/canvas/distill.ts`) read the newest 100 of each from Postgres
+  (`persist.readDecisions`, `persist.readProposals`). What a room hears of them while a join reads, the join sends after
+  `init` (`hearWhileReading` in `server/realtime/broadcast.ts`). A new decision is
+  stored with its operation; everything else at once, each in one transaction. A suggestion is not stored when one of
+  its decisions was deleted while the model was at work. Of two answers to a suggestion the first counts
+  (`persist.answerProposal`), and it stays open when its rule does not fit into the guide. Tests: `designMemory.test.ts`,
+  `roomJoin.test.ts`, `decisions.browser.test.ts`.
 
 - Tasks in memory (`server/canvas/actions/taskLog.ts`, `tasks` and `feedback` in `server/db/persist.ts`): a canvas's agent tasks
   (status rows and board cards) and the feedback on them are in memory only while it is open. Boot reads none.
@@ -88,10 +96,7 @@ page: [INDEX.md](INDEX.md).
   newest 100 tasks, every card still on its board however old, and its newest 100 feedback. A canvas's opening
   starts it too (`store.loadContent`, through `store.keepPerCanvas(actions.logsKeeper)` wired in `server/bootstrap.ts`; a
   frame render, `renderableFrame`, does not), so a room join, an MCP or agent API call and a canvas route find them in
-  memory. A canvas's Memory decisions and proposals (`decisions`, `memory_proposals`) are kept the same way, by the
-  same keeper in `server/canvas/actions/logs.ts` with its newest 100 of each read when it opens (`persist.readMemoryLogs`), none at boot, and let go with
-  its tasks (`evictMemoryLogs`); `getDecisions` / `getProposals` read memory, on a
-  canvas that is open (the distiller holds its canvas through its model calls). From
+  memory. From
   then on a `set_status`, a card or a reply changes memory, and its row is stored as its operation commits. One made
   by a job or a timer is an operation of its own that nobody waits for (`onTasks`, through `unattended`).
   What memory gained before a read came back is kept, the same objects. `evictTasks` drops them once the canvas has
@@ -104,7 +109,7 @@ page: [INDEX.md](INDEX.md).
   restarts and the canvases `wake` sweeps (`canvasesWithWaitingCards`, `canvasesWithWaitingFeedback`). Before any of
   that, boot settles what the last process left half done in the table (`persist.settleInterruptedWork`): an open
   status row closes, a job it ran fails, a claimed card pauses as failed, and feedback an agent had taken fails, all
-  retryable. Tests seed a canvas's tasks, decisions and proposals with `hydrateLogs`. Tests:
+  retryable. Tests seed a canvas's tasks and feedback with `hydrateLogs`. Tests:
   `tasksOnDemand.server.test.ts`, `canvasOnDemandAgents.server.test.ts` (decisions read again as a dropped canvas opens),
   `workReplyPersist.test.ts`, `liveActivityDelivery.test.ts`, `approvalAutomations.test.ts` (a read after the tasks
   were let go).

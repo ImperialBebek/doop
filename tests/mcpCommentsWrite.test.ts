@@ -1,5 +1,5 @@
 import * as access from '../server/workspaces/access.ts'
-import { activityOf } from './support/persistStandIn.ts'
+import { activityOf, decisionsOf, forgetDecisions } from './support/persistStandIn.ts'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -478,10 +478,9 @@ describe('MCP comment write tools over real action state', () => {
     actions.hydrateLogs({
       tasks: new Map(),
       feedback: new Map(),
-      decisions: new Map([[CANVAS.id, []]]),
-      proposals: new Map(),
     })
     actions.setComments(CANVAS.id, [])
+    forgetDecisions()
     vi.spyOn(store, 'getFrame').mockImplementation((id: string) => (id === FRAME.id ? FRAME : undefined))
     /* a comment stamps its element's id into the frame: apply it to the fixture */
     vi.spyOn(store, 'keepFrame').mockImplementation((frame, fields, { html = frame.html } = {}) =>
@@ -527,7 +526,7 @@ describe('MCP comment write tools over real action state', () => {
       expect(first.isError).toBeFalsy()
       expect(first.parsed).toMatchObject({ ok: true, id: root.id, alreadyResolved: false, resolvedBy: 'Claude' })
 
-      const decisions = actions.getDecisions(CANVAS.id)
+      const decisions = decisionsOf(CANVAS.id)
       expect(decisions).toHaveLength(1)
       expect(decisions[0]).toMatchObject({
         text: '@Doop make it 48px',
@@ -544,7 +543,7 @@ describe('MCP comment write tools over real action state', () => {
         agent_name: 'Claude',
       })
       expect(second.parsed).toMatchObject({ ok: true, alreadyResolved: true })
-      expect(actions.getDecisions(CANVAS.id)).toHaveLength(1)
+      expect(decisionsOf(CANVAS.id)).toHaveLength(1)
       expect((await actions.comment(root.id))?.resolvedAt).toBe(resolvedAt)
     } finally {
       await close()
@@ -561,7 +560,7 @@ describe('MCP comment write tools over real action state', () => {
         agent_name: 'Claude',
       })
       expect(isError).toBeFalsy()
-      expect(actions.getDecisions(CANVAS.id)).toEqual([])
+      expect(decisionsOf(CANVAS.id)).toEqual([])
     } finally {
       await close()
     }

@@ -23,8 +23,6 @@ beforeEach(async () => {
   actions.hydrateLogs({
     tasks: new Map(),
     feedback: new Map(),
-    decisions: new Map(),
-    proposals: new Map(),
   })
   canvasId = store.createCanvas('runner queue', 'alice').id
   actions.setComments(canvasId, [])

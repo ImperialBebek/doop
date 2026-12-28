@@ -9,6 +9,7 @@ import { fromNodeHeaders } from 'better-auth/node'
 import { WebSocket } from 'ws'
 import { NO_PAGES, store } from '../canvas/store.ts'
 import * as actions from '../canvas/actions.ts'
+import * as persist from '../db/persist.ts'
 import { avatarUrl } from '../../shared/avatar.ts'
 import { canvasAccessFor, canvasRole, guestCanvasRole } from '../workspaces/access.ts'
 import { auth } from '../accounts/auth.ts'
@@ -21,7 +22,7 @@ import { rememberTokens, type SentFrames } from '../canvas/frames/legacyFrames.t
 import { room, connectionFor, joinConnection, type Conn } from './rooms.ts'
 import { limitMessages, send } from './delivery.ts'
 import { joinMark } from './access.ts'
-import { guestPresence, broadcast, canvasForInit, readyFrames } from './broadcast.ts'
+import { guestPresence, broadcast, canvasForInit, hearWhileReading, readyFrames } from './broadcast.ts'
 import { joinPage } from './pages.ts'
 import { agentsInRoom } from './presence.ts'
 
@@ -178,6 +179,7 @@ export async function joinRoom(
   if (msg.maxEventBytes !== undefined) limitMessages(ws, msg.maxEventBytes)
   /* the canvas stays in memory while the join reads; once joined, its room keeps it (store.setRoomOpen) */
   let release: (() => void) | undefined
+  let reading: ReturnType<typeof hearWhileReading> | undefined
   try {
     const session = await sessionPromise
     let canvas = await store.open(msg.canvasId)
@@ -226,12 +228,15 @@ export async function joinRoom(
     /* and again after: access removed while the canvas loaded must not
        still receive its designs and conversation */
     const changes = joinMark(msg.canvasId)
-    /* These lists stay current in memory while the canvas is held. Finish their reads
+    /* Tasks and feedback stay current in memory while the canvas is held. Finish the reads
        before joining so a room broadcast cannot reach the socket ahead of init. */
-    const [{ role, approver }, tasks, feedback] = await Promise.all([
+    reading = hearWhileReading(msg.canvasId)
+    const [{ role, approver }, tasks, feedback, decisions, proposals] = await Promise.all([
       canvasAccessFor(session.user.id, canvas),
       actions.tasks(msg.canvasId),
       actions.feedback(msg.canvasId),
+      persist.readDecisions(msg.canvasId),
+      persist.readProposals(msg.canvasId),
     ])
     if (ws.readyState !== WebSocket.OPEN) return
     /* an access change committed while this read was on its way, and its re-check may have
@@ -307,12 +312,13 @@ export async function joinRoom(
       tasks,
       feedback,
       comments,
-      decisions: actions.getDecisions(msg.canvasId),
-      proposals: actions.getProposals(msg.canvasId),
+      decisions,
+      proposals,
       selfColor: presence.color,
       serverBuild: BUILD_ID,
     })
     if (!initSent) return
+    for (const missed of reading.heard) send(ws, missed)
     if (!composes && !frameViews) rememberTokens(canvas)
     joinConnection({
       ws,
@@ -353,6 +359,7 @@ export async function joinRoom(
     console.error('[room] join failed', error)
     ws.close(1011, 'join failed')
   } finally {
+    reading?.stop()
     release?.()
   }
 }

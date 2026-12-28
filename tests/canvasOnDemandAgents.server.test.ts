@@ -7,7 +7,7 @@ import { until } from './support/until.ts'
 
 /* Canvases on demand, for agents: a canvas nothing uses leaves the server's memory, and an MCP call
    that names it, or names only one of its frames, reads it again (toolLoads.ts, store.openFrame).
-   Its decisions are read when it opens, not at boot. canvasOnDemand.server.test.ts covers the
+   Its decisions are read from Postgres each time. canvasOnDemand.server.test.ts covers the
    routes and the sweep's own timing. */
 
 let server: Server
@@ -74,7 +74,7 @@ it('answers MCP calls on a dropped canvas, by its id and by a frame alone', asyn
   expect(await call('get_frame', { frame_id: frame.id })).toContain('kept card')
   expect(await inMemory()).toBe(others + 1)
 
-  /* its decisions left memory with it and were read again as it opened */
+  /* its decisions are still there */
   expect(await call('save_decision', { canvas_id: canvas.id, decision: 'Keep the card corners round' })).toContain(
     'Already in Memory',
   )

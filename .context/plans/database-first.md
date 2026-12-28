@@ -26,11 +26,10 @@ change made in the database, only after a restart, and a table loaded at start g
 
 ### Read from memory: one canvas, while it is in use
 
-| What                           | Where                                 | Package |
-| ------------------------------ | ------------------------------------- | ------- |
-| Comments                       | `server/canvas/actions/commentLog.ts` | B       |
-| Decisions and memory proposals | `server/canvas/actions/memory.ts`     | B       |
-| Agent tasks and feedback       | `server/canvas/actions/taskLog.ts`    | C       |
+| What                     | Where                                 | Package |
+| ------------------------ | ------------------------------------- | ------- |
+| Comments                 | `server/canvas/actions/commentLog.ts` | B       |
+| Agent tasks and feedback | `server/canvas/actions/taskLog.ts`    | C       |
 
 ### Belongs in memory
 
@@ -47,6 +46,7 @@ change made in the database, only after a restart, and a table loaded at start g
 - **E.** Folders and groups are read from Postgres.
 - **A2.** So is what a workspace pays for, from tables of its own (`server/workspaces/workspaceBilling.ts`). Left: drop
   the old billing columns of `workspaces`, one release later.
+- **B, design memory.** So are decisions and suggested rules (`server/canvas/actions/memory.ts`).
 - **F, reading.** So are workspaces, their settings and their members (`server/workspaces/workspaces.ts`,
   `workspaceMembers.ts`). An open canvas holds what it needs of its workspace (`server/canvas/heldWorkspaces.ts`).
 
@@ -76,15 +76,15 @@ change made in the database, only after a restart, and a table loaded at start g
 
 ## Packages
 
-### B. Comments and design memory (medium)
+### B. Comments (medium)
 
-- **Problem:** `commentLog.ts` and `memory.ts` hold a canvas's comments, decisions and proposals while it is in use.
-- **Do:** read and write them in Postgres and delete the lists, their loading and their eviction. `work.ts` (what the
-  resident agent picks up next) becomes async here.
-- **Files:** `server/canvas/actions/commentLog.ts`, `comments.ts`, `annotations.ts`, `memory.ts`, `work.ts`,
-  `server/realtime/join.ts`, `server/agents/mcp/tools/collaboration.ts`, the comment and decision parts of
+- **Problem:** `commentLog.ts` holds a canvas's comments while it is in use.
+- **Do:** read and write them in Postgres and delete the list, its loading and its eviction. `work.ts` (what the
+  resident agent picks up next) becomes async here. A join reads them as it reads decisions (`hearWhileReading`).
+- **Files:** `server/canvas/actions/commentLog.ts`, `comments.ts`, `annotations.ts`, `work.ts`,
+  `server/realtime/join.ts`, `server/agents/mcp/tools/collaboration.ts`, the comment parts of
   `server/db/persist.ts`.
-- **Tests:** `canvasCommentsRoute`, `commentsOnDemand`, `decisions.browser`.
+- **Tests:** `canvasCommentsRoute`, `commentsOnDemand`.
 
 ### C. Agent tasks and feedback (large)
 

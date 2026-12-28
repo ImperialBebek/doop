@@ -33,7 +33,7 @@ const tasksReading = new Map<string, Promise<void>>()
 /** The canvas's tasks and feedback in memory: read from the database the first time, shared
  *  by concurrent calls, kept until the canvas is left alone. Undefined when they are in memory
  *  already (which counts as asking for them), for a caller that goes on at once when it can. */
-export function tasksGate(canvasId: string): Promise<void> | undefined {
+function tasksGate(canvasId: string): Promise<void> | undefined {
   if (tasksUsed.has(canvasId)) {
     tasksUsed.set(canvasId, Date.now())
     return undefined
@@ -76,7 +76,7 @@ function takeTasks(canvasId: string, read: { tasks: AgentTask[]; feedback: TaskF
 
 /** Drop the tasks and feedback of canvases `idle` passes: nobody has asked for them for a while,
  *  nothing has the canvas open and no change of it is still being stored. */
-export function evictTasks(idle: (canvasId: string, usedAt: number) => boolean) {
+function evictTasks(idle: (canvasId: string, usedAt: number) => boolean) {
   for (const [canvasId, usedAt] of tasksUsed) {
     /* a canvas deleted, or dropped from memory, lets its tasks go */
     if (store.canvasIfLoaded(canvasId) && !idle(canvasId, usedAt)) continue
@@ -85,6 +85,10 @@ export function evictTasks(idle: (canvasId: string, usedAt: number) => boolean) 
     tasksUsed.delete(canvasId)
   }
 }
+
+/** Wired by server/bootstrap.ts: a canvas's tasks and feedback are read with its content and let go with it
+ *  (store.keepPerCanvas). */
+export const logsKeeper = { load: tasksGate, evict: evictTasks }
 
 /** How many canvases have their tasks in memory, for `/healthz/store`. */
 export function tasksInMemory(): number {
@@ -229,20 +233,15 @@ export const feedback = fromTasks(feedbackNow)
 /** One of a canvas's tasks, by id. */
 export const task = fromTasks((canvasId: string, taskId: string) => tasksNow(canvasId).find((t) => t.id === taskId))
 
-export function hydrateTaskLogs(
-  data: {
-    tasks?: Map<string, AgentTask[]>
-    feedback?: Map<string, TaskFeedback[]>
-  },
-  now: number,
-) {
+/** A test's fixture: these canvases' whole logs, as if read. */
+export function hydrateLogs(data: { tasks?: Map<string, AgentTask[]>; feedback?: Map<string, TaskFeedback[]> }) {
   for (const [canvasId, list] of data.tasks ?? []) {
     taskLog.set(canvasId, list)
-    tasksUsed.set(canvasId, now)
+    tasksUsed.set(canvasId, Date.now())
   }
   for (const [canvasId, list] of data.feedback ?? []) {
     feedbackLog.set(canvasId, list)
-    tasksUsed.set(canvasId, now)
+    tasksUsed.set(canvasId, Date.now())
   }
 }
 

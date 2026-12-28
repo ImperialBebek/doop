@@ -294,9 +294,9 @@ const HANDLERS: { [Name in SharedToolName]?: SharedToolHandler<Name> } = {
   },
   save_decision: {
     access: 'edit',
-    run({ decision }, { canvas, actor }) {
+    async run({ decision }, { canvas, actor }) {
       try {
-        const saved = actions.recordChatDecision(canvas.id, decision, actor)
+        const saved = await actions.recordChatDecision(canvas.id, decision, actor)
         if (saved === 'disabled') return { ok: true, data: { ok: true, saved: false, note: DECISION_CAPTURE_OFF } }
         if (saved === undefined) return { ok: false, error: `no canvas with id ${canvas.id}` }
         return {

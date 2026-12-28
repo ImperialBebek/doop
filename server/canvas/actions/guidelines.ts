@@ -1,4 +1,5 @@
 import { atomic } from '../../db/writes/journal.ts'
+import { InputError } from '../../http/inputError.ts'
 import { store } from '../store.ts'
 import type { Actor, GuidelineDoc } from '../../../shared/types.ts'
 import { broadcast, stored, logActivity, touch } from './effects.ts'
@@ -42,10 +43,10 @@ export const setGuideline = atomic(function setGuideline(
 ): GuidelineDoc | null | undefined {
   const slug = name.trim().toLowerCase()
   if (!GUIDELINE_NAME_RE.test(slug))
-    throw new Error(`invalid doc name “${name}” — use a lowercase slug like "feature-image" (a-z, 0-9, hyphens)`)
+    throw new InputError(`invalid doc name “${name}” — use a lowercase slug like "feature-image" (a-z, 0-9, hyphens)`)
   const clean = markdown.replace(/\r\n/g, '\n').trim()
   if (clean.length > MAX_GUIDELINE_CHARS)
-    throw new Error(`doc is ${clean.length} chars — the limit is ${MAX_GUIDELINE_CHARS}`)
+    throw new InputError(`doc is ${clean.length} chars — the limit is ${MAX_GUIDELINE_CHARS}`)
   const cleanTitle =
     title === undefined ? undefined : title.replace(/\s+/g, ' ').trim().slice(0, MAX_GUIDELINE_TITLE_CHARS)
 
@@ -61,7 +62,7 @@ export const setGuideline = atomic(function setGuideline(
 
   const existing = store.getGuidelines(canvasId)
   if (!existing.some((d) => d.name === slug) && existing.length >= MAX_GUIDELINE_DOCS)
-    throw new Error(`this canvas already has ${MAX_GUIDELINE_DOCS} design guides — delete one first`)
+    throw new InputError(`this canvas already has ${MAX_GUIDELINE_DOCS} design guides — delete one first`)
   const doc = store.setGuideline(canvasId, slug, clean, actor.name, pos, cleanTitle)
   if (!doc) return undefined
   stored.saveGuidelineVersion(canvasId, slug, clean, actor.name, doc.updatedAt)

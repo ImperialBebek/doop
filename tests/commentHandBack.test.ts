@@ -50,8 +50,6 @@ it('keeps a handed-back request out of the agent queue after a reload', async ()
   actions.hydrateLogs({
     tasks: new Map(),
     feedback: new Map(),
-    decisions: new Map(),
-    proposals: new Map(),
   })
   /* opened first, as its entry point would: it has no row, so it is no canvas */
   await store.open(CANVAS)

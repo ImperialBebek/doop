@@ -75,8 +75,6 @@ describe('the skills a run is given', () => {
     actions.hydrateLogs({
       tasks: new Map(),
       feedback: new Map(),
-      decisions: new Map(),
-      proposals: new Map(),
     })
     actions.setComments(CANVAS, [later, reply, root])
     expect(requestedSkillsPrompt(ours, { ...none, comments: [reply] })).toContain(body('brand-check'))

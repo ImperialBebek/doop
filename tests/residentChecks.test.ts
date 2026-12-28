@@ -341,8 +341,6 @@ async function runCard(model: unknown, given: Partial<AgentTask> = {}, another =
   actions.hydrateLogs({
     tasks: new Map([[canvasId, another ? [card, { ...card, id: 'also', status: 'Edit the notes' }] : [card]]]),
     feedback: new Map(),
-    decisions: new Map(),
-    proposals: new Map(),
   })
   mocks.pickModel.mockResolvedValue(model)
   resident.onFeedback(canvasId)

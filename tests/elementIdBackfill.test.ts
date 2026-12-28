@@ -80,8 +80,6 @@ beforeEach(async () => {
   actions.hydrateLogs({
     tasks: new Map(),
     feedback: new Map(),
-    decisions: new Map(),
-    proposals: new Map(),
   })
   actions.setComments('c1', [
     comment('k1', 'f1'),

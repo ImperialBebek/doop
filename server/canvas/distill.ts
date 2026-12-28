@@ -2,7 +2,8 @@ import { env } from '../env.ts'
 import Anthropic from '@anthropic-ai/sdk'
 import { NO_PAGES, store } from './store.ts'
 import * as actions from './actions.ts'
-import { unattended } from '../db/writes/journal.ts'
+import * as persist from '../db/persist.ts'
+import type { DesignDecision } from '../../shared/types.ts'
 
 /**
  * The Memory distiller: when enough undistilled design decisions pile up on a
@@ -33,20 +34,19 @@ const running = new Set<string>()
 /** A decision was captured: generalize its raw words into a short preference
  *  ("more white and blue, not so claude-esque" → "Prefer white and blue…"),
  *  then check whether enough decisions accumulated to propose a rule. */
-export function onDecision(canvasId: string, decisionId: string) {
+export function onDecision(canvasId: string, decision: DesignDecision) {
   if (!getClient() || store.getCanvas(canvasId)?.decisionCaptureEnabled === false) return
   /* the model calls take seconds: the canvas stays in memory until they are done (store.hold) */
   const release = store.hold(canvasId, NO_PAGES)
-  void summarizeDecision(canvasId, decisionId)
+  void summarizeDecision(canvasId, decision)
     .catch((err) => console.error('[distill] summarize failed', err))
     .then(() => maybeDistill(canvasId))
     .finally(release)
 }
 
-async function summarizeDecision(canvasId: string, decisionId: string) {
+async function summarizeDecision(canvasId: string, decision: DesignDecision) {
   const anthropic = getClient()
-  const decision = actions.getDecisions(canvasId).find((d) => d.id === decisionId)
-  if (!anthropic || !decision || decision.summary) return
+  if (!anthropic) return
   const res = await anthropic.messages.create({
     model: MODEL,
     max_tokens: 100,
@@ -68,7 +68,7 @@ Rewrite it as ONE short, general style preference for this project's design memo
     .replace(/^["“]+|["”.]+$/g, '')
     .slice(0, 120)
   if (summary && store.getCanvas(canvasId)?.decisionCaptureEnabled !== false)
-    await actions.setDecisionSummary(canvasId, decisionId, summary)
+    await actions.setDecisionSummary(canvasId, decision.id, summary)
 }
 
 /* Every captured decision gets judged — no "wait for N" gate. Whether one
@@ -78,9 +78,6 @@ Rewrite it as ONE short, general style preference for this project's design memo
    when a rule IS proposed, so slow-building patterns keep their evidence. */
 async function maybeDistill(canvasId: string): Promise<void> {
   if (!getClient() || running.has(canvasId) || store.getCanvas(canvasId)?.decisionCaptureEnabled === false) return
-  if (actions.undistilledDecisions(canvasId).length === 0) return
-  /* one open proposal at a time — a stack of pending cards reads as spam */
-  if (actions.getProposals(canvasId).some((p) => p.status === 'pending')) return
   running.add(canvasId)
   await distill(canvasId)
     .catch((err) => console.error('[distill] run failed', err))
@@ -117,8 +114,11 @@ const DISTILL_TOOL: Anthropic.Tool = {
 async function distill(canvasId: string) {
   const anthropic = getClient()
   if (!anthropic) return
-  const decisions = actions.undistilledDecisions(canvasId).slice(0, MAX_WINDOW)
+  const decisions = (await persist.readDecisions(canvasId)).filter((d) => !d.distilledAt).slice(0, MAX_WINDOW)
   if (decisions.length === 0) return
+  const proposals = await persist.readProposals(canvasId)
+  /* one open proposal at a time — a stack of pending cards reads as spam */
+  if (proposals.some((p) => p.status === 'pending')) return
   const guides = store.getGuidelines(canvasId)
 
   const guideList = guides.length
@@ -133,10 +133,7 @@ async function distill(canvasId: string) {
     .join('\n')
   /* what was already pitched: never re-propose a dismissed rule, don't repeat
      an accepted one (it lives in a guide now anyway) */
-  const priorProposals = actions
-    .getProposals(canvasId)
-    .filter((p) => p.status !== 'pending')
-    .slice(0, 5)
+  const priorProposals = proposals.slice(0, 5)
   const proposalList = priorProposals.length
     ? priorProposals.map((p) => `- [${p.status}] ${p.rule}`).join('\n')
     : '(none)'
@@ -183,24 +180,18 @@ Do not restate anything a guide already covers. Prefer an existing guide's slug;
     .replace(/[^a-z0-9-]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 64)
-  /* While the model was running an editor may have disabled capture or removed its evidence. */
+  /* While the model was running an editor may have disabled capture. */
   if (store.getCanvas(canvasId)?.decisionCaptureEnabled === false) return
-  const current = actions.getDecisions(canvasId)
-  if (decisions.some((decision) => !current.includes(decision))) return
-  const rule = input.rule.trim()
-  const basedOn = decisions.map((d) => d.id)
-  const proposal = await unattended(async () => {
-    /* evidence is consumed only when it turns into a proposal — a "no rule yet"
-       verdict leaves the decisions in the window so a slow-building pattern is
-       never buried. Re-runs only happen on NEW captures, so this cannot loop. */
-    actions.markDecisionsDistilled(canvasId, basedOn)
-    return actions.addProposal(canvasId, {
-      guideName: actions.GUIDELINE_NAME_RE.test(slug) ? slug : 'style-notes',
-      guideTitle: input.guide_title?.trim().slice(0, 80) || undefined,
-      rule,
-      rationale: input.rationale?.trim() || 'Distilled from recent feedback.',
-      basedOn,
-    })
+  /* evidence is consumed only when it turns into a proposal — a "no rule yet"
+     verdict leaves the decisions in the window so a slow-building pattern is
+     never buried. Re-runs only happen on NEW captures, so this cannot loop. */
+  const proposal = await actions.addProposal(canvasId, {
+    guideName: actions.GUIDELINE_NAME_RE.test(slug) ? slug : 'style-notes',
+    guideTitle: input.guide_title?.trim().slice(0, 80) || undefined,
+    rule: input.rule.trim(),
+    rationale: input.rationale?.trim() || 'Distilled from recent feedback.',
+    basedOn: decisions.map((d) => d.id),
   })
+  if (!proposal) return
   console.log(`[distill] proposed canvas=${canvasId} guide=${proposal.guideName} rule=${proposal.rule.slice(0, 80)}`)
 }

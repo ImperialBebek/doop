@@ -1,7 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
-import { sql } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { decisionsOf } from './support/persistStandIn.ts'
 
 /* Both surfaces write the canvas; these tests only compare what each answers, so
    persistence is stubbed. */
@@ -10,8 +10,6 @@ vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts')
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 const actions = await import('../server/canvas/actions.ts')
-const { RowBatch } = await import('../server/db/writes/rowBatch.ts')
-const { transaction } = await import('../server/db/writes/journal.ts')
 const { store } = await import('../server/canvas/store.ts')
 const { buildMcpServer } = await import('../server/agents/mcp.ts')
 const { agentTouch, agentsInRoom, startPresenceExpiry } = await import('../server/realtime/presence.ts')
@@ -366,34 +364,7 @@ describe('an MCP agent and the Doop Agent get the same answer from a shared tool
     const { captureDecision } = await import('../server/canvas/actions/memory.ts')
     for (const source of ['feedback', 'comment'] as const)
       captureDecision(canvasId, { source, from: 'Designer', text: 'Use orange' })
-    expect(actions.getDecisions(canvasId)).toEqual([])
-  })
-
-  it('dismisses pending suggestions and ignores late summaries only after a durable deletion', async () => {
-    actions.recordChatDecision(canvasId, 'Keep corners round', actor())
-    const { id } = actions.getDecisions(canvasId)[0]!
-    const suggestion = actions.addProposal(canvasId, {
-      guideName: 'buttons',
-      rule: '- Use round buttons',
-      rationale: 'Corners',
-      basedOn: [id],
-    })
-    const persist = await import('../server/db/persist.ts')
-    vi.spyOn(persist, 'deleteDecision').mockImplementation((rows) => rows.also('the deletion', sql`select 1`))
-    const storing = vi.spyOn(RowBatch.prototype, 'store').mockRejectedValueOnce(new Error('database unavailable'))
-    const deleteDecision = () => transaction(async () => actions.deleteDecision(canvasId, id, actor()))
-    await expect(deleteDecision()).rejects.toThrow(NotSaved)
-    expect(actions.getDecisions(canvasId)).toHaveLength(1)
-    expect(suggestion.status).toBe('pending')
-    storing.mockResolvedValue()
-    const deleting = deleteDecision()
-    actions.recordChatDecision(canvasId, 'Keep the accents green', actor())
-    expect(await deleting).toBe(true)
-    await actions.setDecisionSummary(canvasId, id, 'Prefer rounded shapes')
-    expect(actions.getDecisions(canvasId).map((d) => d.text)).toEqual(['Keep the accents green'])
-    expect(suggestion.status).toBe('dismissed')
-    actions.resolveProposal(canvasId, suggestion.id, true, actor())
-    expect(store.getGuidelines(canvasId)).toEqual([])
+    expect(decisionsOf(canvasId)).toEqual([])
   })
 
   it('set_canvas_thumbnail', async () => {

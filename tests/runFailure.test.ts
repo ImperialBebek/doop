@@ -116,8 +116,6 @@ describe('a harness run that does not succeed', () => {
     actions.hydrateLogs({
       tasks: new Map([[CANVAS, [card]]]),
       feedback: new Map(),
-      decisions: new Map(),
-      proposals: new Map(),
     })
     mocks.pickModel.mockResolvedValue(model)
     const resident = await import('../server/agents/resident.ts')

@@ -1,4 +1,4 @@
-import { activityOf } from './support/persistStandIn.ts'
+import { activityOf, decisionsOf, forgetDecisions } from './support/persistStandIn.ts'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Canvas, Frame, ServerMessage } from '../shared/types.ts'
 import type { CanvasEvent } from '../server/canvas/events.ts'
@@ -57,13 +57,12 @@ const seen: CanvasEvent[] = []
 
 beforeEach(async () => {
   broadcast.mockClear()
+  forgetDecisions()
   seen.length = 0
   actions.wire(broadcast, () => {})
   actions.hydrateLogs({
     tasks: new Map(),
     feedback: new Map(),
-    decisions: new Map([[CANVAS.id, []]]),
-    proposals: new Map(),
   })
   actions.setComments(CANVAS.id, [])
   /* in memory, as the entry point that reached it opened it */
@@ -142,8 +141,8 @@ describe('threads on a canvas comment', () => {
     expect(await actions.openThread(root.id)).toBeUndefined()
     expect(seen.at(-1)).toMatchObject({ type: 'comment.resolved', frame: undefined, by: AGENT })
     /* an @agent instruction that got carried out is a decision, frame or not */
-    expect(actions.getDecisions(CANVAS.id)).toMatchObject([{ text: '@doop tighten the gap', source: 'comment' }])
-    expect(actions.getDecisions(CANVAS.id)[0]?.frameId).toBeUndefined()
+    expect(decisionsOf(CANVAS.id)).toMatchObject([{ text: '@doop tighten the gap', source: 'comment' }])
+    expect(decisionsOf(CANVAS.id)[0]?.frameId).toBeUndefined()
   })
 
   it('still needs the frame for an element comment thread', async () => {

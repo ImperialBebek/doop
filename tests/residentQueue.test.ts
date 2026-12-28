@@ -65,8 +65,6 @@ function seed(opts: { tasks?: AgentTask[]; feedback?: TaskFeedback[]; comments?:
   actions.hydrateLogs({
     tasks: new Map([[CANVAS, opts.tasks ?? []]]),
     feedback: new Map([[CANVAS, opts.feedback ?? []]]),
-    decisions: new Map(),
-    proposals: new Map(),
   })
   actions.setComments(CANVAS, opts.comments ?? [])
 }

@@ -36,8 +36,6 @@ function start(
   actions.hydrateLogs({
     tasks: new Map([[canvasId, tasks]]),
     feedback: new Map([[canvasId, feedback]]),
-    decisions: new Map(),
-    proposals: new Map(),
   })
   mocks.pickModel.mockResolvedValue({ provider: 'claude-local', label: 'Test', userId: 'ann', runHarness })
   onFeedback(canvasId)

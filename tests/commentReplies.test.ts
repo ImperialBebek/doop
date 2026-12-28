@@ -33,8 +33,6 @@ beforeEach(async () => {
   actions.hydrateLogs({
     tasks: new Map(),
     feedback: new Map(),
-    decisions: new Map(),
-    proposals: new Map(),
   })
   actions.setComments(CANVAS, [])
   /* the canvas in memory, as the entry point that reached it opened it */

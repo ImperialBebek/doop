@@ -6,7 +6,6 @@ import { forgetLibrary } from '../components/componentLibrary.ts'
 import type { Actor } from '../../../shared/types.ts'
 import { broadcast, dropThumb, logActivity } from './effects.ts'
 import { forgetFrameHistory } from './versions.ts'
-import { dropMemoryLogs } from './memory.ts'
 import { dropTaskLogs } from './taskLog.ts'
 import { dropComments } from './commentLog.ts'
 
@@ -39,7 +38,6 @@ export const dropCanvas = atomic(function dropCanvas(canvasId: string): boolean 
   broadcast(canvasId, { type: 'canvas:deleted' })
   dropTaskLogs(canvasId)
   dropComments(canvasId)
-  dropMemoryLogs(canvasId)
   return true
 })
 

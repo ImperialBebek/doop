@@ -152,6 +152,9 @@ describe('canvas access model', () => {
         })
       ).status,
     ).toBe(200)
+    const unusable = await owner.put(`/api/canvases/${canvasId}/guidelines/Brand%20rules`, { markdown: 'Use blue.' })
+    expect(unusable.status).toBe(400)
+    expect((await unusable.json()).error).toContain('invalid doc name “Brand rules”')
   })
 
   it('is private by default: non-owners are blocked everywhere', async () => {

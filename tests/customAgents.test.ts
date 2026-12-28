@@ -171,8 +171,6 @@ describe('work addressed to an agent the canvas no longer has', () => {
     actions.hydrateLogs({
       tasks: new Map(),
       feedback: new Map([[CANVAS, [{ ...reply }]]]),
-      decisions: new Map(),
-      proposals: new Map(),
     })
     actions.setComments(CANVAS, [{ ...comment }])
     expect(await actions.pendingWorkAgents(CANVAS)).toEqual([DEFAULT_ROLE_NAME])
@@ -185,8 +183,6 @@ describe('work addressed to an agent the canvas no longer has', () => {
     actions.hydrateLogs({
       tasks: new Map(),
       feedback: new Map([[CANVAS, [open('outside')]]]),
-      decisions: new Map(),
-      proposals: new Map(),
     })
     /* an outside MCP agent named like a custom agent: not the resident */
     expect((await actions.takeFeedbackFor(CANVAS, { name: 'Claude' }))[0]).toMatchObject({
@@ -196,8 +192,6 @@ describe('work addressed to an agent the canvas no longer has', () => {
     actions.hydrateLogs({
       tasks: new Map(),
       feedback: new Map([[CANVAS, [open('resident')]]]),
-      decisions: new Map(),
-      proposals: new Map(),
     })
     expect((await actions.takeResidentFeedbackFor(CANVAS, 'Claude'))[0]).toMatchObject({ claimedByResident: true })
   })

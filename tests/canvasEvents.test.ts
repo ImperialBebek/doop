@@ -48,8 +48,6 @@ beforeEach(async () => {
   actions.hydrateLogs({
     tasks: new Map([[CANVAS, [card()]]]),
     feedback: new Map(),
-    decisions: new Map(),
-    proposals: new Map(),
   })
   actions.setComments(CANVAS, [])
   /* the canvas in memory, as the entry point that reached it opened it */
@@ -100,8 +98,6 @@ describe('what is an event', () => {
     actions.hydrateLogs({
       tasks: new Map([[CANVAS, [card()]]]),
       feedback: new Map(),
-      decisions: new Map(),
-      proposals: new Map(),
     })
     /* a card hydrated mid-flight is failed as interrupted at boot; a human retry reopens it */
     await actions.retryCard(CANVAS, 't1', 'alice')
