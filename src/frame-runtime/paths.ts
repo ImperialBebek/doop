@@ -1,7 +1,7 @@
 import { bleed, viewX } from './bleed'
 import { isLocked } from './dom'
-import { cssPath } from './geometry'
 import type { Rect } from './types'
+import { elementPath } from '../../shared/elementPath'
 import { DOOP_ATTR } from '../../shared/doopAttrs'
 
 /* Vector paths for the path editor: the one path a pen or imported shape
@@ -94,7 +94,7 @@ export function pathInfo(d: PathQuery): PathInfo | null {
   layout.e -= bleed / page.a
   layout.f -= bleed / page.d
   const info: PathInfo = {
-    selector: cssPath(svg),
+    selector: elementPath(svg),
     data: path.getAttribute('d'),
     matrix: [matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f],
     layoutMatrix: [layout.a, layout.b, layout.c, layout.d, layout.e, layout.f],

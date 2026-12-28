@@ -12,6 +12,8 @@ declare global {
     pickElement: (frameId: string, selector: string) => void
     frameHtml: (frameId: string) => string | undefined
     trace: unknown[]
+    /** the addresses `window.open` was asked for */
+    opened: string[]
     pageState: () => {
       activePageId: string
       viewport: { x: number; y: number; zoom: number }
@@ -171,7 +173,8 @@ describe.skipIf(!findBrowserPath())('page camera and snapping', { timeout: 30_00
     expect(await page.$('iframe[title="original"]')).toBeNull()
   })
 
-  it('opens the web link under a ⌘-click, not the one hovered a moment before', async () => {
+  /** A frame with two web links, the first hovered with the modifier held; what `window.open` is asked for is kept. */
+  async function hoverFirstLink() {
     const source = {
       ...frame('links', 'first', 0),
       width: 1200,
@@ -182,10 +185,9 @@ describe.skipIf(!findBrowserPath())('page camera and snapping', { timeout: 30_00
     }
     await load(canvas([source]), '?frame=links')
     await page.evaluate(() => {
-      const opened: string[] = []
-      ;(window as unknown as { opened: string[] }).opened = opened
+      window.opened = []
       window.open = (url?: string | URL) => {
-        opened.push(String(url))
+        window.opened.push(String(url))
         return null
       }
     })
@@ -208,15 +210,53 @@ describe.skipIf(!findBrowserPath())('page camera and snapping', { timeout: 30_00
     await page.keyboard.down(mod)
     await page.mouse.move(first.x, first.y)
     await waitState('the first link is outlined', () => !!document.querySelector('[data-link-outline]'))
+    return { second, mod } as const
+  }
+  async function openedLinks() {
+    await page.waitForFunction(() => window.opened.length > 0)
+    return page.evaluate(() => window.opened)
+  }
+
+  it('opens the web link under a ⌘-click, not the one hovered a moment before', async () => {
+    const { second, mod } = await hoverFirstLink()
     // inside the hover throttle: the outline still shows the first link
     await page.mouse.move(second.x, second.y)
     await page.mouse.down()
     await page.mouse.up()
     await page.keyboard.up(mod)
-    await page.waitForFunction(() => (window as unknown as { opened: string[] }).opened.length > 0)
-    expect(await page.evaluate(() => (window as unknown as { opened: string[] }).opened)).toEqual([
-      'https://example.com/second',
-    ])
+    expect(await openedLinks()).toEqual(['https://example.com/second'])
+  })
+
+  it('opens the web link under a ⌘-click that comes before its outline is drawn', async () => {
+    const { second, mod } = await hoverFirstLink()
+    await page.evaluate(
+      ({ x, y }, mod) => {
+        /* in the task that brings the answer, a render before the outline moves on from the first link */
+        window.addEventListener('message', function click({ data }) {
+          if (data?.type !== 'doop:hover-result' || !data.hit?.href?.endsWith('/second')) return
+          window.removeEventListener('message', click)
+          const at = {
+            bubbles: true,
+            cancelable: true,
+            isPrimary: true,
+            clientX: x,
+            clientY: y,
+            ctrlKey: mod === 'Control',
+            metaKey: mod === 'Meta',
+          }
+          const surface = document.elementFromPoint(x, y)!
+          surface.dispatchEvent(new PointerEvent('pointerdown', at))
+          surface.dispatchEvent(new PointerEvent('pointerup', at))
+        })
+        /* past the hover throttle, so that the next move is asked about */
+        return new Promise((resolve) => setTimeout(resolve, 50))
+      },
+      second,
+      mod,
+    )
+    await page.mouse.move(second.x, second.y)
+    expect(await openedLinks()).toEqual(['https://example.com/second'])
+    await page.keyboard.up(mod)
   })
 
   it('follows a same-canvas frame link on modifier-click without taking over ordinary selection', async () => {

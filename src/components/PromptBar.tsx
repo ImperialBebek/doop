@@ -24,6 +24,7 @@ import { LayerKindIcon } from './LayerKindIcon'
 import { findLayer, layerName, layerTreeOf } from '../lib/layers'
 import type { CardScope, CardTarget } from '../../shared/types'
 import { exceedsCardTargetLimit, MAX_CARD_TARGETS, scopeFromTargets } from '../../shared/cardScope'
+import { lastStep } from '../../shared/elementPath'
 import type { LayerKind } from '../lib/layers'
 import { t as translate, useT } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -264,7 +265,7 @@ export function PromptBar({ canvasId }: { canvasId: string }) {
     const node = findLayer(layerTreeOf({ id: frameId, html: frameHtml ?? '' }), selectedElement.selector)
     return {
       scope,
-      label: node ? layerName(node) : (selectedElement.selector.split(' > ').at(-1) ?? ''),
+      label: node ? layerName(node) : lastStep(selectedElement.selector),
       kind: node?.kind ?? 'box',
     }
   }, [frameId, frameName, frameHtml, selectedIds, selectedElement, selectedElements, dismissed, t])

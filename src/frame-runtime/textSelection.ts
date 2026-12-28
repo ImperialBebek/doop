@@ -1,7 +1,7 @@
 import { TEXT_FORMAT_COMMANDS, type TextFormatCommand } from '../lib/richText'
 import { postToEditor } from './channel'
 import { isLocked, LOCKED } from './dom'
-import { cssPath } from './geometry'
+import { elementPath } from '../../shared/elementPath'
 
 /* The edit session owns the active element and the selection the toolbar
    must remember while it has focus. */
@@ -53,11 +53,11 @@ export function postTextState(): void {
   // The Design panel shows the selected run's styles: tell it when the run changes.
   const key = range.collapsed
     ? ''
-    : cssPath(range.startContainer.parentElement || activeEl) +
+    : elementPath(range.startContainer.parentElement || activeEl) +
       ':' +
       range.startOffset +
       '-' +
-      cssPath(range.endContainer.parentElement || activeEl) +
+      elementPath(range.endContainer.parentElement || activeEl) +
       ':' +
       range.endOffset
   if (key !== lastTextSelection) {

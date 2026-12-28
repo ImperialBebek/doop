@@ -5,6 +5,7 @@
    and geometry edits, or as a rewrite of the frame's HTML. */
 
 import type { Frame } from '../../../shared/types'
+import { BODY_PATH, elementPath } from '../../../shared/elementPath'
 import { canvasPages } from '../../../shared/pages'
 import { readingOrder } from '../../../shared/frameOrder'
 import { normalizeRotation } from '../../../shared/frameRotation'
@@ -26,7 +27,6 @@ import {
 import {
   ancestorsOf,
   buildLayerTree,
-  elementPath,
   findLayer,
   groupElements,
   isElementHidden,
@@ -281,9 +281,6 @@ function unchangedFrame(picked: Frame): Frame | null {
   return null
 }
 
-/* the body's path, as the runtime's cssPath writes it */
-const BODY_PATH = 'body:nth-of-type(1)'
-
 /* Where the layer at `selector` sits: the row holding it (null for a root
    layer) and the rows beside it, itself included. Walked on the tree rather
    than read off the selector, since a path anchored on an #id says nothing
@@ -529,10 +526,14 @@ async function freedPlacements(
 }
 
 async function groupKeepingLayout(p: Picked, name: string) {
-  if (await groupPlaced(p, name, false)) return
+  const placed = groupPlaced(p, name, false)
   /* a root layer's box is the body, which the tree does not list */
   const parent = placeOf(buildLayerTree(p.frame.html), p.selectors[0]!)?.parent
-  const style = await inheritedLayout(p.frame.id, parent?.selector ?? BODY_PATH)
+  /* asked along with that, not after it: an agent writing into the frame changes it again within
+     moments, and then there is no grouping */
+  const flow = inheritedLayout(p.frame.id, parent?.selector ?? BODY_PATH)
+  if (await placed) return
+  const style = await flow
   if (style === null) {
     notice(t('actions.groupGridFailed'))
     return

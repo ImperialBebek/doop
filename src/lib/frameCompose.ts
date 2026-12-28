@@ -8,7 +8,6 @@ import {
   type FrameResources,
 } from '../../shared/frameCompose'
 import type { ClientCanvas } from '../../shared/types'
-import { requestFrame } from './frameBridge'
 import { useStore } from './store'
 
 /**
@@ -63,7 +62,18 @@ export function useComposedFrame(html: string, options?: ComposeOptions): Compos
   )
 }
 
-/** Show `html` (a frame's source) in the frame's runtime, composed. */
-export function showFrameHtml(frameId: string, html: string) {
-  return requestFrame(frameId, 'doop:html', { html: composeFrame(html) })
+/** Composes one frame's documents, with what the canvas supplied to them, and keeps the last one:
+ *  the frame's session looks at it before every question it asks. */
+export function frameComposer(): (source: string, partial: boolean) => ComposedFrame {
+  let from: unknown[] = []
+  let last: ComposedFrame = { html: '' as ComposedFrame['html'], shared: '' }
+  return (source, partial) => {
+    const resources = resourcesOf(useStore.getState().canvas)
+    const now = [source, partial, resources.tokens, resources.themes, resources.components]
+    if (now.some((part, i) => part !== from[i])) {
+      from = now
+      last = source ? compose(source, resources, { partial }) : { html: source as ComposedFrame['html'], shared: '' }
+    }
+    return last
+  }
 }

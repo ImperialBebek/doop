@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { lastStep } from '../../shared/elementPath'
 import type { Frame } from '../../shared/types'
 import { canEditOpenCanvas, pickedSelectors, useStore } from '../lib/store'
 import {
@@ -8,8 +9,7 @@ import {
   type InspectedLayer,
   type PanelEditPhase,
   inspectElement,
-  onFrameChange,
-  onTextSelection,
+  inspectLayers,
   styleElement,
   styleGesture,
   type ElementInfo,
@@ -54,11 +54,13 @@ import { useStore as useDraftStore } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { editorSession } from '../lib/editorSession'
 import { partSelection, commitPartStyles, previewParts, localStyleRows, type PartSelection } from '../lib/partStyles'
+import { savingProperties } from '../lib/propertyEdits'
 import { ComponentSection, DraftNotice, ResetPropertyButton } from './ComponentSection'
 import { Tooltip } from './ui/tooltip'
 import { familyWeights, fontStack, libraryFamilies } from '../../shared/fonts'
 import { WEB_FONTS, webFontStack } from '../../shared/webFonts'
 import { useCanvasFonts } from '../lib/customFonts'
+import { useFrameReads } from '../hooks/use-frame-reads'
 import { DEVICE_FONTS } from '../lib/deviceFonts'
 import {
   aliasOf,
@@ -111,6 +113,7 @@ import {
   FieldUnit,
   NumberField,
   LengthField,
+  PropertyReadContext,
   PropertyScrubContext,
   PropertyRow,
   PropertySection,
@@ -124,9 +127,6 @@ import { StopOpacity } from './fill/GradientEditor'
 import { paint as stopPaint, type Stop } from './fill/gradient'
 
 const TAB_KEY = 'doop:element-panel-tab'
-/* Only refreshes wait for streaming chunks to settle; a new selection is
-   inspected immediately. */
-const INSPECT_DELAY_MS = 120
 /* how long the previous element's values may stand in (inert) for the next
    one's before the panel admits it is still reading: most reads land within
    a frame or two, and a skeleton flashed in between reads as the panel
@@ -203,7 +203,6 @@ export function ElementPanel({
     const timer = window.setTimeout(() => setSlowFor(target), STALE_GRACE_MS)
     return () => window.clearTimeout(timer)
   }, [info, target, multiple, linked])
-  const inspected = useRef<{ frameId: string; selector: string; ready: boolean } | null>(null)
 
   const tree = layerTreeOf(frame)
   const node = useMemo(() => findLayer(tree, selector), [tree, selector])
@@ -220,43 +219,11 @@ export function ElementPanel({
     }
   }, [frame.html, selector, info])
 
-  /* re-read after every html change — remote edits and our own saves alike —
-     and when the runtime finishes rendering or loading fonts */
-  useEffect(() => {
-    if (multiple || linked) return
-    let live = true
-    let timer: number | null = null
-    let request = 0
-    if (inspected.current?.frameId !== frame.id || inspected.current.selector !== selector) {
-      inspected.current = { frameId: frame.id, selector, ready: false }
-    }
-    const read = () => {
-      if (timer) window.clearTimeout(timer)
-      const currentRequest = ++request
-      inspectElement(frame.id, selector)
-        .then((next) => {
-          if (!live || currentRequest !== request || !next) return
-          inspected.current = { frameId: frame.id, selector, ready: true }
-          setRead({ frameId: frame.id, selector, info: next })
-        })
-        .catch(console.error)
-    }
-    /* a burst of render and font-load events shares one delayed read */
-    const refresh = () => {
-      if (timer) window.clearTimeout(timer)
-      timer = window.setTimeout(read, INSPECT_DELAY_MS)
-    }
-    if (inspected.current.ready) refresh()
-    else read()
-    const off = onFrameChange(frame.id, refresh)
-    const offSelection = onTextSelection(frame.id, refresh)
-    return () => {
-      live = false
-      off()
-      offSelection()
-      if (timer) window.clearTimeout(timer)
-    }
-  }, [frame.id, frame.html, selector, multiple, linked])
+  const readElement = useCallback(async () => {
+    const next = await inspectElement(frame.id, selector)
+    return next && { frameId: frame.id, selector, info: next }
+  }, [frame.id, selector])
+  useFrameReads(frame.id, multiple || linked ? null : readElement, setRead)
 
   function updateRead(request: Promise<ElementInfo | null>) {
     request
@@ -297,7 +264,7 @@ export function ElementPanel({
     useStore.getState().closeProperties()
   }
 
-  const name = node ? layerName(node) : selector.split(' > ').at(-1)
+  const name = node ? layerName(node) : lastStep(selector)
   const parentLabel = parentNode ? `${parentNode.tag}${parentNode.detail}` : 'body'
 
   return (
@@ -373,14 +340,16 @@ export function ElementPanel({
               <PropertyScrubContext.Provider
                 value={{ onStart: () => scrub('begin'), onEnd: (cancel) => scrub(cancel ? 'cancel' : 'commit') }}
               >
-                <DesignTab
-                  key={`${frame.id}:${selector}`}
-                  frame={frame}
-                  selector={selector}
-                  info={info}
-                  apply={apply}
-                  editGeometry={editGeometry}
-                />
+                <PropertyReadContext.Provider value={info}>
+                  <DesignTab
+                    key={`${frame.id}:${selector}`}
+                    frame={frame}
+                    selector={selector}
+                    info={info}
+                    apply={apply}
+                    editGeometry={editGeometry}
+                  />
+                </PropertyReadContext.Provider>
               </PropertyScrubContext.Provider>
             ) : standIn ? (
               <div aria-busy="true" inert>
@@ -1127,12 +1096,12 @@ function LocalStyles({ selection }: { selection: PartSelection }) {
 
 function PickedDesign({ frame, picks, guarded = false }: { frame: Frame; picks: string[]; guarded?: boolean }) {
   const [layers, setLayers] = useState<InspectedLayer[] | null>(null)
+  /* a field keeps what was just committed in it through the reads that cannot have it yet */
+  const [settled, setSettled] = useState(layers)
   const t = useT()
-  const request = useRef(0)
   const scrubbing = useRef(false)
   const defs = useStore((s) => s.canvas?.components)
   const editableCanvas = useStore(canEditOpenCanvas)
-  const targets = useMemo(() => picks.map((selector) => ({ selector })), [picks])
   const selected = useMemo(
     () => (guarded && editableCanvas && defs ? partSelection(frame, picks) : undefined),
     [guarded, editableCanvas, defs, frame, picks],
@@ -1146,29 +1115,22 @@ function PickedDesign({ frame, picks, guarded = false }: { frame: Frame; picks: 
     [],
   )
 
-  const send = useCallback(
-    (edits: PickedLayerEdit[], phase: PanelEditPhase) => {
-      const id = ++request.current
-      void editPickedLayers(frame.id, edits, phase)
-        .then((next) => {
-          if (id === request.current && next) setLayers(next)
-        })
-        .catch(console.error)
+  const readLayers = useCallback(() => inspectLayers(frame.id, picks), [frame.id, picks])
+  const show = useCallback(
+    (next: InspectedLayer[]) => {
+      setLayers(next)
+      if (!savingProperties(frame.id)) setSettled(next)
     },
     [frame.id],
   )
-  useEffect(() => {
-    send(targets, 'read')
-    let timer: number | undefined
-    const off = onFrameChange(frame.id, () => {
-      window.clearTimeout(timer)
-      timer = window.setTimeout(() => send(targets, 'read'), INSPECT_DELAY_MS)
-    })
-    return () => {
-      off()
-      window.clearTimeout(timer)
-    }
-  }, [frame.id, frame.html, targets, send])
+  useFrameReads(frame.id, readLayers, show)
+  function send(edits: PickedLayerEdit[], phase: PanelEditPhase) {
+    editPickedLayers(frame.id, edits, phase)
+      .then((next) => {
+        if (next) show(next)
+      })
+      .catch(console.error)
+  }
 
   if (guarded && (!selected || (layers && layers.length !== picks.length)))
     return picks.length > 1 ? (
@@ -1225,22 +1187,24 @@ function PickedDesign({ frame, picks, guarded = false }: { frame: Frame; picks: 
             {t('inspector.editableLayerCount', { editable: layers.length, total: picks.length })}
           </p>
         )}
-        <DesignTab
-          frame={frame}
-          selector={primary.selector}
-          info={primary.info}
-          layers={layers}
-          editablePaint={selected?.paint}
-          apply={(styles) =>
-            change(
-              layers.map(({ selector, info }) => ({
-                selector,
-                styles: typeof styles === 'function' ? styles(info) : styles,
-              })),
-            )
-          }
-          editGeometry={(geometry) => change(editable.map(({ selector }) => ({ selector, geometry })))}
-        />
+        <PropertyReadContext.Provider value={settled}>
+          <DesignTab
+            frame={frame}
+            selector={primary.selector}
+            info={primary.info}
+            layers={layers}
+            editablePaint={selected?.paint}
+            apply={(styles) =>
+              change(
+                layers.map(({ selector, info }) => ({
+                  selector,
+                  styles: typeof styles === 'function' ? styles(info) : styles,
+                })),
+              )
+            }
+            editGeometry={(geometry) => change(editable.map(({ selector }) => ({ selector, geometry })))}
+          />
+        </PropertyReadContext.Provider>
       </div>
     </PropertyScrubContext.Provider>
   )

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import type { Frame } from '../../shared/types'
 import { isCanvasElement, nearestPathAnchor, type PathPoint, type Point } from '../lib/drawing'
 import { requestFrame } from '../lib/frameBridge'
-import { showFrameHtml } from '../lib/frameCompose'
+import type { FrameSession } from '../lib/frameSession'
 import { gesture } from '../lib/gesture'
 import { isTypingTarget } from '../lib/keys'
 import {
@@ -53,10 +53,12 @@ function replacePoint(path: EditablePath, anchor: Anchor, point: PathPoint): Edi
 
 export function PathEditor({
   frame,
+  session,
   initial,
   onClose,
 }: {
   frame: Frame
+  session: FrameSession
   initial: PathEditSource
   onClose: () => void
 }) {
@@ -68,7 +70,6 @@ export function PathEditor({
   const busy = useRef(false)
   const alive = useRef(true)
   const cleanup = useRef<(() => void) | null>(null)
-  const revision = useRef(0)
   const t = useT()
   const stage = document.querySelector<HTMLElement>('.stage')
   const world = stage?.querySelector('.world')
@@ -82,38 +83,34 @@ export function PathEditor({
   const anchors = anchorsOf(path)
   const current = selected === null ? undefined : anchors[selected]
 
-  const refresh = useCallback(
-    async (requested: Frame) => {
-      const current = ++revision.current
-      const latest = useStore.getState().canvas?.frames.find((f) => f.id === requested.id)
-      if (!latest) return
-      await showFrameHtml(latest.id, latest.html)
-      const next = await loadPathEdit(latest, { selector: initial.selector })
-      if (!alive.current || current !== revision.current) return
-      if (!next) return onClose()
-      setSource(next)
-      setPath(next)
-      setSelected((index) => (index !== null && index < anchorsOf(next).length ? index : null))
-    },
-    [initial.selector, onClose],
-  )
+  const refresh = useCallback(async () => {
+    const turn = session.turn('edit')
+    const latest = useStore.getState().canvas?.frames.find((f) => f.id === frame.id)
+    const next = latest && (await loadPathEdit(latest, { selector: initial.selector }))
+    if (!latest || turn.aborted) return
+    if (!next) return onClose()
+    setSource(next)
+    setPath(next)
+    setSelected((index) => (index !== null && index < anchorsOf(next).length ? index : null))
+  }, [session, frame.id, initial.selector, onClose])
 
   useEffect(() => {
     alive.current = true
     void requestFrame(frame.id, 'doop:path-editing', { selector: initial.selector })
     return () => {
       alive.current = false
+      session.cancel('edit')
       cleanup.current?.()
       void requestFrame(frame.id, 'doop:path-editing', { selector: null })
     }
-  }, [frame.id, initial.selector])
+  }, [session, frame.id, initial.selector])
 
   useEffect(() => {
     // Undo, remote changes and frame resizing all require fresh iframe geometry.
     cleanup.current?.()
     cleanup.current = null
     // oxlint-disable-next-line react/set-state-in-effect -- sync the iframe document, then read its new geometry
-    void refresh(frame)
+    void refresh()
   }, [frame, refresh])
 
   useEffect(() => {
@@ -157,7 +154,7 @@ export function PathEditor({
     setSaving(true)
     await savePathEdit(frame, source, next)
     if (alive.current) {
-      await refresh(frame)
+      await refresh()
       setSaving(false)
     }
     busy.current = false

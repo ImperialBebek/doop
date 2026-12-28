@@ -3,7 +3,8 @@
    find does it across a styled run, it is two matches here, which is what a
    replace can change safely). Pure: HTML in, matches or HTML out. */
 
-import { elementPath, readDocument } from '../layers'
+import { elementPath } from '../../../shared/elementPath'
+import { readDocument } from '../layers'
 import { USE_TAG } from '../../../shared/components'
 import { DOOP_ATTR } from '../../../shared/doopAttrs'
 

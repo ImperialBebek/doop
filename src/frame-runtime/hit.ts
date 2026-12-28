@@ -3,8 +3,9 @@ import type { ElementMeasure } from '../lib/frameBridge'
 import { designRect, viewX } from './bleed'
 import { isLocked, styleTarget } from './dom'
 import { editing } from './textSelection'
-import { cssPath, elementGeometry, ownRotation, parentBounds, renderedBox, sizable } from './geometry'
+import { elementGeometry, ownRotation, parentBounds, renderedBox, sizable } from './geometry'
 import type { Rect, Size } from './types'
+import { elementPath } from '../../shared/elementPath'
 import { DOOP_ATTR } from '../../shared/doopAttrs'
 
 /* What is under a point, and what a click there picks. The parent can't see
@@ -64,7 +65,7 @@ export function hitInfo(el: Element): HitInfo {
   if (snippet.length > 400) snippet = snippet.slice(0, 397) + '...'
   const canSize = sizable(el)
   return {
-    selector: cssPath(el),
+    selector: elementPath(el),
     elementId: el.getAttribute(DOOP_ATTR.id) || undefined,
     tag: el.tagName.toLowerCase(),
     text: (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80),
@@ -164,7 +165,7 @@ export function drawingHit(x: number, y: number, standalone: unknown, selected: 
     else drawn.setAttribute('style', originalStyle)
   }
   return {
-    selector: cssPath(el),
+    selector: elementPath(el),
     rect,
     snapRects: snapRects(el),
     geometry: {
@@ -308,7 +309,7 @@ export function hoverProbe(x: number, y: number, selected: Selected): HoverHit |
   const link = linkAt(x, y)
   return {
     tag: el.tagName.toLowerCase(),
-    selector: cssPath(el),
+    selector: elementPath(el),
     rect: designRect(el),
     href: link ? link.getAttribute('href') : null,
     linkRect: link ? designRect(link) : null,
@@ -320,7 +321,7 @@ export function hoverProbe(x: number, y: number, selected: Selected): HoverHit |
 export function textHoverProbe(x: number, y: number): HoverHit | null {
   const el = candidate(document.elementFromPoint(viewX(x), viewX(y)))
   if (!el || el === document.body || el === document.documentElement) return null
-  return { tag: el.tagName.toLowerCase(), selector: cssPath(el), rect: designRect(el), href: null, linkRect: null }
+  return { tag: el.tagName.toLowerCase(), selector: elementPath(el), rect: designRect(el), href: null, linkRect: null }
 }
 
 /* ⌥ measuring: where the picked elements are, the box around the primary

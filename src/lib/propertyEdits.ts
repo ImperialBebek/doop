@@ -2,6 +2,7 @@ import { nanoid } from 'nanoid'
 import { definitionVersions, type WireComponentDef } from '../../shared/components'
 import type { PropertyCommand } from '../../shared/componentPropertyCommand'
 import { elementIdSelector } from '../../shared/elementId'
+import { elementPath } from '../../shared/elementPath'
 import type { Frame } from '../../shared/types'
 import { actorHtmlCurrent, noteRoomHtml } from './actorReads'
 import { api, ApiError } from './api'
@@ -13,7 +14,7 @@ import type { Command } from './history/entries'
 import { t } from './i18n'
 import { queueInstanceEdit } from './instanceEdits'
 import { DOOP_ATTR } from '../../shared/doopAttrs'
-import { elementPath, readDocument, rootPartKey } from './layers'
+import { readDocument, rootPartKey } from './layers'
 import { isLayerLocked } from './layerTargets'
 import { hasLocalEdit } from './localEdits'
 import { frameHtmlReady } from './pages'
@@ -295,6 +296,13 @@ async function dispatch(
       await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)))
     }
   }
+}
+
+/** Whether an instance's edit made here is still on its way, so that this frame does not show it yet. */
+export function savingProperties(frameId: string) {
+  return Object.values(editorSession().propertyDrafts.getState()).some(
+    ({ command, state }) => state === 'saving' && command.frameId === frameId,
+  )
 }
 
 type Pending = { command: SetProperty | SetPartField | SetSlotText | EditOverrides; priority?: StylePriority }

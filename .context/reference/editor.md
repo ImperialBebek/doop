@@ -20,8 +20,8 @@ page: [INDEX.md](INDEX.md).
   token and theme renames, component markup written out again) on both hosts files it so.
   A positional path that does not resolve in the saved HTML (a script-made element, a frame
   mid-stream) is refused, and a comment falls back to the frame at its point. The frame runtime's
-  probe reports an existing id as `elementId`; its positional `cssPath` is now only the editor's
-  internal selection language.
+  probe reports an existing id as `elementId`; a positional path is only the editor's internal
+  selection language, and `elementPath` (`shared/elementPath.ts`) is the one function that writes it.
 - Element links use `/c/<canvasId>?frame=<frameId>&element=<data-doop-id>` (no selector form,
   and no backwards compatibility for the old one). `src/lib/elementLink.ts` owns copying from the
   element menu and Layers menu, stamping first when the element has no id; `Stage.tsx`
@@ -263,6 +263,15 @@ page: [INDEX.md](INDEX.md).
 
 ## Selection, stacking and commands
 
+- Picked elements: the store alone knows what is picked (`selectedElement`, `selectedElements`), whoever picked
+  it: a click, a Layers row, a link, ⌘G, the caret of a text edit. `frame/useFrameSelection.ts` turns a click into a
+  pick and has the frame's session ([app-shell.md](app-shell.md)) measure the picked elements after every change of
+  the document. Outlines, grips and the formatting bar are drawn from those measurements. The answer to a click counts
+  only while the selection is the one the click left (`holdSelection`), so a late answer never takes a newer pick back.
+  An element that a change removed is let go without a word; one that a link or a Layers row names and the document has
+  not got opens the frame's Inspector and says so. A chunk of a stream that was sent before the server had a change made
+  here (the copy ⌘D made) does not take the pick away. Tests: `changedMeanwhile.browser.test.ts`,
+  `frameHover.browser.test.ts`, `drawingMove.browser.test.ts`, `elementContextMenu.browser.test.ts`.
 - Each canvas visit owns an editor session (`src/lib/editorSession.ts`). `CanvasPage` opens it
   before connecting and disposes it on exit, including when returning to the same canvas.
   Start an async command with `beginMutation` in `src/lib/editorMutation.ts`. Its `submit`

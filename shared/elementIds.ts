@@ -4,8 +4,8 @@ import { DOOP_ATTR } from './doopAttrs.ts'
 
 /**
  * Stamping `data-doop-id` into a frame's source. The browser hands us the
- * positional CSS path of the element someone commented on or linked to (the
- * runtime's cssPath: `body:nth-of-type(1) > main:nth-of-type(1) > …`, or
+ * positional CSS path of the element someone commented on or linked to
+ * (shared/elementPath.ts: `body:nth-of-type(1) > main:nth-of-type(1) > …`, or
  * `#id > …` from the nearest id); we resolve it against the stored HTML the
  * way a browser would and write the attribute into the start tag by source
  * offset, so nothing else in the document is re-serialized.
@@ -136,7 +136,7 @@ function resolve(doc: Tree.Document, selector: string): Element | undefined {
   const first = steps[0]
   if (!first) return undefined
   if (first.startsWith('#')) return walkPath(findById(doc, unescapeIdent(first.slice(1))), steps.slice(1))
-  /* cssPath stops below <html>, so a path starts at body (or head); a
+  /* elementPath stops below <html>, so a path starts at body (or head); a
      client that sends a path from inside the body still resolves */
   const html = documentElement(doc)
   const fromRoot = walkPath(html, first.toLowerCase() === 'html' ? steps.slice(1) : steps)

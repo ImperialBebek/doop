@@ -1,5 +1,6 @@
 import type { WireComponentDef } from '../../shared/components'
 import { newElementId } from '../../shared/elementId'
+import { elementPath } from '../../shared/elementPath'
 import { holdsPlaced } from './groupLayout'
 import { DOOP_ATTR } from '../../shared/doopAttrs'
 
@@ -7,7 +8,7 @@ import { DOOP_ATTR } from '../../shared/doopAttrs'
  * The Layers panel's view of a frame: the element tree of its HTML, parsed
  * on the parent side (the iframe is sandboxed, so the panel cannot walk the
  * live document). Every node carries the same selector the frame runtime
- * produces for it (cssPath in src/frame-runtime/geometry.ts), which is what lets a row in the
+ * produces for it (shared/elementPath.ts), which is what lets a row in the
  * panel and an outline in the frame refer to the same element.
  */
 
@@ -84,29 +85,6 @@ const NO_INSIDE_DROP = new Set([
  *  content. */
 export function holdsChildren(tag: string): boolean {
   return !NO_INSIDE_DROP.has(tag.toUpperCase())
-}
-
-function escapeIdent(id: string): string {
-  return typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : id
-}
-
-/** Mirror of the runtime's cssPath — keep the two in lockstep. */
-export function elementPath(el: Element): string {
-  const parts: string[] = []
-  let cur: Element | null = el
-  while (cur && cur !== cur.ownerDocument.documentElement) {
-    if (cur.id) {
-      parts.unshift('#' + escapeIdent(cur.id))
-      break
-    }
-    let nth = 1
-    for (let s = cur.previousElementSibling; s; s = s.previousElementSibling) {
-      if (s.tagName === cur.tagName) nth++
-    }
-    parts.unshift(`${cur.tagName.toLowerCase()}:nth-of-type(${nth})`)
-    cur = cur.parentElement
-  }
-  return parts.join(' > ')
 }
 
 /** The nodes above the one with `selector`, outermost first — the rows that

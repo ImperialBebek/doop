@@ -1,27 +1,20 @@
-import { type ReactNode, useContext, useEffect, useState } from 'react'
+import { type ReactNode, useContext, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import type { ElementComment, Frame } from '../../../shared/types'
-import {
-  FRAME_COMMENT_SELECTOR,
-  isElementComment,
-  isFrameComment,
-  elementCommentPosition,
-} from '../../../shared/comments'
+import { FRAME_COMMENT_SELECTOR, isElementComment, elementCommentPosition } from '../../../shared/comments'
 import { elementIdSelector } from '../../../shared/elementId'
 import { api, errorMessage, noticeFailure } from '../../lib/api'
-import { postToFrame } from '../../lib/frameBridge'
+import type { FrameSession } from '../../lib/frameSession'
 import { useT } from '../../lib/i18n'
 import { posthog } from '../../lib/posthog'
-import type { TextFormatState } from '../../lib/richText'
 import { useStore } from '../../lib/store'
 import { cn } from '../../lib/utils'
 import { CommentComposer, CommentPin, CommentThread } from '../CommentPopovers'
 import { FramePopoverLayer } from '../FrameLabelLayer'
 import { isResidentLimit } from '../TeamAllowance'
 import { TextFormatToolbar } from '../TextFormatToolbar'
-import { locate, type ProbeHit } from './frameProbe'
-import type { useFrameComments } from './useFrameComments'
-import type { useFrameDocument } from './useFrameDocument'
+import type { Composer } from './useFrameSelection'
+import { useSessionState } from './useFrameSession'
 
 /* The text formatting bar and the composer are not capped, like the rest of the
    comment UI (CommentPopovers): screen UI the user reads and types in keeps
@@ -30,171 +23,191 @@ const POPOVER_SCALE = '[transform:scale(calc(1/var(--zoom,1)))_translateY(calc(-
 
 interface FrameCommentsProps {
   frame: Frame
-  iframeRef: React.RefObject<HTMLIFrameElement | null>
-  frameDocument: Pick<ReturnType<typeof useFrameDocument>, 'html' | 'runtimeReady' | 'runtimeDocument'>
-  threads: ReturnType<typeof useFrameComments>
-  anchor: ProbeHit | null
+  session: FrameSession
+  openThread: string | null
+  composer: Composer | null
   editing: boolean
-  textFormat: TextFormatState
-  closePopovers: () => void
+  onComposed: () => void
 }
 
 /** Pins live in frame coordinates. The composer and formatting bar share the Stage's popover layer. */
-export function FrameComments({
-  frame,
-  iframeRef,
-  frameDocument,
-  threads,
-  anchor,
-  editing,
-  textFormat,
-  closePopovers,
-}: FrameCommentsProps) {
-  const t = useT()
-  const { html, runtimeReady, runtimeDocument } = frameDocument
-  const { frameComments, comments, openThread, composing, setComposing } = threads
-  const popoverLayer = useContext(FramePopoverLayer)
-  /* the composer and the text formatting bar are drawn in the Stage's layer
-     above its overlays, inside a copy of this frame's box (and turn), so their
-     frame coords place them as they would in the frame itself */
-  const overFrame = (popover: ReactNode) =>
-    popoverLayer
-      ? createPortal(
-          <div
-            className="pointer-events-none absolute"
-            style={{
-              left: frame.x,
-              top: frame.y,
-              width: frame.width,
-              height: frame.height,
-              transform: frame.rotation ? `rotate(${frame.rotation}deg)` : undefined,
-            }}
-          >
-            {popover}
-          </div>,
-          popoverLayer,
-        )
-      : popover
-  /* ⇧C hides the pins (an open thread stays); the Comment tool shows them */
-  const pinsShown = useStore((s) => s.viewOptions.comments || s.tool === 'comment')
-  /* a pin being dragged stays mounted: its release listeners live on it */
-  const draggedPin = useStore((s) => s.commentDrag?.id)
-  const [pinPos, setPinPos] = useState<Record<string, { x: number; y: number } | null>>({})
-  /* keep comment pins glued to their elements: re-locate whenever the frame's
-     html or the comment set changes, or a pin is moved onto another element */
-  const commentKey = JSON.stringify(comments.map((c) => [c.id, c.elementId, c.x, c.y, c.elementOrigin]))
-  useEffect(() => {
-    if (!runtimeReady) return
-    for (const c of comments) {
-      if (!isElementComment(c)) continue
-      locate(iframeRef.current, elementIdSelector(c.elementId), ({ rect }) =>
-        setPinPos((m) => ({ ...m, [c.id]: rect ? { x: rect.x, y: rect.y } : null })),
-      )
-    }
-  }, [runtimeReady, runtimeDocument, html, frame.width, frame.height, commentKey]) // oxlint-disable-line react-hooks/exhaustive-deps
-
+export function FrameComments({ frame, session, openThread, composer, editing, onComposed }: FrameCommentsProps) {
+  const comments = useStore((s) => s.comments).filter((c) => c.frameId === frame.id)
   return (
     <div data-comment-ui className="pointer-events-none absolute inset-0">
-      {comments.map((c) => {
-        const pos = isFrameComment(c) ? { x: c.x, y: c.y } : elementCommentPosition(c, pinPos[c.id])
-        const open = openThread === c.id
-        if (!pos || (!pinsShown && !open && draggedPin !== c.id)) return null
-        const replies = frameComments.filter((r) => r.parentId === c.id).reverse() // store is newest-first
-        const thread: [ElementComment, ...ElementComment[]] = [c, ...replies.sort((a, b) => a.at - b.at)]
-        return (
-          <CommentPin
-            key={c.id}
-            thread={thread}
-            open={open}
-            left={pos.x}
-            top={pos.y}
-            onToggle={() => useStore.getState().setOpenCommentThread(open ? null : c.id)}
-          >
-            <CommentThread
-              thread={thread}
-              onReply={(text, mentions) =>
-                api
-                  .replyComment(c.id, text, mentions)
-                  .then(() => posthog.capture('element_comment_replied'))
-                  .catch((err) => {
-                    /* the wall explains a hit limit; anything else
-                                 surfaces in the thread so the draft survives */
-                    if (isResidentLimit(err)) useStore.getState().setLimitWall(true)
-                    throw err
-                  })
-              }
-              onResolve={() => {
-                api
-                  .resolveComment(c.id)
-                  .then(() => posthog.capture('element_comment_resolved'))
-                  .catch(noticeFailure(t('stage.resolveFailed')))
-                useStore.getState().setOpenCommentThread(null)
-              }}
-              onRetry={(id) =>
-                api.retryComment(id).catch((err) => {
-                  if (isResidentLimit(err)) useStore.getState().setLimitWall(true)
-                  else console.error(err)
-                })
-              }
+      {/* only thread roots get a pin; replies live inside the root's popover */}
+      {comments
+        .filter((c) => !c.parentId && !c.resolvedAt)
+        .map((root) => {
+          const replies = comments.filter((r) => r.parentId === root.id).reverse() // store is newest-first
+          return (
+            <FramePin
+              key={root.id}
+              session={session}
+              thread={[root, ...replies.sort((a, b) => a.at - b.at)]}
+              open={openThread === root.id}
             />
-          </CommentPin>
-        )
-      })}
-
-      {anchor &&
-        overFrame(
-          <div
-            className={cn('pointer-events-auto absolute z-[7] origin-top-left', POPOVER_SCALE)}
-            style={{
-              left: Math.min(
-                Math.max(composing ? (anchor.point?.x ?? anchor.rect.x) : anchor.rect.x, 4),
-                Math.max(4, frame.width - 60),
-              ),
-              top: Math.max(composing ? (anchor.point?.y ?? anchor.rect.y) : anchor.rect.y, 2),
-            }}
-            onPointerDown={(e) => e.stopPropagation()}
-          >
-            {!composing ? (
-              <div className="flex w-fit rounded-control bg-ink p-1 shadow-pop">
-                <TextFormatToolbar
-                  state={textFormat}
-                  onFormat={(command) => {
-                    posthog.capture('text_formatted', { command })
-                    postToFrame(iframeRef.current?.contentWindow, { type: 'doop:text-format', command })
-                  }}
-                />
-              </div>
-            ) : (
-              <CommentComposer
-                placeholder={anchor.selector === FRAME_COMMENT_SELECTOR ? t('stage.commentOnFrame') : undefined}
-                onSubmit={(text, mentions) => {
-                  /* Keep the clicked point until the element moves. If the
-                             element cannot be found in saved HTML, use a frame pin. */
-                  api
-                    .addComment(frame.id, {
-                      selector: anchor.selector,
-                      ...(anchor.elementId ? { elementId: anchor.elementId } : {}),
-                      snippet: anchor.snippet,
-                      text,
-                      mentions,
-                      x: anchor.point?.x ?? anchor.rect.x,
-                      y: anchor.point?.y ?? anchor.rect.y,
-                      elementOrigin: { x: anchor.rect.x, y: anchor.rect.y },
-                    })
-                    .then(() => posthog.capture('element_comment_created'))
-                    .catch((err) => {
-                      /* an @mention past the free tier raises the wall */
-                      if (isResidentLimit(err)) useStore.getState().setLimitWall(true)
-                      else useStore.getState().pushNotice(errorMessage(err, t('stage.commentFailed')))
-                    })
-                  if (editing) setComposing(false)
-                  else closePopovers()
-                }}
-                onCancel={() => (editing ? setComposing(false) : closePopovers())}
-              />
-            )}
-          </div>,
-        )}
+          )
+        })}
+      {editing && <TextFormatBar frame={frame} session={session} />}
+      {composer && <ElementComposer frame={frame} session={session} composer={composer} onDone={onComposed} />}
     </div>
+  )
+}
+
+/** A thread's pin, glued to the element it is about while the document moves that. */
+function FramePin({
+  session,
+  thread,
+  open,
+}: {
+  session: FrameSession
+  thread: [ElementComment, ...ElementComment[]]
+  open: boolean
+}) {
+  const t = useT()
+  const [root] = thread
+  /* ⇧C hides the pins (an open thread stays); the Comment tool shows them. A pin being dragged stays mounted: its
+     release listeners live on it */
+  const shown = useStore((s) => open || s.viewOptions.comments || s.tool === 'comment' || s.commentDrag?.id === root.id)
+  const selector = isElementComment(root) ? elementIdSelector(root.elementId) : null
+  useEffect(() => (selector ? session.watch([selector]) : undefined), [session, selector])
+  const box = useSessionState(session, (s) => (selector ? s.boxes[selector] : null))
+  const pos = selector ? elementCommentPosition(root, box?.rect) : root
+  if (!shown || pos?.x === undefined || pos.y === undefined) return null
+  return (
+    <CommentPin
+      thread={thread}
+      open={open}
+      left={pos.x}
+      top={pos.y}
+      onToggle={() => useStore.getState().setOpenCommentThread(open ? null : root.id)}
+    >
+      <CommentThread
+        thread={thread}
+        onReply={(text, mentions) =>
+          api
+            .replyComment(root.id, text, mentions)
+            .then(() => posthog.capture('element_comment_replied'))
+            .catch((err) => {
+              /* the wall explains a hit limit; anything else
+                           surfaces in the thread so the draft survives */
+              if (isResidentLimit(err)) useStore.getState().setLimitWall(true)
+              throw err
+            })
+        }
+        onResolve={() => {
+          api
+            .resolveComment(root.id)
+            .then(() => posthog.capture('element_comment_resolved'))
+            .catch(noticeFailure(t('stage.resolveFailed')))
+          useStore.getState().setOpenCommentThread(null)
+        }}
+        onRetry={(id) =>
+          api.retryComment(id).catch((err) => {
+            if (isResidentLimit(err)) useStore.getState().setLimitWall(true)
+            else console.error(err)
+          })
+        }
+      />
+    </CommentPin>
+  )
+}
+
+/** The formatting bar over the text being edited. */
+function TextFormatBar({ frame, session }: { frame: Frame; session: FrameSession }) {
+  const format = useSessionState(session, (s) => s.format)
+  const box = useSessionState(session, (s) => (s.active === null ? null : s.boxes[s.active]))
+  if (!box) return null
+  return (
+    <OverFrame frame={frame} at={box.rect}>
+      <div className="flex w-fit rounded-control bg-ink p-1 shadow-pop">
+        <TextFormatToolbar
+          state={format}
+          onFormat={(command) => {
+            posthog.capture('text_formatted', { command })
+            session.tell({ type: 'doop:text-format', command })
+          }}
+        />
+      </div>
+    </OverFrame>
+  )
+}
+
+/** Writes a comment at the point clicked, on the element there or on the frame as a whole. */
+function ElementComposer({
+  frame,
+  session,
+  composer: { at, hit },
+  onDone,
+}: {
+  frame: Frame
+  session: FrameSession
+  composer: Composer
+  onDone: () => void
+}) {
+  const t = useT()
+  const box = useSessionState(session, (s) => (hit ? s.boxes[hit.selector] : null))
+  const origin = box?.rect ?? hit?.rect ?? at
+  return (
+    <OverFrame frame={frame} at={at}>
+      <CommentComposer
+        placeholder={hit ? undefined : t('stage.commentOnFrame')}
+        onSubmit={(text, mentions) => {
+          /* Keep the clicked point until the element moves. If the
+                     element cannot be found in saved HTML, use a frame pin. */
+          api
+            .addComment(frame.id, {
+              selector: hit?.selector ?? FRAME_COMMENT_SELECTOR,
+              ...(hit?.elementId ? { elementId: hit.elementId } : {}),
+              snippet: hit?.snippet ?? '',
+              text,
+              mentions,
+              x: at.x,
+              y: at.y,
+              elementOrigin: { x: origin.x, y: origin.y },
+            })
+            .then(() => posthog.capture('element_comment_created'))
+            .catch((err) => {
+              /* an @mention past the free tier raises the wall */
+              if (isResidentLimit(err)) useStore.getState().setLimitWall(true)
+              else useStore.getState().pushNotice(errorMessage(err, t('stage.commentFailed')))
+            })
+          onDone()
+        }}
+        onCancel={onDone}
+      />
+    </OverFrame>
+  )
+}
+
+/** A popover above a point of the frame. It is drawn in the Stage's layer above its overlays, inside a copy of this
+ *  frame's box (and turn), so its frame coords place it as they would in the frame itself. */
+function OverFrame({ frame, at, children }: { frame: Frame; at: { x: number; y: number }; children: ReactNode }) {
+  const layer = useContext(FramePopoverLayer)
+  const popover = (
+    <div
+      className={cn('pointer-events-auto absolute z-[7] origin-top-left', POPOVER_SCALE)}
+      style={{ left: Math.min(Math.max(at.x, 4), Math.max(4, frame.width - 60)), top: Math.max(at.y, 2) }}
+      onPointerDown={(e) => e.stopPropagation()}
+    >
+      {children}
+    </div>
+  )
+  if (!layer) return popover
+  return createPortal(
+    <div
+      className="pointer-events-none absolute"
+      style={{
+        left: frame.x,
+        top: frame.y,
+        width: frame.width,
+        height: frame.height,
+        transform: frame.rotation ? `rotate(${frame.rotation}deg)` : undefined,
+      }}
+    >
+      {popover}
+    </div>,
+    layer,
   )
 }

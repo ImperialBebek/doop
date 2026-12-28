@@ -1022,7 +1022,12 @@ export const useStore = create<State>((set, get) => ({
     set({ flyTo: { frameId, at: Date.now() } })
   },
   requestFlyToPoint: (x, y) => set({ flyTo: { point: { x, y }, at: Date.now() } }),
-  setOpenCommentThread: (id) => set({ openCommentThreadId: id }),
+  /* a thread opens in place of an element picked in its frame */
+  setOpenCommentThread: (id) =>
+    set((s) => {
+      const frameId = id && s.comments.find((c) => c.id === id)?.frameId
+      return { openCommentThreadId: id, ...(frameId && frameId === s.selectedElement?.frameId ? NO_PICK : {}) }
+    }),
   requestImageCrop: (frameId, selector) => set({ cropRequest: { frameId, selector, at: Date.now() } }),
   clearCropRequest: () => set({ cropRequest: null }),
   requestComposerFocus: () => set({ composerFocusAt: Date.now() }),
@@ -1088,10 +1093,7 @@ export const useStore = create<State>((set, get) => ({
      already picked */
   pickElement: (el, only = false) =>
     set((s) => {
-      if (!el)
-        return s.selectedElement || s.elementPanelOpen
-          ? { selectedElement: null, selectedElements: [], elementPanelOpen: false }
-          : s
+      if (!el) return s.selectedElement || s.elementPanelOpen ? NO_PICK : s
       const same = s.selectedElement?.frameId === el.frameId && s.selectedElement?.selector === el.selector
       const collapse = only && pickedSelectors(s).length > 1
       if (same && (s.elementPanelOpen || s.propertiesClosed) && !collapse) return s
@@ -1111,9 +1113,7 @@ export const useStore = create<State>((set, get) => ({
       }
       const rest = picked.filter((x) => x !== el.selector)
       const primary = rest.at(-1)
-      return primary
-        ? { selectedElement: { frameId: el.frameId, selector: primary }, selectedElements: rest }
-        : { selectedElement: null, selectedElements: [], elementPanelOpen: false }
+      return primary ? { selectedElement: { frameId: el.frameId, selector: primary }, selectedElements: rest } : NO_PICK
     }),
   pickElements: (frameId, selectors) => {
     const primary = selectors.at(-1)
@@ -1243,6 +1243,9 @@ function frameSelection(s: State, selectedIds: string[], opts?: SelectionOptions
   }
 }
 
+/* no element picked, and no panel for one */
+const NO_PICK: Partial<State> = { selectedElement: null, selectedElements: [], elementPanelOpen: false }
+
 /** The picked elements' selectors in `selectedElement`'s frame, the primary
  *  last; empty when nothing is picked. A path that set the primary alone
  *  leaves a stale list behind, which counts as a set of one. */
@@ -1250,6 +1253,26 @@ export function pickedSelectors(s: Pick<State, 'selectedElement' | 'selectedElem
   const primary = s.selectedElement?.selector
   if (!primary) return []
   return s.selectedElements.at(-1) === primary ? s.selectedElements : [primary]
+}
+
+/** The elements picked in this frame, which tell its runtime how deep in its groups a click lands. */
+export function pickedIn(frameId: string): string[] {
+  const s = useStore.getState()
+  return s.selectedElement?.frameId === frameId ? pickedSelectors(s) : []
+}
+
+/** Tells later whether the selection is still the one it is now. What a click asked a frame
+ *  answers late on a busy page: a pick made meanwhile is the newer one, and stays. */
+export function holdSelection(): () => boolean {
+  const { selectedIds, selectedElement, selectedElements } = useStore.getState()
+  return () => {
+    const now = useStore.getState()
+    return (
+      now.selectedIds === selectedIds &&
+      now.selectedElement === selectedElement &&
+      now.selectedElements === selectedElements
+    )
+  }
 }
 
 /** The caller's role on the open canvas. A canvas without one (an older

@@ -164,8 +164,8 @@ page: [INDEX.md](INDEX.md).
   `asset_refs` are projected from the composed document (`persist.viewAssetsThrough`), so an asset
   a component's stylesheet names counts, as of the frame's own last write. The browser composes too: its join says `composesFrames` and its REST
   requests carry `x-doop-composes-frames`, so it is sent sources; the store keeps sources
-  (`asSource`), `FrameView`, the prototype player and the drag preview post
-  `useComposedFrame` / `composeFrame` output, re-posted when the tokens or a used component's
+  (`asSource`), a frame's session, the prototype player and the drag preview post
+  `frameComposer` / `useComposedFrame` / `composeFrame` output, re-posted when the tokens or a used component's
   rules change (no `frame:updated` involved), and what the runtime serializes back is stripped
   before the store, undo history, `api.updateFrame` or a canvas actor see it. Clients that page composed views get
   `views:invalidate` and read the frames they need. Older clients that do neither receive

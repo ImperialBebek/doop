@@ -25,7 +25,7 @@ page: [INDEX.md](INDEX.md).
   (`withCanvasFaces` in `server/canvasFaces.ts`; mid-stream a fragment from its first chunk, a
   document once a complete `<head>` or `<body>` tag has arrived (`topSettled` in
   `shared/frameCompose.ts`), so the first section's screenshot already has its fonts and tokens),
-  and `frame/useFrameDocument.ts` runs it on save, so a family picked from the Design panel's "Custom
+  and `frame/useFrameSession.ts` runs it on save, so a family picked from the Design panel's "Custom
   fonts" group renders at once. Every renderer that reads frame HTML (screenshots, PDF
   export, iOS) gets the font that way. Agents see the library as `fonts` plus a note in
   `get_canvas` and as a system block in the resident agent (`libraryBrief`): name the family,
@@ -40,7 +40,7 @@ page: [INDEX.md](INDEX.md).
   family in CSS is all it takes: `withWebFontLinks` adds one `<link rel="stylesheet"
   data-doop-webfonts>` for the roster families the frame names and does not load itself (a
   library family of the same name wins, and leaves the link when uploaded later), run wherever
-  `withFontFaces` runs (`actions` on every write, `useFrameDocument` on save). The screenshot and
+  `withFontFaces` runs (`actions` on every write, `useFrameSession` on save). The screenshot and
   PDF renderers already admit the two Google Fonts origins. Agents get the roster as `webFonts`
   plus a note in `get_canvas` and in the resident agent's `# Fonts` block (`webFontsBrief`).
   Self-hosted instances without outbound internet render roster fonts as their generic in

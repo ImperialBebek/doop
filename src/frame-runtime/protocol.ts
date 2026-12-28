@@ -45,9 +45,19 @@ type Picked = { selected?: string | string[] }
 /** a request's id, echoed by its reply: frameBridge numbers its own, the prototype player names some */
 export type ReqId = number | string
 
+/** Which document a message from the runtime is about: `doc` is the editor's number for the last
+ *  one rendered there (0 before the first it numbered), `edits` how many edited documents the
+ *  runtime has sent. Every reply and every save carries one. */
+export interface DocumentStamp {
+  doc: number
+  edits: number
+}
+
 export interface FrameRequests {
   /** the element summary the Design panel shows */
   'doop:inspect': { send: { selector: string }; reply: { info: ElementInfo | null } }
+  /** the same for each of these layers, without the locked ones */
+  'doop:inspect-layers': { send: { selectors: string[] }; reply: { layers: InspectedLayer[] } }
   /** the frame's own fill: what its root paints */
   'doop:root-fill': { send: NoFields; reply: { fill: FrameFill | null } }
   /** computed values, a text run's own where asked (what ⌥⌘C copies) */
@@ -63,7 +73,7 @@ export interface FrameRequests {
     reply: { important: boolean | null }
   }
   'doop:part-preview': {
-    send: { targets: PickedLayerEdit[]; phase: Exclude<PanelEditPhase, 'read'> }
+    send: { targets: PickedLayerEdit[]; phase: PanelEditPhase }
     reply: { info?: ElementInfo | null; patches?: StylePatch[] }
   }
   'doop:style': {
@@ -86,8 +96,9 @@ export interface FrameRequests {
     send: { selector: string; phase: 'begin' | 'commit' | 'cancel'; followers: string[] }
     reply: { info: ElementInfo | null }
   }
-  /** show this document; `basis` is the edit a document built from one of the runtime's own was made from */
-  'doop:html': { send: { html: string; basis?: number }; reply: { outdated?: true } }
+  /** show this document, the editor's number `doc`; `basis` is the edit a document built from one of the
+   *  runtime's own was made from */
+  'doop:html': { send: { html: string; doc?: number; basis?: number }; reply: { outdated?: true } }
   /** with `selectors`, whole layers (answered with their selectors afterwards); without, the edited text's selection */
   'doop:text-format': {
     send: { command: TextFormatCommand; selectors?: string[] }
@@ -137,10 +148,19 @@ export interface FrameRequests {
   }
   /** the element behind a selector, as a click on it would pick it */
   'doop:select': { send: { selector: string }; reply: { hit: HitInfo | null } }
-  /** where a selector's element is now: comment pins, outlines of a pick */
+  /** where a selector's element is now, and its path: comment pins, outlines of a pick */
   'doop:locate': {
     send: { selector: string }
-    reply: { selector: string; rect: Rect | null; sizable: boolean; rotation: number; box: Size | null }
+    reply: {
+      selector: string
+      path: string | null
+      tag: string | null
+      rect: Rect | null
+      sizable: boolean
+      rotation: number
+      box: Size | null
+      locked: boolean
+    }
   }
   /** the live document with what an image export needs captured in; null when it could not be read */
   'doop:snapshot': { send: NoFields; reply: { html: string | null } }
@@ -221,13 +241,15 @@ export type EditorMessage =
   | MessagesOf<FrameCommands, FrameCommands>
 
 /** what a frame's runtime posts to the editor's window */
-export type FrameMessage = MessagesOf<Replies, Replies, { reqId?: ReqId }> | MessagesOf<FrameEvents, FrameEvents>
+export type FrameMessage =
+  | MessagesOf<Replies, Replies, { reqId?: ReqId; about?: DocumentStamp }>
+  | MessagesOf<FrameEvents, FrameEvents>
 
 export type EditorMessageOf<T extends EditorMessage['type']> = Extract<EditorMessage, { type: T }>
 type FrameMessageOf<T extends FrameMessage['type']> = Extract<FrameMessage, { type: T }>
 
 /** a request's reply, as the editor receives it */
-export type FrameReply<K extends FrameRequestType> = FrameMessageOf<`${K}-result`>
+export type FrameReply<K extends FrameRequestType> = FrameMessageOf<`${K}-result`> & { about?: DocumentStamp }
 
 /** a key the runtime relays from its own document */
 interface KeyRelay {
@@ -258,8 +280,8 @@ export type RuntimePortMessage =
   | KeyRelay
   | WheelRelay
   | { event: 'edit-click' }
-  /** the edited document; `edit` counts the runtime's edits, `discrete` keeps it out of a typing run */
-  | { event: 'edited'; html: string; discrete?: boolean; edit?: number }
+  /** the edited document, which its stamp counts; `discrete` keeps it out of a typing run */
+  | { event: 'edited'; html: string; discrete: boolean; about: DocumentStamp }
   /** a mouse's Back or Forward button let go over a playing screen: the player's step, not the browser's */
   | { event: 'prototype-fullscreen' }
   | { event: 'side-button'; direction: SideButtonStep }

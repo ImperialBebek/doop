@@ -13,7 +13,7 @@
       import { useStore } from '/src/lib/store.ts'
       import { useCamera } from '/src/lib/camera.ts'
       import { undo, redo } from '/src/lib/history.ts'
-      import { formatSelectionText } from '/src/lib/layerEdits.ts'
+      import { deleteSelection, formatSelectionText } from '/src/lib/layerEdits.ts'
       import { TooltipProvider } from '/src/components/ui/tooltip.tsx'
       import { importSvgInBrowser } from '/src/lib/svgImport.ts'
       import '/src/styles.css'
@@ -31,6 +31,21 @@
             presences: { peer: { clientId: 'peer', name: 'Peer', color: '#e0457b', kind: 'human' } },
             cursors: { peer: cursor },
           }),
+        /* what the room says: an agent is writing a frame, or has stopped */
+        stream: (frameId, active) =>
+          useStore.getState().setStream(frameId, active ? { name: 'Agent', color: '#0177d3' } : null),
+        /* and a frame as it is there now; done as the canvas hears that the iframe shows it */
+        room: (frame) => {
+          const shown = new Promise((resolve) => {
+            addEventListener('message', function heard(event) {
+              if (event.data?.type !== 'doop:html-result') return
+              removeEventListener('message', heard)
+              resolve()
+            })
+          })
+          useStore.getState().upsertFrame(frame)
+          return shown
+        },
         page: (id) => useStore.getState().setActivePage(id),
         selectFrames: (ids) => useStore.getState().selectMany(ids),
         state: () => ({
@@ -48,6 +63,8 @@
         pick: (el) => useStore.getState().pickElement(el),
         /* several Layers rows picked, the last the primary */
         pickMany: (frameId, selectors) => useStore.getState().pickElements(frameId, selectors),
+        /* what ⌫ does on the canvas page */
+        deleteSelection,
         formatText: (command) => formatSelectionText(command),
         /* an SVG file read the way a paste reads it, with the browser's computed styles */
         importSvg: (markup, name) => importSvgInBrowser(markup, name, { key: 'k' }),

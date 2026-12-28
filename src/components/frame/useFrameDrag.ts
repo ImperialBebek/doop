@@ -37,6 +37,7 @@ import { createDragCopies } from './frameDuplicate'
 import { useDupModifier } from './frameModifiers'
 import { startFrameRotation } from './frameRotation'
 import { commitFrameGesture } from '../../lib/frameMutations'
+import type { useFrameSelection } from './useFrameSelection'
 
 type DragRect = { id: string; x: number; y: number; width: number; height: number; rotation?: number }
 export type SendDrag = (id: string, rect: DragRect) => void
@@ -46,18 +47,14 @@ interface FrameDragOptions {
   frame: Frame
   surfaceRef: React.RefObject<HTMLDivElement | null>
   clearHover: () => void
-  closePopovers: () => void
-  closeElementPopovers: () => void
-  probeAt: (x: number, y: number, intent: 'toggle' | 'pick') => void
+  selection: Pick<ReturnType<typeof useFrameSelection>, 'clickAt' | 'dismiss' | 'dropPick'>
 }
 
 export function useFrameDrag({
   frame,
   surfaceRef,
   clearHover,
-  closePopovers,
-  closeElementPopovers,
-  probeAt,
+  selection: { clickAt, dismiss, dropPick },
 }: FrameDragOptions) {
   const [dragging, setDragging] = useState(false)
   /* a pasted image being resized: the picture as each move leaves it, drawn
@@ -106,7 +103,7 @@ export function useFrameDrag({
   }
 
   function startRotate(e: React.PointerEvent<HTMLDivElement>) {
-    startFrameRotation(e, { frame, surfaceRef, setDragging, sendDrag, clearHover, closePopovers })
+    startFrameRotation(e, { frame, surfaceRef, setDragging, sendDrag, clearHover, dropPick })
   }
 
   function beginDrag(e: React.PointerEvent<HTMLDivElement>, origin: DragTarget) {
@@ -156,8 +153,7 @@ export function useFrameDrag({
     } else if (panelOnClick && useStore.getState().selectedElement?.frameId === frame.id) {
       /* grabbing the title bar while one of its elements is picked means
          "the whole frame now" — drop the element selection */
-      useStore.getState().pickElement(null)
-      closePopovers() // and its outline, so a stale target never lingers
+      dropPick()
     }
     setDragging(true)
     clearHover()
@@ -406,13 +402,13 @@ export function useFrameDrag({
               useStore.getState().patchFrameLocal(frame.id, orig)
               useStore.getState().pushNotice(err instanceof Error ? err.message : translate('stage.moveElementFailed'))
             })
-          closePopovers()
+          dropPick()
           return
         }
       }
       if (mode === 'move' && altHeld && moved) {
         copies.commit(live)
-        closeElementPopovers()
+        dismiss()
         return
       }
       /* ⌥ off at release: the copies were never real, and the stand-ins go */
@@ -457,14 +453,14 @@ export function useFrameDrag({
          the pressed frame, and only if the selection hasn't moved on. */
       if (!moved && probeOnClick && useStore.getState().selectedIds === selectedIds) {
         if (selectedIds.length > 1 && !e.shiftKey && !e.altKey) s.select(frame.id)
-        probeAt(off.x, off.y, togglesElement ? 'toggle' : 'pick')
+        void clickAt(off, togglesElement ? 'toggle' : 'pick')
       }
       /* a moved frame carries its picked element along, so the pick (and
          the panel showing it) stays; a press on a layer that cannot move
          lands here too, and must not close the panel it was meant for. A
          resize reflows the document under the outline, so it lets go. */
-      else if (moved && mode === 'move') closeElementPopovers()
-      else if (moved) closePopovers()
+      else if (moved && mode === 'move') dismiss()
+      else if (moved) dropPick()
       /* a click (no drag) on the frame name opens the details panel, unless
          the person closed it; a phone has no rail to reopen it from, so there
          the name is the way back and opens the slot again */

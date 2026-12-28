@@ -26,11 +26,11 @@ import { ChevronDownIcon, UnlinkIcon } from './icons'
 /* The dense property controls of an inspector rail: a 26px row with a label
    column and one or more 26px fields, each carrying a faint unit at its
    right edge. Every field keeps a draft while it is being typed into and
-   commits on blur or Enter; a new value from outside replaces the draft,
-   unless keys have been typed into it since: the panel re-reads the layer
-   once an edit is saved, a few hundred ms later, just when the next field
-   is being typed into, and replacing the draft then lost the keys already
-   typed. */
+   commits on blur or Enter; a new value from outside replaces the draft, and
+   so does the old one read again (`PropertyReadContext`), unless keys have
+   been typed into it since: the panel re-reads the layer once an edit is
+   saved, a few hundred ms later, just when the next field is being typed
+   into, and replacing the draft then lost the keys already typed. */
 
 // Inputs and token names share an even line height so centering in a 26px
 // row rounds to the same baseline even at fractional panel positions.
@@ -85,6 +85,11 @@ export const PropertyScrubContext = createContext<{
   onStart: () => void
   onEnd: (cancel: boolean) => void
 } | null>(null)
+
+/** The panel's last read of the layer that has every edit made here. After it a field no longer shows what was
+ *  committed in it but its value, also when that is the one from before: CSS did not let it change, or the edit was
+ *  undone before it was read. */
+export const PropertyReadContext = createContext<unknown>(null)
 
 /** A read-only field in the same shell, for values the rail reports but does not edit. */
 export function StaticField({ className, children }: { className?: string; children: ReactNode }) {
@@ -228,7 +233,8 @@ export function NumberField({
   /* keys typed since the field last committed or took up a value */
   const [typed, setTyped] = useState(false)
   const selection = useWholeSelection(input, draft)
-  const [seen, setSeen] = useState({ value: shown, scrubbing: false })
+  const read = useContext(PropertyReadContext)
+  const [seen, setSeen] = useState({ value: shown, read, scrubbing: false })
   const scrubLifecycle = useContext(PropertyScrubContext)
   const scrub = useValueScrub({
     ...scrubLifecycle,
@@ -259,8 +265,8 @@ export function NumberField({
   const dragging = scrub.scrubbing || slide.sliding
   // A reply received during the drag still needs to replace the draft on
   // release, even when CSS constrained or rounded it back to the old value.
-  if (seen.value !== shown || seen.scrubbing !== dragging) {
-    setSeen({ value: shown, scrubbing: dragging })
+  if (seen.value !== shown || seen.read !== read || seen.scrubbing !== dragging) {
+    setSeen({ value: shown, read, scrubbing: dragging })
     if (!dragging && !typed) setDraft(shown)
   }
   function commit() {
@@ -437,7 +443,8 @@ export function TextField({
   const [draft, setDraft] = useState(value)
   const [typed, setTyped] = useState(false)
   const selection = useWholeSelection(input, draft)
-  const [seen, setSeen] = useState({ value, scrubbing: false })
+  const read = useContext(PropertyReadContext)
+  const [seen, setSeen] = useState({ value, read, scrubbing: false })
   const scrubLifecycle = useContext(PropertyScrubContext)
   const scrub = useValueScrub({
     ...scrubLifecycle,
@@ -451,8 +458,8 @@ export function TextField({
     },
     onClick: () => editText(input),
   })
-  if (seen.value !== value || seen.scrubbing !== scrub.scrubbing) {
-    setSeen({ value, scrubbing: scrub.scrubbing })
+  if (seen.value !== value || seen.read !== read || seen.scrubbing !== scrub.scrubbing) {
+    setSeen({ value, read, scrubbing: scrub.scrubbing })
     if (!scrub.scrubbing && !typed) setDraft(value)
   }
   function commit() {
@@ -664,9 +671,10 @@ export function ColorField({
   const [draft, setDraft] = useState(shown)
   const [typed, setTyped] = useState(false)
   const selection = useWholeSelection(input, draft)
-  const [seen, setSeen] = useState(shown)
-  if (seen !== shown) {
-    setSeen(shown)
+  const read = useContext(PropertyReadContext)
+  const [seen, setSeen] = useState({ value: shown, read })
+  if (seen.value !== shown || seen.read !== read) {
+    setSeen({ value: shown, read })
     if (!typed) setDraft(shown)
   }
   function commit() {

@@ -13,6 +13,7 @@ import { prepareCaptureStyles, captureLoadFailed } from './captureStyleAssets'
 import type { TextFormatCommand } from './richText'
 import type { Frame } from '../../shared/types'
 import type { ReorderMove } from './keys'
+import { elementPath } from '../../shared/elementPath'
 import { restackMany, roomAt, stackOf } from '../../shared/frameStack'
 import { canEditOpenCanvas, pickedSelectors, useStore } from './store'
 import { t } from './i18n'
@@ -40,7 +41,6 @@ import {
   elementHtml,
   elementIdAt,
   elementName,
-  elementPath,
   freshElementId,
   htmlWithoutLayerNames,
   isElementHidden,

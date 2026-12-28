@@ -706,6 +706,33 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     expect(await page.$$('iframe[title="Copy at origin"]')).toHaveLength(0)
   })
 
+  it('keeps the floating copy of a shape let go on the canvas until the frame made for it shows it', async () => {
+    await seedFrames([
+      layerFrame(
+        '<div id="rect" data-doop-drawing="rectangle" style="position:absolute;left:40px;top:40px;width:100px;height:80px;background:coral"></div><p>Below</p>',
+      ),
+    ])
+    await page.evaluate(() => window.drawingHarness.viewport({ x: 40, y: 20, zoom: 1 }))
+    const rect = await visibleDrawing('Layers', '#rect')
+    const order = await page.evaluateHandle(() => {
+      const order: string[] = []
+      const source = document.querySelector<HTMLIFrameElement>('iframe[title="Layers"]')!.contentWindow
+      window.addEventListener('message', (event) => {
+        if (event.data?.type === 'doop:html-result' && event.source !== source) order.push('the frame shows it')
+      })
+      new MutationObserver((changes) => {
+        const removed = changes.flatMap(({ removedNodes }) => [...removedNodes])
+        if (removed.some((node) => node instanceof Element && node.querySelector('iframe[title="Moving drawing"]')))
+          order.push('the copy goes')
+      }).observe(document.body, { childList: true, subtree: true })
+      return order
+    })
+    await drag([rect.x + 50, rect.y + 40], [rect.x + 803, rect.y + 70])
+    await waitForFrames(2)
+    await expect.poll(() => order.jsonValue()).toHaveLength(2)
+    expect(await order.jsonValue()).toEqual(['the frame shows it', 'the copy goes'])
+  })
+
   it('⌥-drags a flow layer straight out of its frame without saving its source first', async () => {
     const source = layerFrame(`<style>body { display:flex; flex-direction:column; padding:20px }</style>
       <div id="card" style="width:100px;height:60px;background:coral"></div><p style="margin:0">Below</p>`)
@@ -880,7 +907,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     /* the temporary copy is cleared and nothing was saved */
     await expect.poll(() => iframe.$$eval('[data-doop-drawing]', (els) => els.length)).toBe(1)
     expect(patchRequests).toBe(0)
-    /* switching back to Select allows a later drag without frameShows blocking */
+    /* switching back to Select allows a later drag: the frame shows the saved document again */
     await page.keyboard.press('v')
     await expect.poll(() => page.evaluate(() => window.drawingHarness.state().tool)).toBe('select')
     await drag([orig.x + 40, orig.y + 30], [orig.x + 120, orig.y + 130])

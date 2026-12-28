@@ -17,10 +17,10 @@ import {
   validTextRange,
 } from './textSelection'
 import { isLocked, LOCKED, styleTarget } from './dom'
-import { cssPath } from './geometry'
 import { dropPendingTextSave, postEdited } from './edit'
 import { patchStyle } from './inlineStyle'
 import type { StylePatch } from './types'
+import { elementPath } from '../../shared/elementPath'
 import { DOOP_ATTR } from '../../shared/doopAttrs'
 
 /* Rich text inside the text being edited: the formatting bar's commands,
@@ -485,7 +485,7 @@ export function formatLayers(selectors: string[], command: unknown): string[] | 
   })
   if (changed) postEdited(true)
   // A retagged layer shifts its positional neighbours too: every selector is re-read then.
-  return layers.map((layer) => (retagged && layer.el ? cssPath(layer.el) : layer.selector))
+  return layers.map((layer) => (retagged && layer.el ? elementPath(layer.el) : layer.selector))
 }
 
 /* Markdown shortcuts, as Notion and Google Docs have them: "- ", "* " or

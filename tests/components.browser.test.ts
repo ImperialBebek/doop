@@ -78,6 +78,31 @@ describe.skipIf(!findBrowserPath())('components in the editor', { timeout: 60_00
     await page.keyboard.up('Meta')
   }
 
+  /** Keep back the replies to edits of an instance, so the server has saved what this page does not know of yet.
+   *  Let them through with the function this returns. */
+  async function holdReplies() {
+    const release = await page.evaluateHandle(() => {
+      const original = window.fetch
+      let resume!: () => void
+      const held = new Promise<void>((resolve) => {
+        resume = resolve
+      })
+      window.fetch = async (...args) => {
+        const response = await original(...args)
+        if (response.ok && args[1]?.method === 'PATCH' && response.url.endsWith('/component-property')) await held
+        return response
+      }
+      return () => {
+        window.fetch = original
+        resume()
+      }
+    })
+    return async () => {
+      await release.evaluate((resume) => resume())
+      await release.dispose()
+    }
+  }
+
   /** a state the server holds, asked for again until it is there */
   const until = (check: () => Promise<boolean>, what: string) => poll(check, { timeout: 10_000, interval: 25, what })
 
@@ -225,22 +250,7 @@ describe.skipIf(!findBrowserPath())('components in the editor', { timeout: 60_00
     network.on('Network.webSocketFrameReceived', ({ response }) => {
       if (response.payloadData.includes('frame:updated') && response.payloadData.includes(frameId)) echoed = true
     })
-    const release = await page.evaluateHandle(() => {
-      const original = window.fetch
-      let resume!: () => void
-      const held = new Promise<void>((resolve) => {
-        resume = resolve
-      })
-      window.fetch = async (...args) => {
-        const response = await original(...args)
-        if (response.ok && args[1]?.method === 'PATCH' && response.url.endsWith('/component-property')) await held
-        return response
-      }
-      return () => {
-        window.fetch = original
-        resume()
-      }
-    })
+    const release = await holdReplies()
     try {
       const write = page.waitForRequest((r) => r.method() === 'PATCH' && r.url().endsWith('/component-property'))
       await field!.type('Sign up')
@@ -252,8 +262,7 @@ describe.skipIf(!findBrowserPath())('components in the editor', { timeout: 60_00
       await until(async () => echoed, 'the room echo before the reply')
       expect(await frameHtml()).toMatch(/data-doop-props="[^"]*Sign up/)
     } finally {
-      await release.evaluate((resume) => resume())
-      await release.dispose()
+      await release()
       await network.detach()
     }
     await until(async () => {
@@ -295,6 +304,42 @@ describe.skipIf(!findBrowserPath())('components in the editor', { timeout: 60_00
       next: { kind: 'inherit' },
     })
     expect(await frameHtml()).not.toContain('width: 160px')
+  })
+
+  it('keeps a typed width in its field while it is being saved, and the layer’s own once that is undone', async () => {
+    const field = 'input[aria-label="Width"]'
+    const shown = () => page.$eval(field, (input) => (input as HTMLInputElement).value)
+    await page.waitForSelector('button[aria-label="Reset width"]', { hidden: true })
+    await until(async () => (await shown()) !== '160', 'the width without the last edit')
+    const own = await shown()
+    const release = await holdReplies()
+    try {
+      await page.click(field, { count: 3 })
+      await page.keyboard.type('160')
+      await page.keyboard.press('Enter')
+      /* something else in the frame changes meanwhile, and the panel reads the layer again */
+      const read = await page.evaluate(async (title) => {
+        const frame = document.querySelector<HTMLIFrameElement>(`iframe[title="${title}"]`)!.contentWindow!
+        const answer = new Promise<number>((resolve) => {
+          window.addEventListener('message', function heard({ source, data }) {
+            if (source !== frame || data.type !== 'doop:inspect-layers-result') return
+            window.removeEventListener('message', heard)
+            resolve(data.layers[0].info.width)
+          })
+        })
+        window.dispatchEvent(new MessageEvent('message', { source: frame, data: { type: 'doop:frame-updated' } }))
+        const width = await answer
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        return width
+      }, 'Screen')
+      expect(read).not.toBe(160)
+      expect(await shown()).toBe('160')
+    } finally {
+      await release()
+    }
+    await page.waitForSelector('button[aria-label="Reset width"]')
+    await shortcut('z')
+    await until(async () => (await shown()) === own, 'the width from before in its field')
   })
 
   it('keeps a linked resize local until release and undoes the whole gesture', async () => {

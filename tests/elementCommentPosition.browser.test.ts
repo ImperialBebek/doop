@@ -1,12 +1,14 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/screenshot'
-import { fixtureUrl, pagePerTest } from './browser'
+import { fixtureUrl, frameBarrier, pagePerTest } from './browser'
 import type { ElementComment, Frame } from '../shared/types'
 
 declare global {
   interface Window {
     commentPositionStore: typeof import('../src/lib/store').useStore
+    /** in the frame: how often it was asked where an element is */
+    asked: number
   }
 }
 
@@ -88,5 +90,50 @@ describe.skipIf(!findBrowserPath())('element comment pin placement', () => {
       { ...frame, html: html(110), updatedAt: 1 },
     )
     await expect.poll(position).toEqual({ x: 110, y: 50 })
+  })
+
+  /** the element below images that are still to load: the frame's document */
+  async function belowImages(count: number) {
+    const images = '<img style="display:block">'.repeat(count)
+    const target = '<div data-doop-id="aaaaaa" style="width:200px;height:100px">Target</div>'
+    await page.evaluate(
+      (frame) => {
+        const useStore = window.commentPositionStore
+        useStore.getState().setCanvas({ ...useStore.getState().canvas!, frames: [frame] })
+      },
+      { ...frame, html: `<body style="margin:0">${images}${target}</body>`, updatedAt: 1 },
+    )
+    const design = (await (await page.$('iframe'))!.contentFrame())!
+    await design.waitForSelector('img')
+    await frameBarrier(page)
+    return design
+  }
+
+  it('follows its element when images load, asked about once for those that load together', async () => {
+    const design = await belowImages(20)
+    await design.evaluate(() => {
+      window.asked = 0
+      window.addEventListener('message', ({ data }) => {
+        if (data?.type === 'doop:locate') window.asked++
+      })
+      /* the images take their place, and all of them say so */
+      for (const image of document.images) {
+        image.style.height = '10px'
+        image.dispatchEvent(new Event('load'))
+      }
+    })
+    await expect.poll(position).toEqual({ x: 0, y: 200 })
+    await frameBarrier(page)
+    expect(await design.evaluate(() => window.asked)).toBe(1)
+  })
+
+  it('follows its element while images keep loading', async () => {
+    const design = await belowImages(1)
+    await design.evaluate(() => {
+      const image = document.images[0]!
+      image.style.height = '10px'
+      setInterval(() => image.dispatchEvent(new Event('load')), 20)
+    })
+    await expect.poll(position).toEqual({ x: 0, y: 10 })
   })
 })

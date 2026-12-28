@@ -520,7 +520,7 @@ export interface AgentTask {
 
 export interface CardTarget {
   frameId: string
-  /** element selector inside the frame (cssPath in src/frame-runtime/geometry.ts); absent = whole frame */
+  /** element selector inside the frame (shared/elementPath.ts); absent = whole frame */
   selector?: string
 }
 

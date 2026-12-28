@@ -5,7 +5,8 @@ import { designRect, viewX } from './bleed'
 import { isLocked, styleTarget } from './dom'
 import { px } from './cssValues'
 import { postEdited } from './edit'
-import { cssPath, ownRotation, renderedBox, renderScale } from './geometry'
+import { elementPath } from '../../shared/elementPath'
+import { ownRotation, renderedBox, renderScale } from './geometry'
 import { endStyleEdit, flushStyleSave, styleEdit } from './styles'
 import type { Rect, Size } from './types'
 
@@ -73,7 +74,7 @@ export function imageCropTarget(query: ImageCropQuery): ImageCropTarget | null {
     if (!hit || isLocked(hit)) return null
     if (hit.tagName !== 'IMG' && candidate(hit)) return null
     el = hit
-    selector = hit === document.documentElement ? 'html' : hit === document.body ? 'body' : cssPath(hit)
+    selector = hit === document.documentElement ? 'html' : hit === document.body ? 'body' : elementPath(hit)
   }
   if (!el || !selector || isLocked(el)) return null
   const cs = getComputedStyle(el)

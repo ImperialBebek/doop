@@ -133,7 +133,8 @@ page: [INDEX.md](INDEX.md).
   leaves the frame does it travel as an unclipped copy under the pointer, highlighting the
   destination frame, and a release there lands it through `moveDrawing`. The original is hidden
   in its frame (`doop:drawing-moving`) once the copy paints, and the copy stays until the frames
-  show the save, so the shape itself follows the drag. Snap guides (`SnapGuides.tsx`) paint above
+  show the save, one just made for the shape included (`showFrameDocument`), so the shape itself
+  follows the drag. Snap guides (`SnapGuides.tsx`) paint above
   that copy. While anything moves (a drawing, a layer, a standalone shape) its outline,
   grips and size badge stay hidden. Drawings and layers snap to their frame's edges and centre,
   their parent box and their siblings (`snapRects` on the runtime's hit replies) as well as the
@@ -209,15 +210,18 @@ page: [INDEX.md](INDEX.md).
   nothing. A field given `slider={[min, max]}` (element and fill opacity, corner radius) is also a
   slider (`useValueSlide`). Corner radius shows a track and thumb on hover. Percentage fields show only the
   number and unit. Dragging across a field moves the value by the share of the width travelled (never jumping to the
-  pointer); a click still types, mouse and pen only. Tests: `inspectorScrub.test.tsx`, `valueScrub.test.tsx`,
-  `valueSlide.test.tsx`, `elementPanel.browser.test.ts`.
+  pointer); a click still types, mouse and pen only. What was typed shows until the panel has read the layer again
+  with that edit in it, then the layer's value does, also when it is the one from before (`PropertyReadContext`).
+  Tests: `inspectorScrub.test.tsx`, `valueScrub.test.tsx`, `valueSlide.test.tsx`, `propertyField.test.tsx`,
+  `elementPanel.browser.test.ts`, `components.browser.test.ts`.
 - Frame fill (`FrameFillSection` in `Inspector.tsx`, `rootFill` in `src/frame-runtime/inspect.ts`): the frame
   Inspector has a Fill section, as a Figma frame does, and it is the element panel's own
   (`FillSection` in `ElementPanel.tsx`: color, opacity, token binding, image fill). It edits the
   background of the root element that paints the frame, read live through `doop:root-fill`:
   `<body>`, whose paint covers the whole frame while `<html>` has none, unless `<html>` is painted
-  and the body is not, or covers under half the frame (a centred column). Reads take a ticket so
-  only the newest answer lands. Until the frame answers the section says so. Writes are ordinary runtime
+  and the body is not, or covers under half the frame (a centred column). It is read again after every
+  change of the document, as the element panel is (`src/hooks/use-frame-reads.ts`). Until the frame
+  answers the section says so. Writes are ordinary runtime
   style edits (`styleElement` / `styleGesture`),
   saved and undone like any other. While changes are saving, the Status menu explains why approval
   is disabled so the inspector fields stay in place. Not shown for a locked frame or a standalone shape. Tests:

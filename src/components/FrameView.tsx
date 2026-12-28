@@ -1,11 +1,11 @@
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, useRef, useState } from 'react'
 import type { Frame } from '../../shared/types'
 import { canEditOpenCanvas, useStore } from '../lib/store'
 import { isCanvasElement } from '../lib/drawing'
 import { cn } from '../lib/utils'
 import { useElementMove } from './ElementMove'
 import { useFrameEditors } from './frame/useFrameEditors'
-import { useFrameDocument } from './frame/useFrameDocument'
+import { useFrameSession } from './frame/useFrameSession'
 import { DUP_CURSOR } from './frame/frameDuplicate'
 import { useFrameDrag } from './frame/useFrameDrag'
 import { framePress } from './frame/framePress'
@@ -13,10 +13,9 @@ import { FrameOverlays, SELECTION_CHROME_Z } from './frame/FrameOverlays'
 import { FrameSurface } from './frame/FrameSurface'
 import { FrameSizeBadge, FrameTitle } from './frame/FrameTitle'
 import { FrameComments } from './frame/FrameComments'
-import { useFrameComments } from './frame/useFrameComments'
 import { useFrameHover } from './frame/useFrameHover'
 import { useFrameSelection } from './frame/useFrameSelection'
-import { useFrameEditing, useFrameEditSession } from './frame/useFrameEditing'
+import { useFrameEditing } from './frame/useFrameEditing'
 import { useFrameMenu } from './frame/useFrameMenu'
 import { useFrameLinks } from './frame/useFrameLinks'
 
@@ -38,7 +37,6 @@ export const FrameView = memo(function FrameView({
   onFollowLink?: (source: Frame, href: string) => void
 }) {
   const surfaceRef = useRef<HTMLDivElement>(null)
-  const elementMove = useElementMove(frame, layoutZoom)
   const selected = useStore((s) => s.selectedIds.includes(frame.id))
   const contextMenuOpen = useStore((s) => s.ctxMenu?.frameId === frame.id)
   /* space held: the shield stays up even in edit mode, so the press reaches
@@ -57,77 +55,44 @@ export const FrameView = memo(function FrameView({
   /* a grip on the selected element is being dragged: no hover outlines
      meanwhile, and the selection outline follows the element */
   const [resizing, setResizing] = useState(false)
-  const session = useFrameEditSession()
-  const { editing, suspendPost } = session
-
   const remoteEditor = editors[0]
 
   /* The iframe loads a bootstrap once; HTML is posted in and DOM-morphed in
      place, so updates never white-flash the frame with a full reload. */
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
-  const frameDocument = useFrameDocument({
-    frame,
-    layoutZoom,
-    iframeRef,
-    surfaceRef,
-    streaming: !!stream,
-    editing,
-    suspendPost,
-  })
-  const { runtimeReady, html, composed, runtimeDocument, isDocumentCurrent } = frameDocument
-  const [composing, setComposing] = useState(false)
-
-  const selection = useFrameSelection({
-    frame,
-    iframeRef,
-    runtimeReady,
-    html,
-    selected,
-    editing,
-    setComposing,
-  })
-  const { probe, probeAt, closeElementPopovers, closePopovers, wantedSel, shellPicked, multiPick } = selection
-
-  const threads = useFrameComments({ frame, composing, setComposing, selection })
-  const { openThread } = threads
-  const drag = useFrameDrag({
-    frame,
-    surfaceRef,
-    clearHover: () => clearHover(),
-    closePopovers,
-    closeElementPopovers,
-    probeAt,
+  const runtime = useFrameSession({ frame, layoutZoom, iframeRef, surfaceRef })
+  const { session } = runtime
+  const elementMove = useElementMove(frame, session, layoutZoom)
+  const openThread = useStore((s) => {
+    const thread = s.openCommentThreadId && s.comments.find((c) => c.id === s.openCommentThreadId)
+    return thread && thread.frameId === frame.id && !thread.parentId && !thread.resolvedAt ? thread.id : null
   })
 
+  const selection = useFrameSelection({ frame, session, selected, openThread })
+  const { primary, shellPicked, composer } = selection
+  const drag = useFrameDrag({ frame, surfaceRef, selection, clearHover: () => clearHover() })
+  const { dragging, shapeMoving, duping, dupKeyHeld } = drag
   const edit = useFrameEditing({
     frame,
+    session,
     iframeRef,
-    surfaceRef,
     selected,
     readOnly,
     tool,
     streaming: !!stream,
-    composed,
-    session,
     selection,
     elementMove,
-    setComposing,
     clearHover: () => clearHover(),
   })
-  const { pathEdit, cropEdit, activeHit, textFormat, exitEdit } = edit
-  const { dragging, shapeMoving, duping, dupKeyHeld } = drag
+  const { editing, shape } = edit
   const inspection = useFrameHover({
     frame,
-    iframeRef,
-    runtimeReady,
-    runtimeDocument,
-    html,
+    session,
     text: tool === 'text',
     blocked:
       (tool === 'text' && !edit.canEdit) ||
       editing ||
-      !!pathEdit ||
-      !!cropEdit ||
+      !!shape ||
       dragging ||
       elementMove.moving ||
       resizing ||
@@ -136,13 +101,13 @@ export const FrameView = memo(function FrameView({
       tool === 'zoom',
   })
 
-  const { clearHover, hover, answeredAt } = inspection
+  const { clearHover, hover, hitAt } = inspection
   const startDrag = framePress({
     frame,
+    session,
     selection,
     edit,
     elementMove,
-    commentOnFrame: threads.commentOnFrame,
     clearHover,
     beginDrag: drag.beginDrag,
   })
@@ -153,60 +118,37 @@ export const FrameView = memo(function FrameView({
   /* a selected frame, or one with a comment thread open, takes its parts out
      of its own stacking context so its chrome (selection, an open thread) can
      paint above every frame on the page; a frame in front never covers it */
-  const lifted = selected || openThread !== null || cropEdit !== null
+  const onTop = openThread !== null || !!shape?.crop
+  const lifted = selected || onTop
   /* lifted, the frame's parts take its place in the stack one by one, so its
      chrome can rise above the whole page. A turned frame cannot do that: its
      wrapper's transform is a stacking context of its own whatever its
      z-index, so it keeps its place, and the whole frame rises while a thread
      or crop editor is open, since nothing in front may cover it */
-  const wrapperZ = !lifted
-    ? stack
-    : !frame.rotation
-      ? undefined
-      : openThread !== null || cropEdit !== null
-        ? SELECTION_CHROME_Z
-        : stack
-  /* Esc dismisses popovers (edit mode has its own Esc path inside the iframe) */
-  useEffect(() => {
-    if (!probe) return
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') closePopovers()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [probe, closePopovers])
-
-  useEffect(() => {
-    if (!selected) {
-      closePopovers()
-      const s = useStore.getState()
-      if (s.ctxMenu?.frameId === frame.id) s.closeCtxMenu()
-    }
-  }, [selected, closePopovers, frame.id])
+  const wrapperZ = !lifted ? stack : !frame.rotation ? undefined : onTop ? SELECTION_CHROME_Z : stack
 
   const onContextMenu = useFrameMenu({
     frame,
+    session,
     iframeRef,
+    selected,
     editing,
-    editingShape: !!pathEdit || !!cropEdit,
+    editingShape: !!shape,
     readOnly,
-    exitEdit,
     selection,
-    isDocumentCurrent,
   })
   const links = useFrameLinks({
     frame,
-    iframeRef,
+    session,
     onFollowLink,
     hover,
-    answeredAt,
-    enabled: tool === 'select' && !editing && !panMode && !pathEdit && !cropEdit,
+    hitAt,
+    enabled: tool === 'select' && !editing && !panMode && !shape,
     moving: dragging || elementMove.moving || resizing,
   })
 
   const layerProps = { frame, drag, startDrag, tool, selected, editing, streaming: !!stream }
-  const showPopover = selected && !contextMenuOpen && !elementMove.moving && (editing || (composing && !multiPick))
-  const anchor = editing ? activeHit : probe
+  const showPopover = selected && !contextMenuOpen && !elementMove.moving
 
   return (
     <div
@@ -237,13 +179,12 @@ export const FrameView = memo(function FrameView({
       {selected &&
         !shapeMoving &&
         !editing &&
-        !pathEdit &&
-        !cropEdit &&
+        !shape &&
         /* the badge's layer paints above the whole world, so it would sit
                on top of this frame's composer (an open thread is in a layer
                above the badges) */
-        !composing &&
-        (!wantedSel || shellPicked) && <FrameSizeBadge frame={frame} />}
+        !composer &&
+        (!primary || shellPicked) && <FrameSizeBadge frame={frame} />}
       {/* a standalone element wears no name on the canvas, as a shape in
               Figma does not; the Layers rail names it */}
       {!isCanvasElement(frame.html) && (
@@ -264,7 +205,7 @@ export const FrameView = memo(function FrameView({
         stack={lifted ? stack : undefined}
         surfaceRef={surfaceRef}
         iframeRef={iframeRef}
-        frameDocument={frameDocument}
+        runtime={runtime}
         links={links}
         inspection={inspection}
         enterElementEdit={edit.enterElementEdit}
@@ -279,6 +220,7 @@ export const FrameView = memo(function FrameView({
               layer in front of this one never hides what is being worked on */}
       <FrameOverlays
         {...layerProps}
+        session={session}
         selection={selection}
         edit={edit}
         elementMove={elementMove}
@@ -296,13 +238,11 @@ export const FrameView = memo(function FrameView({
       >
         <FrameComments
           frame={frame}
-          iframeRef={iframeRef}
-          frameDocument={frameDocument}
-          threads={threads}
-          editing={editing}
-          textFormat={textFormat}
-          anchor={showPopover ? anchor : null}
-          closePopovers={closePopovers}
+          session={session}
+          openThread={openThread}
+          composer={showPopover ? composer : null}
+          editing={showPopover && editing}
+          onComposed={selection.dropPick}
         />
       </FrameOverlays>
     </div>

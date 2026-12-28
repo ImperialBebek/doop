@@ -2,17 +2,19 @@ import { partSelection } from '../../lib/partStyles'
 import { linkedLayers } from '../../lib/layerTargets'
 import type { FrameLayerProps } from './frameLayerProps'
 import type { ReactNode } from 'react'
+import type { Frame } from '../../../shared/types'
 import { ImageCropEditor } from '../ImageCropEditor'
 import { PathEditor } from '../PathEditor'
-import { FRAME_COMMENT_SELECTOR } from '../../../shared/comments'
 import { cn } from '@/lib/utils'
-import { ElementResizeHandles, type ElementGeometry } from '../ElementResizeHandles'
+import type { HoverHit } from '../../frame-runtime/hit'
+import { ElementResizeHandles } from '../ElementResizeHandles'
 import { selectionBox } from '../../lib/elementRotate'
+import type { FrameSession } from '../../lib/frameSession'
 import { FrameResizeHandles } from '../FrameResizeHandles'
 import { PrintGuides } from './PrintGuides'
-import type { HoverHit } from './frameProbe'
 import type { useFrameEditing } from './useFrameEditing'
 import type { useFrameSelection } from './useFrameSelection'
+import { useSessionState } from './useFrameSession'
 import type { useElementMove } from '../ElementMove'
 
 /* a selected frame's outline, grips and popovers paint above every frame on
@@ -20,7 +22,11 @@ import type { useElementMove } from '../ElementMove'
    in front never covers the selection being worked on */
 export const SELECTION_CHROME_Z = 1_000_000
 
+/* a one-pixel hairline, the way Paper outlines a selection */
+const OUTLINE = 'pointer-events-none absolute z-[3] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_#3c82f6]'
+
 interface OverlayProps extends FrameLayerProps {
+  session: FrameSession
   selection: ReturnType<typeof useFrameSelection>
   edit: ReturnType<typeof useFrameEditing>
   elementMove: Pick<ReturnType<typeof useElementMove>, 'moving' | 'preview'>
@@ -37,6 +43,7 @@ interface OverlayProps extends FrameLayerProps {
 
 export function FrameOverlays({
   frame,
+  session,
   selection,
   edit,
   drag,
@@ -56,35 +63,15 @@ export function FrameOverlays({
   onResizing,
   children,
 }: OverlayProps) {
-  const { probe, setProbeState, shellSel, multiPick, picked, pickRects, wantedSel, shellPicked, shellLocked } =
-    selection
-  const { pathEdit, cropEdit, activeHit, closePathEdit, closeCropEdit } = edit
+  const { shellSel, picked, primary, shellPicked, shellLocked } = selection
+  const { shape, closeShape } = edit
   const { dragging, shapeMoving, startRotate } = drag
-  const showElements = !editing && !pathEdit && !cropEdit && !dragging && !elementMove.moving
-  /* the picked element's grips and rotate zones: only where a drag can
-     change the box, and never on a locked layer or frame, or under the
-     Comment tool — nor on a multi-element pick, where a drag would size
-     only one */
-  const showElementHandles =
-    !!probe &&
-    probe.selector !== shellSel &&
-    !multiPick &&
-    selected &&
-    showElements &&
-    tool === 'select' &&
-    !!probe.sizable &&
-    !probe.locked &&
-    !frame.locked &&
-    !readOnly &&
-    (!linkedLayers(frame, [probe.selector]) || !!partSelection(frame, [probe.selector]))
+  const showElements = !editing && !shape && !dragging && !elementMove.moving
   /* the hover outline is for what the pointer could pick: an element already
      picked wears its selection hairline, and the hover's blue wash on top of
      it would tint a picked root wrapper's whole frame. A standalone element's
      shape is its shell's selection, so a selected shell hides it too. */
-  const hoverOnSelected =
-    !!hover &&
-    selected &&
-    (picked.includes(hover.selector) || probe?.selector === hover.selector || hover.selector === shellSel)
+  const hoverOnSelected = !!hover && selected && (picked.includes(hover.selector) || hover.selector === shellSel)
   /* a standalone element's shape is hovered as its shell: a cropped image's
      picture reaches past the shell, and its own box would outline what is
      cut away instead of what shows */
@@ -103,7 +90,7 @@ export function FrameOverlays({
               grid it runs down the middle of the edge's line */}
       {/* a picked element inside the frame is the selection: the frame
               keeps no ring of its own then, as its grips go too */}
-      {selected && (!wantedSel || shellPicked) && !pathEdit && !cropEdit && !streaming && !shapeMoving && (
+      {selected && (!primary || shellPicked) && !shape && !streaming && !shapeMoving && (
         <div
           data-frame-selection=""
           className="pointer-events-none absolute inset-0 outline-solid outline-brand"
@@ -185,64 +172,15 @@ export function FrameOverlays({
             </div>
           </div>
         )}
-        {probe &&
-          probe.selector !== FRAME_COMMENT_SELECTOR &&
-          probe.selector !== shellSel &&
-          selected &&
-          showElements && (
-            <div
-              data-element-outline=""
-              /* a one-pixel hairline, the way Paper outlines a selection */
-              className="pointer-events-none absolute z-[3] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_#3c82f6]"
-              /* on the element's own box, turned with it */
-              style={selectionBox(probe.rect, probe.rotation, probe.box)}
-            />
-          )}
-        {/* the text being edited wears the same hairline, grips aside: one
-              look for a selected element, in or out of a text edit */}
-        {editing && activeHit && (
-          <div
-            data-editing-outline=""
-            className="pointer-events-none absolute z-[3] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_#3c82f6]"
-            style={{
-              left: activeHit.rect.x,
-              top: activeHit.rect.y,
-              width: activeHit.rect.width,
-              height: activeHit.rect.height,
-            }}
-          />
-        )}
-        {selected &&
-          showElements &&
-          picked
-            .filter((selector) => selector !== probe?.selector)
-            .map((selector) => {
-              const rect = pickRects[selector]
-              return (
-                rect && (
-                  <div
-                    key={selector}
-                    data-picked-element=""
-                    className="pointer-events-none absolute z-[3] shadow-[inset_0_0_0_calc(1px/var(--zoom,1))_#3c82f6]"
-                    style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}
-                  />
-                )
-              )
-            })}
-        {/* the grips: only where a drag can change the box, and never on
-              a locked layer or frame, or under the Comment tool — nor on a
-              multi-element pick, where a drag would size only one */}
-        {showElementHandles && probe && (
-          <ElementResizeHandles
-            frame={frame}
-            selector={probe.selector}
-            geometry={{ rect: probe.rect, rotation: probe.rotation ?? 0, box: probe.box ?? probe.rect }}
-            onGeometry={(g: ElementGeometry) =>
-              setProbeState((p) => (p && p.selector === probe.selector ? { ...p, ...g } : p))
-            }
-            onResizing={onResizing}
-          />
-        )}
+        <PickedElements
+          frame={frame}
+          session={session}
+          picked={selected && showElements ? picked : NONE}
+          shellSel={shellSel}
+          editing={editing}
+          resizable={tool === 'select' && !frame.locked && !readOnly}
+          onResizing={onResizing}
+        />
       </div>
       {/* someone else just changed this frame: their highlight, the remote
               editor's outline in their color, fading out. Outside the body,
@@ -266,14 +204,13 @@ export function FrameOverlays({
               element's own grips, which sit under this layer */}
       {selected &&
         tool === 'select' &&
-        (!wantedSel || shellPicked) &&
+        (!primary || shellPicked) &&
         !elementMove.moving &&
         !shapeMoving &&
         !frame.locked &&
         !shellLocked &&
         !readOnly &&
-        !pathEdit &&
-        !cropEdit &&
+        !shape &&
         !editing && (
           <FrameResizeHandles
             rotation={frame.rotation ?? 0}
@@ -282,8 +219,62 @@ export function FrameOverlays({
           />
         )}
       {elementMove.preview}
-      {pathEdit && <PathEditor frame={frame} initial={pathEdit} onClose={closePathEdit} />}
-      {cropEdit && <ImageCropEditor frame={frame} initial={cropEdit} onClose={closeCropEdit} />}
+      {shape?.path && <PathEditor frame={frame} session={session} initial={shape.path} onClose={closeShape} />}
+      {shape?.crop && <ImageCropEditor frame={frame} initial={shape.crop} onClose={closeShape} />}
     </div>
+  )
+}
+
+const NONE: string[] = []
+
+interface PickedElementsProps {
+  frame: Frame
+  session: FrameSession
+  picked: string[]
+  shellSel: string | null
+  editing: boolean
+  resizable: boolean
+  onResizing: (value: boolean) => void
+}
+
+/** The outlines of the picked elements, where the session measured them last, and the grips of one picked alone. Its
+ *  own component, as a resize measures its element on every move. */
+function PickedElements({ frame, session, picked, shellSel, editing, resizable, onResizing }: PickedElementsProps) {
+  const boxes = useSessionState(session, (s) => s.boxes)
+  /* the text being edited wears the same hairline, grips aside: one look for a selected element, in or out of a text
+     edit */
+  const active = useSessionState(session, (s) => s.active)
+  const edited = editing && active !== null ? boxes[active] : null
+  const primary = picked.at(-1)
+  const box = primary === undefined || primary === shellSel ? null : boxes[primary]
+  /* where a drag can change the box, and never on a locked layer; nor on a multi-element pick, where a drag would size
+     only one */
+  const grips =
+    resizable &&
+    picked.length === 1 &&
+    !!box?.sizable &&
+    !box.locked &&
+    (!linkedLayers(frame, picked) || !!partSelection(frame, picked))
+  return (
+    <>
+      {/* on the element's own box, turned with it */}
+      {box && <div data-element-outline="" className={OUTLINE} style={selectionBox(box.rect, box.rotation, box.box)} />}
+      {edited && <div data-editing-outline="" className={OUTLINE} style={selectionBox(edited.rect)} />}
+      {picked.slice(0, -1).map((selector) => {
+        const other = boxes[selector]
+        return (
+          other && <div key={selector} data-picked-element="" className={OUTLINE} style={selectionBox(other.rect)} />
+        )
+      })}
+      {grips && primary !== undefined && (
+        <ElementResizeHandles
+          frame={frame}
+          selector={primary}
+          geometry={box}
+          onGeometry={(geometry) => session.note({ ...box, ...geometry, selector: primary })}
+          onResizing={onResizing}
+        />
+      )}
+    </>
   )
 }

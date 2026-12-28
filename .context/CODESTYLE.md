@@ -97,7 +97,7 @@ whenever the value is new. The camera is kept out of it: `viewport` is in its ow
 5. A closed menu or popover reads the store only inside its open content (`ElementContextMenu`,
    `FrameContextMenu`).
 6. A module-level cache of frame HTML or parsed trees is bounded and drops what the canvas no longer shows
-   (`shownDocuments` in `src/lib/frameBridge.ts`).
+   (the layer trees in `src/lib/layers.ts`).
 
 A fix guards against coming back with a render-count test: `tests/renderCounts.ts` counts a component's renders
 during a gesture, and the test asserts it stays still.

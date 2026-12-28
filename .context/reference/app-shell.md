@@ -26,6 +26,24 @@ page: [INDEX.md](INDEX.md).
   `timers.ts`. The dev server rebuilds the script when one of its sources changes. Tests:
   `frameRuntimeBuild.fast.test.ts`, `frameRuntimeCss.fast.test.ts` and the `*.browser.test.ts` files that drive
   frames.
+- Frame sessions (`src/lib/frameSession.ts`): each mounted frame has one, made by `frame/useFrameSession.ts` and kept
+  outside React. Everything the editor says to the frame's runtime goes through it. It holds the private port and
+  posts the canvas's document: a stream's chunks at most every 150 ms, each once the last one shows, and nothing while
+  a text edit is open or its last words are still to be saved. The session numbers the documents it posts, the runtime
+  counts the edits it sends back, and every reply and every save carries both numbers (`DocumentStamp` in
+  `src/frame-runtime/protocol.ts`), so an answer about an older document can be told by itself. `ask` first posts a
+  change that is still waiting, in a stream once the last chunk shows. The answer is about the document the canvas has,
+  or null: when that has changed meanwhile, or the frame was behind, it asks again. A stream is ahead of every answer,
+  so there it is about the document the canvas had when it was asked. A request that changes the document is sent
+  only once. A question that a newer one of its kind replaces takes a turn (`session.turn('click')`), so no caller
+  counts its requests. `watch` keeps where elements are in `boxes` through every change of the document: the picked
+  ones, those with a comment pin, the one whose Layers row is hovered. Only the canvas's own document can say that one
+  of them is gone or has moved, so while an open text keeps a newer one out, nothing does. The runtime tells once of
+  images, fonts and stylesheets that load close together, and twice a second while they keep loading (`notifyLoaded` in
+  `src/frame-runtime/commands.ts`), since all of these are asked about again each time. Code that only has a frame's id
+  asks through `requestFrame` in `src/lib/frameBridge.ts`, which goes to the same session, and a panel that shows what a
+  frame says reads it with `useFrameReads` (`src/hooks/use-frame-reads.ts`). Tests: `frameSession.test.ts`, where the
+  test plays the runtime.
 - Chromium shell (the macOS and Linux apps): `desktop/src-tauri-chromium` builds the same sources (its
   `[[bin]]` and build script point into `desktop/src-tauri`) on Tauri 3.0.0-alpha.7 with
   `tauri-runtime-cef` 3.0.0-alpha.8 (CEF 156, Chromium 156), so frame iframes render out of the

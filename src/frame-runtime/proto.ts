@@ -1,4 +1,6 @@
+import { answer } from './answer'
 import { designRect } from './bleed'
+import { elementPath } from '../../shared/elementPath'
 import { DOOP_ATTR } from '../../shared/doopAttrs'
 import { elementIdSelector, isElementId } from '../../shared/elementId'
 import {
@@ -12,7 +14,6 @@ import {
 } from '../../shared/prototype'
 import type { ScannedHotspot } from '../lib/frameBridge'
 import { isTrusted, postToEditor, runtimePort, sendToEditor } from './channel'
-import { cssPath } from './geometry'
 import { editing } from './textSelection'
 import type { EditorMessage, EditorMessageOf } from './protocol'
 import { cancelAnimationFrame, clearTimeout, requestAnimationFrame, setTimeout } from './timers'
@@ -271,7 +272,7 @@ function protoScan(): ScannedHotspot[] {
     if (!list.length || !protoShown(el)) continue
     const rect = designRect(el)
     if ((!rect.width || !rect.height) && !list.some(unpointed)) continue
-    out.push({ selector: cssPath(el), rect, interactions: list })
+    out.push({ selector: elementPath(el), rect, interactions: list })
   }
   return out
 }
@@ -365,16 +366,14 @@ export function installProto(): void {
       setProto(!!d.on, d.hints !== false)
       /* answered once the switch has taken: a key the player lets through
          after this reply meets a runtime that is listening */
-      if (d.reqId) postToEditor({ type: 'doop:proto-result', reqId: d.reqId, on: protoOn })
+      if (d.reqId) answer('doop:proto-result', d.reqId, { on: protoOn })
     }
     if (d.type === 'doop:proto-hotspots') protoFlash()
     if (d.type === 'doop:proto-track-anchor') trackAnchor(d)
     if (d.type === 'doop:proto-key') {
       const handled = protoActive() && protoKey(d.key)
-      postToEditor({ type: 'doop:proto-key-result', reqId: d.reqId, handled })
+      answer('doop:proto-key-result', d.reqId, { handled })
     }
-    if (d.type === 'doop:proto-scan') {
-      postToEditor({ type: 'doop:proto-scan-result', reqId: d.reqId, items: protoScan() })
-    }
+    if (d.type === 'doop:proto-scan') answer('doop:proto-scan-result', d.reqId, { items: protoScan() })
   })
 }

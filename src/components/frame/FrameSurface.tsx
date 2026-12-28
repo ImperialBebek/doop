@@ -13,17 +13,17 @@ import { DUP_CURSOR } from './frameDuplicate'
 import { DOOP_ATTR } from '../../../shared/doopAttrs'
 import { useSurfaceHover } from '../stage/useCameraHover'
 import { designPoint } from './coordinates'
-import type { useFrameDocument } from './useFrameDocument'
 import type { useFrameEditing } from './useFrameEditing'
 import type { useFrameLinks } from './useFrameLinks'
 import type { useFrameHover } from './useFrameHover'
+import { useSessionState, type useFrameSession } from './useFrameSession'
 
 interface SurfaceProps extends FrameLayerProps {
   layoutZoom: number
   stack?: number
   surfaceRef: React.RefObject<HTMLDivElement | null>
   iframeRef: React.RefObject<HTMLIFrameElement | null>
-  frameDocument: ReturnType<typeof useFrameDocument>
+  runtime: ReturnType<typeof useFrameSession>
   links: ReturnType<typeof useFrameLinks>
   inspection: ReturnType<typeof useFrameHover>
   enterElementEdit: ReturnType<typeof useFrameEditing>['enterElementEdit']
@@ -40,7 +40,7 @@ export function FrameSurface({
   stack,
   surfaceRef,
   iframeRef,
-  frameDocument,
+  runtime,
   drag,
   links,
   inspection,
@@ -56,16 +56,16 @@ export function FrameSurface({
   remoteEditor,
 }: SurfaceProps) {
   const standalone = isCanvasElement(frame.html)
-  const { homeRef, runtimeReady, syncCursor, bleed, shownHtml } = frameDocument
+  const { session, homeRef, ready, syncCursor, bleed } = runtime
+  const shown = useSessionState(session, (s) => s.shown)
   // Drop excess density before the first document if the camera zoomed out
   // during startup. Zooming in after placement waits for the camera to settle.
   useLayoutEffect(() => {
     const iframe = iframeRef.current
-    if (!runtimeReady || !FRAME_DOCUMENTS_TAKE_ZOOM_AS_DENSITY || !iframe || iframe.parentElement !== homeRef.current)
-      return
+    if (!ready || !FRAME_DOCUMENTS_TAKE_ZOOM_AS_DENSITY || !iframe || iframe.parentElement !== homeRef.current) return
     const density = layoutZoomFor(useCamera.getState().viewport.zoom, MAX_ZOOM)
     if (Number(iframe.style.zoom) > density) setFrameDensity(iframe, density)
-  }, [homeRef, iframeRef, runtimeReady])
+  }, [homeRef, iframeRef, ready])
 
   // The backing layer is only valid for this exact document and size.
   useLayoutEffect(() => {
@@ -73,7 +73,7 @@ export function FrameSurface({
     return () => {
       if (iframe) discardZoomPreview(iframe)
     }
-  }, [iframeRef, frameDocument.runtimeDocument, frame.html, frame.width, frame.height, editing])
+  }, [iframeRef, shown, frame.html, frame.width, frame.height, editing])
   const { dragging, imageDrag, dropTarget, duping, dupKeyHeld } = drag
   const { linkHovered, startLink, finishLink, cancelLink, isLinkClick } = links
   const { onPointerMove, leaveHover, onCameraMove } = inspection
@@ -85,7 +85,7 @@ export function FrameSurface({
      shows the markup the release wrote; markup no release wrote (a refused
      save, a peer's edit) ends it */
   const imageShown =
-    imageDrag && (!imageDrag.until || (frame.html === imageDrag.until && shownHtml !== imageDrag.until))
+    imageDrag && (!imageDrag.until || (frame.html === imageDrag.until && shown?.source !== imageDrag.until))
       ? imageDrag
       : null
   const surfaceCursor = duping || (dupKeyHeld && !editing) ? DUP_CURSOR : linkHovered ? 'pointer' : undefined
@@ -95,19 +95,18 @@ export function FrameSurface({
      duplicate arrow) or the Stage's for the tool (grab, comment, zoom). Sent
      again whenever the document boots, which starts with no cursor. */
   useEffect(() => {
-    if (!runtimeReady) return
-    syncCursor()
-  }, [runtimeReady, syncCursor, surfaceCursor, tool, panMode, editing])
+    if (ready) syncCursor()
+  }, [ready, syncCursor, surfaceCursor, tool, panMode, editing])
   /* the Stage changes its cursor without this frame re-rendering (⌥ turning
      the Zoom tool's magnifier to zoom-out, the Path tool's pen badges, a pan
      grabbing), always through its own classes: follow those too */
   useEffect(() => {
     const stage = surfaceRef.current?.closest('.stage')
-    if (!runtimeReady || !stage) return
+    if (!ready || !stage) return
     const watch = new MutationObserver(syncCursor)
     watch.observe(stage, { attributes: true, attributeFilter: ['class'] })
     return () => watch.disconnect()
-  }, [runtimeReady, syncCursor, surfaceRef])
+  }, [ready, syncCursor, surfaceRef])
 
   return (
     <>

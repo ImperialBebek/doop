@@ -46,7 +46,7 @@ import { clientIntegrations } from '../integrations'
 
 /** What the live document said about a right-clicked element; a Layers row
  *  has none, its selector comes from the saved HTML itself. */
-export interface LiveHit {
+interface LiveHit {
   snippet: string
   elementId?: string
 }
