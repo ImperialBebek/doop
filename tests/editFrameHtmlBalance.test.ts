@@ -1,27 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Actor } from '../shared/types'
 
-const versions = vi.hoisted(() => [] as { html: string }[])
-vi.mock('../server/db/persist.ts', () => ({
-  saveTask: () => {},
-  saveFeedback: () => {},
-  saveComment: () => {},
-  readComments: async () => [],
-  hasOpenAgentComments: async () => false,
-  saveActivity: () => {},
-  saveDecision: () => {},
-  saveProposal: () => {},
-  saveCanvas: () => {},
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveToken: () => {},
-  deleteToken: () => {},
-  saveComponent: () => {},
-  saveCanvasCopy: async () => {},
-  frameWritePending: () => false,
-  componentWritePending: () => false,
-  saveFrameVersion: (version: { html: string }) => void versions.push(version),
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 /* canvas-actors: a canvas in `claimed` has its writes committed by its actor, played by the test */
 const { claimed, runOnActor } = vi.hoisted(() => ({ claimed: new Set<string>(), runOnActor: vi.fn() }))

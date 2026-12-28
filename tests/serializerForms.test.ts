@@ -6,26 +6,7 @@ import { DOOP_ATTR } from '../shared/doopAttrs.ts'
 import { comparableMarkup, sameMarkup } from '../shared/attrAngles.ts'
 import type { ComponentDef } from '../shared/components.ts'
 
-vi.mock('../server/db/persist.ts', () => ({
-  saveCanvas: () => {},
-  saveFrame: () => {},
-  saveFrameNow: async () => {},
-  deleteFrame: () => {},
-  saveFrameVersion: () => {},
-  frameWritePending: () => false,
-  retryFrameWrite: () => {},
-  refreshAssetRefs: () => {},
-  saveComponent: () => {},
-  deleteComponent: () => {},
-  saveLibraryComponent: () => {},
-  deleteLibraryComponent: () => {},
-  saveActivity: () => {},
-  saveTask: () => {},
-  saveToken: () => {},
-  deleteToken: () => {},
-  saveComment: () => {},
-  saveFeedback: () => {},
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 
 const actions = await import('../server/actions.ts')

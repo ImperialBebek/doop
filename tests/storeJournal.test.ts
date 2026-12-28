@@ -1,27 +1,30 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Canvas, Frame } from '../shared/types.ts'
+import type { Canvas, Frame, ServerMessage } from '../shared/types.ts'
 
 /* every write the store asks the database for, in order */
 const writes = vi.hoisted(() => [] as string[])
 
-vi.mock('../server/db/persist.ts', () => ({
-  saveCanvas: (c: Canvas) => void writes.push(`canvas:${c.id}`),
-  deleteCanvas: (id: string) => void writes.push(`delete-canvas:${id}`),
-  refreshAssetRefs: () => {},
-  saveFrame: (f: Frame, now?: boolean) => void writes.push(`frame:${f.id}${now ? ':now' : ''}`),
-  deleteFrame: (id: string) => void writes.push(`delete-frame:${id}`),
-  saveComponent: (_canvasId: string, def: { id: string; rev: number }) =>
-    void writes.push(`component:${def.id}@${def.rev}`),
-  deleteComponent: (_canvasId: string, id: string) => void writes.push(`delete-component:${id}`),
-  saveToken: (_canvasId: string, token: { name: string }) => void writes.push(`token:${token.name}`),
-  deleteToken: (_canvasId: string, name: string) => void writes.push(`delete-token:${name}`),
-  saveGuideline: () => void writes.push('guideline'),
-  saveMember: () => void writes.push('member'),
-  deleteMember: () => void writes.push('delete-member'),
-}))
+vi.mock('../server/db/persist.ts', async () =>
+  (await import('./support/persistStandIn.ts')).persistStandIn({
+    saveCanvas: (_rows, c) => void writes.push(`canvas:${c.id}`),
+    deleteCanvas: (id) => void writes.push(`delete-canvas:${id}`),
+    saveFrame: (f, now) => void writes.push(`frame:${f.id}${now ? ':now' : ''}`),
+    deleteFrame: (id) => void writes.push(`delete-frame:${id}`),
+    saveComponent: (_canvasId, def) => void writes.push(`component:${def.id}@${def.rev}`),
+    deleteComponent: (_canvasId, id) => void writes.push(`delete-component:${id}`),
+    saveToken: (_rows, _canvasId, token) => void writes.push(`token:${token.name}=${token.value}`),
+    deleteToken: (_rows, _canvasId, name) => void writes.push(`delete-token:${name}`),
+    saveGuideline: (_rows, _canvasId, doc) => void writes.push(`guideline:${doc.name}=${doc.markdown}`),
+    saveMember: async () => void writes.push('member'),
+    deleteMember: async () => void writes.push('delete-member'),
+  }),
+)
 
+import { wire } from '../server/actions/effects.ts'
 import { blankComponent } from '../server/components.ts'
-import { savepoint, transaction, WriteBoundaryError } from '../server/journal.ts'
+import * as t from '../server/db/schema.ts'
+import { RowBatch } from '../server/db/writes/rowBatch.ts'
+import { savepoint, storeRow, transaction, WriteBoundaryError } from '../server/journal.ts'
 import { store } from '../server/store.ts'
 import { canvasPages } from '../shared/pages.ts'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
@@ -54,7 +57,7 @@ describe('a store write inside a transaction', () => {
       expect(store.getFrame(frame.id)!.html).toBe('<p>two</p>')
       expect(writes).toEqual([])
     })
-    expect(writes).toEqual([`frame:${frame.id}`, `canvas:${canvas.id}`])
+    expect(writes).toEqual([`canvas:${canvas.id}`, `frame:${frame.id}`])
   })
 
   it('writes a row once however often the transaction changed it', () => {
@@ -147,6 +150,21 @@ describe('a transaction that is refused', () => {
     ])
   })
 
+  it('leaves the tokens and guides as they were when it deleted some and then changed others', () => {
+    const token = (name: string, value: string) => ({ name, type: 'color' as const, value })
+    store.setTokens(canvas.id, [token('--ink', '#111'), token('--old', '#999')], 'Ada')
+    store.setGuideline(canvas.id, 'colors', 'kept', 'Ada')
+    store.setGuideline(canvas.id, 'old', 'kept', 'Ada')
+    const before = structuredClone([canvas.tokens, canvas.guidelines])
+    refuse(() => {
+      store.deleteToken(canvas.id, '--old')
+      store.deleteGuideline(canvas.id, 'old')
+      store.setTokens(canvas.id, [token('--ink', '#222')], 'Grace')
+      store.setGuideline(canvas.id, 'colors', 'undone', 'Grace')
+    })
+    expect([canvas.tokens, canvas.guidelines]).toEqual(before)
+  })
+
   it('undoes a new canvas and restores a deleted one', () => {
     let made = ''
     refuse(() => {
@@ -172,6 +190,20 @@ describe('a transaction that is refused', () => {
     expect(writes.filter((write) => write.startsWith(`frame:${made}`))).toEqual([])
   })
 
+  it('leaves no row for a frame it made when it undid a change of that frame before', async () => {
+    await expect(
+      transaction(async () => {
+        const made = store.createFrame(canvas.id, { name: 'Made' }, 'Ada')!
+        await Promise.resolve()
+        const before = savepoint()
+        store.updateFrame(made.id, { x: 5 }, 'Ada')
+        before.undo()
+        throw new Error('refused')
+      }),
+    ).rejects.toThrow('refused')
+    expect(writes).toEqual([])
+  })
+
   it('stores a frame that was there before back once, after every undo has run', async () => {
     await expect(
       transaction(async () => {
@@ -187,6 +219,87 @@ describe('a transaction that is refused', () => {
 })
 
 describe('an undo and a write someone else made meanwhile', () => {
+  /** An operation that awaits after `work` and is refused then, when told to be. */
+  function refusedLater(work: () => void) {
+    let refuse = () => {}
+    const waiting = new Promise<void>((resolve) => (refuse = resolve))
+    const operation = transaction(async () => {
+      work()
+      await waiting
+      throw new Error('refused')
+    })
+    return async () => {
+      refuse()
+      await expect(operation).rejects.toThrow('refused')
+    }
+  }
+
+  it('takes back the design of a frame and leaves the move made since, stored and told anew', async () => {
+    const heard: ServerMessage[] = []
+    wire(
+      (_canvasId, message) => void heard.push(message),
+      () => {},
+    )
+    const { width } = frame
+    const refuse = refusedLater(() =>
+      store.updateFrame(frame.id, { html: '<p>mine</p>', name: 'Mine', width: width + 1 }, 'Ada'),
+    )
+    transaction(() => store.updateFrame(frame.id, { x: 700, y: 40 }, 'Grace'))
+    const moved = { ...frame }
+    writes.length = 0
+    await refuse()
+    expect(frame).toEqual({
+      ...moved,
+      html: '<p>one</p>',
+      name: 'One',
+      width,
+      /* newer than the version with the design, which some have seen */
+      updatedAt: expect.any(Number),
+    })
+    expect(frame).toMatchObject({ x: 700, y: 40, updatedBy: 'Grace' })
+    expect(frame.updatedAt).toBeGreaterThan(moved.updatedAt)
+    expect(writes).toEqual([`frame:${frame.id}`])
+    expect(heard).toMatchObject([
+      { type: 'frame:updated', frame: { html: '<p>one</p>', x: 700 }, actor: { name: 'Grace' } },
+    ])
+  })
+
+  it('takes back its own page, guide and token, and leaves what was added to the lists since', async () => {
+    const [home] = canvasPages(canvas)
+    const guide = (id: string) => ({ id, pageId: home!.id, axis: 'v' as const, at: 10 })
+    const token = (name: string, value: string) => ({ name, type: 'color' as const, value })
+    transaction(() => store.setTokens(canvas.id, [token('--ink', '#111')], 'Ada'))
+    const refuse = refusedLater(() => {
+      store.setPages(canvas.id, [
+        { ...home!, name: 'Renamed' },
+        { id: 'mine', name: 'Mine' },
+      ])
+      store.setGuide(canvas.id, guide('mine'))
+      store.setTokens(canvas.id, [token('--ink', '#222'), token('--mine', '#222')], 'Ada')
+    })
+    transaction(() => {
+      store.setPages(canvas.id, [...canvasPages(canvas), { id: 'theirs', name: 'Theirs' }])
+      store.setGuide(canvas.id, guide('theirs'))
+      store.setTokens(canvas.id, [token('--theirs', '#333')], 'Grace')
+    })
+    await refuse()
+    expect(canvasPages(canvas).map(({ name }) => name)).toEqual([home!.name, 'Theirs'])
+    expect(canvas.guides!.map(({ id }) => id)).toEqual(['theirs'])
+    expect(store.getTokens(canvas.id).map(({ name, value }) => [name, value])).toEqual([
+      ['--ink', '#111'],
+      ['--theirs', '#333'],
+    ])
+  })
+
+  it('leaves a page that was copied since, with its frames', async () => {
+    const [home] = canvasPages(canvas)
+    const refuse = refusedLater(() => store.setPages(canvas.id, [{ ...home!, name: 'Renamed' }]))
+    const copy = await transaction(() => store.duplicatePage(canvas.id, home!.id, 'Grace'))
+    await refuse()
+    expect(canvasPages(canvas)).toMatchObject([{ id: home!.id, name: home!.name }, { id: copy!.page.id }])
+    expect(canvas.frames.map(({ pageId }) => pageId ?? home!.id)).toEqual([home!.id, copy!.page.id])
+  })
+
   it('leaves a frame that was written again since, and stores it once more when it does go back', async () => {
     /* refused after an await during which another request wrote the same frame */
     await expect(
@@ -239,6 +352,46 @@ describe('an undo and a write someone else made meanwhile', () => {
   })
 })
 
+describe('a commit whose rows are on their way', () => {
+  it('saves and deletes as it was made, although an operation turned it round meanwhile and was undone', async () => {
+    const [saved, removed] = ['Button', 'Card'].map((name) => blankComponent({ name, by: 'Ada' }))
+    store.saveComponent(canvas.id, removed!)
+    const deleted = store.createFrame(canvas.id, { name: 'Two' }, 'Ada')!
+    writes.length = 0
+    let land = () => {}
+    vi.spyOn(RowBatch.prototype, 'store').mockReturnValueOnce(new Promise((resolve) => (land = resolve)))
+    const first = transaction(async () => {
+      storeRow(canvas.id, (rows) => rows.drop(t.canvases, { id: 'any row' }))
+      store.updateFrame(frame.id, { x: 5 }, 'Ada')
+      store.deleteFrame(deleted.id)
+      store.saveComponent(canvas.id, saved!)
+      store.deleteComponent(canvas.id, removed!.id)
+    })
+    let refuse = (_error: Error) => {}
+    const later = transaction(async () => {
+      await new Promise((resolve) => setImmediate(resolve))
+      store.deleteFrame(frame.id)
+      store.createFrame(canvas.id, { id: deleted.id, name: 'Two again' }, 'Ada')
+      store.saveComponent(canvas.id, { ...saved!, rev: 1 })
+      store.saveComponent(canvas.id, removed!)
+      land()
+      await new Promise((_resolve, reject) => (refuse = reject))
+    })
+    await first
+    refuse(new Error('refused'))
+    await expect(later).rejects.toThrow('refused')
+    expect(writes.filter((write) => !write.startsWith('canvas:')).sort()).toEqual(
+      [
+        `frame:${frame.id}`,
+        `delete-frame:${deleted.id}`,
+        `component:${saved!.id}@${saved!.rev}`,
+        `delete-component:${removed!.id}`,
+      ].sort(),
+    )
+    vi.restoreAllMocks()
+  })
+})
+
 describe('a savepoint', () => {
   it('takes back what followed it and keeps what came before', () => {
     transaction(() => {
@@ -250,7 +403,24 @@ describe('a savepoint', () => {
     })
     expect(store.getFrame(frame.id)!.name).toBe('Kept')
     expect(canvas.frames).toHaveLength(1)
-    expect(writes).toEqual([`frame:${frame.id}`, `canvas:${canvas.id}`])
+    expect(writes).toEqual([`canvas:${canvas.id}`, `frame:${frame.id}`])
+  })
+
+  it('leaves the rows of tokens and guides with the values that were kept', () => {
+    const ink = (value: string) => ({ name: '--ink', type: 'color' as const, value })
+    transaction(() => {
+      store.setTokens(canvas.id, [ink('#111')], 'Ada')
+      store.setGuideline(canvas.id, 'colors', 'kept', 'Ada')
+      const before = savepoint()
+      store.setTokens(canvas.id, [ink('#222'), { ...ink('#fff'), name: '--paper' }], 'Ada')
+      store.setGuideline(canvas.id, 'colors', 'undone', 'Ada')
+      before.undo()
+    })
+    expect(store.getTokens(canvas.id).map(({ name, value }) => [name, value])).toEqual([['--ink', '#111']])
+    expect(writes.filter((write) => !write.startsWith('canvas:'))).toEqual([
+      'token:--ink=#111',
+      'guideline:colors=kept',
+    ])
   })
 })
 

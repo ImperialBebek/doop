@@ -9,7 +9,7 @@ import { usageOf } from './componentUsage.ts'
 import * as persist from './db/persist.ts'
 import { env } from './env.ts'
 import { htmlLoaded } from './frameHtml.ts'
-import { afterCommit, checkpoint, transaction } from './journal.ts'
+import { atCommit, checkpoint, transaction } from './journal.ts'
 import { store } from './store.ts'
 import { optional } from './workBudget.ts'
 
@@ -69,10 +69,10 @@ export function componentStoreFor(canvasId: string, actor: Actor, ids?: CommandI
     issuesOf: (frameId) => actions.peekComponentIssues(frameId),
     issue: (frameId, issue) => actions.addComponentIssue(frameId, issue),
     storeAgain: (frameIds) =>
-      afterCommit(() => {
-        for (const id of frameIds) {
-          const frame = store.getFrame(id)
-          if (frame && htmlLoaded(frame)) persist.saveFrame(frame)
+      atCommit(() => {
+        const frames = frameIds.map((id) => store.getFrame(id)).filter((frame) => frame && htmlLoaded(frame))
+        return () => {
+          for (const frame of frames) if (frame) persist.saveFrame(frame)
         }
       }),
     unit: (work) => transaction(work),

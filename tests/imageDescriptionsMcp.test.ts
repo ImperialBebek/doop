@@ -23,12 +23,7 @@ vi.mock('../server/db/index.ts', async () => {
   const schema = await import('../server/db/schema.ts')
   return { db: drizzle(await migratedPglite(), { schema }) }
 })
-vi.mock('../server/db/persist.ts', () => ({
-  saveCanvas: () => {},
-  saveFrame: () => {},
-  saveActivity: () => {},
-  readTasks: async () => ({ tasks: [], feedback: [] }),
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 const CANVAS = 'mcp-images'
 const frame = (id: string, name: string, html: string): Frame => ({

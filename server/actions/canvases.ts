@@ -1,4 +1,4 @@
-import { afterCommit, atomic } from '../journal.ts'
+import { afterCommit, atomic, detached, stand, storeRow, transaction } from '../journal.ts'
 import { store } from '../store.ts'
 import * as persist from '../db/persist.ts'
 import { accessWrite } from '../accessReads.ts'
@@ -11,13 +11,18 @@ import { dropMemoryLogs } from './memory.ts'
 import { dropTaskLogs } from './taskLog.ts'
 import { dropComments } from './commentLog.ts'
 
-/** Remove a canvas with everything attached to it; viewers are told to leave. Its row and invites
- *  go first, awaited (`persist.deleteCanvasRow`), so nobody keeps access to it; when Postgres does
- *  not take that, nothing changes and the error goes to the caller (AccessNotSaved). */
+/** Remove a canvas with everything attached to it; viewers are told to leave. An operation of its
+ *  own, awaited: its rows and invites are gone when this answers, so nobody keeps access to it; when
+ *  Postgres does not take that, nothing changes and the error goes to the caller (AccessNotSaved).
+ *  It leaves memory first, so nothing is changed on it while its rows go. */
 export async function deleteCanvas(canvasId: string): Promise<boolean> {
   if (!store.getCanvas(canvasId)) return false
-  await accessWrite(persist.deleteCanvasRow(canvasId))
-  return dropCanvas(canvasId)
+  const deletion = async () => {
+    storeRow(canvasId, (rows) => persist.deleteCanvasRows(rows, canvasId))
+    return dropCanvas(canvasId)
+  }
+  stand()
+  return accessWrite(detached(() => transaction(deletion)))
 }
 
 /** A canvas whose row is deleted already: the copy this server holds goes, and its viewers are told

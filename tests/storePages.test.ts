@@ -9,31 +9,15 @@ const rig = vi.hoisted(() => ({
   /* the page list each page copy handed to its durable write */
   copiedLists: [] as string[][],
 }))
-vi.mock('../server/db/persist.ts', () => {
-  const noop = () => undefined
-  return {
-    deleteCanvas: noop,
-    dropFrameSaves: noop,
-    deleteFrame: noop,
-    deleteGuideline: noop,
-    deleteToken: noop,
-    deleteMember: noop,
-    deleteReference: noop,
-    saveCanvas: noop,
-    saveCanvasCopy: noop,
-    refreshAssetRefs: () => {},
-    saveFrame: (frame: Frame, immediate?: boolean) =>
-      rig.savedFrames.push({ id: frame.id, pageId: frame.pageId, immediate }),
-    saveGuideline: noop,
-    saveToken: noop,
-    savePageCopy: async (canvas: Canvas) => {
+vi.mock('../server/db/persist.ts', async () =>
+  (await import('./support/persistStandIn.ts')).persistStandIn({
+    saveFrame: (frame, immediate) => void rig.savedFrames.push({ id: frame.id, pageId: frame.pageId, immediate }),
+    savePageCopy: async (canvas) => {
       rig.copiedLists.push((canvas.pages ?? []).map((page) => page.name))
       rig.duringCopy?.()
     },
-    saveMember: noop,
-    saveReference: noop,
-  }
-})
+  }),
+)
 import { store } from '../server/store.ts'
 import { unloadHtml } from '../server/frameHtml.ts'
 import { canvasPages, pageFrames } from '../shared/pages.ts'

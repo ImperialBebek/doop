@@ -1,4 +1,5 @@
 import type express from 'express'
+import { storable } from '../shared/storableText.ts'
 import { reportError } from './errorReports.ts'
 
 /* What every route shares at the HTTP edge. Express 5 passes a rejected promise from any handler
@@ -12,6 +13,13 @@ import { reportError } from './errorReports.ts'
  *  skips only a request whose body was already read. */
 export const emptyBodyByDefault: express.RequestHandler = (req, _res, next) => {
   req.body ??= {}
+  next()
+}
+
+/** Text of a JSON body as Postgres can hold it, before a route changes anything: what memory gets is
+ *  then what is stored. Rows are cleaned once more as they are stored, whatever they come from. */
+export const storableBody: express.RequestHandler = (req, _res, next) => {
+  req.body = storable(req.body)
   next()
 }
 

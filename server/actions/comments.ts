@@ -1,6 +1,6 @@
 import { findMentions, type Mentionable, type ResolvedMentions } from '../../shared/personMentions.ts'
 import { nanoid } from 'nanoid'
-import { atomic, recordUndo } from '../journal.ts'
+import { atomic, recordUndo, restOn, unattended } from '../journal.ts'
 import { store } from '../store.ts'
 import { DEFAULT_ROLE_NAME, mentionedRole, mentionedRoles, mentionsFor } from '../../shared/agents.ts'
 import { canvasPages } from '../../shared/pages.ts'
@@ -96,7 +96,7 @@ export const moveComment = atomic(async function moveComment(
 
 /** Re-read after the route's access and people lookups. A move replaces the
  *  object, and another tab may have saved or resolved it in the meantime. */
-export function editComment(
+export const editComment = atomic(function editComment(
   original: ElementComment,
   userId: string,
   text: string,
@@ -125,7 +125,7 @@ export function editComment(
   stored.saveComment(c)
   broadcast(c.canvasId, { type: 'comment', comment: c })
   return c
-}
+})
 
 /** A comment pinned to a point on the canvas (world coordinates on one of
  *  its pages) rather than to an element — a note about the layout, a gap
@@ -155,7 +155,7 @@ export async function addCanvasComment(
 /** Reply inside a thread: the reply inherits the root comment's anchor (its
  *  element, or its point on the canvas) so an @mention in it gives the agent
  *  the same anchor the conversation is about. */
-export async function replyToComment(
+export function replyToComment(
   commentId: string,
   text: string,
   from: string,
@@ -163,13 +163,15 @@ export async function replyToComment(
   kind: ActorKind = 'user',
   mentions?: ResolvedMentions,
 ): Promise<ElementComment | undefined> {
-  await locateComment(commentId)
-  /* checked and posted with nothing in between: a resolve cannot close the thread meanwhile */
-  const open = openLoadedThread(commentId)
-  if (!open) return undefined
-  const anchor = replyAnchor(open)
-  if (!anchor) return undefined
-  return postComment(open.root.canvasId, anchor, text, from, fromUserId, kind, open.root.id, mentions)
+  return unattended(async () => {
+    await locateComment(commentId)
+    /* checked and posted with nothing in between: a resolve cannot close the thread meanwhile */
+    const open = openLoadedThread(commentId)
+    if (!open) return undefined
+    const anchor = replyAnchor(open)
+    if (!anchor) return undefined
+    return postComment(open.root.canvasId, anchor, text, from, fromUserId, kind, open.root.id, mentions)
+  })
 }
 
 function replyAnchor({ root, frame }: { root: ElementComment; frame?: Frame }): CommentAnchor | undefined {
@@ -206,7 +208,7 @@ function openLoadedThread(commentId: string): { root: ElementComment; frame?: Fr
   return { root, frame }
 }
 
-function postComment(
+const postComment = atomic(function postComment(
   canvasId: string,
   anchor: CommentAnchor,
   text: string,
@@ -267,7 +269,7 @@ function postComment(
     ...(mentions?.ids.length ? { mentions: mentions.ids } : {}),
   })
   return comment
-}
+})
 
 /** The whole conversation a comment belongs to, oldest first. */
 export function commentThread(comment: ElementComment): ElementComment[] {
@@ -283,13 +285,16 @@ export function commentThread(comment: ElementComment): ElementComment[] {
 /** Open comments @mentioning this agent, claimed by it. */
 /** A comment carries no pick, so it is claimed only by a run on the
  *  Settings default (`runner` '' or unset). */
-export function takeAgentCommentsFor(
+export async function takeAgentCommentsFor(
   canvasId: string,
   agentName: string,
   payer?: string,
   runner?: string,
-): ElementComment[] {
-  if (runner) return []
+): Promise<ElementComment[]> {
+  return runner ? [] : unattended(async () => claimComments(canvasId, agentName, payer))
+}
+
+function claimComments(canvasId: string, agentName: string, payer?: string): ElementComment[] {
   const roster = canvasRoster(canvasId)
   const pending = loadedComments(canvasId).filter(
     (c) =>
@@ -309,38 +314,46 @@ export function takeAgentCommentsFor(
   return pending
 }
 
-export function failComment(commentId: string, reason: string): ElementComment | undefined {
-  for (const [canvasId, list] of commentLists()) {
-    const comment = list.find((c) => c.id === commentId)
-    if (!comment || comment.resolvedAt) continue
+/** A comment about to be changed, its canvas opened and its comments read first when they are not
+ *  in memory. What it is already may be somebody's change that is not stored yet. */
+async function commentToChange(commentId: string): Promise<ElementComment | undefined> {
+  const comment = await locateComment(commentId)
+  if (comment) restOn(comment.canvasId)
+  return comment
+}
+
+/** `commentToChange`, if it is still open. */
+async function openComment(commentId: string): Promise<ElementComment | undefined> {
+  const comment = await commentToChange(commentId)
+  return comment?.resolvedAt ? undefined : comment
+}
+
+export const failComment = (commentId: string, reason: string) =>
+  unattended(async () => {
+    const comment = await openComment(commentId)
+    if (!comment) return undefined
     edit(comment).failedAt = Date.now()
     comment.failureReason = reason
     stored.saveComment(comment)
-    broadcast(canvasId, { type: 'comment', comment })
+    broadcast(comment.canvasId, { type: 'comment', comment })
     return comment
-  }
-  return undefined
-}
+  })
 
-export async function retryComment(commentId: string, by: string): Promise<ElementComment | undefined> {
-  await locateComment(commentId)
-  for (const [canvasId, list] of commentLists()) {
-    const comment = list.find((c) => c.id === commentId)
-    if (!comment || comment.resolvedAt) continue
-    if (!comment.failedAt) return comment
+export const retryComment = (commentId: string, by: string) =>
+  unattended(async () => {
+    const comment = await openComment(commentId)
+    if (!comment?.failedAt) return comment
     edit(comment)
     delete comment.claimedBy
     delete comment.claimedAt
     delete comment.failedAt
     delete comment.failureReason
     stored.saveComment(comment)
-    broadcast(canvasId, { type: 'comment', comment })
-    logActivity(canvasId, resolveActor({ name: by, kind: 'user' }), 'retried a comment', comment.frameId)
-    kickResident(canvasId)
+    broadcast(comment.canvasId, { type: 'comment', comment })
+    logActivity(comment.canvasId, resolveActor({ name: by, kind: 'user' }), 'retried a comment', comment.frameId)
+    kickResident(comment.canvasId)
     return comment
-  }
-  return undefined
-}
+  })
 
 /**
  * The agent answered a request with a question: the request is handed back
@@ -348,10 +361,10 @@ export async function retryComment(commentId: string, by: string): Promise<Eleme
  * their answer — an @mention reply — queues fresh work with the whole
  * conversation, and nothing is resolved behind their back.
  */
-export function handBackComment(commentId: string, by: string): ElementComment | undefined {
-  for (const [canvasId, list] of commentLists()) {
-    const comment = list.find((c) => c.id === commentId)
-    if (!comment || comment.resolvedAt) continue
+export const handBackComment = (commentId: string, by: string) =>
+  unattended(async () => {
+    const comment = await openComment(commentId)
+    if (!comment) return undefined
     edit(comment)
     delete comment.claimedBy
     delete comment.claimedAt
@@ -360,17 +373,17 @@ export function handBackComment(commentId: string, by: string): ElementComment |
     delete comment.forAgent
     delete comment.targetAgent
     stored.saveComment(comment)
-    broadcast(canvasId, { type: 'comment', comment })
-    logActivity(canvasId, resolveActor({ name: by, kind: 'agent' }), 'asked a question in a comment', comment.frameId)
+    broadcast(comment.canvasId, { type: 'comment', comment })
+    const actor = resolveActor({ name: by, kind: 'agent' })
+    logActivity(comment.canvasId, actor, 'asked a question in a comment', comment.frameId)
     return comment
-  }
-  return undefined
-}
+  })
 
-export async function resolveComment(commentId: string, by: string): Promise<ElementComment | undefined> {
-  await locateComment(commentId)
-  return resolveLoadedComment(commentId, by)
-}
+export const resolveComment = (commentId: string, by: string) =>
+  unattended(async () => {
+    await commentToChange(commentId)
+    return resolveLoadedComment(commentId, by)
+  })
 
 const resolveLoadedComment = atomic(function resolveComment(commentId: string, by: string): ElementComment | undefined {
   for (const [canvasId, list] of commentLists()) {

@@ -4,7 +4,7 @@ import { isJobWorker } from '../../shared/agents.ts'
 import { afterCommit } from '../journal.ts'
 import type { Actor, AgentTask, Frame } from '../../shared/types.ts'
 import { agentTouch, broadcast, stored, edit, logActivity, resolveActor } from './effects.ts'
-import { tasksNow, feedbackNow, onTasks, prependTask } from './taskLog.ts'
+import { tasksNow, feedbackNow, fromTasks, onTasks, prependTask } from './taskLog.ts'
 
 /* A silent MCP agent may still be thinking. Only a timeout can leave a
    resumable status, and only while its task is still in the canvas log. */
@@ -290,5 +290,5 @@ export const advanceProgressTask = onTasks(advanceProgressTaskNow)
 export const finishProgressTask = onTasks(finishProgressTaskNow)
 
 export const recordWorkReply = onTasks(recordWorkReplyNow)
-export const hasAnnouncedTask = onTasks(hasAnnouncedTaskNow)
+export const hasAnnouncedTask = fromTasks(hasAnnouncedTaskNow)
 export const endAgentTasks = onTasks(endAgentTasksNow)

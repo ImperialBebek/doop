@@ -1,5 +1,5 @@
 import { runOperation } from '../workBudget.ts'
-import { checkpoint } from '../journal.ts'
+import { atomic, detached, transaction } from '../journal.ts'
 import { store } from '../store.ts'
 import * as persist from '../db/persist.ts'
 import { FRAME_COMMENT_SELECTOR } from '../../shared/comments.ts'
@@ -17,7 +17,7 @@ import { stampOne } from '../frameChange/stampElement.ts'
 import { frameHoldsElement } from '../frameElement.ts'
 import { loadedHtmlLength } from '../frameHtml.ts'
 import { frameSnapshots } from '../frameSnapshot.ts'
-import { broadcast, dropKey, resolveActor } from './effects.ts'
+import { broadcast, dropKey, edit, resolveActor, stored } from './effects.ts'
 import { locateComment, loadedComment } from './commentLog.ts'
 import { isFrameStreaming } from './playback.ts'
 
@@ -146,15 +146,15 @@ async function keepStamp(
     const current = store.getFrame(frameId)
     return current ? { id, frame: current } : undefined
   }
-  const next = store.updateFrame(frameId, { html }, by, { annotation: true })
-  if (!next) return undefined
   const pending = unsavedStamps.get(frameId) ?? { ids: new Set<string>() }
   pending.ids.add(id)
   unsavedStamps.set(frameId, pending)
-  /* a sub-commit: the stamp is an annotation that stands whatever becomes of the request
+  /* an operation of its own: the stamp is an annotation that stands whatever becomes of the request
      (it goes to disk here, before anything names it), and nothing is held across the write */
-  checkpoint()
-  if (!(await stampSaved(frameId, id))) return undefined
+  const next = await detached(() =>
+    transaction(async () => store.updateFrame(frameId, { html }, by, { annotation: true })),
+  )
+  if (!next || !(await stampSaved(frameId, id))) return undefined
   /* deleted meanwhile: an update now would put it back on every screen */
   if (!store.getFrame(frameId)) return undefined
   broadcast(next.canvasId, { type: 'frame:updated', frame: next, actor: resolveActor({ name: by, kind: 'user' }) })
@@ -295,18 +295,8 @@ export async function backfillElementIds(
         }
       })
       try {
-        for (const { comment, id } of found) {
-          if (reanchored(comment)) continue
-          comment.elementId = id
-          await persist.saveCommentNow(comment)
-          broadcast(comment.canvasId, { type: 'comment', comment })
-          counts.stamped++
-        }
-        for (const comment of lost) {
-          if (reanchored(comment)) continue
-          await persist.saveCommentNow(comment)
-          counts.lost++
-        }
+        for (const { comment, id } of found) if (await anchorTo(comment, id)) counts.stamped++
+        for (const comment of lost) if (await anchorTo(comment)) counts.lost++
       } catch (err) {
         counts.failed += found.length + lost.length
         console.error(`[comments] element id backfill: frame ${frameId} not written, left for the next boot:`, err)
@@ -321,12 +311,17 @@ const STAMPED_CHARS_PER_WRITE = 2_000_000
 const stampsPerWrite = (frame: Frame) =>
   Math.min(MAX_STAMPS_PER_WRITE, Math.ceil(STAMPED_CHARS_PER_WRITE / Math.max(1, loadedHtmlLength(frame))))
 
-/* a thread moved while the backfill awaited a write: the move replaced the
-   comment in the log and saved its new anchor (spending the selector), so
-   the object the backfill holds is stale and writing it would undo the move */
-function reanchored(comment: ElementComment): boolean {
-  return loadedComment(comment.id) !== comment
-}
+/** Store a comment on the element its selector named, or on none (`persist.saveComment` spends the
+ *  selector). False for a thread moved while the backfill awaited a write: the move replaced the
+ *  comment in the log and saved its new anchor, so the object the backfill holds is stale and
+ *  writing it would undo the move. */
+const anchorTo = atomic(async (comment: ElementComment, elementId?: string): Promise<boolean> => {
+  if (loadedComment(comment.id) !== comment) return false
+  if (elementId) edit(comment).elementId = elementId
+  stored.saveComment(comment)
+  if (elementId) broadcast(comment.canvasId, { type: 'comment', comment })
+  return true
+})
 
 /** The element ids of several positional selectors in one frame (the boot backfill): every
  *  stamp made into the frame's HTML, then one annotation write, shown to the room when its

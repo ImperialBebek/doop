@@ -1,5 +1,6 @@
 import { parseCardScope } from '../../shared/cardScope.ts'
 import { nanoid } from 'nanoid'
+import { detached } from '../journal.ts'
 import { store } from '../store.ts'
 import {
   colorFor,
@@ -13,7 +14,7 @@ import { isAgentsTask } from '../../shared/agentIdentity.ts'
 import { DEFAULT_ROLE_ID, normalizePipeline, roleName } from '../../shared/agents.ts'
 import { parseRunnerPick, runnerKey } from '../../shared/agentRunner.ts'
 import { broadcast, stored, emitEvent, kickResident, edit, logActivity, resolveActor } from './effects.ts'
-import { tasksNow, enqueueCards, onTasks } from './taskLog.ts'
+import { tasksNow, enqueueCards, fromTasks, onTasks } from './taskLog.ts'
 import { pipelineOf, canvasRoster, stageAgent } from './routing.ts'
 
 /* ------------------------------------------------------------------ */
@@ -112,13 +113,15 @@ function startCardNow(canvasId: string, plan: CardPlan, from: string) {
   return card
 }
 
-/** Publish a board card already committed by a durable integration job. */
-function publishQueuedCardNow(canvasId: string, card: AgentTask): void {
-  const list = tasksNow(canvasId)
-  if (list.some((task) => task.id === card.id)) return
-  enqueueCards(canvasId, [card])
-  broadcast(canvasId, { type: 'task', task: card })
-}
+/** Publish a board card already committed by a durable integration job: outside any operation,
+ *  whose undo would take a card that is stored off the board. */
+export const publishQueuedCard = fromTasks((canvasId: string, card: AgentTask): void => {
+  if (tasksNow(canvasId).some((task) => task.id === card.id)) return
+  detached(() => {
+    enqueueCards(canvasId, [card])
+    broadcast(canvasId, { type: 'task', task: card })
+  })
+})
 
 /** One repo import as board cards: the design-system extraction first (it
  *  becomes the guide the sketches follow), then one sketch card per selected
@@ -410,7 +413,7 @@ function planSubmissionNow(canvasId: string, from: string, input: CardSubmission
   return planQueuedCardNow(canvasId, title, from, agents, attachments, userId, scope, runner)
 }
 
-export const planSubmission = onTasks(planSubmissionNow)
+export const planSubmission = fromTasks(planSubmissionNow)
 
 /** Recheck and start synchronously. A concurrent send or Retry may have won while
  *  the allowance was being checked. Only retry the specific failure we saw. */
@@ -438,11 +441,10 @@ export const addQueuedCard = onTasks((...args: Parameters<typeof planQueuedCardN
   const plan = planQueuedCardNow(...args)
   return plan && startCardNow(args[0], plan, args[2])
 })
-export const publishQueuedCard = onTasks(publishQueuedCardNow)
-export const planRepoCards = onTasks(planRepoCardsNow)
+export const planRepoCards = fromTasks(planRepoCardsNow)
 export const addRepoCards = onTasks(addRepoCardsNow)
-export const waitingOutsideCards = onTasks(waitingOutsideCardsNow)
-export const outsideCardOf = onTasks(outsideCardOfNow)
+export const waitingOutsideCards = fromTasks(waitingOutsideCardsNow)
+export const outsideCardOf = fromTasks(outsideCardOfNow)
 export const takeOutsideRepoCards = onTasks(takeOutsideRepoCardsNow)
 export const handRepoCardsToDoop = onTasks(handRepoCardsToDoopNow)
 export const takeQueuedCardsFor = onTasks(takeQueuedCardsForNow)

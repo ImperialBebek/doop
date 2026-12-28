@@ -8,14 +8,7 @@ import type { Canvas, Frame } from '../shared/types.ts'
 /* persistence is mocked: the tools' effect on the in-memory canvas is the contract */
 /* access reads from the server's memory: there is no database here */
 vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
-vi.mock('../server/db/persist.ts', () => ({
-  frameCanvasId: async () => undefined,
-  readTasks: async () => ({ tasks: [], feedback: [] }),
-  saveCanvas: () => {},
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveActivity: () => {},
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 const frame = (id: string, pageId: string, html: string): Frame => ({
   id,

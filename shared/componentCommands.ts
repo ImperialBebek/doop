@@ -154,8 +154,9 @@ export interface ComponentCommandStore extends FrameWriteStore {
   storeAgain(frameIds: readonly string[]): void
   /** one unit: a throw out of `work` undoes everything it wrote, and goes on */
   unit<T>(work: () => T): T
-  /** keep what is done so far, whatever becomes of the rest (a sub-commit on the server) */
-  checkpoint(): void
+  /** keep what is done so far, whatever becomes of the rest (a sub-commit on the server, on its way
+   *  to Postgres while the promise is open) */
+  checkpoint(): Promise<void> | undefined
   /** work nothing depends on, run after what it is about has landed: undefined when it would
    *  take more than the parse budget has left, never a refusal of what is done */
   optional<T>(work: () => T): T | undefined

@@ -14,6 +14,7 @@ import {
   type FolderRole,
 } from '../shared/folders.ts'
 import { isWorkspaceRole, type LinkSharingPolicy, type WorkspaceRole } from '../shared/types.ts'
+import { keep } from './journal.ts'
 import { mustSave, NotSaved } from './notSaved.ts'
 
 /**
@@ -81,6 +82,7 @@ let generation = 0
 /** Store an access change: resolves once Postgres has it, and nobody's cached access outlives it;
  *  rejects with `AccessNotSaved` when it was not stored. The caller changes memory after. */
 export async function accessWrite<T>(write: PromiseLike<T>): Promise<T> {
+  keep()
   try {
     return await mustSave('access.write', write, AccessNotSaved)
   } finally {

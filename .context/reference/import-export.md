@@ -170,7 +170,8 @@ page: [INDEX.md](INDEX.md).
   (`fidelity.ts`) and keeps the source in `storybook_sources` (migration 0066) for sync (a content
   hash per component; tokens it made update, others are left alone). REST under
   `/api/canvases/:id/storybook`, MCP `list_storybook_components` / `import_storybook` /
-  `sync_storybook`, a job per canvas shown as the "Storybook Import" task. Tests:
+  `sync_storybook`, a job per canvas shown as the "Storybook Import" task. The job is no part of the request or tool
+  call that starts it: each component is stored before the source remembers its hash. Tests:
   `storybookKit.fast.test.ts`, `storybookCapture.browser.test.ts` (fixture `tests/fixtures/iframe.html`),
   `storybookImport.test.ts`, `storybookImport.server.test.ts`, `storybookCli.server.test.ts`, and the opt-in
   `storybookLive.server.test.ts` (`STORYBOOK_LIVE_URL`).

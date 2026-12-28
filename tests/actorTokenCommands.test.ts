@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { ComponentDef } from '../shared/components.ts'
 import type { CustomFont } from '../shared/fonts.ts'
 import type { TokenCommand, TokenCommandOutcome, TokenRename } from '../shared/tokenCommands.ts'
-import type { ActivityItem, Actor, Frame } from '../shared/types.ts'
+import type { Actor, Frame } from '../shared/types.ts'
 import { frameRowOf, insertFrameRow, type SqlDatabase } from '../actors/actor-db/rows.ts'
 import { ActorDefinitions } from '../actors/actorDefinitions.ts'
 import { ActorTokenStore } from '../actors/actorTokenStore.ts'
@@ -12,22 +12,11 @@ import { DOOP_ATTR } from '../shared/doopAttrs.ts'
 
 /* the activity lines the server writes: how many frames a token write restyled is in them */
 const activity = vi.hoisted(() => [] as string[])
-vi.mock('../server/db/persist.ts', () => ({
-  saveTask: () => {},
-  saveActivity: (_canvasId: string, item: ActivityItem) => void activity.push(item.message),
-  saveCanvas: () => {},
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveFrameNow: async () => {},
-  saveFrameVersion: () => {},
-  deleteFrame: () => {},
-  frameWritePending: () => false,
-  componentWritePending: () => false,
-  saveToken: () => {},
-  deleteToken: () => {},
-  saveComponent: () => {},
-  deleteComponent: () => {},
-}))
+vi.mock('../server/db/persist.ts', async () =>
+  (await import('./support/persistStandIn.ts')).persistStandIn({
+    saveActivity: (_rows, _canvasId, item) => void activity.push(item.message),
+  }),
+)
 /* a library font named only through a font token: a frame gets its face once the token is there */
 const FONTS = vi.hoisted((): CustomFont[] => [
   {

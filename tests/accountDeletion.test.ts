@@ -8,30 +8,14 @@ const rig = vi.hoisted(() => ({
   deleteCanvas: vi.fn(),
   deleteRow: vi.fn(async () => ({ onActor: false })),
 }))
-vi.mock('../server/db/persist.ts', () => {
-  const noop = () => undefined
-  return {
+vi.mock('../server/db/persist.ts', async () =>
+  (await import('./support/persistStandIn.ts')).persistStandIn({
     deleteCanvas: rig.deleteCanvas,
-    dropFrameSaves: () => {},
-    deleteCanvasRow: async () => {},
-    deleteFrame: noop,
-    deleteGuideline: noop,
-    deleteToken: noop,
-    deleteMember: noop,
     readCanvasesOnlyFor: async () => rig.onlyTheirs,
     deleteCanvasRowOnlyFor: rig.deleteRow,
     deleteMemberships: async () => rig.invitedTo,
-    deleteReference: noop,
-    saveCanvas: noop,
-    saveCanvasCopy: noop,
-    refreshAssetRefs: () => {},
-    saveFrame: noop,
-    saveGuideline: noop,
-    saveToken: noop,
-    saveMember: noop,
-    saveReference: noop,
-  }
-})
+  }),
+)
 vi.mock('../server/db/index.ts', () => ({
   db: {
     delete: () => ({

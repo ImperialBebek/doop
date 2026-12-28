@@ -8,10 +8,7 @@ const mocks = vi.hoisted(() => ({ renderFrame: vi.fn() }))
 vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
 vi.mock('../server/screenshot.ts', () => ({ renderFrame: mocks.renderFrame }))
 /* the canvas has no tasks to read */
-vi.mock('../server/db/persist.ts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../server/db/persist.ts')>()),
-  readTasks: async () => ({ tasks: [], feedback: [] }),
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 import { buildMcpServer } from '../server/mcp.ts'
 import { previewOf } from '../server/chatgptApp.ts'

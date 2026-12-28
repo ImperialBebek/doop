@@ -183,7 +183,7 @@ export function mountDesignRoutes(app: express.Express): void {
 
   app.delete('/api/canvases/:id/decisions/:decisionId', loadCanvasContent, async (req, res) => {
     if (!(await requireCanvas(req, res, req.params.id, 'edit'))) return
-    if (!(await actions.deleteDecision(req.params.id, req.params.decisionId, userActor(req))))
+    if (!actions.deleteDecision(req.params.id, req.params.decisionId, userActor(req)))
       return res.status(404).json({ error: 'decision not found' })
     res.json({ ok: true })
   })

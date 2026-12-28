@@ -11,11 +11,7 @@ vi.mock('../server/access.ts', () => ({
   canvasRole: async () => 'view',
   canvasAccessFor: async () => ({ role: 'view', approver: false }),
 }))
-vi.mock('../server/db/persist.ts', () => ({
-  saveCanvas: () => {},
-  readComments: async () => [],
-  readTasks: async () => ({ tasks: [], feedback: [] }),
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 afterEach(() => vi.restoreAllMocks())
 

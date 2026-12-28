@@ -45,14 +45,7 @@ vi.mock('../server/db/index.ts', async () => {
   const schema = await import('../server/db/schema.ts')
   return { db: drizzle(await migratedPglite(), { schema }) }
 })
-vi.mock('../server/db/persist.ts', () => ({
-  saveCanvas: () => {},
-  saveFrame: () => {},
-  saveActivity: () => {},
-  deleteCanvas: () => {},
-  /* every canvas lives in store.canvases here: one not there is gone */
-  readCanvas: async () => undefined,
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 vi.mock('../server/storage.ts', () => ({
   storageMode: 'disk',
   putObject: async (key: string, buf: Buffer) => void mocks.objects.set(key, buf),

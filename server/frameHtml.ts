@@ -271,6 +271,14 @@ export function withHtml(frame: Frame, html: string): Frame {
   return copy
 }
 
+/** The frame as it stands, for something said of it later. HTML in memory is taken along, since the
+ *  frame's next write lets go of it; any other is written out when it is read, as the frame's is. */
+export function frameAsItStands<F extends WireFrame>(frame: F): F {
+  if (carriesHtml(frame) && htmlAtHand(frame as WireFrame as Frame, 0))
+    return withHtml(frame as WireFrame as Frame, frame.html!) as WireFrame as F
+  return Object.defineProperties({} as F, Object.getOwnPropertyDescriptors(frame))
+}
+
 /** A frame's fields without `html`, for a room message to a browser that has
  *  not loaded the frame's page. Never reads the html, loaded or not. */
 export function frameMeta(frame: WireFrame): WireFrame {

@@ -235,7 +235,13 @@ describe('reportError', () => {
     reportError(new Error('page limit'), { where: 'pages.duplicate', status: 400 })
     reportError(Object.assign(new Error('too large'), { status: 413 }), { where: 'route.unhandled' })
     reportError(Object.assign(new Error('bad json'), { statusCode: 400 }), { where: 'route.unhandled' })
-    for (const name of ['WorkBudgetError', 'RendererBusyError', 'WriteRefusedError', 'FrameVersionConflict'])
+    for (const name of [
+      'WorkBudgetError',
+      'RendererBusyError',
+      'WriteRefusedError',
+      'FrameVersionConflict',
+      'NotSaved',
+    ])
       reportError(named(name), { where: 'render' })
 
     expect(posted).toHaveLength(0)

@@ -1,18 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../server/db/persist.ts', () => ({
-  saveCanvas: () => {},
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveActivity: () => {},
-  saveFrameVersion: () => {},
-  saveTask: () => {},
-  saveComponent: () => {},
-  deleteComponent: () => {},
-  saveToken: () => {},
-  deleteToken: () => {},
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 import { store } from '../server/store.ts'
 import * as actions from '../server/actions.ts'
 import { blankComponent } from '../server/components.ts'

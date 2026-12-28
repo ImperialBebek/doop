@@ -6,9 +6,11 @@ import type { Frame } from '../shared/types'
    (server/actorRefs.ts). Asset cleanup reads them, so they are never left stale quietly. */
 
 const written = vi.hoisted(() => [] as { frameId: string; html: string }[])
-vi.mock('../server/db/persist.ts', () => ({
-  writeAssetRefs: async (frame: { id: string }, html: string) => void written.push({ frameId: frame.id, html }),
-}))
+vi.mock('../server/db/persist.ts', async () =>
+  (await import('./support/persistStandIn.ts')).persistStandIn({
+    writeAssetRefs: async (frame, html) => void written.push({ frameId: frame.id, html }),
+  }),
+)
 
 const refs = await import('../server/actorRefs.ts')
 const { unloadHtml, setHtml } = await import('../server/frameHtml.ts')

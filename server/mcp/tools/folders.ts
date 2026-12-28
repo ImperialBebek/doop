@@ -82,7 +82,7 @@ export function registerFolderTools(server: McpServer, ctx: ToolContext): void {
       const folder = await folders.createFolder(ws.id, name, parent?.id ?? null, ownerId)
       if (folder === 'too_deep') return err(`folders go ${MAX_FOLDER_DEPTH} levels deep at most`)
       /* the new folder is stored before this account's access to it is read */
-      checkpoint()
+      await checkpoint()
       return text(await listed(folder))
     },
   )

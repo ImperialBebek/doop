@@ -6,19 +6,7 @@ import { RENDERED_ANSWER_CHARS, type WakeReport } from '../shared/frameWake.ts'
 import type { Actor } from '../shared/types.ts'
 import type { ActorComponent, ActorFrame, ActorRevision, ActorSeed } from '../actors/actor'
 
-vi.mock('../server/db/persist.ts', () => ({
-  saveCanvas: () => {},
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveFrameNow: async () => {},
-  saveFrameVersion: () => {},
-  frameWritePending: () => false,
-  componentWritePending: () => false,
-  saveComponent: () => {},
-  deleteComponent: () => {},
-  saveActivity: () => {},
-  saveTask: () => {},
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 
 const actions = await import('../server/actions.ts')

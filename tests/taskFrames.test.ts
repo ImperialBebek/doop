@@ -1,24 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Actor } from '../shared/types'
+import type { Actor, AgentTask } from '../shared/types'
+import { stubEnv, unstubAllEnvs } from './envStub.ts'
 
-/* Tasks mirror into Postgres and broadcast; this test only cares about the
-   frames a task remembers. */
-vi.mock('../server/db/persist.ts', () => ({
-  readTasks: async () => ({ tasks: [], feedback: [] }),
-  saveTask: () => {},
-  saveFeedback: () => {},
-  saveComment: () => {},
-  readComments: async () => [],
-  hasOpenAgentComments: async () => false,
-  saveActivity: () => {},
-  saveDecision: () => {},
-  saveProposal: () => {},
-  saveCanvas: () => {},
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-}))
+/* a task as each commit stored it */
+const savedTasks = vi.hoisted(() => [] as AgentTask[])
+
+/* Tasks go to Postgres and to the room; this test only cares about the
+   frames a task remembers, and when it ends. */
+vi.mock('../server/db/persist.ts', async () =>
+  (await import('./support/persistStandIn.ts')).persistStandIn({
+    saveTask: (_rows, _canvasId, task) => void savedTasks.push({ ...task }),
+  }),
+)
 
 const actions = await import('../server/actions.ts')
+const { transaction } = await import('../server/journal.ts')
 const { store } = await import('../server/store.ts')
 const { DEFAULT_ROLE_ID, roleName } = await import('../shared/agents.ts')
 
@@ -43,6 +39,7 @@ beforeEach(() => {
     proposals: new Map(),
   })
   canvasId = store.createCanvas('task frames', 'kevin').id
+  savedTasks.length = 0
 })
 
 describe('task frames', () => {
@@ -71,6 +68,25 @@ describe('task frames', () => {
     expect(task?.endedAt).toBeUndefined()
     actions.appendFrameHtml(frame.id, '<p>Bye</p>', agent, { done: true })
     expect(await actions.tasks(canvasId)).toMatchObject([{ id: task!.id, endedAt: expect.any(Number) }])
+  })
+
+  it('ends an inferred task when the playback of its frame ends, which no request waits for', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+    stubEnv('DOOP_WRITE_BOUNDARY', 'throw')
+    try {
+      actions.startFramePlayback()
+      transaction(() => actions.createFrame(canvasId, { name: 'Hero', html: '<h1>Hi</h1>' }, agent))
+      const [task] = await actions.tasks(canvasId)
+      expect(task).toMatchObject({ auto: true, status: 'Designing “Hero”' })
+      expect(task?.endedAt).toBeUndefined()
+
+      vi.advanceTimersByTime(5_000)
+      expect(await actions.tasks(canvasId)).toMatchObject([{ id: task!.id, endedAt: expect.any(Number) }])
+      expect(savedTasks.at(-1)).toMatchObject({ id: task!.id, endedAt: expect.any(Number) })
+    } finally {
+      unstubAllEnvs()
+      vi.useRealTimers()
+    }
   })
 
   it('moves a re-edited frame to the end instead of repeating it', async () => {

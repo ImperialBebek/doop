@@ -52,7 +52,7 @@ flowchart TB
   mcp --> render
   api --> render
   core -->|"after commit"| room
-  core -->|"after commit"| pg
+  core -->|"with each commit"| pg
   core <-.-> actors
   api --> bucket
   render --> chrome
@@ -70,7 +70,7 @@ flowchart TB
 | Doop Agent     | The built-in agent, run when someone queues a card, @mentions an agent or an automation fires.                                                   | Calls model providers; writes through the core                              |
 | Automations    | Scheduled or triggered workflows that hand work to the Doop Agent or to integrations.                                                            | Inside the server                                                           |
 | Renderer       | Every server-side picture: frame images, agent screenshots, PDF and other exports, website imports.                                              | Drives headless Chromium, local or remote                                   |
-| Postgres       | The durable store for everything except asset bytes and actor-held content. Embedded in development.                                             | Written by the server after each commit                                     |
+| Postgres       | The durable store for everything except asset bytes and actor-held content. Embedded in development.                                             | Written by the server with each commit                                      |
 | Object storage | Asset bytes: uploads, thumbnails, fonts, hosted copies of icons and photos. A local folder when no bucket is set.                                | Read and written by the server                                              |
 | Canvas actors  | One durable store-and-writer per canvas, on Durable Actors, for canvases opted in: their frames, components and tokens, and every write to them. | The server and browsers both connect to a canvas's actor                    |
 | Other services | Model providers (the server's own and people's connected accounts), content, integrations, billing, email.                                       | Called by the server; nearly all optional                                   |
@@ -108,32 +108,35 @@ sequenceDiagram
   participant DB as Postgres
   P->>S: save frame over HTTP
   Note over S: apply as one transaction
-  S->>R: after commit: frame changed
+  S->>DB: commit: the rows it changed
+  S->>R: frame changed
   S-->>P: reply
   R-->>P: everyone on the canvas sees it
-  S->>DB: save, a moment later
+  S->>DB: the frame itself, a moment later
   A->>S: tool call over MCP
   Note over S: same path, same rules
-  S->>R: after commit: frame changed
+  S->>DB: commit
+  S->>R: frame changed
   S-->>A: tool result
-  S->>DB: save, a moment later
 ```
 
 Each request or tool call is one transaction over the server's in-memory canvases. Nothing leaves the process
-until it commits: then the room hears first, the caller gets its answer, and Postgres is written shortly after. A
-failure undoes the change in memory and nothing is sent or stored. The exception is work over many items (a library
-update across canvases, linking matches frame by frame, a multi-frame import), which commits each item as it
+until it commits: then Postgres stores the rows it changed, the room hears, and the caller gets its answer. Frames,
+their versions and components are the exception: they are written shortly after. A failure, or a commit Postgres does
+not take, undoes the change in memory and nothing is sent or stored. The other exception is work over many items (a
+library update across canvases, linking matches frame by frame, a multi-frame import), which commits each item as it
 finishes, so a failure part way keeps the items already done. An agent can also stream a frame section by
 section, so viewers watch it appear as each section commits. On a canvas kept in an actor, the actor commits the
 write instead and the server applies each commit to memory and the room the same way.
 
 ## Key design choices
 
-- **One stateful server process.** Canvases live in memory; Postgres is written from memory after each commit.
+- **One stateful server process.** Canvases live in memory; Postgres is written from memory with each commit.
   Rooms, presence and streams exist only in memory, so the code assumes one server process per database.
 - **One transaction per request or tool call.** A write changes memory at once and queues everything that
-  leaves the process (database rows, broadcasts, activity) until it commits, so a failure leaves no trace. Work
-  over many items commits item by item.
+  leaves the process until it commits: its database rows, stored first and all together, then broadcasts and the
+  answer. So a failure leaves no trace, and what was answered survives a crash, except the last moments of frames
+  and components. Work over many items commits item by item.
 - **Writes go over HTTP and MCP; the room fans out.** The WebSocket carries joins, page requests, cursors and
   presence from clients, and every committed change back to all of them, the author included.
 - **Frames are real HTML.** There is no separate shape model: a frame is its document, rendered in a sandboxed

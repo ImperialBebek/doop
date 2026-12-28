@@ -63,7 +63,7 @@ export async function settleComments(
   for (const c of comments) {
     const rootId = c.parentId ?? c.id
     if (outcome.ok && runState.awaitingThreads.has(rootId)) {
-      actions.handBackComment(c.id, actor.name)
+      await actions.handBackComment(c.id, actor.name)
       continue
     }
     const answered = outcome.ok && runState.repliedThreads.has(rootId)
@@ -73,6 +73,6 @@ export async function settleComments(
       if (!posted.ok) console.warn(`[resident] could not reply in thread ${rootId}: ${posted.error}`)
     }
     if (outcome.ok) await actions.resolveComment(c.id, actor.name)
-    else actions.failComment(c.id, outcome.reason)
+    else await actions.failComment(c.id, outcome.reason)
   }
 }

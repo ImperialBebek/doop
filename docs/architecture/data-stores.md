@@ -16,22 +16,22 @@ flowchart LR
   TP["Third parties"]
   BR <-->|"WebSocket, REST"| MEM
   DT <-->|"WebSocket, REST"| MEM
-  MEM -->|"after each commit"| PG
+  MEM -->|"with each commit"| PG
   MEM <-->|"actor canvases"| ACT
   BR <-->|"actor canvases: edits, reads"| ACT
   MEM -->|"uploads, thumbnails"| OBJ
   MEM -->|"billing, analytics, mail, models"| TP
 ```
 
-| Layer                  | What lives there                                                                                              | Truth or copy                                        | Lifetime                                                         |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | ---------------------------------------------------------------- |
-| Server memory          | Open canvases and their frames' metadata, the HTML of open pages, recent logs, presence, live streams, caches | Working copy: memory changes first, Postgres follows | The process; an idle canvas, and an idle page's HTML, is dropped |
-| Postgres               | Almost all durable data: accounts, canvases, frames, history, comments, agents, workspaces, billing           | Source of truth                                      | Permanent (embedded Postgres in dev)                             |
-| Canvas actor databases | Frames of actor canvases, their components and tokens                                                         | Source of truth for what they hold                   | Until the canvas is deleted                                      |
-| Object storage         | Uploaded and generated images, font files, thumbnails, backgrounds, copies of icons and stock photos          | Truth for bytes; thumbnails are derived              | Permanent; uploads are never deleted                             |
-| Browser                | Preferences, drafts, clipboards; an in-memory copy of the open canvas and undo history                        | Per browser, never the truth for design data         | The browser profile                                              |
-| Desktop app            | Chosen server, Claude CLI choice, per-run agent config                                                        | Per machine                                          | Per machine; run files deleted after each run                    |
-| Third parties          | Billing, analytics, email, model prompts                                                                      | Theirs                                               | Theirs                                                           |
+| Layer                  | What lives there                                                                                              | Truth or copy                                          | Lifetime                                                         |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | ---------------------------------------------------------------- |
+| Server memory          | Open canvases and their frames' metadata, the HTML of open pages, recent logs, presence, live streams, caches | Working copy: a change is stored before it is answered | The process; an idle canvas, and an idle page's HTML, is dropped |
+| Postgres               | Almost all durable data: accounts, canvases, frames, history, comments, agents, workspaces, billing           | Source of truth                                        | Permanent (embedded Postgres in dev)                             |
+| Canvas actor databases | Frames of actor canvases, their components and tokens                                                         | Source of truth for what they hold                     | Until the canvas is deleted                                      |
+| Object storage         | Uploaded and generated images, font files, thumbnails, backgrounds, copies of icons and stock photos          | Truth for bytes; thumbnails are derived                | Permanent; uploads are never deleted                             |
+| Browser                | Preferences, drafts, clipboards; an in-memory copy of the open canvas and undo history                        | Per browser, never the truth for design data           | The browser profile                                              |
+| Desktop app            | Chosen server, Claude CLI choice, per-run agent config                                                        | Per machine                                            | Per machine; run files deleted after each run                    |
+| Third parties          | Billing, analytics, email, model prompts                                                                      | Theirs                                                 | Theirs                                                           |
 
 ## Where does X live?
 
@@ -115,9 +115,12 @@ The diagram shows logical relationships. Check the [schema](../../server/db/sche
 - Who is online: connections, cursors and agent presence. Browsers reconnect after a restart; agents reappear on
   their next call.
 - Live agent streams into a frame and their playback. A frame cut off by a restart keeps what it had.
-- Write queues: frame saves are debounced briefly and most other rows are written in the background, one row's
-  writes in order, a failed one retried and counted on `/healthz/store`. Shutdown tries to flush pending writes
-  within `SHUTDOWN_LIMIT_MS`. A crash, a failed final save or a timeout can lose edits that have yet to reach storage.
+- Write queues: frame saves are debounced briefly, and frame versions and components are written in the background,
+  a failed component write retried and counted on `/healthz/store`. Shutdown tries to flush pending writes within
+  `SHUTDOWN_LIMIT_MS`. A crash, a failed final save or a timeout can lose frame and component edits that have yet to
+  reach storage. The other rows of a canvas (comments, tasks, tokens, guidelines, activity) are never queued: Postgres
+  has them before the change is answered. When it refuses the rows that go with something already stored elsewhere (a
+  write the canvas's actor has kept, a page copy), that is answered all the same and they are stored later.
 - Caches and limits: frame renders, thumbnail freshness, icon and photo copies (backed by object storage),
   inspiration results, upload tickets, rate limits. All rebuild or reset on restart.
 

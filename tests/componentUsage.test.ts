@@ -8,18 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 /* access reads from the server's memory: there is no database here */
 vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
-vi.mock('../server/db/persist.ts', () => ({
-  readTasks: async () => ({ tasks: [], feedback: [] }),
-  saveCanvas: () => {},
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveActivity: () => {},
-  saveFrameVersion: () => {},
-  saveTask: () => {},
-  saveComponent: () => {},
-  deleteComponent: () => {},
-  deleteFrame: () => {},
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 /* every engine parse of a document, by what was parsed: how a test knows which frames were read */
 const parsed = vi.hoisted(() => ({ documents: [] as string[] }))

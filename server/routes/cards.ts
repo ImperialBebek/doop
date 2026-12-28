@@ -3,6 +3,7 @@ import * as actions from '../actions.ts'
 import * as persist from '../db/persist.ts'
 import * as allowance from '../allowance.ts'
 import { exceedsCardTargetLimit, MAX_CARD_TARGETS } from '../../shared/cardScope.ts'
+import { detached, restOn, stand, transaction } from '../journal.ts'
 import { requireCanvas } from '../middleware/canvasAccess.ts'
 import { loadCanvas } from '../middleware/canvasLoading.ts'
 
@@ -26,9 +27,11 @@ async function submit(req: express.Request, res: express.Response, canvasId: str
     return res.json({ ...card, submission: 'existing' })
   }
   /* Join before either the task load or the allowance check can yield. A card
-     can already be finished by the time a second allowance check returns. */
+     can already be finished by the time a second allowance check returns. It is an operation of
+     its own, so that whoever joins it or sends it again hears of a card that is stored. */
+  stand()
   const pending = key ? pendingSends.get(key) : undefined
-  const submission = pending ?? runSubmission(canvasId, name, id, input)
+  const submission = pending ?? detached(() => transaction(() => runSubmission(canvasId, name, id, input)))
   if (key && !pending) pendingSends.set(key, submission)
   try {
     const result = await submission
@@ -48,6 +51,7 @@ async function submit(req: express.Request, res: express.Response, canvasId: str
 }
 
 async function runSubmission(canvasId: string, name: string, id: string, input: actions.CardSubmission) {
+  restOn(canvasId)
   let plan = await actions.planSubmission(canvasId, name, input)
   if (!plan || plan.action === 'existing') return plan
   const gate = await allowance.consumeResidentTask(id)

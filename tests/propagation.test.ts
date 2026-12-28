@@ -1,22 +1,8 @@
 import { Piscina } from 'piscina'
-import { activityOf, saveActivity } from './support/activityLog.ts'
+import { activityOf } from './support/persistStandIn.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../server/db/persist.ts', () => ({
-  canvasWritesPending: () => false,
-  forgetRevisionsFiled: () => {},
-  saveCanvas: () => {},
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveActivity: (...args: Parameters<typeof saveActivity>) => saveActivity(...args),
-  saveFrameVersion: () => {},
-  saveTask: () => {},
-  saveComponent: () => {},
-  saveToken: () => {},
-  deleteComponent: () => {},
-  frameWritePending: () => false,
-  componentWritePending: () => false,
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 /* what a write landing while a frame is being prepared looks like: the hook runs inside the prepare */
 const duringPrepare = vi.hoisted(() => ({ run: undefined as ((frameId: string) => void) | undefined }))

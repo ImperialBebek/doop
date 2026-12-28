@@ -9,21 +9,7 @@ import type { Frame } from '../shared/types.ts'
    left behind and what viewers are sent matter here, so persistence is stubbed. */
 /* access reads from the server's memory: there is no database here */
 vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
-vi.mock('../server/db/persist.ts', () => ({
-  readTasks: async () => ({ tasks: [], feedback: [] }),
-  saveFrame: () => {},
-  saveFrameNow: async () => {},
-  saveCanvas: () => {},
-  saveTask: () => {},
-  saveFeedback: () => {},
-  saveComment: () => {},
-  readComments: async () => [],
-  hasOpenAgentComments: async () => false,
-  saveActivity: () => {},
-  saveDecision: () => {},
-  saveProposal: () => {},
-  saveFrameVersion: async () => {},
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 /* The tests about what happens around a measure (a frame changed meanwhile, the broadcasts, the
    result's notes, sign-off) lay a frame out with this stand-in instead of Chromium: its content is
    as tall as the tallest px height in its HTML and as wide as the viewport, and nothing overflows.

@@ -1,4 +1,4 @@
-import { activityOf, saveActivity } from './support/activityLog.ts'
+import { activityOf } from './support/persistStandIn.ts'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Canvas, Frame, ServerMessage } from '../shared/types.ts'
 import type { CanvasEvent } from '../server/events.ts'
@@ -11,21 +11,7 @@ import { isCanvasComment } from '../shared/comments.ts'
  * resident agent's kickoff text) runs for real.
  */
 
-vi.mock('../server/db/persist.ts', () => ({
-  readTasks: async () => ({ tasks: [], feedback: [] }),
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveFrameNow: async () => {},
-  saveCanvas: () => {},
-  saveTask: () => {},
-  saveFeedback: () => {},
-  saveComment: () => {},
-  readComments: async () => [],
-  hasOpenAgentComments: async () => false,
-  saveActivity: (...args: Parameters<typeof saveActivity>) => saveActivity(...args),
-  saveDecision: () => {},
-  saveProposal: () => {},
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 vi.mock('../server/distill.ts', () => ({ onDecision: () => {} }))
 
 const actions = await import('../server/actions.ts')
@@ -132,7 +118,7 @@ describe('addCanvasComment', () => {
     expect(c.forAgent).toBe(true)
     expect(c.targetAgent).toBe(AGENT)
     expect(await actions.pendingWorkAgents(CANVAS.id)).toEqual([AGENT])
-    expect(actions.takeAgentCommentsFor(CANVAS.id, AGENT, 'alice').map((x) => x.id)).toEqual([c.id])
+    expect((await actions.takeAgentCommentsFor(CANVAS.id, AGENT, 'alice')).map((x) => x.id)).toEqual([c.id])
   })
 })
 

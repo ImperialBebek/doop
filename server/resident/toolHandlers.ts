@@ -34,7 +34,7 @@ import {
   noteFrameScreenshot,
   unverifyFrame,
 } from '../changeChecks.ts'
-import { savepoint } from '../journal.ts'
+import { keep, savepoint } from '../journal.ts'
 import { createDocument, saveDocument } from '../agentDocuments.ts'
 import { COMPONENT_TOOL_NAMES, componentWriteNotes, libraryFeatureEvent, runComponentTool } from '../componentTools.ts'
 import { canApproveCanvas, canvasesFor } from '../access.ts'
@@ -415,6 +415,7 @@ export async function runResidentTool(
           ? (raw.quality as imageGen.ImageQuality)
           : undefined
         const image = await imageGen.generateImage(runState.payerId, { prompt, aspect, quality })
+        keep()
         const asset = await assets.createAsset(image.buf, {
           canvasId,
           ...(runState.payerId ? { ownerId: runState.payerId } : {}),

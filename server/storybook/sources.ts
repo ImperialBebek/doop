@@ -2,6 +2,7 @@ import { and, desc, eq } from 'drizzle-orm'
 import { nanoid } from 'nanoid'
 import { db } from '../db/index.ts'
 import { storybookSources } from '../db/schema.ts'
+import { keep } from '../journal.ts'
 import type { StorybookRunResult, StorybookSourceComponent, StorybookSourceView } from '../../shared/storybookSource.ts'
 
 /**
@@ -102,6 +103,7 @@ export async function recordRun(
 }
 
 export async function deleteSource(canvasId: string, id: string): Promise<boolean> {
+  keep()
   const deleted = await db
     .delete(storybookSources)
     .where(and(eq(storybookSources.canvasId, canvasId), eq(storybookSources.id, id)))

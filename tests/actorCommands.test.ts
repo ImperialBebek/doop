@@ -8,22 +8,7 @@ import { ActorCommandStore, checkCommandSettings } from '../actors/actorCommandS
 import { ActorDefinitions } from '../actors/actorDefinitions.ts'
 import { actorDatabase, sqliteUnavailable } from './actorSqlite.ts'
 
-vi.mock('../server/db/persist.ts', () => ({
-  saveTask: () => {},
-  saveActivity: () => {},
-  saveCanvas: () => {},
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveFrameNow: async () => {},
-  saveFrameVersion: () => {},
-  deleteFrame: () => {},
-  frameWritePending: () => false,
-  componentWritePending: () => false,
-  saveToken: () => {},
-  deleteToken: () => {},
-  saveComponent: () => {},
-  deleteComponent: () => {},
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 /* the canvas's font library: one family of its own; a hosted family (Inter) needs none */
 const FONTS = vi.hoisted((): CustomFont[] => [
   {

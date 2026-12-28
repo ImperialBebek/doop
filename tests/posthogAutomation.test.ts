@@ -10,6 +10,8 @@ import { connect, disconnect } from '../server/posthog/connection.ts'
 import { evaluatePostHogWatch, insightsBrief, insightsSummary, watchReading } from '../server/posthog/automation.ts'
 import { pageInsights } from '../server/posthog/insights.ts'
 import { createImportedWebpageFrame } from '../server/webpageImport.ts'
+import { tasks as onBoard } from '../server/actions.ts'
+import { transaction } from '../server/journal.ts'
 import { store } from '../server/store.ts'
 import * as persist from '../server/db/persist.ts'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
@@ -209,6 +211,24 @@ describe('the PostHog pull step', () => {
     const run = await runAutomation(automation.id)
     expect(run).toMatchObject({ status: 'failed', failure: 'reconnect', error: 'PostHog is not connected' })
   })
+})
+
+it('goes on with its card on the board when the request that started the run is undone', async () => {
+  const automation = await createAutomation(owner.id, {
+    name: 'Weekly',
+    steps: [{ ...agentStep, canvasId: canvas.id }],
+  })
+  if (typeof automation === 'string') throw new Error(automation)
+  /* the board is in memory already */
+  expect(await onBoard(canvas.id)).toEqual([])
+  const request = transaction(async () => {
+    await runAutomation(automation.id)
+    throw new Error('its commit was refused')
+  })
+  await expect(request).rejects.toThrow('its commit was refused')
+  expect((await latestRun())?.status).toBe('running')
+  const [card] = await db.select().from(tasks)
+  expect(await onBoard(canvas.id)).toMatchObject([{ id: card!.id }])
 })
 
 describe('the PostHog watch trigger', () => {

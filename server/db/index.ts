@@ -6,8 +6,10 @@ import { fileURLToPath } from 'node:url'
 import type { PGlite } from '@electric-sql/pglite'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import type { Pool } from 'pg'
+import { CLIENT_LIMITS, GuardedPool } from './guardedPool.ts'
 import * as schema from './schema.ts'
 import { upgradeLegacyJournal } from './upgradeLegacyJournal.ts'
+import { statementLogger } from './writes/lifecycle.ts'
 
 /**
  * DATABASE_URL set   -> real Postgres (production: Railway/Fly managed PG)
@@ -36,22 +38,27 @@ export function dbPool(): Pool | undefined {
    from anywhere (tests spawn it from a temp working directory) */
 const MIGRATIONS = path.join(path.dirname(fileURLToPath(import.meta.url)), 'migrations')
 
+const OPTIONS = { schema, logger: statementLogger }
+
 export async function initDb(): Promise<void> {
   const url = env.DATABASE_URL
   if (url) {
+    const { default: pg } = await import('pg')
     const { drizzle } = await import('drizzle-orm/node-postgres')
+    const { migrate } = await import('drizzle-orm/node-postgres/migrator')
+    /* on a connection of its own, without the limits below: a migration takes the time it takes */
+    const migrating = drizzle({ connection: { connectionString: url, max: 1 }, schema })
+    await upgradeLegacyJournal(migrating, MIGRATIONS)
+    await migrate(migrating, { migrationsFolder: MIGRATIONS })
+    await migrating.$client.end()
     /* a reconnect storm after a deploy runs hundreds of room joins at once, each a run of
        queries: more connections than pg's default 10 keep them from queueing for one */
-    const postgres = drizzle({ connection: { connectionString: url, max: env.DATABASE_POOL_MAX }, schema })
+    pool = new pg.Pool({ connectionString: url, max: env.DATABASE_POOL_MAX, ...CLIENT_LIMITS })
     /* Postgres restarting or a network cut drops the pool's idle connections, and the pool
        emits each as an 'error': with no listener Node exits on it. The pool has already
        discarded the connection and opens a new one for the next query, so it is only reported. */
-    postgres.$client.on('error', (error) => reportError(error, { where: 'db.pool' }))
-    db = postgres
-    pool = postgres.$client
-    const { migrate } = await import('drizzle-orm/node-postgres/migrator')
-    await upgradeLegacyJournal(db, MIGRATIONS)
-    await migrate(db, { migrationsFolder: MIGRATIONS })
+    pool.on('error', (error) => reportError(error, { where: 'db.pool' }))
+    db = drizzle({ client: new GuardedPool(pool) as unknown as Pool, ...OPTIONS })
   } else {
     const { PGlite } = await import('@electric-sql/pglite')
     const { drizzle } = await import('drizzle-orm/pglite')
@@ -61,7 +68,7 @@ export async function initDb(): Promise<void> {
     await upgradePgliteDir(dir)
     fs.mkdirSync(dir, { recursive: true }) // PGlite's own mkdir isn't recursive
     pgliteClient = new PGlite(dir)
-    const pgliteDb = drizzle(pgliteClient, { schema })
+    const pgliteDb = drizzle(pgliteClient, OPTIONS)
     const { migrate } = await import('drizzle-orm/pglite/migrator')
     db = pgliteDb as unknown as Db
     await upgradeLegacyJournal(db, MIGRATIONS)

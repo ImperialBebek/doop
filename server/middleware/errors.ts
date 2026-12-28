@@ -20,15 +20,21 @@ export const canvasRefusal: express.ErrorRequestHandler = (error, _req, res, nex
   next(error)
 }
 
+const writesOf = (res: express.Response) => res.locals.writes as OpenTransaction | undefined
+
 /** Undo what the request has changed so far (nothing once its response has started). */
 export function undoRequestWrites(res: express.Response) {
-  ;(res.locals.writes as OpenTransaction | undefined)?.rollback()
+  writesOf(res)?.rollback()
 }
 
-/** A handler threw: what the request had changed is undone before anything answers it. */
-export const undoRequest: express.ErrorRequestHandler = (error, _req, res, next) => {
+/** A handler threw: what the request had changed is undone before anything answers it. What it threw
+ *  may be about a change that was not stored either, and that is the answer then. */
+export const undoRequest: express.ErrorRequestHandler = async (error, _req, res, next) => {
   undoRequestWrites(res)
-  next(error)
+  const notStored = await writesOf(res)
+    ?.commit()
+    ?.catch((failure: unknown) => failure)
+  next(notStored ?? error)
 }
 
 /** Undo a failed import before answering 400. Budget, load and storage errors go
@@ -37,15 +43,16 @@ export const importRefusal =
   (fallback: string): express.ErrorRequestHandler =>
   (error, _req, res, next) => {
     if (res.headersSent || error instanceof WorkBudgetError || error instanceof RetryLaterError) return next(error)
-    if (error instanceof NotSaved) return next(error)
     undoRequestWrites(res)
     res.status(400).json({ error: error instanceof Error ? error.message : fallback })
   }
 
 /** A change Postgres did not store (server/notSaved.ts): nothing changed, and the person is told
- *  to try again. No `Retry-After`: with one the browser would send the change again by itself. */
+ *  to try again. With a `Retry-After` the editor first sends a design write again by itself, so only
+ *  a change that may be (`resend`) has one. */
 export const notSaved: express.ErrorRequestHandler = (error, _req, res, next) => {
   if (!(error instanceof NotSaved) || res.headersSent) return next(error)
+  if (error.resend) res.set('Retry-After', '1')
   res.status(503).json({ error: error.message, code: error.code })
 }
 

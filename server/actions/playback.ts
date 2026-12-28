@@ -1,6 +1,7 @@
 import { sharedEnd, sharedStart } from '../../shared/commonEnds.ts'
 import { healPartialHtml } from '../../shared/partialHtml.ts'
-import { afterCommit, inTransaction } from '../journal.ts'
+import { swallow } from '../db/writes/lifecycle.ts'
+import { afterCommit, inTransaction, unattended } from '../journal.ts'
 import { store } from '../store.ts'
 import { htmlLoaded } from '../frameHtml.ts'
 import type { StreamRecord, StreamStore } from '../../shared/streamCommands.ts'
@@ -119,10 +120,16 @@ export function finishReveal(frameId: string) {
   const r = reveals.get(frameId)
   if (!r) return
   dropKey(reveals, frameId)
-  const frame = store.getFrame(frameId)
-  if (!frame) return
-  broadcast(frame.canvasId, { type: 'frame:streaming', frameId, active: false, actor: r.actor })
-  endAutoTask(frame.canvasId, r.actor)
+  const canvasId = store.getFrame(frameId)?.canvasId
+  if (!canvasId) return
+  broadcast(canvasId, { type: 'frame:streaming', frameId, active: false, actor: r.actor })
+  /* part of the write that ends the playback; on a tick, an operation nobody waits for */
+  if (inTransaction()) endAutoTask(canvasId, r.actor)
+  else
+    swallow(
+      unattended(async () => endAutoTask(canvasId, r.actor)),
+      'playback.end',
+    )
 }
 
 let playbackTimer: NodeJS.Timeout | undefined

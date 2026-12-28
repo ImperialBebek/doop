@@ -7,16 +7,7 @@ import type { Frame } from '../shared/types.ts'
 
 /* access reads from the server's memory: there is no database here */
 vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
-vi.mock('../server/db/persist.ts', () => ({
-  readTasks: async () => ({ tasks: [], feedback: [] }),
-  saveCanvas: () => {},
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveFrameNow: async () => {},
-  saveActivity: () => {},
-  saveFrameVersion: () => {},
-  saveComponent: () => {},
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 /** inspect_frame: the rendered frame as data, with the layout faults a reviewer would flag. */
 

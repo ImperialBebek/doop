@@ -16,7 +16,7 @@ import { runnerKey } from '../shared/agentRunner.ts'
 import { referencedUrls } from './website.ts'
 import { isAutomationCard } from '../shared/automations.ts'
 import { markChecksSeen } from './changeChecks.ts'
-import { detached } from './journal.ts'
+import { detached, unattended } from './journal.ts'
 import { DECISION_CAPTURE_OFF } from '../shared/designDecisions.ts'
 import type { Actor, AgentTask } from '../shared/types.ts'
 import { executeGuardedBatch } from './guardedBatch.ts'
@@ -207,24 +207,28 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
      account was disconnected, or before metering tightened — and it must
      fail visibly with a fix, not crash on a key that was never meant to pay. */
   const actor = actions.resolveActor({ name: role.name, kind: 'agent' })
+  /* in one operation: a part claimed alone would stay picked up with no run on it */
+  const claim = async () => ({
+    claimed: await actions.takeResidentFeedbackFor(canvasId, role.name, payer, runnerFilter),
+    comments: await actions.takeAgentCommentsFor(canvasId, role.name, payer, runnerFilter),
+    allCards: await actions.takeQueuedCardsFor(canvasId, role.name, payer, runnerFilter),
+  })
   if (!model.userId && RESIDENT_TASK_LIMIT <= 0) {
     const reason =
       'The Doop Agent needs a connected account — connect your ChatGPT subscription or an OpenAI, OpenRouter, Gemini, DeepSeek, Kimi or Claude API key in Settings, then retry.'
-    for (const f of await actions.takeResidentFeedbackFor(canvasId, role.name, payer, runnerFilter))
-      await actions.failTaskFeedback(canvasId, f.id, reason)
-    for (const c of actions.takeAgentCommentsFor(canvasId, role.name, payer, runnerFilter))
-      actions.failComment(c.id, reason)
-    for (const c of await actions.takeQueuedCardsFor(canvasId, role.name, payer, runnerFilter))
-      await actions.failCard(canvasId, c.id, reason)
+    await unattended(async () => {
+      const work = await claim()
+      for (const f of work.claimed) await actions.failTaskFeedback(canvasId, f.id, reason)
+      for (const c of work.comments) await actions.failComment(c.id, reason)
+      for (const c of work.allCards) await actions.failCard(canvasId, c.id, reason)
+    })
     stalled.add(key)
     return 'no-model'
   }
   /* claim this agent's open work — the UI flips to "picked up" instantly.
      Claiming happens before the try so an agent with nothing to do never
      shows up in presence. */
-  const claimed = await actions.takeResidentFeedbackFor(canvasId, role.name, payer, runnerFilter)
-  const comments = actions.takeAgentCommentsFor(canvasId, role.name, payer, runnerFilter)
-  const allCards = await actions.takeQueuedCardsFor(canvasId, role.name, payer, runnerFilter)
+  const { claimed, comments, allCards } = await unattended(claim)
   if (claimed.length === 0 && comments.length === 0 && allCards.length === 0) {
     /* nothing actually claimable for this payer — do not re-pick them */
     stalled.add(key)
@@ -525,7 +529,7 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
         if (crashed && result.fromDoop) doopReason = result.text
         else if (crashed) crashDetail = result.text
         messages.push({ role: 'assistant', content: [{ type: 'text', text: result.text }] })
-        if (crashed) actions.agentSummary(canvasId, actor, result.text)
+        if (crashed) await actions.agentSummary(canvasId, actor, result.text)
       } else
         for (let turn = 0; turn < maxTurns && Date.now() < deadline; turn++) {
           if (canceled()) return 'ran'
@@ -767,7 +771,7 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
                 .join(' ')
             : CAPPED_SUMMARY)
         console.log(`[resident] summary canvas=${canvasId} ${summary.replace(/\s+/g, ' ').trim().slice(0, 500)}`)
-        actions.agentSummary(canvasId, actor, summary)
+        await actions.agentSummary(canvasId, actor, summary)
         /* the agent's answer in the Agents tab's chat, beside the prompt */
         await actions.recordWorkReply(
           canvasId,

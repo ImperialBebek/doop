@@ -1,21 +1,25 @@
 import { expect, it, vi } from 'vitest'
-import type { Canvas } from '../shared/types.ts'
 
 /* Canvases on demand, in the store itself: a lookup of a canvas that is not in memory throws
    rather than answering "no such canvas", and a canvas with no row still answers none. The
    route side is canvasOnDemand.server.test.ts. */
 
-vi.mock('../server/db/persist.ts', () => ({
-  readCanvas: async (id: string): Promise<Canvas | undefined> => {
-    if (id.startsWith('kept')) return { id, name: 'Kept', createdAt: 1, updatedAt: 1, frames: [] }
-    if (id.startsWith('actor'))
-      return { id, name: 'On an actor', frameStore: 'actor', createdAt: 1, updatedAt: 1, frames: [] }
-    return undefined
-  },
-  canvasWritesPending: () => false,
-  forgetRevisionsFiled: () => {},
+/* the rows of a deleted canvas go when this settles */
+const rowsGone = vi.hoisted(() => ({ settled: Promise.resolve() }))
+vi.mock('../server/db/persist.ts', async () =>
+  (await import('./support/persistStandIn.ts')).persistStandIn({
+    readCanvas: async (id) => {
+      if (id.startsWith('kept')) return { id, name: 'Kept', createdAt: 1, updatedAt: 1, frames: [] }
+      if (id.startsWith('actor'))
+        return { id, name: 'On an actor', frameStore: 'actor', createdAt: 1, updatedAt: 1, frames: [] }
+      return undefined
+    },
+    deleteCanvasRows: (rows) => rows.inSteps(() => rowsGone.settled),
+  }),
+)
+vi.mock('../server/db/index.ts', () => ({
+  db: { transaction: (work: (tx: object) => Promise<void>) => work({}) },
 }))
-vi.mock('../server/db/index.ts', () => ({ db: {} }))
 /* an actor canvas's components and tokens are read from its actor: here, it holds none */
 vi.mock('../server/actorContent.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../server/actorContent.ts')>()),
@@ -24,6 +28,8 @@ vi.mock('../server/actorContent.ts', async (importOriginal) => ({
 
 const { CanvasNotLoadedError, store } = await import('../server/store.ts')
 const { transaction } = await import('../server/journal.ts')
+const { deleteCanvas } = await import('../server/actions/canvases.ts')
+const { AccessNotSaved } = await import('../server/accessReads.ts')
 
 it('throws on a lookup of a canvas nothing opened, and answers none for one with no row', async () => {
   expect(() => store.getCanvas('kept')).toThrow(CanvasNotLoadedError)
@@ -63,6 +69,23 @@ it('does not take in a canvas deleted while an open was reading it', async () =>
   transaction(() => store.deleteCanvas('kept-deleted'))
   expect(await opening).toBeUndefined()
   expect(store.getCanvas('kept-deleted')).toBeUndefined()
+})
+
+it('answers none for a canvas while its rows are being deleted, and has it back when they are not', async () => {
+  const canvas = await store.open('kept-for-now')
+  let refuse!: (error: Error) => void
+  rowsGone.settled = new Promise((_, reject) => (refuse = reject))
+  const refused = deleteCanvas('kept-for-now')
+  expect(store.getCanvas('kept-for-now')).toBeUndefined()
+  /* its rows are still there to be read */
+  expect(await store.open('kept-for-now')).toBeUndefined()
+  refuse(new Error('Postgres is away'))
+  await expect(refused).rejects.toThrow(AccessNotSaved)
+  expect(store.getCanvas('kept-for-now')).toBe(canvas)
+
+  rowsGone.settled = Promise.resolve()
+  expect(await deleteCanvas('kept-for-now')).toBe(true)
+  expect(store.getCanvas('kept-for-now')).toBeUndefined()
 })
 
 it('asks again on the next open for a library it could not read', async () => {

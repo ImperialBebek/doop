@@ -9,20 +9,7 @@ const mocks = vi.hoisted(() => ({
   mailable: vi.fn(async (ids: string[]) => ids.map((id) => ({ id, name: id, email: `${id}@example.com` }))),
   workspaceMembers: vi.fn((_id: string): string[] => []),
 }))
-vi.mock('../server/db/persist.ts', () => ({
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveFrameNow: async () => {},
-  saveCanvas: () => {},
-  saveTask: () => {},
-  saveFeedback: () => {},
-  saveComment: () => {},
-  readComments: async () => [],
-  hasOpenAgentComments: async () => false,
-  saveActivity: () => {},
-  saveDecision: () => {},
-  saveProposal: () => {},
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 vi.mock('../server/resident.ts', () => ({ onFeedback: () => {} }))
 vi.mock('../server/mailer.ts', () => ({ mailerConfigured: true, sendMail: mocks.sendMail }))
 vi.mock('../server/notificationPrefs.ts', () => ({ mailableForComments: mocks.mailable }))

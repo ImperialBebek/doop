@@ -191,6 +191,8 @@ it('keeps an idle canvas while a write of it waits or its feeder works, and clos
   const { id, first, second } = await canvasOnActor()
   await store.load(id)
   await oneSocket(id)
+  /* its preview, found on this first read: a canvas stays while a commit on it is on its way */
+  await persist.settleWrites(() => undefined)
 
   const waiting = vi.spyOn(persist, 'frameWritePending').mockReturnValue(true)
   vi.spyOn(persist, 'retryFrameWrite').mockImplementation(() => {})

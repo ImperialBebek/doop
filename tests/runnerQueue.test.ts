@@ -2,20 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 /* The queue mirrors into Postgres and broadcasts; this test only cares about
    which work a run claims. */
-vi.mock('../server/db/persist.ts', () => ({
-  readTasks: async () => ({ tasks: [], feedback: [] }),
-  saveTask: () => {},
-  saveFeedback: () => {},
-  saveComment: () => {},
-  readComments: async () => [],
-  hasOpenAgentComments: async () => false,
-  saveActivity: () => {},
-  saveDecision: () => {},
-  saveProposal: () => {},
-  saveCanvas: () => {},
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 const actions = await import('../server/actions.ts')
 const { store } = await import('../server/store.ts')
@@ -139,7 +126,7 @@ describe('feedback and comments', () => {
       payer: 'alice',
       key: actions.workKey('alice', undefined),
     })
-    expect(actions.takeAgentCommentsFor(canvasId, DOOP, 'alice', 'claude-local|opus|')).toEqual([])
-    expect(actions.takeAgentCommentsFor(canvasId, DOOP, 'alice', '')).toHaveLength(1)
+    expect(await actions.takeAgentCommentsFor(canvasId, DOOP, 'alice', 'claude-local|opus|')).toEqual([])
+    expect(await actions.takeAgentCommentsFor(canvasId, DOOP, 'alice', '')).toHaveLength(1)
   })
 })

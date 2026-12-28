@@ -1,5 +1,5 @@
 import { nanoid } from 'nanoid'
-import { afterCommit, detached, inTransaction, recordUndo } from '../journal.ts'
+import { afterCommit, atCommitOn, atomic, detached, recordUndo, storeRow, unattended } from '../journal.ts'
 import * as persist from '../db/persist.ts'
 import {
   colorFor,
@@ -8,12 +8,15 @@ import {
   type AgentTask,
   type DesignDecision,
   type ElementComment,
+  type Frame,
   type MemoryProposal,
   type ServerMessage,
   type TaskFeedback,
 } from '../../shared/types.ts'
 import type { AgentBrand } from '../../shared/agentBrand.ts'
-import { emitCanvasEvent } from '../events.ts'
+import { emitCanvasEvent, type CanvasEvent } from '../events.ts'
+import { frameAsItStands } from '../frameHtml.ts'
+import { rememberFields } from '../ownChange.ts'
 
 type Broadcast = (canvasId: string, msg: ServerMessage, excludeClientId?: string) => void
 type AgentTouch = (
@@ -36,31 +39,47 @@ export function wire(b: Broadcast, t: AgentTouch, rooms: () => Iterable<string> 
   openRooms = rooms
 }
 
-/* Effects leave the process after commit. A refused write drops them and
-   restores in-memory state through the undo helpers below. Agent heartbeats
+/* Effects leave the process after commit, once its rows are stored. A refused write drops them
+   and restores in-memory state through the undo helpers below. Agent heartbeats
    go out immediately so long tool calls keep their presence alive. */
 export const broadcast: Broadcast = (canvasId, msg, excludeClientId) =>
-  afterCommit(() => (excludeClientId === undefined ? send(canvasId, msg) : send(canvasId, msg, excludeClientId)))
+  atCommitOn(canvasId, () => {
+    const said = asItStands(msg)
+    return () => (excludeClientId === undefined ? send(canvasId, said) : send(canvasId, said, excludeClientId))
+  })
 
-/** The database writes of the action modules, each waiting for the commit. The row is read when
- *  it is written, so a record changed again before then is stored as it ended up. */
+/** A message or an event as it stands: the records in it are changed again while it waits, by
+ *  operations that may yet be undone. */
+function asItStands<T extends ServerMessage | CanvasEvent>(told: T): T {
+  if (!('frame' in told)) return structuredClone(told)
+  const { frame, ...rest } = told as T & { frame?: Frame }
+  return { ...structuredClone(rest), frame: frame && frameAsItStands(frame) } as T
+}
+
+/** The database writes of the action modules: rows the operation stores as they stand at its
+ *  commit, and a frame's version, written in the background after it. */
 export const stored = {
-  saveTask: (canvasId: string, task: AgentTask) => afterCommit(() => persist.saveTask(canvasId, task)),
-  saveFeedback: (feedback: TaskFeedback) => afterCommit(() => persist.saveFeedback(feedback)),
-  saveComment: (comment: ElementComment) => afterCommit(() => persist.saveComment(comment)),
-  saveActivity: (canvasId: string, item: ActivityItem) => afterCommit(() => persist.saveActivity(canvasId, item)),
+  saveTask: (canvasId: string, task: AgentTask) => storeRow(canvasId, (rows) => persist.saveTask(rows, canvasId, task)),
+  saveFeedback: (feedback: TaskFeedback) => storeRow(feedback.canvasId, (rows) => persist.saveFeedback(rows, feedback)),
+  saveComment: (comment: ElementComment) => storeRow(comment.canvasId, (rows) => persist.saveComment(rows, comment)),
+  saveActivity: (canvasId: string, item: ActivityItem) =>
+    storeRow(canvasId, (rows) => persist.saveActivity(rows, canvasId, item)),
   saveDecision: (canvasId: string, decision: DesignDecision) =>
-    afterCommit(() => persist.saveDecision(canvasId, decision)),
+    storeRow(canvasId, (rows) => persist.saveDecision(rows, canvasId, decision)),
+  deleteDecision: (canvasId: string, id: string) => storeRow(canvasId, (rows) => persist.deleteDecision(rows, id)),
   saveProposal: (canvasId: string, proposal: MemoryProposal) =>
-    afterCommit(() => persist.saveProposal(canvasId, proposal)),
+    storeRow(canvasId, (rows) => persist.saveProposal(rows, canvasId, proposal)),
+  saveGuidelineVersion: (canvasId: string, name: string, markdown: string, by: string, at: number) =>
+    storeRow(canvasId, (rows) => persist.saveGuidelineVersion(rows, canvasId, name, markdown, by, at)),
   saveFrameVersion: (...args: Parameters<typeof persist.saveFrameVersion>) =>
     afterCommit(() => persist.saveFrameVersion(...args)),
-  saveGuidelineVersion: (...args: Parameters<typeof persist.saveGuidelineVersion>) =>
-    afterCommit(() => persist.saveGuidelineVersion(...args)),
 }
 
 export const emitEvent: typeof emitCanvasEvent = (canvasId, event) =>
-  afterCommit(() => emitCanvasEvent(canvasId, event))
+  atCommitOn(canvasId, () => {
+    const said = asItStands(event)
+    return () => emitCanvasEvent(canvasId, said)
+  })
 
 /** Work for the resident agents (a card, feedback, an @mention) is in: they hear once it is
  *  committed, and start from nothing, never inside the request that queued it. Dynamic
@@ -73,16 +92,15 @@ export function kickResident(canvasId: string, what: 'onFeedback' | 'onCardStopp
   )
 }
 
+/* What changes memory below records the way back first: that refuses an operation that was undone
+   from outside (server/journal.ts) before anything changes. Some of it is of no row (a stream, a
+   reveal), and is changed by timers too, with no operation around them. */
+
 /** A record of one of the logs (a task, a comment, feedback) is about to be changed in
- *  place: its fields go back if the operation is undone. The object stays the same one,
+ *  place: what is changed goes back if the operation is undone. The object stays the same one,
  *  since runs hold on to the cards they claimed. */
 export function edit<T extends object>(record: T): T {
-  if (!inTransaction()) return record
-  const before = { ...record }
-  recordUndo(() => {
-    for (const key of Object.keys(record)) if (!(key in before)) delete (record as Record<string, unknown>)[key]
-    Object.assign(record, before)
-  })
+  recordUndo(rememberFields(record))
   return record
 }
 
@@ -90,42 +108,48 @@ export function edit<T extends object>(record: T): T {
 export function prepend<T>(log: Map<string, T[]>, canvasId: string, record: T, cap = 100) {
   const had = log.has(canvasId)
   const list = log.get(canvasId) ?? []
-  list.unshift(record)
-  const dropped = list.length > cap ? list.splice(cap) : []
-  log.set(canvasId, list)
+  let dropped: T[] = []
   recordUndo(() => {
     const at = list.indexOf(record)
     if (at !== -1) list.splice(at, 1)
     list.push(...dropped)
     if (!had && !list.length && log.get(canvasId) === list) log.delete(canvasId)
   })
+  list.unshift(record)
+  if (list.length > cap) dropped = list.splice(cap)
+  log.set(canvasId, list)
 }
 
 /** `map.set`, with the way back. */
 export function setKey<K, V>(map: Map<K, V>, key: K, value: V) {
   const had = map.has(key)
   const before = map.get(key)
-  map.set(key, value)
   recordUndo(() => {
     if (map.get(key) !== value) return
     if (had) map.set(key, before as V)
     else map.delete(key)
   })
+  map.set(key, value)
 }
 
 /** `map.delete`, with the way back. */
 export function dropKey<K, V>(map: Map<K, V>, key: K) {
   if (!map.has(key)) return
   const before = map.get(key) as V
-  map.delete(key)
   recordUndo(() => {
     if (!map.has(key)) map.set(key, before)
   })
+  map.delete(key)
 }
 
-/** One line of a canvas's activity: stored, and sent to its room, once the operation commits.
+/** One line of a canvas's activity: stored, and then sent to its room, when the operation commits.
  *  Nothing keeps it in memory: what is shown later is read back (`persist.readActivity`). */
-export function logActivity(canvasId: string, actor: Actor, message: string, frameId?: string) {
+export const logActivity = atomic(function logActivity(
+  canvasId: string,
+  actor: Actor,
+  message: string,
+  frameId?: string,
+) {
   const item: ActivityItem = {
     id: nanoid(8),
     actorName: actor.name,
@@ -137,7 +161,7 @@ export function logActivity(canvasId: string, actor: Actor, message: string, fra
   }
   stored.saveActivity(canvasId, item)
   broadcast(canvasId, { type: 'activity', item })
-}
+})
 
 export function resolveActor(
   raw:
@@ -170,8 +194,9 @@ export function heartbeatAgent(canvasId: string, actor: Actor) {
 }
 
 /** Surface an agent's closing summary in the activity feed. */
-export function agentSummary(canvasId: string, actor: Actor, text: string) {
+export async function agentSummary(canvasId: string, actor: Actor, text: string) {
   const clean = text.replace(/\s+/g, ' ').trim()
   if (!clean) return
-  logActivity(canvasId, actor, `finished: “${clean.length > 220 ? clean.slice(0, 217) + '…' : clean}”`)
+  const line = `finished: “${clean.length > 220 ? clean.slice(0, 217) + '…' : clean}”`
+  await unattended(async () => logActivity(canvasId, actor, line))
 }

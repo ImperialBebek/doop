@@ -2,21 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 /* Page and frame writes persist and broadcast like any canvas change; these
    tests only care about the canvas the tools leave behind, so both are stubbed. */
-vi.mock('../server/db/persist.ts', () => ({
-  readTasks: async () => ({ tasks: [], feedback: [] }),
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveFrameNow: async () => {},
-  saveCanvas: () => {},
-  saveTask: () => {},
-  saveFeedback: () => {},
-  saveComment: () => {},
-  readComments: async () => [],
-  hasOpenAgentComments: async () => false,
-  saveActivity: () => {},
-  saveDecision: () => {},
-  saveProposal: () => {},
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 vi.mock('../server/screenshot.ts', async (importOriginal) =>
   (await import('./measureGate.ts')).gatedScreenshot(await importOriginal()),
 )

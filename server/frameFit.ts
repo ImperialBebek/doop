@@ -324,7 +324,7 @@ export async function updateFrameMetaWithFit(
  *  frame is fitted. A fit that cannot be made leaves the write as it is and
  *  says why. */
 export async function fitWrittenFrame(frame: Frame, fit: FitAxes, actor: Actor): Promise<FittedFrame> {
-  checkpoint()
+  await checkpoint()
   const canvas = store.getCanvas(frame.canvasId)
   const fitted = canvas
     ? await updateFrameMetaWithFit(canvas, frame.id, {}, fit, actor)

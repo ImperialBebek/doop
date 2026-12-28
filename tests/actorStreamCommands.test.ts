@@ -13,27 +13,9 @@ import { ActorDefinitions } from '../actors/actorDefinitions.ts'
 import { ActorStreamStore } from '../actors/actorStreamStore.ts'
 import { ActorTokenStore } from '../actors/actorTokenStore.ts'
 import { actorDatabase, sqliteUnavailable } from './actorSqlite.ts'
+import { filedVersions } from './support/persistStandIn.ts'
 
-/* the recorded versions design history would read (persist.getFrameVersion), by id */
-const VERSIONS = vi.hoisted(() => new Map<string, { html: string; width: number; height: number; savedBy: string }>())
-
-vi.mock('../server/db/persist.ts', () => ({
-  getFrameVersion: async (_frameId: string, versionId: string) => VERSIONS.get(versionId),
-  saveTask: () => {},
-  saveActivity: () => {},
-  saveCanvas: () => {},
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveFrameNow: async () => {},
-  saveFrameVersion: () => {},
-  deleteFrame: () => {},
-  frameWritePending: () => false,
-  componentWritePending: () => false,
-  saveToken: () => {},
-  deleteToken: () => {},
-  saveComponent: () => {},
-  deleteComponent: () => {},
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 /* the canvas's font library: one family of its own */
 const FONTS = vi.hoisted((): CustomFont[] => [
   {
@@ -635,7 +617,15 @@ describe.skipIf(!!sqliteUnavailable)('a stream command run by the server and as 
         width: 800,
         height: 600,
       }
-      VERSIONS.set('stream-v1', { ...version, savedBy: 'Ada' })
+      filedVersions.push({
+        ...version,
+        id: 'stream-v1',
+        frameId: id,
+        canvasId: canvas.id,
+        savedBy: 'Ada',
+        savedAt: 1,
+        htmlBytes: version.html.length,
+      })
       const actor = await atOneMoment(async () => {
         const outcome = inActor(
           (actorStore) =>

@@ -8,6 +8,7 @@ import { placeCanvas as placeOnActor } from './actorFrames.ts'
 import type { LoadedContent } from './canvasContent.ts'
 import type { Db } from './db/index.ts'
 import type { FrameWriter } from './db/writes/frameQueue.ts'
+import type { RowBatch } from './db/writes/rowBatch.ts'
 import type { StoredCopies } from './frameCopies.ts'
 import { postgresBackend } from './postgresBackend.ts'
 
@@ -75,12 +76,13 @@ export interface CanvasBackend {
    *  earlier one. */
   versionAtRest(version: FrameVersion, map?: FrameMap, standing?: boolean): Promise<string>
 
-  /** Memory's change of a component or token is committed: store it, if that did not. `historyWhole`:
-   *  the definition's history holds every revision stored (server/db/writes/componentRows.ts). */
+  /** Memory's change of a component is committed: store it, if that did not. `historyWhole`: the
+   *  definition's history holds every revision stored (server/db/writes/componentRows.ts). */
   saveComponent(canvasId: string, def: ComponentDef, historyWhole: boolean): void
   deleteComponent(canvasId: string, id: string): void
-  saveToken(canvasId: string, token: DesignToken): void
-  deleteToken(canvasId: string, name: string): void
+  /** Add the token's row to what the operation that changed it stores, where it has one. */
+  saveToken(rows: RowBatch, canvasId: string, token: DesignToken): void
+  deleteToken(rows: RowBatch, canvasId: string, name: string): void
 
   /** The canvas's pages, owner or workspace may have changed: whatever works from them is told. */
   noteSettings(canvas: Canvas): void

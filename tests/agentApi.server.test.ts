@@ -158,6 +158,30 @@ describe('the agent API', () => {
     expect(await (await api(`/frames/${frameId}/html`)).text()).toContain('Third')
   })
 
+  it('says that a write was not saved in the shape of its other errors', async () => {
+    await server.sql(
+      `CREATE FUNCTION refuse_api_row() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION USING ERRCODE = TG_ARGV[0]; END'`,
+    )
+    for (const [name, sqlState, status, code] of [
+      ['unlucky', '40001', 503, 'busy'],
+      ['unstorable', '22003', 422, 'refused'],
+    ] as const) {
+      await server.sql(
+        `CREATE TRIGGER refuse_${name} BEFORE INSERT ON activity FOR EACH ROW WHEN (NEW.message LIKE '%${name} API frame%') EXECUTE FUNCTION refuse_api_row('${sqlState}')`,
+      )
+      const refused = await api(`/canvases/${canvasId}/frames?name=${name}%20API%20frame`, {
+        method: 'POST',
+        body: '<main>Hello</main>',
+      })
+      expect(refused.status).toBe(status)
+      expect(refused.headers.get('retry-after')).toBe(status === 503 ? '1' : null)
+      expect(await refused.json()).toEqual({
+        error: { code, message: expect.stringMatching(/couldn't save|refused/i) },
+      })
+    }
+    await server.sql('DROP FUNCTION refuse_api_row CASCADE')
+  })
+
   it('says what could not be done with components, and serves the rendered form', async () => {
     const written = await api(`/frames/${frameId}/html`, {
       method: 'PUT',

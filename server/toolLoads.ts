@@ -5,9 +5,10 @@ import type { PageScope } from './canvasLifecycle.ts'
 import { loadOutlines } from './frameOutlines.ts'
 import { settleForRead } from './propagation.ts'
 import { store } from './store.ts'
-import { detached } from './journal.ts'
+import { detached, restOn } from './journal.ts'
 import { runOperation } from './workBudget.ts'
 import { WriteRefusedError } from './writeRefusal.ts'
+import { NotSaved } from './notSaved.ts'
 import { RetryLaterError } from './retryLater.ts'
 
 /** The canvases a tool call names: `canvas_id`, and the canvases of
@@ -56,8 +57,15 @@ const LISTS = new Set(['get_canvas', 'get_component', 'list_components'])
 
 /** Load the canvases a tool call names and hold them while `run` works, so
  *  tools keep reading the store synchronously and a slow one (an import
- *  waiting on another service) keeps its canvas (store.load, store.hold). */
-export async function withArgsCanvases<T>(args: unknown, run: () => T | Promise<T>, tool = ''): Promise<T> {
+ *  waiting on another service) keeps its canvas (store.load, store.hold).
+ *  One that only `reads` them answers without waiting for what is on its way
+ *  to Postgres. */
+export async function withArgsCanvases<T>(
+  args: unknown,
+  run: () => T | Promise<T>,
+  tool = '',
+  reads = false,
+): Promise<T> {
   const named = argsCanvases(args)
   /* a frame whose canvas left memory (or no such frame): found by its row, which opens its canvas */
   for (const frameId of named.unplaced) {
@@ -89,6 +97,10 @@ export async function withArgsCanvases<T>(args: unknown, run: () => T | Promise<
     }),
   )
   const releases = canvasIds.map((id) => store.hold(id, scopeOn(id)))
+  const work = () => {
+    if (!reads) for (const id of canvasIds) restOn(id)
+    return run()
+  }
   try {
     /* a check right after a component change sees it, not the frame as it was queued */
     await settleForRead(tool, canvasIds)
@@ -96,7 +108,7 @@ export async function withArgsCanvases<T>(args: unknown, run: () => T | Promise<
        write boundary of its own (server/journal.ts), committed when the tool returns.
        Detached from the HTTP request that carries it, so the calls of one batch never
        share a boundary and none waits on the response to be sent */
-    return await detached(() => runOperation(`mcp ${tool || 'tool'}`, canvasIds[0], run))
+    return await detached(() => runOperation(`mcp ${tool || 'tool'}`, canvasIds[0], work))
   } finally {
     for (const release of releases) release()
   }
@@ -112,9 +124,12 @@ export function loadToolTargets(server: McpServer): void {
   server.registerTool = ((name: string, config: Parameters<Register>[1], callback: Callback) =>
     register(name, config, (async (...params: unknown[]) => {
       const forward = () => (callback as (...forwarded: unknown[]) => unknown)(...params)
+      const reads = (config as { annotations?: { readOnlyHint?: boolean } }).annotations?.readOnlyHint
       try {
-        return await (params.length > 1 ? withArgsCanvases(params[0], forward, name) : forward())
+        return await (params.length > 1 ? withArgsCanvases(params[0], forward, name, reads) : forward())
       } catch (error) {
+        /* what was not saved says so in the words a person gets */
+        if (error instanceof NotSaved) throw error
         /* A load or a save could not catch up, or the operation undid a refused write. Tell the agent why. */
         if (error instanceof WriteRefusedError || error instanceof RetryLaterError)
           return { content: [{ type: 'text' as const, text: `Error: ${error.message}` }], isError: true }

@@ -14,13 +14,22 @@ interface Seen {
   frames: { id: string; name: string; html: string }[]
   components: { name: string; rev: number }[]
   pages: { name: string }[]
+  tokens: { name: string; value: string }[]
+  guidelines: { name: string; markdown: string }[]
+  comments: string[]
   activity: string[]
+}
+
+interface Doomed {
+  id: string
+  pages: { id: string }[]
 }
 
 let server: Server
 let owner: Client
 let key: string
 let canvasId: string
+let pageId: string
 
 const doc = (body: string) => `<!doctype html><html><head></head><body>${body}</body></html>`
 
@@ -52,7 +61,8 @@ function joined(): Promise<Joined> {
       const message = JSON.parse(String(data)) as {
         type: string
         clientId?: string
-        canvas?: { pages?: { name: string }[]; components?: { name: string; rev: number }[] }
+        canvas?: Partial<Pick<Seen, 'pages' | 'components' | 'tokens' | 'guidelines'>>
+        comments?: { text: string }[]
         activity?: { message: string }[]
       }
       if (message.type !== 'init') return void messages.push(message)
@@ -66,6 +76,9 @@ function joined(): Promise<Joined> {
               frames: canvas.frames.map(({ id, name, html }) => ({ id, name, html })),
               components: (message.canvas?.components ?? []).map(({ name, rev }) => ({ name, rev })),
               pages: (message.canvas?.pages ?? []).map(({ name }) => ({ name })),
+              tokens: (message.canvas?.tokens ?? []).map(({ name, value }) => ({ name, value })),
+              guidelines: (message.canvas?.guidelines ?? []).map(({ name, markdown }) => ({ name, markdown })),
+              comments: (message.comments ?? []).map((comment) => comment.text).sort(),
               /* lines of one millisecond come back from the database in either order */
               activity: (message.activity ?? []).map((item) => item.message).sort(),
             },
@@ -89,7 +102,7 @@ const seenNow = async () => {
 const writes = (messages: { type: string }[]) =>
   messages
     .map((message) => message.type)
-    .filter((type) => /^(frame:|component|canvas:pages|activity|task|library)/.test(type))
+    .filter((type) => /^(frame:|component|canvas:pages|activity|task|library|token|guideline|comment)/.test(type))
 
 /** Resolves once `watching` has heard everything the room had to say before this call. A
    second socket sends a cursor, and the room relays it to `watching` after anything it sent
@@ -127,6 +140,11 @@ async function stored() {
     versions: await rows('frame_versions', 'canvas_id'),
     components: await rows('components', 'canvas_id'),
     revisions: await rows('component_revisions', 'canvas_id'),
+    tokens: await rows('design_tokens', 'canvas_id'),
+    guidelines: await rows('guidelines', 'canvas_id'),
+    guidelineVersions: await rows('guideline_versions', 'canvas_id'),
+    comments: await rows('comments', 'canvas_id'),
+    tasks: await rows('tasks', 'canvas_id'),
     activity: await rows('activity', 'canvas_id'),
   }
   /* the canvas and its first page are there: an empty read would compare equal to anything */
@@ -162,7 +180,12 @@ beforeAll(async () => {
   server = await startServer({ DOOP_WORK_BUDGET_PARSE_MB: '1' })
   owner = await new Client(server).signUp('owner@boundary.test', 'Owner')
   key = ((await (await owner.post('/api/agent-keys', { name: 'agent' })).json()) as { secret: string }).secret
-  canvasId = ((await (await owner.post('/api/canvases', { name: 'Boundary' })).json()) as { id: string }).id
+  const canvas = (await (await owner.post('/api/canvases', { name: 'Boundary' })).json()) as {
+    id: string
+    pages: { id: string }[]
+  }
+  canvasId = canvas.id
+  pageId = canvas.pages[0]!.id
   const frame = await owner.post(`/api/canvases/${canvasId}/frames`, { name: 'Page', html: doc('<p>Hello</p>') })
   expect(frame.status).toBe(200)
 }, 70_000)
@@ -320,4 +343,207 @@ describe('a canvas write that rejects', () => {
     expect(await seenNow()).toEqual(before)
     expect(await stored()).toEqual(rows)
   }, 60_000)
+})
+
+describe('a change Postgres does not take', () => {
+  /* one row of several is refused, the line of activity: none of the others may land without it */
+  beforeAll(async () => {
+    await server.sql(
+      `CREATE FUNCTION refuse_row() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''refused''; END'`,
+    )
+    await server.sql(
+      `CREATE TRIGGER refuse_row BEFORE INSERT ON activity FOR EACH ROW WHEN (NEW.message LIKE '%unstorable%') EXECUTE FUNCTION refuse_row()`,
+    )
+  })
+  afterAll(() => server.sql('DROP FUNCTION refuse_row CASCADE'))
+
+  /** `ask` for a change: afterwards all is as it was, for whoever looks, in the database and in the room. */
+  async function changesNothing(ask: () => Promise<void>) {
+    const before = await seenNow()
+    const rows = await stored()
+    const watching = await joined()
+    await ask()
+    await caughtUp(watching)
+    expect(writes(watching.messages)).toEqual([])
+    watching.close()
+    expect(await seenNow()).toEqual(before)
+    expect(await stored()).toEqual(rows)
+  }
+
+  const requests: [what: string, ask: () => Promise<Response>][] = [
+    ['a comment', () => owner.post(`/api/canvases/${canvasId}/comments`, { pageId, x: 1, y: 2, text: 'unstorable' })],
+    [
+      'a new frame',
+      () => owner.post(`/api/canvases/${canvasId}/frames`, { name: 'unstorable', html: doc('<p>New</p>') }),
+    ],
+    [
+      'a renamed frame',
+      async () => owner.patch(`/api/frames/${(await seenNow()).frames[0]!.id}`, { name: 'unstorable' }),
+    ],
+    [
+      'a token',
+      () => owner.post(`/api/canvases/${canvasId}/tokens`, { name: '--unstorable', type: 'color', value: '#111111' }),
+    ],
+    [
+      'a style guide',
+      () => owner.put(`/api/canvases/${canvasId}/guidelines/voice`, { title: 'unstorable', markdown: 'Be brief' }),
+    ],
+  ]
+
+  it.each(requests)('%s over REST: answered 503, to be sent again, and nothing has changed', async (_what, ask) => {
+    await changesNothing(async () => {
+      const refused = await ask()
+      expect(refused.status).toBe(503)
+      expect(refused.headers.get('retry-after')).toBe('1')
+      expect(await refused.json()).toEqual({ error: "Couldn't save that change. Try again.", code: 'not_saved' })
+    })
+  })
+
+  it('a tool call over MCP: the tool says so, and nothing has changed', async () => {
+    await changesNothing(async () => {
+      const refused = await mcpCall('create_frame', {
+        canvas_id: canvasId,
+        name: 'unstorable',
+        html: doc('<p>New</p>'),
+        agent_name: 'Tester',
+      })
+      expect(refused.isError).toBe(true)
+      expect(refused.text).toBe("Couldn't save that change. Try again.")
+    })
+  })
+
+  it('a component brought up to date with its source: answered 503, and it stays as it was', async () => {
+    const source = ((await (await owner.post('/api/canvases', { name: 'Source' })).json()) as { id: string }).id
+    const button = (look: string) => ({ name: 'Held', html: `<button class="b">${look}</button>` })
+    const made = await owner.post(`/api/canvases/${source}/components`, button('First look'))
+    const { id } = ((await made.json()) as { component: { id: string } }).component
+    const imported = { sourceCanvasId: source, component: id }
+    expect((await owner.post(`/api/canvases/${canvasId}/components/import`, imported)).status).toBe(200)
+    expect((await owner.patch(`/api/canvases/${source}/components/${id}`, button('Second look'))).status).toBe(200)
+    await server.sql(
+      `CREATE TRIGGER refuse_held BEFORE INSERT ON activity FOR EACH ROW WHEN (NEW.message LIKE '%Held%') EXECUTE FUNCTION refuse_row()`,
+    )
+    for (const ask of [
+      () => owner.post(`/api/canvases/${canvasId}/components/${id}/sync`, {}),
+      () => owner.post(`/api/canvases/${canvasId}/components/import`, imported),
+    ])
+      await changesNothing(async () => {
+        const refused = await ask()
+        expect(await refused.json()).toMatchObject({ code: 'not_saved' })
+        expect(refused.status).toBe(503)
+      })
+  })
+
+  it('leaves the canvas open for the next change', async () => {
+    const made = await owner.post(`/api/canvases/${canvasId}/comments`, { pageId, x: 1, y: 2, text: 'storable' })
+    expect(made.status).toBe(200)
+    expect((await seenNow()).comments).toContain('storable')
+  })
+})
+
+describe('text that Postgres cannot hold', () => {
+  it('is stored without it, wherever it comes in', async () => {
+    const [bad, held] = ['caf\0é', 'café']
+    const at = `/api/canvases/${canvasId}`
+    for (const answer of [
+      await owner.post(`${at}/comments`, { pageId, x: 1, y: 2, text: bad }),
+      await owner.put(`${at}/guidelines/tone`, { title: bad, markdown: bad }),
+      await owner.patch(at, { name: bad }),
+    ])
+      expect(answer.status).toBe(200)
+    const status = await mcpCall('set_status', { canvas_id: canvasId, agent_name: 'Tester', status: bad })
+    expect(status.isError).toBe(false)
+    const { canvas, comments, guidelines, tasks } = await stored()
+    expect(canvas).toMatchObject([{ name: held }])
+    expect(comments.map(({ text }) => text)).toContain(held)
+    expect(guidelines).toContainEqual(expect.objectContaining({ name: 'tone', title: held, markdown: held }))
+    expect(tasks.map(({ status }) => status)).toContain(held)
+  })
+})
+
+describe('a canvas deleted while it is worked on', () => {
+  it('stays deleted, with nothing left of it', async () => {
+    const made = (await (await owner.post('/api/canvases', { name: 'Doomed' })).json()) as Doomed
+    const at = `/api/canvases/${made.id}`
+    const frame = (await (
+      await owner.post(`${at}/frames`, { name: 'Page', html: doc('<p>Hello</p>') })
+    ).json()) as Doomed
+    const pageId = made.pages[0]!.id
+    const work = [
+      (n: number) => owner.patch(at, { name: `Doomed ${n}` }),
+      (n: number) => owner.patch(`/api/frames/${frame.id}`, { html: doc(`<p>Hello ${n}</p>`) }),
+      (n: number) => owner.post(`${at}/comments`, { pageId, x: 1, y: 2, text: `note ${n}` }),
+      () => owner.get(at),
+    ]
+    let over = false
+    const statuses = work.map((): number[] => [])
+    const working = work.map(async (ask, which) => {
+      for (let n = 0; !over; n++) statuses[which]!.push((await ask(n)).status)
+    })
+    const eachAnswered = (times: number) => statuses.every((answers) => answers.length >= times)
+    await until(() => eachAnswered(2), { what: 'work on the canvas' })
+    expect((await owner.delete(at)).status).toBe(200)
+    const before = Math.max(...statuses.map((answers) => answers.length))
+    await until(() => eachAnswered(before + 3), { what: 'more work on it afterwards' })
+    over = true
+    await Promise.all(working)
+    expect(statuses.map((answers) => [answers[0], answers.at(-1)])).toEqual(work.map(() => [200, 404]))
+    expect((await owner.get(at)).status).toBe(404)
+
+    await server.settleWrites()
+    const tables = await server.sql(
+      `SELECT table_name FROM information_schema.columns WHERE column_name = 'canvas_id' AND table_schema = 'public'`,
+    )
+    expect(tables.length).toBeGreaterThan(10)
+    for (const { table_name: table } of tables)
+      expect([table, await server.sql(`SELECT 1 FROM ${String(table)} WHERE canvas_id = '${made.id}'`)]).toEqual([
+        table,
+        [],
+      ])
+    expect(await server.sql(`SELECT 1 FROM canvases WHERE id = '${made.id}'`)).toEqual([])
+  }, 60_000)
+})
+
+describe('a change that was answered', () => {
+  it('is in the database by then: a server killed right after has it at its next start', async () => {
+    expect(
+      (await owner.post(`/api/canvases/${canvasId}/comments`, { pageId, x: 1, y: 2, text: 'last words' })).status,
+    ).toBe(200)
+    const guide = { title: 'Voice', markdown: 'Be brief' }
+    expect((await owner.put(`/api/canvases/${canvasId}/guidelines/voice`, guide)).status).toBe(200)
+    const ink = { name: '--ink', type: 'color', value: '#123456' }
+    expect((await mcpCall('create_tokens', { canvas_id: canvasId, tokens: [ink], agent_name: 'Tester' })).isError).toBe(
+      false,
+    )
+    const { comments, guidelines, tokens, activity } = await seenNow()
+    expect(comments).toContain('last words')
+    expect(guidelines).toContainEqual({ name: 'voice', markdown: 'Be brief' })
+    expect(tokens).toContainEqual({ name: '--ink', value: '#123456' })
+    const { dataDir } = server
+    await server.kill()
+    server = await startServer({ DOOP_WORK_BUDGET_PARSE_MB: '1' }, dataDir)
+    expect(await seenNow()).toMatchObject({ comments, guidelines, tokens, activity })
+  }, 60_000)
+
+  it('has two quick changes of one row in the order the room heard them', async () => {
+    /* the first takes longer to store */
+    await server.sql(
+      `CREATE FUNCTION slow_row() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN PERFORM pg_sleep(0.5); RETURN NEW; END'`,
+    )
+    await server.sql(
+      `CREATE TRIGGER slow_row BEFORE UPDATE ON design_tokens FOR EACH ROW WHEN (NEW.value = '#000001') EXECUTE FUNCTION slow_row()`,
+    )
+    const watching = await joined()
+    const change = (value: string) => owner.put(`/api/canvases/${canvasId}/tokens/--ink`, { type: 'color', value })
+    const answers = await Promise.all(['#000001', '#000002', '#000003'].map(change))
+    expect(answers.map((answer) => answer.status)).toEqual([200, 200, 200])
+    const heard = watching.messages.filter((message) => message.type === 'tokens') as unknown as Seen[]
+    watching.close()
+    expect(heard).toHaveLength(3)
+    const last = heard.at(-1)!.tokens.find((token) => token.name === '--ink')!.value
+    const [row] = await server.sql(`SELECT value FROM design_tokens WHERE canvas_id = '${canvasId}' AND name = '--ink'`)
+    expect(row!.value).toBe(last)
+    expect((await seenNow()).tokens).toContainEqual({ name: '--ink', value: last })
+    await server.sql('DROP FUNCTION slow_row CASCADE')
+  })
 })

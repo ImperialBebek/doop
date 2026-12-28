@@ -193,7 +193,7 @@ describe('a sub-commit', () => {
     expect(() =>
       transaction(() => {
         postCommit(() => set(7))
-        checkpoint()
+        void checkpoint()
         throw new Error('no')
       }),
     ).toThrow('no')
@@ -206,7 +206,7 @@ describe('a sub-commit', () => {
     expect(() =>
       transaction(() => {
         set(1)
-        checkpoint()
+        void checkpoint()
         expect(out).toEqual(['sent 1'])
         set(2)
         throw new Error('no')
@@ -223,7 +223,7 @@ describe('a sub-commit', () => {
         set(1)
         transaction(() => {
           set(2)
-          checkpoint()
+          void checkpoint()
           set(3)
           throw new Error('inner')
         })
@@ -283,8 +283,8 @@ describe('a transaction opened by hand', () => {
     const request = openTransaction()
     request.run(() => set(1))
     expect(out).toEqual([])
-    request.commit()
-    request.commit()
+    void request.commit()
+    void request.commit()
     request.rollback()
     expect(out).toEqual(['sent 1'])
     expect(request.open).toBe(false)
@@ -303,7 +303,7 @@ describe('a transaction opened by hand', () => {
     const { out, set } = fixture()
     const request = openTransaction()
     request.run(() => {
-      request.commit()
+      void request.commit()
       set(1)
       transaction(() => set(2))
     })
@@ -372,7 +372,7 @@ describe('the write-boundary check', () => {
     stubEnv('DOOP_WRITE_BOUNDARY', 'throw')
     const request = openTransaction()
     request.run(() => {
-      request.commit()
+      void request.commit()
       expect(() => requireBoundary('store.updateFrame')).toThrow(WriteBoundaryError)
     })
   })

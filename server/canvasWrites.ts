@@ -72,7 +72,7 @@ import {
   storedHtmlOf,
   submittedText,
 } from './inlineData.ts'
-import { withoutNul } from '../shared/nulBytes.ts'
+import { storable } from '../shared/storableText.ts'
 import { inTransaction, transaction } from './journal.ts'
 import { updateFrameMeta, type FrameMetaPatch } from './pageTools.ts'
 import { store } from './store.ts'
@@ -832,8 +832,8 @@ export function runCanvasWrite<const C extends CanvasWrite>(
   canvasId: string,
   submitted: C,
 ): Promise<CanvasWriteResult<C>> {
-  /* before any host sees it: Postgres stores no U+0000, and a frame that held one never saved */
-  const command = withoutNul(submitted)
+  /* before any host sees it: a frame that held what Postgres cannot never saved */
+  const command = storable(submitted)
   try {
     checkCommand(canvasId, command)
     const committing = pendingPropertyCommit(canvasId)

@@ -303,7 +303,7 @@ export class ActorComponentStore extends ActorCommandStore implements ComponentC
   }
 
   /** Nothing to keep apart: the command is one transaction, committed whole or not at all. */
-  checkpoint(): void {}
+  checkpoint(): undefined {}
 
   optional<T>(work: () => T): T | undefined {
     try {

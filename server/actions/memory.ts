@@ -1,5 +1,5 @@
 import { nanoid } from 'nanoid'
-import { afterCommit, atomic, detached } from '../journal.ts'
+import { afterCommit, atomic, detached, unattended } from '../journal.ts'
 import { MAX_DECISION_CHARS } from '../../shared/designDecisions.ts'
 import { store } from '../store.ts'
 import * as persist from '../db/persist.ts'
@@ -12,9 +12,9 @@ const decisionLog = new Map<string, DesignDecision[]>() // canvasId -> newest fi
 const proposalLog = new Map<string, MemoryProposal[]>() // canvasId -> newest first
 
 /* A canvas's decisions and proposals are in memory while it is open, as its tasks are: read when
-   something opens it (`memoryLogsGate`, through store.loadContent), changed there and written
-   through, and dropped once it has been left alone (`evictMemoryLogs`). Their readers below run
-   on a canvas that is open. */
+   something opens it (`memoryLogsGate`, through store.loadContent), changed there and stored with
+   the operation that changed them, and dropped once it has been left alone (`evictMemoryLogs`).
+   Their readers below run on a canvas that is open. */
 
 /** canvases whose decisions and proposals are in memory -> when something last asked for them */
 const memoryLogsUsed = new Map<string, number>()
@@ -53,19 +53,10 @@ export function memoryLogsGate(canvasId: string): Promise<void> | undefined {
   return reading
 }
 
-/** Drop the decisions and proposals of canvases `idle` passes, or that left memory, unless one of
- *  their writes has not landed: one given up is saved again from memory, its only copy. */
+/** Drop the decisions and proposals of canvases `idle` passes, or that left memory. */
 export function evictMemoryLogs(idle: (canvasId: string, usedAt: number) => boolean) {
   for (const [canvasId, usedAt] of memoryLogsUsed) {
     if (store.canvasIfLoaded(canvasId) && !idle(canvasId, usedAt)) continue
-    const writes = persist.memoryLogWrites(canvasId)
-    if (writes.pending) {
-      for (const decision of getDecisions(canvasId))
-        if (writes.lost.decisions.includes(decision.id)) persist.saveDecision(canvasId, decision)
-      for (const proposal of getProposals(canvasId))
-        if (writes.lost.proposals.includes(proposal.id)) persist.saveProposal(canvasId, proposal)
-      continue
-    }
     decisionLog.delete(canvasId)
     proposalLog.delete(canvasId)
     memoryLogsUsed.delete(canvasId)
@@ -86,20 +77,16 @@ export const setDecisionCapture = atomic(function setDecisionCapture(canvasId: s
   return true
 })
 
-/** Wait for the delete before changing the room. A failed write leaves the decision and its
- *  pending suggestions available, so the editor can try again. */
-export const deleteDecision = atomic(async function deleteDecision(canvasId: string, id: string, actor: Actor) {
-  const decision = getDecisions(canvasId).find((d) => d.id === id)
-  if (!decision) return false
-  await persist.deleteDecision(canvasId, decision)
-  /* Another editor may have deleted it, or added more decisions, during the write. */
+/** Delete a decision, and dismiss the pending suggestions that quote it. */
+export const deleteDecision = atomic(function deleteDecision(canvasId: string, id: string, actor: Actor) {
   const decisions = getDecisions(canvasId)
-  if (!decisions.includes(decision)) return true
+  if (!decisions.some((d) => d.id === id)) return false
   setKey(
     decisionLog,
     canvasId,
     decisions.filter((d) => d.id !== id),
   )
+  stored.deleteDecision(canvasId, id)
   broadcast(canvasId, { type: 'decision:deleted', id })
   /* A pending suggestion can still quote the deleted decision. Leave approved guides alone. */
   for (const proposal of getProposals(canvasId)) {
@@ -111,7 +98,7 @@ export const deleteDecision = atomic(async function deleteDecision(canvasId: str
 
 /** Record a settled design decision and poke the distiller. Deterministic and
  *  silent in the activity feed — the client toasts "Saved to Memory" instead. */
-export function captureDecision(
+export const captureDecision = atomic(function captureDecision(
   canvasId: string,
   input: { text: string; source: DesignDecision['source']; frameId?: string; from: string; agentName?: string },
 ): DesignDecision | 'disabled' | null {
@@ -139,17 +126,18 @@ export function captureDecision(
     }),
   )
   return decision
-}
+})
 
 /** The summarizer generalized a decision — attach it and re-broadcast
  *  (clients upsert by id, so open panels and toasts update in place). */
-export function setDecisionSummary(canvasId: string, id: string, summary: string) {
-  const decision = getDecisions(canvasId).find((d) => d.id === id)
-  if (!decision) return
-  edit(decision).summary = summary
-  stored.saveDecision(canvasId, decision)
-  broadcast(canvasId, { type: 'decision', decision })
-}
+export const setDecisionSummary = (canvasId: string, id: string, summary: string) =>
+  unattended(async () => {
+    const decision = getDecisions(canvasId).find((d) => d.id === id)
+    if (!decision) return
+    edit(decision).summary = summary
+    stored.saveDecision(canvasId, decision)
+    broadcast(canvasId, { type: 'decision', decision })
+  })
 
 /** A connected agent reports a design decision its human made in conversation
  *  (the save_decision MCP tool) — the only party that hears that channel is

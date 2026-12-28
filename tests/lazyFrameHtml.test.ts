@@ -16,6 +16,7 @@ const persist = await import('../server/db/persist.ts')
 const frameHtmlRows = await import('../server/db/frameHtmlRows.ts')
 const { store } = await import('../server/store.ts')
 const { CanvasLoadConflict } = await import('../server/canvasLifecycle.ts')
+const { inCanvasOrder } = await import('../server/commitQueue.ts')
 const { FrameHtmlNotLoadedError, htmlLoaded } = await import('../server/frameHtml.ts')
 
 const HOUR = 60 * 60_000
@@ -75,7 +76,7 @@ it('keeps html written while the load was in flight instead of the stored copy',
   expect(store.getFrame(secondId)!.html).toBe('<p>second</p>')
 })
 
-it('drops an idle canvas, but not one held, in use or waiting on a write', async () => {
+it('drops an idle canvas, but not one held, in use or waiting on a commit or a write', async () => {
   const { canvasId, firstId } = await bootedCanvas('Evict')
   await store.load(canvasId)
   const at = (hours: number) => Date.now() + hours * HOUR
@@ -93,6 +94,14 @@ it('drops an idle canvas, but not one held, in use or waiting on a write', async
   /* in use restarted the idle wait: the canvas is not idle yet */
   store.evictIdle(HOUR / 2, at(2.25))
   expect(store.isLoaded(canvasId)).toBe(true)
+
+  let stored = () => {}
+  const storing = inCanvasOrder([canvasId], () => new Promise<void>((resolve) => (stored = resolve)))
+  store.evictIdle(HOUR / 2, at(2.75))
+  expect(store.isLoaded(canvasId)).toBe(true)
+  await Promise.resolve()
+  stored()
+  await storing
 
   store.updateFrame(firstId, { x: 40 }, 'owner') // debounced write pending
   store.evictIdle(HOUR / 2, at(3))
@@ -306,7 +315,6 @@ async function bootedPages(name: string) {
   const onSecond = store.createFrame(canvas.id, { name: 'Second', pageId: second.id, html: '<p>2</p>' }, 'owner')!
   const main = store.createFrame(canvas.id, { name: 'Main', pageId: second.id, html: '<p>main</p>' }, 'owner')!
   for (const frame of [onHome, onSecond, main]) await persist.saveFrameNow(frame)
-  persist.saveCanvas(store.getCanvas(canvas.id)!)
   const stored = () => persist.readCanvas(canvas.id)
   await expect.poll(async () => (await stored())?.pages?.length).toBe(2)
   store.init([(await stored())!])

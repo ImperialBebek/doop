@@ -17,14 +17,13 @@ describe('the HTTP edge, on the real server', () => {
 
   afterAll(() => server?.stop())
 
-  /* POST /api/agent-keys awaits a database insert with no catch of its own, and Postgres refuses
-     text holding a NUL byte, so a key named with one makes the handler reject. Express 4 dropped
-     that rejection and the request hung until the client gave up. Should the route come to refuse
-     such a name itself, point this at another handler that rejects. */
+  /* DELETE /api/agent-keys/:id awaits a database query with no catch of its own, and Postgres refuses
+     text holding a NUL byte, so an id with one makes the handler reject (a JSON body is cleaned of it,
+     a path is not). Express 4 dropped that rejection and the request hung until the client gave up.
+     Should the route come to refuse such an id itself, point this at another handler that rejects. */
   it('answers a handler that rejects with a JSON 500, not the database error', async () => {
-    const res = await owner.req('/api/agent-keys', {
-      method: 'POST',
-      body: JSON.stringify({ name: 'nul\u0000byte' }),
+    const res = await owner.req('/api/agent-keys/nul%00byte', {
+      method: 'DELETE',
       signal: AbortSignal.timeout(5_000),
     })
     expect(res.status).toBe(500)

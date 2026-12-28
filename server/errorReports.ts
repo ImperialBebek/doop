@@ -35,6 +35,9 @@ const REFUSAL_NAMES = new Set([
   'CanvasBusyError',
   'CanvasMismatchError',
   'ClaimOutcomeUnknownError',
+  /* reported where the write failed, with its cause (server/notSaved.ts, server/commitQueue.ts) */
+  'NotSaved',
+  'AccessNotSaved',
   'AbortError',
 ])
 

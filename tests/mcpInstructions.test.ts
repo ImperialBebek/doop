@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { DOOP_GUIDE, GUIDE_TOPICS, guideFor } from '../server/guide.ts'
 import { buildMcpServer, INSTRUCTIONS } from '../server/mcp.ts'
 
-vi.mock('../server/db/persist.ts', () => ({ saveCanvas: () => {}, saveFrame: () => {}, saveActivity: () => {} }))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 /* Clients cut what a server says in its handshake: Claude Code at 4,096 characters
    (2,048 in older versions), and ChatGPT reads the first 512 most. What does not fit was

@@ -7,6 +7,7 @@ import { nanoid } from 'nanoid'
 import { db } from './db/index.ts'
 import * as writes from './db/writes/lifecycle.ts'
 import { webhooks as table } from './db/schema.ts'
+import { keep } from './journal.ts'
 import { store } from './store.ts'
 import { durableHolders, hasDurableCanvasAccess } from './access.ts'
 import { canvasLink, commentLink, frameLink, settingsLink } from './links.ts'
@@ -275,6 +276,7 @@ async function insertWebhook(userId: string, input: NewWebhook): Promise<{ info:
     canvasId: input.agent?.canvasId ?? null,
     createdByAgent: input.agent?.name ?? null,
   }
+  keep()
   await db.insert(table).values(hook)
   hooks.set(hook.id, hook)
   if (input.agent) void emailAgentWebhook(userId, hook)
@@ -341,6 +343,7 @@ export async function updateWebhook(
 export async function deleteWebhook(userId: string, id: string, canvasId?: string): Promise<boolean> {
   const hook = canvasId === undefined ? owned(userId, id) : onCanvas(userId, canvasId, id)
   if (!hook) return false
+  keep()
   await db.delete(table).where(eq(table.id, id))
   hooks.delete(id)
   return true

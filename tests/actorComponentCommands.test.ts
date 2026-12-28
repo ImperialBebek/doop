@@ -14,22 +14,7 @@ import { ActorDefinitions } from '../actors/actorDefinitions.ts'
 import { actorDatabase, sqliteUnavailable } from './actorSqlite.ts'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
 
-vi.mock('../server/db/persist.ts', () => ({
-  saveTask: () => {},
-  saveActivity: () => {},
-  saveCanvas: () => {},
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveFrameNow: async () => {},
-  saveFrameVersion: () => {},
-  deleteFrame: () => {},
-  frameWritePending: () => false,
-  componentWritePending: () => false,
-  saveToken: () => {},
-  deleteToken: () => {},
-  saveComponent: () => {},
-  deleteComponent: () => {},
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 const FONTS = vi.hoisted((): CustomFont[] => [])
 vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => FONTS }))
 

@@ -1,27 +1,9 @@
 import { Piscina } from 'piscina'
 import { afterEach, beforeEach, expect, it, vi, type MockInstance } from 'vitest'
 import type { Actor, Frame, FrameVersion, ServerMessage } from '../shared/types.ts'
+import { filedVersions } from './support/persistStandIn.ts'
 
-/* versions live in Postgres: here, in a list. The rest of persistence is not under test. */
-const filed: FrameVersion[] = []
-vi.mock('../server/db/persist.ts', () => ({
-  saveTask: () => {},
-  saveActivity: () => {},
-  saveCanvas: () => {},
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveFrameNow: async () => {},
-  saveFrameVersion: (version: FrameVersion) => filed.push(version),
-  deleteFrame: () => {},
-  frameWritePending: () => false,
-  componentWritePending: () => false,
-  getFrameVersion: async (frameId: string, id: string) => filed.find((v) => v.frameId === frameId && v.id === id),
-  readComponentHistory: async () => [],
-  saveToken: () => {},
-  saveComponent: () => {},
-  readComments: async () => [],
-  hasOpenAgentComments: async () => false,
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 
 const actions = await import('../server/actions.ts')
@@ -42,7 +24,7 @@ let canvasId: string
 let badge: string
 
 beforeEach(() => {
-  filed.length = 0
+  filedVersions.length = 0
   sent = []
   canvasId = store.createCanvas('versions', 'ada').id
   actions.wire(
@@ -69,7 +51,7 @@ function screen(html: string) {
     htmlBytes: html.length,
     html,
   }
-  filed.push(version)
+  filedVersions.push(version)
   return { frame, version }
 }
 const EARLIER = doc(
@@ -100,7 +82,7 @@ it('leaves what a restore on this thread leaves, and tells the room the same', a
     const { frame, version } = screen(EARLIER)
     sent = []
     const answer = await put(frame, version)
-    const versions = filed.filter((v) => v.frameId === frame.id && v !== version)
+    const versions = filedVersions.filter((v) => v.frameId === frame.id && v !== version)
     return JSON.stringify({ answer, frame, sent, versions }, null, 1)
       .replaceAll(frame.id, 'FRAME')
       .replace(/(data-doop-(?:id|part-key|key)=\\?")[\w-]+/g, '$1ID')
@@ -137,7 +119,7 @@ it('restores over what changed while the worker had it, which can be brought bac
   expect(frame.html).toContain('<p>then</p>')
   expect(frame.html).toContain('>Fresh</b>')
   expect(replaced.html).toContain('<p>in between</p>')
-  expect(filed.at(-1)!.html).toContain('<p>in between</p>')
+  expect(filedVersions.at(-1)!.html).toContain('<p>in between</p>')
 })
 
 it('writes nothing on a canvas that keeps changing, and answers a frame that is gone', async () => {

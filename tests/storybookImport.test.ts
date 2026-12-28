@@ -10,19 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /* access reads from the server's memory: there is no database here */
 vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
-vi.mock('../server/db/persist.ts', () => ({
-  readTasks: async () => ({ tasks: [], feedback: [] }),
-  saveCanvas: () => {},
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveActivity: () => {},
-  saveFrameVersion: () => {},
-  saveTask: () => {},
-  saveComponent: () => {},
-  deleteComponent: () => {},
-  saveToken: () => {},
-  deleteToken: () => {},
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 const sources = vi.hoisted(() => new Map<string, Record<string, unknown>>())
 vi.mock('../server/storybook/sources.ts', () => {
@@ -81,10 +69,12 @@ vi.mock('../server/assets.ts', async (importOriginal) => ({
 }))
 
 import { buildMcpServer } from '../server/mcp.ts'
+import { detached } from '../server/journal.ts'
 import { store } from '../server/store.ts'
 import * as propagation from '../server/propagation.ts'
 import { findComponent } from '../server/componentActions.ts'
 import type { ComponentCapture } from '../shared/storybookAcquire.ts'
+import { changeOnItsWay } from './support/refusedChange.ts'
 
 let OWNER = ''
 let client: Client
@@ -238,6 +228,29 @@ describe('importing a Storybook from captures', () => {
     expect(changed.data.result.components[0].outcome).toBe('updated')
     expect(findComponent(canvas.id, 'Button')!.rawCss).toContain('10px 16px')
     expect(findComponent(canvas.id, 'Button')!.rev).toBeGreaterThan(rev)
+  })
+
+  it('remembers a component once it is stored, so what was undone with a change of others comes with the next sync', async () => {
+    const canvas = store.createCanvas('Kit', OWNER)
+    const sync = (captures: ComponentCapture[]) =>
+      call('import_storybook', { canvas_id: canvas.id, url: 'http://localhost:6006/', captures })
+    const css = () => findComponent(canvas.id, 'Button')!.rawCss
+    await sync([capture()])
+    const padded = capture()
+    padded.base.rules = padded.base.rules.map((rule) => rule.replace('8px 14px', '10px 16px'))
+    let other: ReturnType<typeof changeOnItsWay>
+    /* its picture is stored just before the component is written */
+    assetUpload.mockImplementationOnce(async () => {
+      other = detached(() => changeOnItsWay(canvas.id))
+      return { id: 'pic2', ext: 'png', mime: 'image/png', size: 3 }
+    })
+    const refused = sync([padded])
+    await vi.waitUntil(() => css()?.includes('10px 16px'))
+    await other!.refuse()
+    expect((await refused).isError).toBe(true)
+    expect(css()).toContain('8px 14px')
+    expect((await sync([padded])).data.result.components[0].outcome).toBe('updated')
+    expect(css()).toContain('10px 16px')
   })
 
   it('leaves a component and tokens it did not make alone, and says so', async () => {

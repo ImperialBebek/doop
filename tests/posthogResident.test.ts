@@ -7,17 +7,7 @@ import type { AgentTurnRequest } from '../server/agentModel.ts'
    still gets the tools when the requester connected PostHog. */
 const mocks = vi.hoisted(() => ({ pickModel: vi.fn(), getConnection: vi.fn() }))
 
-vi.mock('../server/db/persist.ts', () => ({
-  readCanvas: async () => undefined,
-  saveTask: () => {},
-  saveFeedback: () => {},
-  saveComment: () => {},
-  readComments: async () => [],
-  hasOpenAgentComments: async () => false,
-  saveActivity: () => {},
-  saveDecision: () => {},
-  saveProposal: () => {},
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 vi.mock('../server/agentModel.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../server/agentModel.ts')>()),
   pickModel: mocks.pickModel,

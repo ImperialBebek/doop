@@ -9,18 +9,7 @@ vi.mock('../server/agentModel.ts', async (load) => ({
   ...(await load<typeof import('../server/agentModel.ts')>()),
   pickModel: mocks.pickModel,
 }))
-vi.mock('../server/db/persist.ts', () => ({
-  readCanvas: async () => undefined,
-  readTasks: async () => ({ tasks: [], feedback: [] }),
-  saveTask: () => {},
-  saveFeedback: () => {},
-  saveComment: () => {},
-  readComments: async () => [],
-  hasOpenAgentComments: async () => false,
-  saveActivity: () => {},
-  saveDecision: () => {},
-  saveProposal: () => {},
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 /* Tool registration reads the setting when the resident module is loaded. */
 stubEnv('GLASSRAY_API_KEY', 'local-fixture')

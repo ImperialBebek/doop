@@ -70,13 +70,12 @@ export async function loadAgentComments(canvasId: string): Promise<void> {
 }
 
 /** Drop the comments of canvases nobody has asked for them for `idleMs`, once the canvas itself
- *  is idle (no page in memory, nothing reading, holding or using it) and none of its comment
- *  writes is on its way or given up (memory would be the only copy). Returns how many canvases'
- *  comments were dropped. */
+ *  is idle (no page in memory, nothing reading, holding or using it, no change of it still being
+ *  stored). Returns how many canvases' comments were dropped. */
 export function evictIdleComments(idleMs: number, now = Date.now()): number {
   let dropped = 0
   for (const [canvasId, usedAt] of commentsUsed) {
-    if (now - usedAt < idleMs || store.isBusy(canvasId) || persist.commentWritePending(canvasId)) continue
+    if (now - usedAt < idleMs || store.isBusy(canvasId)) continue
     commentLog.delete(canvasId)
     commentsUsed.delete(canvasId)
     dropped++

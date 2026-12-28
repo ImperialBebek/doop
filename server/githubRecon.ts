@@ -4,6 +4,7 @@ import type { TurnBlock } from './openaiAgent.ts'
 import { createAsset } from './assets.ts'
 import * as actions from './actions.ts'
 import { runImportWrite } from './canvasWrites.ts'
+import { unattended } from './journal.ts'
 import { store } from './store.ts'
 import {
   fetchRepoBinary,
@@ -509,8 +510,7 @@ export async function runRepoCards(
       try {
         actions.narrateAgent(canvasId, actor, `Reading ${repo}’s design system — theme, tokens, type`)
         const md = await extractDesignSystem(conn, paths, model)
-        actions.setGuideline(canvasId, designSystemSlug(repo), md, actor, undefined, `${repo} design system`)
-        await actions.advanceCard(canvasId, card.id, actor)
+        await landDesignSystem(canvasId, card, repo, md, actor)
       } catch (err) {
         console.error(`[github-recon] design system extraction for ${repo} failed`, err)
         const reason = failureReason(err)
@@ -830,8 +830,16 @@ async function landDesignSystemFromAgent(
   actor: Actor,
 ): Promise<string> {
   if (!isRepoCard(card) || card.kind !== 'design-system') throw new Error('not a design-system card')
-  const name = designSystemSlug(card.payload.repo)
-  actions.setGuideline(canvasId, name, markdown.trim(), actor, undefined, `${card.payload.repo} design system`)
+  return landDesignSystem(canvasId, card, card.payload.repo, markdown.trim(), actor)
+}
+
+/** Store a repo's design system as its guideline and move the card on, together. */
+async function landDesignSystem(canvasId: string, card: AgentTask, repo: string, markdown: string, actor: Actor) {
+  const name = designSystemSlug(repo)
+  await unattended(async () => {
+    actions.setGuideline(canvasId, name, markdown, actor, undefined, `${repo} design system`)
+    await actions.advanceCard(canvasId, card.id, actor)
+  })
   return name
 }
 
@@ -860,9 +868,7 @@ export async function deliverRepoCard(
   try {
     if (card.kind === 'design-system') {
       if (!input.markdown?.trim()) throw new Error('a design-system card takes `markdown`')
-      const guideline = await landDesignSystemFromAgent(canvasId, card, input.markdown, actor)
-      await actions.advanceCard(canvasId, card.id, actor)
-      return { guideline }
+      return { guideline: await landDesignSystemFromAgent(canvasId, card, input.markdown, actor) }
     }
     const frame = await landSketchFromAgent(canvasId, card, input.html, actor, surface)
     await actions.advanceCard(canvasId, card.id, actor)

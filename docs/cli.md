@@ -229,6 +229,7 @@ does not exist), `notes`, and the `feedback` people left for the agent.
 | 409    | `conflict`     | The frame moved past `If-Match`; `error.frame` is the frame now   |
 | 413    | `too_large`    | More than 10 MB of HTML                                           |
 | 422    | `refused`      | The HTML embeds base64 data; upload the file as an asset instead  |
+| 503    | `busy`         | Not saved, nothing was changed; try again after `Retry-After`     |
 
 Everything else an agent does (components, tokens, screenshots, comments) goes through the
 [MCP tools](architecture/mcp.md), which `doop call` runs.

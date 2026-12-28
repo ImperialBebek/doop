@@ -2,23 +2,7 @@ import { Piscina } from 'piscina'
 import { afterEach, beforeEach, expect, it, vi, type MockInstance } from 'vitest'
 import type { Actor, Frame, ServerMessage } from '../shared/types.ts'
 
-vi.mock('../server/db/persist.ts', () => ({
-  saveTask: () => {},
-  saveActivity: () => {},
-  saveCanvas: () => {},
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveFrameNow: async () => {},
-  saveFrameVersion: () => {},
-  deleteFrame: () => {},
-  frameWritePending: () => false,
-  componentWritePending: () => false,
-  readComponentHistory: async () => [],
-  saveToken: () => {},
-  saveComponent: () => {},
-  readComments: async () => [],
-  hasOpenAgentComments: async () => false,
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 
 const actions = await import('../server/actions.ts')

@@ -1,6 +1,7 @@
 import type Anthropic from '@anthropic-ai/sdk'
 import * as actions from '../actions.ts'
 import { uncheckedKey } from '../changeChecks.ts'
+import { restOn } from '../journal.ts'
 import { runOperation } from '../workBudget.ts'
 import { RetryLaterError } from '../retryLater.ts'
 import { WriteRefusedError } from '../writeRefusal.ts'
@@ -95,9 +96,10 @@ export async function execTool(
           elsewhere,
           block.name,
           () =>
-            runOperation(`resident ${block.name}`, canvasId, () =>
-              runResidentTool(canvasId, block, actor, runState, input, elsewhere, ok, fail),
-            ).catch((error: unknown) => {
+            runOperation(`resident ${block.name}`, canvasId, () => {
+              if (!BEFORE_ANSWER.has(block.name)) restOn(canvasId)
+              return runResidentTool(canvasId, block, actor, runState, input, elsewhere, ok, fail)
+            }).catch((error: unknown) => {
               if (error instanceof WriteRefusedError || error instanceof RetryLaterError) return fail(error.message)
               throw error
             }),

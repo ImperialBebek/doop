@@ -1,11 +1,9 @@
-import { and, eq } from 'drizzle-orm'
 import type { FrameMap } from '../shared/frameMap.ts'
 import type { Frame } from '../shared/types.ts'
 import { isActorCanvas } from './actorCanvasRegistry.ts'
 import type { CanvasBackend } from './canvasBackend.ts'
 import { frameRow, tokenRow } from './db/contentRows.ts'
 import { loadFrameHtml } from './db/frameHtmlRows.ts'
-import { db } from './db/index.ts'
 import * as t from './db/schema.ts'
 import { insertCopyRows } from './db/writes/canvasRow.ts'
 import { componentWritePending, pendingComponentWrites } from './db/writes/componentQueue.ts'
@@ -19,7 +17,6 @@ import {
 import type { FrameSaves } from './db/writes/frameQueue.ts'
 import { assetsNamed, saveRow, syncAssetRefs } from './db/writes/frameRow.ts'
 import { atRest, restingComponents, restingVersion, storesAs, type Resting } from './db/writes/restingHtml.ts'
-import { queueRowWrite } from './db/writes/rowQueue.ts'
 import { htmlLoaded } from './frameHtml.ts'
 import { frameMapOf, keepFrameMap, mapAtHand, standingMap } from './frameMaps.ts'
 import { keepOutline, outlineToFile } from './storedText.ts'
@@ -67,31 +64,19 @@ export const postgresBackend: CanvasBackend = {
   saveComponent,
   deleteComponent,
 
-  saveToken(canvasId, token) {
-    const row = tokenRow(canvasId, token)
-    queueTokenWrite(canvasId, token.name, () =>
-      db
-        .insert(t.designTokens)
-        .values(row)
-        .onConflictDoUpdate({
-          target: [t.designTokens.canvasId, t.designTokens.name],
-          set: {
-            type: row.type,
-            value: row.value,
-            themes: row.themes,
-            description: row.description,
-            order: row.order,
-            updatedAt: row.updatedAt,
-            updatedBy: row.updatedBy,
-          },
-        }),
-    )
+  saveToken(rows, canvasId, token) {
+    rows.put(t.designTokens, tokenRow(canvasId, token), [
+      'type',
+      'value',
+      'themes',
+      'description',
+      'order',
+      'updatedAt',
+      'updatedBy',
+    ])
   },
-
-  deleteToken(canvasId, name) {
-    queueTokenWrite(canvasId, name, () =>
-      db.delete(t.designTokens).where(and(eq(t.designTokens.canvasId, canvasId), eq(t.designTokens.name, name))),
-    )
+  deleteToken(rows, canvasId, name) {
+    rows.drop(t.designTokens, { canvasId, name })
   },
 
   noteSettings() {},
@@ -111,12 +96,6 @@ export const postgresBackend: CanvasBackend = {
 
   noteDeletion: () => Promise.resolve(),
   deleteDesign: () => [],
-}
-
-/* Writes to one token run in order (queueRowWrite): a rename followed by an edit of the
-   same row must not let the earlier write land last on a pooled connection. */
-function queueTokenWrite(canvasId: string, name: string, write: () => Promise<unknown>) {
-  queueRowWrite(t.designTokens, `${canvasId}\0${name}`, canvasId, write)
 }
 
 async function writeFrameRow(f: Frame, mustLand: boolean, saves: FrameSaves): Promise<void> {

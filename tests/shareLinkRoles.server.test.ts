@@ -318,7 +318,7 @@ describe('share link roles', () => {
       await server.sql('create table hold_decision(id text references decisions(id))')
       try {
         await server.sql(`insert into hold_decision values ('${id}')`)
-        expect((await visitor.delete(`${base}/decisions/${id}`)).status).toBe(500)
+        expect((await visitor.delete(`${base}/decisions/${id}`)).status).toBe(422)
         expect(await rows()).toEqual([{ id }])
         expect(room.messages.some((m) => m.type === 'decision:deleted')).toBe(false)
       } finally {

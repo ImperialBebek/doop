@@ -3,21 +3,7 @@ import type { Frame } from '../shared/types.ts'
 
 /* Replies are persisted and broadcast like any comment; these tests only
    care about what lands in the thread, so both sides are stubbed. */
-vi.mock('../server/db/persist.ts', () => ({
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveFrameNow: async () => {},
-  saveCanvas: () => {},
-  saveTask: () => {},
-  saveFeedback: () => {},
-  saveComment: () => {},
-  readComments: async () => [],
-  readCommentCanvas: async () => undefined,
-  hasOpenAgentComments: async () => false,
-  saveActivity: () => {},
-  saveDecision: () => {},
-  saveProposal: () => {},
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 const actions = await import('../server/actions.ts')
 const { store } = await import('../server/store.ts')
@@ -67,7 +53,7 @@ const run = () => ({ repliedThreads: new Set<string>(), awaitingThreads: new Set
 /** A human asks the resident agent for a change, and the run claims it. */
 async function ask(text = `@${DEFAULT_ROLE_ID} make it bigger`) {
   const root = (await actions.addElementComment(FRAME.id, { selector: 'h1', snippet: '<h1>Hi</h1>', text }, 'alice'))!
-  return actions.takeAgentCommentsFor(CANVAS, AGENT, 'alice')[0] ?? root
+  return (await actions.takeAgentCommentsFor(CANVAS, AGENT, 'alice'))[0] ?? root
 }
 
 const texts = async (id: string) =>
@@ -98,7 +84,7 @@ describe('the resident agent replying in a thread', () => {
     )
     expect(posted.ok).toBe(true)
     expect((await texts(c.id))[1]).toBe(`${AGENT}: You asked "${DEFAULT_ROLE_ID} make it bigger" — done.`)
-    expect(actions.takeAgentCommentsFor(CANVAS, AGENT, 'alice')).toEqual([])
+    expect(await actions.takeAgentCommentsFor(CANVAS, AGENT, 'alice')).toEqual([])
   })
 
   it('strips a stacked @@mention too, so a quote cannot slip through as a request', async () => {
@@ -106,7 +92,7 @@ describe('the resident agent replying in a thread', () => {
     const posted = await replyInThread(CANVAS, c.id, `Seen "@@${DEFAULT_ROLE_ID} now" — on it.`, actor(), run())
     expect(posted.ok).toBe(true)
     expect((await texts(c.id))[1]).toBe(`${AGENT}: Seen "${DEFAULT_ROLE_ID} now" — on it.`)
-    expect(actions.takeAgentCommentsFor(CANVAS, AGENT, 'alice')).toEqual([])
+    expect(await actions.takeAgentCommentsFor(CANVAS, AGENT, 'alice')).toEqual([])
   })
 
   it("keeps a person's mention whose name starts like an agent's, and queues no agent work", async () => {
@@ -116,7 +102,7 @@ describe('the resident agent replying in a thread', () => {
     expect(posted.ok).toBe(true)
     expect((await texts(c.id))[1]).toBe(`${AGENT}: Done. @${fan.name}, take a look`)
     expect(posted.ok && posted.reply.forAgent).toBeFalsy()
-    expect(actions.takeAgentCommentsFor(CANVAS, AGENT, 'alice')).toEqual([])
+    expect(await actions.takeAgentCommentsFor(CANVAS, AGENT, 'alice')).toEqual([])
   })
 
   it('stays on its own canvas', async () => {
@@ -194,7 +180,7 @@ describe('settling the comments a run was about', () => {
   it('tells a thread once when several of its comments were claimed together', async () => {
     const c = await ask()
     await actions.replyToComment(c.id, `@${DEFAULT_ROLE_ID} and bolder`, 'alice', 'alice')
-    const claimed = [c, ...actions.takeAgentCommentsFor(CANVAS, AGENT, 'alice')]
+    const claimed = [c, ...(await actions.takeAgentCommentsFor(CANVAS, AGENT, 'alice'))]
     expect(claimed).toHaveLength(2)
     await settleComments(CANVAS, claimed, actor(), { ok: false, reason: 'hit a snag' }, run())
     expect((await texts(c.id)).filter((line) => line.endsWith('hit a snag'))).toHaveLength(1)
@@ -213,7 +199,7 @@ describe('settling the comments a run was about', () => {
     expect(root.forAgent).toBeUndefined()
     /* the thread takes their answer, and an @mention in it is new work with the whole conversation */
     const answer = (await actions.replyToComment(c.id, `@${DEFAULT_ROLE_ID} the heading`, 'alice', 'alice'))!
-    expect(actions.takeAgentCommentsFor(CANVAS, AGENT, 'alice').map((x) => x.id)).toEqual([answer.id])
+    expect((await actions.takeAgentCommentsFor(CANVAS, AGENT, 'alice')).map((x) => x.id)).toEqual([answer.id])
     expect(actions.commentThread(answer)).toHaveLength(3)
   })
 

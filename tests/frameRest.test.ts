@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Actor, Canvas, Frame, FrameVersion, ServerMessage } from '../shared/types.ts'
+import type { Actor, Canvas, Frame, ServerMessage } from '../shared/types.ts'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
 import { DOOP_ATTR } from '../shared/doopAttrs.ts'
 import { comparableMarkup } from '../shared/attrAngles.ts'
+import { filedVersions } from './support/persistStandIn.ts'
 
 /* The database, as far as this file needs one: a frame's row holds it at rest, as the real
    persist layer writes it (server/frameRest.ts), and a read gives the row back. */
@@ -10,35 +11,20 @@ const rows = vi.hoisted(() => ({
   frames: new Map<string, string>(),
   saved: [] as string[],
   refreshed: [] as string[],
-  versions: [] as string[],
   atRest: (_canvasId: string, html: string) => html,
 }))
 
-vi.mock('../server/db/persist.ts', () => {
+vi.mock('../server/db/persist.ts', async () => {
   const save = (f: Frame) => {
     rows.saved.push(f.id)
     rows.frames.set(f.id, rows.atRest(f.canvasId, f.html))
   }
-  return {
-    saveCanvas: () => {},
+  return (await import('./support/persistStandIn.ts')).persistStandIn({
     saveFrame: save,
-    saveFrameNow: async (f: Frame) => save(f),
-    deleteFrame: (id: string) => void rows.frames.delete(id),
-    saveFrameVersion: (version: FrameVersion) => void rows.versions.push(version.frameId),
-    readComponentRevisions: async () => new Map(),
-    frameWritePending: () => false,
-    componentWritePending: () => false,
-    retryFrameWrite: () => {},
-    refreshAssetRefs: (f: Frame) => void rows.refreshed.push(f.id),
-    saveComponent: () => {},
-    deleteComponent: () => {},
-    saveActivity: () => {},
-    saveTask: () => {},
-    saveToken: () => {},
-    deleteToken: () => {},
-    saveComment: () => {},
-    saveFeedback: () => {},
-  }
+    saveFrameNow: async (f) => save(f),
+    deleteFrame: (id) => void rows.frames.delete(id),
+    refreshAssetRefs: (f) => void rows.refreshed.push(f.id),
+  })
 })
 vi.mock('../server/db/frameHtmlRows.ts', () => ({
   loadFrameHtml: async (ids: readonly string[]) =>
@@ -133,7 +119,7 @@ afterEach(async () => {
   await propagation.whenIdle()
   sent.length = 0
   rows.saved.length = 0
-  rows.versions.length = 0
+  filedVersions.length = 0
 })
 
 describe('a frame at rest', () => {
@@ -663,7 +649,7 @@ describe('a main that changes its markup', () => {
     const versions = { open: store.getFrame(open.id)!.updatedAt, closed: store.getFrame(closed.id)!.updatedAt }
     const rowsBefore = { open: rows.frames.get(open.id), closed: rows.frames.get(closed.id) }
     rows.saved.length = 0
-    rows.versions.length = 0
+    filedVersions.length = 0
     sent.length = 0
     const load = vi.spyOn(store, 'load')
 
@@ -672,7 +658,7 @@ describe('a main that changes its markup', () => {
 
     /* the main's own frame is the only row written, and the only version filed */
     expect(rows.saved.filter((id) => id !== main.id)).toEqual([])
-    expect(rows.versions.filter((id) => id !== main.id)).toEqual([])
+    expect(filedVersions.filter((version) => version.frameId !== main.id)).toEqual([])
     expect(rows.frames.get(open.id)).toBe(rowsBefore.open)
     expect(rows.frames.get(closed.id)).toBe(rowsBefore.closed)
     expect(load).not.toHaveBeenCalled()

@@ -1,19 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { DOOP_ATTR } from '../shared/doopAttrs.ts'
 
-vi.mock('../server/db/persist.ts', () => ({
-  saveCanvas: () => {},
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveFrameNow: async () => {},
-  saveFrameVersion: () => {},
-  frameWritePending: () => false,
-  componentWritePending: () => false,
-  saveComponent: () => {},
-  deleteComponent: () => {},
-  saveActivity: () => {},
-  saveTask: () => {},
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 
 const actions = await import('../server/actions.ts')

@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { blankComponent } from '../shared/framePipeline.ts'
 import type { Canvas, Frame } from '../shared/types.ts'
 
-vi.mock('../server/db/persist.ts', () => ({ saveCanvas: () => {}, saveActivity: () => {}, saveComponent: () => {} }))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 let rows: Frame[] = []
 vi.mock('../server/actorFrames.ts', async (original) => ({

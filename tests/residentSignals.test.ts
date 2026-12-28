@@ -2,20 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 
 /* These tests care about what a run tells Glassray, so persistence is stubbed
    and the signals are held in memory. */
-vi.mock('../server/db/persist.ts', () => ({
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveFrameNow: async () => {},
-  saveCanvas: () => {},
-  saveTask: () => {},
-  saveFeedback: () => {},
-  saveComment: () => {},
-  readComments: async () => [],
-  hasOpenAgentComments: async () => false,
-  saveActivity: () => {},
-  saveDecision: () => {},
-  saveProposal: () => {},
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 const sent: Record<string, unknown>[] = []
 vi.mock('@glassray/signals', () => ({
   init: () => {},

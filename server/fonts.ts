@@ -1,6 +1,7 @@
 import { nanoid } from 'nanoid'
 import { env } from './env.ts'
 import { storeAsset } from './assets.ts'
+import { keep } from './journal.ts'
 import { readFontFile } from './fontFile.ts'
 import { isWorkspaceMember } from './workspaces.ts'
 import { unlimitedFonts } from './entitlements.ts'
@@ -89,6 +90,7 @@ export async function addFont(
     if (!canUseScope(scope, user.id)) throw new FontInputError('this workspace no longer exists or you left it')
     /* again in the queue: two new families uploaded at once both passed the first look */
     checkFamilyRoom(scope, user.id, info.family)
+    keep()
     const asset = await storeAsset(buf, info, { ownerId: user.id, uploadedBy: user.name })
     const row: FontRow = {
       id: nanoid(10),

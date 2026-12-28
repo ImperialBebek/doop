@@ -3,16 +3,7 @@ import type { AgentRole } from '../shared/agents.ts'
 import type { AgentTask, ElementComment } from '../shared/types.ts'
 
 /* the queue mirrors every write into Postgres; only what a run reads matters here */
-vi.mock('../server/db/persist.ts', () => ({
-  saveTask: () => {},
-  saveFeedback: () => {},
-  saveComment: () => {},
-  readComments: async () => [],
-  hasOpenAgentComments: async () => false,
-  saveActivity: () => {},
-  saveDecision: () => {},
-  saveProposal: () => {},
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 const body = (name: string) => `Follow the ${name} rules on every heading and label.`
 const row = (scope: string, handle: string) => ({

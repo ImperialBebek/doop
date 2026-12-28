@@ -2,6 +2,7 @@ import { env } from './env.ts'
 import Anthropic from '@anthropic-ai/sdk'
 import { NO_PAGES, store } from './store.ts'
 import * as actions from './actions.ts'
+import { unattended } from './journal.ts'
 
 /**
  * The Memory distiller: when enough undistilled design decisions pile up on a
@@ -67,7 +68,7 @@ Rewrite it as ONE short, general style preference for this project's design memo
     .replace(/^["“]+|["”.]+$/g, '')
     .slice(0, 120)
   if (summary && store.getCanvas(canvasId)?.decisionCaptureEnabled !== false)
-    actions.setDecisionSummary(canvasId, decisionId, summary)
+    await actions.setDecisionSummary(canvasId, decisionId, summary)
 }
 
 /* Every captured decision gets judged — no "wait for N" gate. Whether one
@@ -186,19 +187,20 @@ Do not restate anything a guide already covers. Prefer an existing guide's slug;
   if (store.getCanvas(canvasId)?.decisionCaptureEnabled === false) return
   const current = actions.getDecisions(canvasId)
   if (decisions.some((decision) => !current.includes(decision))) return
-  const proposal = actions.addProposal(canvasId, {
-    guideName: actions.GUIDELINE_NAME_RE.test(slug) ? slug : 'style-notes',
-    guideTitle: input.guide_title?.trim().slice(0, 80) || undefined,
-    rule: input.rule.trim(),
-    rationale: input.rationale?.trim() || 'Distilled from recent feedback.',
-    basedOn: decisions.map((d) => d.id),
+  const rule = input.rule.trim()
+  const basedOn = decisions.map((d) => d.id)
+  const proposal = await unattended(async () => {
+    /* evidence is consumed only when it turns into a proposal — a "no rule yet"
+       verdict leaves the decisions in the window so a slow-building pattern is
+       never buried. Re-runs only happen on NEW captures, so this cannot loop. */
+    actions.markDecisionsDistilled(canvasId, basedOn)
+    return actions.addProposal(canvasId, {
+      guideName: actions.GUIDELINE_NAME_RE.test(slug) ? slug : 'style-notes',
+      guideTitle: input.guide_title?.trim().slice(0, 80) || undefined,
+      rule,
+      rationale: input.rationale?.trim() || 'Distilled from recent feedback.',
+      basedOn,
+    })
   })
-  /* evidence is consumed only when it turns into a proposal — a "no rule yet"
-     verdict leaves the decisions in the window so a slow-building pattern is
-     never buried. Re-runs only happen on NEW captures, so this cannot loop. */
-  actions.markDecisionsDistilled(
-    canvasId,
-    decisions.map((d) => d.id),
-  )
   console.log(`[distill] proposed canvas=${canvasId} guide=${proposal.guideName} rule=${proposal.rule.slice(0, 80)}`)
 }

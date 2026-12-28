@@ -118,9 +118,11 @@ page: [INDEX.md](INDEX.md).
   definitions needed by the frame and its history, including nested ones, and checks the
   in-memory generation. After waiting on just those component queues, the transaction locks
   the canvas, frame and definitions and checks the owner, version and stored values. A missing
-  or mismatched definition leaves the draft pending. Publish only after commit. The ordinary
+  or mismatched definition leaves the draft pending. Publish only after commit, as an operation of
+  its own: the edit stands, and the room is told, when its activity line is not stored. The ordinary
   expanded frame queue remains available. The actor commits locally and retains pending history
-  until the server records it. See `tests/componentTransaction.test.ts` and `tests/componentPropertyHistory.test.ts`.
+  until the server records it. See `tests/componentTransaction.test.ts`, `tests/serverPropertyEdit.test.ts` and
+  `tests/componentPropertyHistory.test.ts`.
 - Lean frame storage (`shared/frameCompose.ts`, `server/frameCompose.ts`, `src/lib/frameCompose.ts`): a
   frame's stored HTML is its source. What the canvas supplies to every frame is not in it: the
   stylesheet of each component it uses (`<style data-doop-component-css>`), the head tags those
@@ -305,7 +307,8 @@ page: [INDEX.md](INDEX.md).
   `pageScope`; releasing it counts only those pages as used), an MCP agent's presence or a stream is on the
   canvas (`inUse` true: every page), a browser in the room shows that page (`inUse` names the pages: the
   join's page until the browser says, then the ones its `pages:shown` lists; a page it only read with
-  `page:load` is not one), or a frame on it is unsaved
+  `page:load` is not one), a commit on its canvas is on its way (the frames it changed are marked unsaved after it), or
+  a frame on it is unsaved
   (`persist.frameWritePending`: dirty from a save until a write at that state succeeds, so a debounce, a write
   in flight and a failed write all count; the sweep retries a failed one); a frame loaded some other way counts
   its page as used from the sweep that sees it. `isLoaded` means every frame's HTML is in memory. `GET /healthz/store` (`store.stats()`) counts the canvases, those loaded, their pages in memory,
@@ -354,8 +357,8 @@ page: [INDEX.md](INDEX.md).
   Boot reads no canvas (`persist.hydrate`): each is read when something opens it, and whether this is a first run (no canvas: import a
   pre-database `store.json`, or make the welcome canvas) is asked of the table (`persist.anyCanvas`). The idle sweep
   drops a canvas that has not been opened for `CANVAS_IDLE_MS`, has no page in memory, nothing loading (its content being read counts) or holding
-  it, no agent or stream on it and nobody in its room, no row, frame, version or component write of it still
-  pending, and that no canvas still in use takes components from. A canvas kept on an actor also waits until its
+  it, no agent or stream on it and nobody in its room, no commit, frame, version or component write of it still
+  on its way, and that no canvas still in use takes components from. A canvas kept on an actor also waits until its
   actor's feeder has nothing left to apply (`actorFeeding`: commits waiting, a re-read on its way or due again);
   dropping it closes its
   actor socket (`CanvasBackend.close`), and it stays known as an actor canvas (`isActorCanvas`), so a write after it
@@ -363,9 +366,10 @@ page: [INDEX.md](INDEX.md).
   revisions and filed-revision notes go with it (its style versions stay, since kept thumbnails and previews are
   stamped with them), and what every canvas reaches is worked out again.
   A `getCanvas` of a canvas that is not in memory throws `CanvasNotLoadedError`, unless the canvas is known to
-  have no row (deleted here, or an open found none, remembered for `CANVAS_IDLE_MS`, at most 1,000), which answers
-  undefined; `canvasIfLoaded` never throws, for a list that prefers the in-memory copy to its row (Home, the
-  gallery, admin). An open, and the end of a hold, count as using the canvas; an open is never released. So an entry point that awaits
+  have no row (an open found none, at most 1,000 of them, or it was deleted here, and then it is not read again
+  either; both remembered for `CANVAS_IDLE_MS`), which answers undefined; `canvasIfLoaded` never throws, for a list
+  that prefers the in-memory copy to its row (Home, the gallery, admin). An open, and the end of a hold, count as
+  using the canvas; an open is never released. So an entry point that awaits
   anything slow after its open (a render, a model call, an import, another service) holds the canvas
   (`store.hold`, or `NO_PAGES` to keep the canvas and pin none of its pages) for its length: the REST load middleware
   holds every route until its response closes, as do `requireCanvas` and `requireFrame`; MCP tools and the agent API

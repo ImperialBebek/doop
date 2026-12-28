@@ -11,8 +11,9 @@ import {
   type LibraryUpdateReport,
 } from './componentActions.ts'
 import { isLibrary, LibraryAdoptError } from './componentLibrary.ts'
-import { checkpoint } from './journal.ts'
+import { detached, stand, transaction } from './journal.ts'
 import * as propagation from './propagation.ts'
+import { RetryLaterError } from './retryLater.ts'
 import { store } from './store.ts'
 import { WorkBudgetError } from './workBudget.ts'
 
@@ -23,10 +24,10 @@ import { WorkBudgetError } from './workBudget.ts'
  *  keep their sign-off and the canvas's room is told.
  *
  *  Each canvas's pull is a write of its own through the canvas write entry (`pull-library`),
- *  committed here before the next (`checkpoint()`), so a canvas that is done stays done.
- *  When a canvas's step (its load, its pull, the wait for its frames) is refused or runs out
- *  of work budget after a pull was committed, the walk stops and the report says how far it
- *  got: that canvas as `failed`, the ones not reached that still use the library as
+ *  and an operation of its own, stored before the next begins, so a canvas that is done stays
+ *  done. When a canvas's step (its load, its pull, the wait for its frames) is refused, runs out
+ *  of work budget or is not stored after a pull was committed, the walk stops and the report says
+ *  how far it got: that canvas as `failed`, the ones not reached that still use the library as
  *  `not_reached`. Before any pull was committed, or for anything that is not such a refusal
  *  (logged with its stack), the call fails as it always did.
  *
@@ -82,17 +83,13 @@ export async function updateLibraryConsumers(
       if (!canvas) continue
       const release = store.hold(canvas.id)
       try {
-        const { update, refusal } = await runCanvasWrite(canvas.id, {
-          type: 'pull-library',
-          library: library.id,
-          actor,
-        })
-        /* a sub-commit per canvas, as this always made: the pull is sent and its frames enter
-           the queue now, before the wait below (which would otherwise wait on a queue nothing
-           has reached yet), and a canvas that is done stays done if a later one fails. Like
-           every checkpoint it commits all the calling operation has done so far, not only the
-           pull, as it did before the entry */
-        checkpoint()
+        /* an operation per canvas: the pull is stored and sent and its frames enter the queue
+           now, before the wait below (which would otherwise wait on a queue nothing has reached
+           yet), and a canvas that is done stays done if a later one fails */
+        stand()
+        const { update, refusal } = await detached(() =>
+          transaction(() => runCanvasWrite(canvas.id, { type: 'pull-library', library: library.id, actor })),
+        )
         committed = landed = true
         if (update) {
           /* the pull only queued its frames (all of them: the canvas is loaded): wait here,
@@ -146,7 +143,8 @@ export async function updateLibraryConsumers(
 /** Why the walk stopped, in words fit for the person: a refusal's own message, a fixed one for
  *  a spent work budget; undefined for anything else (an internal failure, never shown). */
 function stopMessage(error: unknown): string | undefined {
-  if (error instanceof ComponentError || error instanceof LibraryAdoptError) return error.message
+  if (error instanceof ComponentError || error instanceof LibraryAdoptError || error instanceof RetryLaterError)
+    return error.message
   if (error instanceof WorkBudgetError) return 'this update ran out of its work budget; run it again to continue'
   return undefined
 }

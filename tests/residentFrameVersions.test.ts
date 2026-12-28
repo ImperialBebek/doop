@@ -1,34 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { FrameVersion } from '../shared/types.ts'
+import { filedVersions } from './support/persistStandIn.ts'
 
-/* versions live in Postgres: here, in a list the tests read back. The rest of persistence is
-   not under test. */
-const filed: FrameVersion[] = []
-vi.mock('../server/db/persist.ts', () => ({
-  readTasks: async () => ({ tasks: [], feedback: [] }),
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveFrameNow: async () => {},
-  saveCanvas: () => {},
-  saveTask: () => {},
-  saveFeedback: () => {},
-  saveComment: () => {},
-  readComments: async () => [],
-  hasOpenAgentComments: async () => false,
-  saveActivity: () => {},
-  saveDecision: () => {},
-  saveProposal: () => {},
-  frameWritePending: () => false,
-  componentWritePending: () => false,
-  saveFrameVersion: (version: FrameVersion) => filed.push(version),
-  listFrameVersions: async (frameId: string) =>
-    filed
-      .filter((v) => v.frameId === frameId)
-      .reverse()
-      .map(({ html, ...info }) => ({ ...info, htmlBytes: html.length })),
-  getFrameVersion: async (frameId: string, versionId: string) =>
-    filed.find((v) => v.frameId === frameId && v.id === versionId),
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 const actions = await import('../server/actions.ts')
 const { store } = await import('../server/store.ts')
@@ -58,7 +31,7 @@ async function listVersions(): Promise<Listed> {
 }
 
 beforeEach(async () => {
-  filed.length = 0
+  filedVersions.length = 0
   actions.wire(
     () => {},
     () => {},

@@ -46,6 +46,9 @@ export interface Server {
   /** Stops the server the way SIGTERM does (its debounced writes flushed) and resolves once the
    *  process is gone and, unless `keepData`, its data directory removed. */
   stop(opts?: { keepData?: boolean }): Promise<void>
+  /** Ends the server the way a crash does: at once, with nothing it still had to write written. Its
+   *  data directory stays, for startServer to reboot. */
+  kill(): Promise<void>
   /** Resolves once the writes the server's persistence has waiting have landed (a frame row on
    *  its debounce, a version, a component, a canvas row; persist.settleWrites): what a test
    *  awaits before it stops the server to read or reboot its database, instead of sleeping past
@@ -229,10 +232,15 @@ export async function boot(
       if (Date.now() > deadline) throw new Error('server did not boot within 60s')
       await new Promise((r) => setTimeout(r, 50))
     }
-    return serverAt({ base, port, startupUrl, dataDir }, async ({ keepData } = {}) => {
+    const server = serverAt({ base, port, startupUrl, dataDir }, async ({ keepData } = {}) => {
       await stopProcess(proc, stopped)
       if (!keepData) removeDataDir(dataDir)
     })
+    server.kill = async () => {
+      proc.kill('SIGKILL')
+      await stopped
+    }
+    return server
   }
 }
 
@@ -242,6 +250,7 @@ function serverAt(address: ServerAddress, stop: Server['stop']): Server {
   return {
     ...address,
     stop,
+    kill: () => Promise.reject(new Error('a shared server cannot be killed: boot one with startServer()')),
     async settleWrites() {
       /* under the 30 s test timeout, so a write that never lands fails here, by name */
       const res = await fetch(`${base}/test/settle-writes`, { method: 'POST', signal: AbortSignal.timeout(25_000) })

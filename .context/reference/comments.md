@@ -26,14 +26,13 @@ page: [INDEX.md](INDEX.md).
   `server/actions/`, so no caller can see a canvas's comments as missing because it forgot to load them. The room join
   reads them beside the page it opens on, so pins show as the canvas opens; `/api/comments/:id/*` finds the comment
   while working out what the route loads (`commentRouteTarget`). Once read, posting, replying, moving and resolving
-  work on memory and broadcast at once, the row following in the background. A resident sweep asks the table whether
+  work on memory, stored and then broadcast as their operation commits. A resident sweep asks the table whether
   the canvas has an open request for an agent (`loadAgentComments`) before reading them, so `wake()` over every
   canvas a person can edit reads none for the rest; a run's own claimed comments are then settled in memory.
   `evictIdleComments` drops a canvas's comments with the frame-HTML sweep once nobody has asked for them for
   `CANVAS_IDLE_MS`, the canvas is idle (`store.isBusy`: no page in memory, nothing reading, holding or using it) and
-  none of its comment writes is on its way or given up (`persist.commentWritePending`: memory would be the only copy);
-  a read waits for the canvas's comment writes still on their way. At boot one statement fails the requests an agent
-  had claimed and not finished, and the legacy selectors are read alone. `/healthz/store` counts the canvases with
+  no commit on it is on its way (`committing`, `server/commitQueue.ts`). At boot one statement fails the requests an
+  agent had claimed and not finished, and the legacy selectors are read alone. `/healthz/store` counts the canvases with
   comments in memory (`comments`). Tests: `commentsOnDemand.server.test.ts`, the cold read in
   `commentHandBack.test.ts`.
 - Comment anchors (`shared/comments.ts`): an element comment is `frameId` + `elementId` (the

@@ -171,7 +171,7 @@ folderRouter.post('/:id/folders', async (req, res) => {
   if (folder === 'too_deep')
     return res.status(400).json({ error: `folders go ${MAX_FOLDER_DEPTH} levels deep at most` })
   /* the new folder is stored before the viewer's access to it is read */
-  checkpoint()
+  await checkpoint()
   res.json(summaryOf(folder, await folderAccess(req.user!.id), 0))
 })
 

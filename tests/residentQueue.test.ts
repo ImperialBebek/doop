@@ -3,18 +3,7 @@ import type { AgentTask, ElementComment, TaskFeedback } from '../shared/types.ts
 
 /* The queue functions mirror every claim into Postgres and broadcast it; a
    unit test only cares about which items get claimed, so both are stubbed. */
-vi.mock('../server/db/persist.ts', () => ({
-  readCanvas: async () => undefined,
-  readTasks: async () => ({ tasks: [], feedback: [] }),
-  saveTask: () => {},
-  saveFeedback: () => {},
-  saveComment: () => {},
-  readComments: async () => [],
-  hasOpenAgentComments: async () => false,
-  saveActivity: () => {},
-  saveDecision: () => {},
-  saveProposal: () => {},
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 const actions = await import('../server/actions.ts')
 const { DEFAULT_ROLE_ID, roleName } = await import('../shared/agents.ts')
@@ -135,7 +124,7 @@ describe('a run claims only its payer', () => {
       comments: [comment('m-alice', 'alice', 1000), comment('m-bob', 'bob', 1100)],
       feedback: [feedback('f-alice', 'alice', 1200), feedback('f-bob', 'bob', 1300)],
     })
-    expect(actions.takeAgentCommentsFor(CANVAS, AGENT, 'alice').map((c) => c.id)).toEqual(['m-alice'])
+    expect((await actions.takeAgentCommentsFor(CANVAS, AGENT, 'alice')).map((c) => c.id)).toEqual(['m-alice'])
     expect((await actions.takeFeedbackFor(CANVAS, { name: AGENT }, 'alice')).map((f) => f.id)).toEqual(['f-alice'])
     expect(await actions.nextWorkPayer(CANVAS, AGENT)).toBe('bob')
   })

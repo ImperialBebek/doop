@@ -1,5 +1,6 @@
 import { pendingPropertyCommit, PropertyCommitPending } from './propertyCommit.ts'
 import type { Actor } from '../shared/types.ts'
+import { untilStored } from './db/writes/lifecycle.ts'
 import { FrameHtmlNotLoadedError, htmlLoaded } from './frameHtml.ts'
 import { TURN_TIMEOUT_MS } from './frameThread.ts'
 import { store } from './store.ts'
@@ -330,9 +331,11 @@ async function visit(job: Job, task: FrameTask, state: TaskState, frameId: strin
   const run = routes.get(task) ?? handlers.get(task)?.frame
   const outcome = await guardedLater(`${task} of frame ${frameId}`, job.canvasId, async () => {
     try {
-      return await answered((turn) =>
-        runOperation(`queue ${task} frame ${frameId}`, job.canvasId, () =>
-          run?.(job.canvasId, frameId, componentIds, state.actor, turn),
+      return await untilStored(() =>
+        answered((turn) =>
+          runOperation(`queue ${task} frame ${frameId}`, job.canvasId, async () =>
+            run?.(job.canvasId, frameId, componentIds, state.actor, turn),
+          ),
         ),
       )
     } catch (error) {

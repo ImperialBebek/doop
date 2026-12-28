@@ -1,27 +1,10 @@
-import { activityOf, saveActivity } from './support/activityLog.ts'
+import { activityOf } from './support/persistStandIn.ts'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Actor } from '../shared/types.ts'
 
 /* persist mocked: the copies here are either in memory (a canvas the server keeps itself) or
    committed by the actor, so the page copy has nothing to store */
-vi.mock('../server/db/persist.ts', () => ({
-  writeCanvasAccess: async () => ({ linkClosed: false }),
-  noteActorSettings: () => {},
-  saveCanvas: () => {},
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveFrameNow: async () => {},
-  adoptActorFrame: () => {},
-  saveFrameVersion: () => {},
-  deleteFrame: () => {},
-  frameWritePending: () => false,
-  componentWritePending: () => false,
-  saveActivity: (...args: Parameters<typeof saveActivity>) => saveActivity(...args),
-  saveTask: () => {},
-  saveComponent: () => {},
-  deleteComponent: () => {},
-  savePageCopy: async () => {},
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 vi.mock('../server/db/writes/actorFrameRows.ts', () => ({
   openActorFrames: async (_canvasId: string, known: { id: string }[]) => ({
     frames: [],

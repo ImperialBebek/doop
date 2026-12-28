@@ -19,7 +19,7 @@ import { jobOutput, laneOf, type Lane } from './frameChange/run.ts'
 import { htmlLoaded } from './frameHtml.ts'
 import { currentFrameMap, keepFrameMap, mapAtHand } from './frameMaps.ts'
 import { WORKER_THRESHOLD } from './frameThread.ts'
-import { detached, transaction } from './journal.ts'
+import { detached, keep, stand, transaction } from './journal.ts'
 import { holdPropertyCommit, pendingPropertyCommit } from './propertyCommit.ts'
 import { store } from './store.ts'
 import { keepOutline, outlineIn } from './storedText.ts'
@@ -122,6 +122,7 @@ export async function writeServerProperty(frame: Frame, input: unknown, actor: A
         await syncAssetRefs(frame, view, tx)
         reference = referenceChange(patch)
         publish = () => {
+          stand()
           history.publish()
           updateFrame(frameId, { html: view }, actor, { adopted: { updatedAt, stored: true, property: true } })
           keepFrameMap(frame, map)
@@ -134,8 +135,10 @@ export async function writeServerProperty(frame: Frame, input: unknown, actor: A
     // A later HTTP failure cannot roll back a commit the database already owns.
     release?.()
     release = undefined
+    /* the frame has the edit, by now or since an earlier try: so whoever asked is told, whatever others lose */
+    if (result.kind === 'committed') keep()
     if (result.kind === 'committed' && publish) {
-      detached(() => transaction(publish!))
+      await detached(() => transaction(async () => publish!()))
       return { ...result, reference }
     }
     return result

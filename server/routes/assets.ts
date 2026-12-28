@@ -13,6 +13,7 @@ import { auth } from '../auth.ts'
 import { uploadCap } from '../entitlements.ts'
 import { reportError } from '../errorReports.ts'
 import { getAsset, beginTicketUpload, endTicketUpload, createAsset, storeAsset } from '../assets.ts'
+import { keep } from '../journal.ts'
 import * as backgrounds from '../backgrounds.ts'
 import { serveIcon } from '../iconProxy.ts'
 import { servePhoto } from '../photoProxy.ts'
@@ -315,6 +316,7 @@ export function mountCanvasAssetRoutes(app: express.Express): void {
         const stylesheet = req.is('text/css')
         if (stylesheet && (!bytes.length || bytes.length > Math.min(5_000_000, limit.bytes)))
           return res.status(400).json({ error: 'Capture stylesheet must be between 1 byte and 5 MB' })
+        keep()
         const asset = stylesheet
           ? await storeAsset(bytes, { mime: 'text/css', ext: 'css' }, meta)
           : await createAsset(bytes, meta, limit)

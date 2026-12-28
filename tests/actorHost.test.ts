@@ -1,55 +1,23 @@
-import { activityOf, saveActivity } from './support/activityLog.ts'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Actor, Frame } from '../shared/types.ts'
+import { activityOf, filedVersions } from './support/persistStandIn.ts'
 import type { PageCopy } from '../server/store.ts'
 
-/* What the server files: version rows, and the component and token rows, kept to compare */
-type Version = {
-  id: string
-  frameId: string
-  canvasId: string
-  html: string
-  width: number
-  height: number
-  savedAt: number
-  savedBy: string
-}
-const versions = vi.hoisted(() => [] as Version[])
+/* the component and token rows the server stores, kept to compare */
 const rows = vi.hoisted(() => [] as { canvasId: string; row: string }[])
-vi.mock('../server/db/persist.ts', () => ({
-  writeCanvasAccess: async () => ({ linkClosed: false }),
-  noteActorSettings: () => {},
-  saveCanvas: () => {},
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveFrameNow: async () => {},
-  savePageCopy: async () => {},
-  adoptActorFrame: () => {},
-  saveFrameVersion: (version: Version) => void versions.push(version),
-  deleteFrame: () => {},
-  frameWritePending: () => false,
-  componentWritePending: () => false,
-  saveComponent: (canvasId: string, def: { name: string; rev: number; history: { rev: number }[] }) =>
-    void rows.push({
-      canvasId,
-      row: `component ${def.name} @${def.rev} [${def.history.map((entry) => entry.rev).join(',')}]`,
-    }),
-  deleteComponent: (canvasId: string, id: string) => void rows.push({ canvasId, row: `component - ${id}` }),
-  saveActivity: (...args: Parameters<typeof saveActivity>) => saveActivity(...args),
-  saveTask: () => {},
-  saveToken: (canvasId: string, token: { name: string; value: unknown }) =>
-    void rows.push({ canvasId, row: `token ${token.name}=${String(token.value)}` }),
-  deleteToken: (canvasId: string, name: string) => void rows.push({ canvasId, row: `token - ${name}` }),
-  saveLibraryComponent: () => {},
-  deleteLibraryComponent: () => {},
-  getFrameVersion: async (frameId: string, id: string) =>
-    versions.find((version) => version.frameId === frameId && version.id === id),
-  listFrameVersions: async (frameId: string) =>
-    versions
-      .filter((version) => version.frameId === frameId)
-      .reverse()
-      .map(({ html, ...info }) => ({ ...info, htmlBytes: html.length })),
-}))
+vi.mock('../server/db/persist.ts', async () =>
+  (await import('./support/persistStandIn.ts')).persistStandIn({
+    saveComponent: (canvasId, def) =>
+      void rows.push({
+        canvasId,
+        row: `component ${def.name} @${def.rev} [${def.history.map((entry) => entry.rev).join(',')}]`,
+      }),
+    deleteComponent: (canvasId, id) => void rows.push({ canvasId, row: `component - ${id}` }),
+    saveToken: (_rows, canvasId, token) =>
+      void rows.push({ canvasId, row: `token ${token.name}=${String(token.value)}` }),
+    deleteToken: (_rows, canvasId, name) => void rows.push({ canvasId, row: `token - ${name}` }),
+  }),
+)
 /* an actor canvas's frames are in memory already: opening it reads nothing more */
 vi.mock('../server/db/writes/actorFrameRows.ts', () => ({
   openActorFrames: async (_canvasId: string, known: { id: string }[]) => ({
@@ -135,7 +103,7 @@ describe.skipIf(!ACTORS)('the actor host of an actor canvas', { timeout: 120_000
       {}
     for (const side of ['local', 'actor'] as const) {
       const { canvasId, frames } = pair[side]
-      const versionsBefore = versions.length
+      const versionsBefore = filedVersions.length
       const activityBefore = activityOf(canvasId).length
       const sentBefore = sent.length
       let result: T | undefined
@@ -150,7 +118,7 @@ describe.skipIf(!ACTORS)('the actor host of an actor canvas', { timeout: 120_000
       out[side] = {
         ...(result === undefined ? {} : { result }),
         ...(error === undefined ? {} : { error }),
-        versions: versions.slice(versionsBefore).map((version) => version.html),
+        versions: filedVersions.slice(versionsBefore).map((version) => version.html),
         activity: activityOf(canvasId)
           .slice(0, activityOf(canvasId).length - activityBefore)
           .map((item) => item.message)
@@ -353,7 +321,7 @@ describe.skipIf(!ACTORS)('the actor host of an actor canvas', { timeout: 120_000
     /* and the redesign the restore replaced is on file on both, so it can be undone */
     for (const side of ['local', 'actor'] as const)
       expect(
-        versions.filter((v) => v.frameId === pair[side].frames.Versioned).map((v) => v.html.includes('After')),
+        filedVersions.filter((v) => v.frameId === pair[side].frames.Versioned).map((v) => v.html.includes('After')),
       ).toEqual([false, true])
   })
 
@@ -466,7 +434,7 @@ describe.skipIf(!ACTORS)('every command family on the actor host', { timeout: 24
     const out = {} as Record<Side, Run<T>>
     for (const side of sides) {
       const { canvasId, frames } = pair[side]
-      const before = { versions: versions.length, activity: activityOf(canvasId).length, sent: sent.length }
+      const before = { versions: filedVersions.length, activity: activityOf(canvasId).length, sent: sent.length }
       const rowsBefore = rows.length
       let result: T | undefined
       let error: unknown
@@ -498,7 +466,7 @@ describe.skipIf(!ACTORS)('every command family on the actor host', { timeout: 24
     return {
       ...(result === undefined ? {} : { result }),
       ...(error === undefined ? {} : { error }),
-      versions: versions
+      versions: filedVersions
         .slice(before.versions)
         .filter((version) => version.canvasId === canvasId)
         .map((version) => version.html),
@@ -871,7 +839,7 @@ describe.skipIf(!ACTORS)('every command family on the actor host', { timeout: 24
       })),
     )
     expect(actions.isFrameMidStream(pair.actor.frames.Other!)).toBe(true)
-    const before = { versions: versions.length, sent: sent.length }
+    const before = { versions: filedVersions.length, sent: sent.length }
     const activity = Object.fromEntries(sides.map((side) => [side, activityOf(pair[side].canvasId).length]))
     const rowsBefore = rows.length
     await settleIdleStreams(Date.now() + 60_000)
@@ -961,7 +929,7 @@ describe.skipIf(!ACTORS)('every command family on the actor host', { timeout: 24
     const restored = await both<{ frame: Frame; replaced: object }>((side, frames) => ({
       type: 'restore-version',
       frameId: frames.Screen!,
-      versionId: versions.find(
+      versionId: filedVersions.find(
         (version) => version.frameId === frames.Screen && version.canvasId === pair[side].canvasId,
       )!.id,
       actor: ada,

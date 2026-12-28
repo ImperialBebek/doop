@@ -12,7 +12,7 @@ const actorsHold = new Map<string, LoadedContent | Error>()
 const reads: string[] = []
 
 /* a canvas not in memory has no row here */
-vi.mock('../server/db/persist.ts', () => ({ readCanvas: async () => undefined }))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 vi.mock('../server/actorContent.ts', () => ({
   loadActorContent: (canvasId: string) => {
     reads.push(canvasId)

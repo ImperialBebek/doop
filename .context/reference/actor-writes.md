@@ -48,8 +48,17 @@ page: [INDEX.md](INDEX.md).
   in a row, and the lane keeps trying on its timer and the next commit. A command's
   `committed-write` event backs up its reply (applied only when the reply has not come), a browser's edit (step
   5b) comes the same way. The feeder (`applyCommitted`) runs detached, in an operation of its own, so a caller that
-  throws afterwards undoes nothing the actor kept; a revision counts as applied once it committed. Each frame goes
-  through the action that files it locally, with `adopted` (`createFrame` with `store.adoptFrame`, `updateFrame`,
+  throws afterwards undoes nothing the actor kept; a revision counts as applied once it committed.
+  A command is sent once the commits on their way on its canvas are over (`lastCommit`), and refused as not saved when
+  what it was built on is undone (`mustHold`): the actor would keep a frame on a page Postgres did not take, out of reach
+  for good. Nothing may wait between that check and the sending.
+  The actor has the change, so that operation stands, and so does the one that asked for the write, from before it is
+  sent (`stand` in [canvas-writes.md](canvas-writes.md)): when Postgres does not take their rows (the activity line, the canvas's own
+  row), the write is answered as done and they are stored later. An element's id (`stamp-element-id`) is only made for a
+  comment or a link, so the operation that asks for it does not stand: a comment whose row is refused is answered as not
+  saved, and sending it again finds the id. A commit that cannot be applied to memory has the
+  canvas read again from the actor (its activity line, and the version a browser's edit replaced, are lost). Each
+  frame goes through the action that files it locally, with `adopted` (`createFrame` with `store.adoptFrame`, `updateFrame`,
   `deleteFrame` without releasing mains, `setFrameApproval`, `adoptAnnotation`), so versions (the replaced HTML from
   memory, else the answer's), activity, room messages and the withdrawn sign-off are filed as for a local write; a
   frame whose HTML is not in memory takes its fields only (`adoptUnloadedFrame`, the version from the effect, the

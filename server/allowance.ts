@@ -4,6 +4,9 @@ import { geminiCloudWorkerFor } from './geminiCloudRuns.ts'
 import { desc, eq, sql } from 'drizzle-orm'
 import { db } from './db/index.ts'
 import { residentUsage } from './db/schema.ts'
+import { swallow, untilStored } from './db/writes/lifecycle.ts'
+import { detached, recordUndo } from './journal.ts'
+import { mustSave } from './notSaved.ts'
 import { oauthAccessToken, oauthClient } from './db/auth-schema.ts'
 import type { AccountKind } from './modelAccounts.ts'
 import type { LocalProvider } from '../shared/localAgent.ts'
@@ -113,9 +116,23 @@ export async function getAllowance(userId: string): Promise<Allowance> {
   }
 }
 
+type Gate = Allowance & { ok: boolean }
+
 /** Spend one resident task. ok:false = the free tier is used up and the user
- *  has no model account for the Doop Agent to run on. */
-export async function consumeResidentTask(userId: string): Promise<Allowance & { ok: boolean }> {
+ *  has no model account for the Doop Agent to run on. Spent in an operation, it is given back
+ *  should that be undone: what was refused costs nothing. */
+export function consumeResidentTask(userId: string): Promise<Gate> {
+  recordUndo(() => swallow(giveBack(spent, userId), 'allowance.refund'))
+  const spent = spend(userId)
+  return spent
+}
+
+async function giveBack(spent: Promise<Gate>, userId: string) {
+  const gate = await spent.catch(() => undefined)
+  if (gate) await untilStored(() => refundResidentTask(gate, userId))
+}
+
+async function spend(userId: string): Promise<Gate> {
   const current = await getAllowance(userId)
   if (current.byoModel) return { ...current, ok: true }
   if (current.used >= current.limit) return { ...current, ok: false }
@@ -134,13 +151,20 @@ export async function consumeResidentTask(userId: string): Promise<Allowance & {
   return { ...current, used: applied.used, ok: true }
 }
 
+const refunded = new WeakSet<Gate>()
+
 /** Give back a task that was spent but never turned into work — the thread
  *  closed or its frame vanished between metering and the write. Only a
- *  metered spend (not a byo-model pass) is returned, never below zero. */
-export async function refundResidentTask(gate: Allowance & { ok: boolean }, userId: string): Promise<void> {
-  if (!gate.ok || gate.byoModel) return
-  await db
+ *  metered spend (not a byo-model pass) is returned, once, never below zero. */
+export async function refundResidentTask(gate: Gate, userId: string): Promise<void> {
+  if (!gate.ok || gate.byoModel || refunded.has(gate)) return
+  refunded.add(gate)
+  const refund = db
     .update(residentUsage)
     .set({ used: sql`greatest(${residentUsage.used} - 1, 0)`, updatedAt: Date.now() })
     .where(eq(residentUsage.userId, userId))
+  await detached(() => mustSave('allowance.refund', refund)).catch((error: unknown) => {
+    refunded.delete(gate)
+    throw error
+  })
 }

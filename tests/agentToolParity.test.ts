@@ -8,7 +8,7 @@ import { optionalMcpTools } from '../server/optionalExtensions.ts'
 import { buildMcpServer } from '../server/mcp.ts'
 import { RESIDENT_TOOL_NAMES, RESIDENT_TOOLS } from '../server/resident.ts'
 
-vi.mock('../server/db/persist.ts', () => ({ saveCanvas: () => {}, saveFrame: () => {}, saveActivity: () => {} }))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 /* The resident agents should be able to do whatever an agent connected over
    MCP can do on a canvas. Every MCP tool is either in the resident set under

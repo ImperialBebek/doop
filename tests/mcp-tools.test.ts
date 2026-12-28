@@ -1,5 +1,5 @@
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
-import { activityOf, saveActivity } from './support/activityLog.ts'
+import { activityOf } from './support/persistStandIn.ts'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { describe, expect, it, vi } from 'vitest'
@@ -12,12 +12,7 @@ import packageJson from '../package.json' with { type: 'json' }
 
 /* access reads from the server's memory: there is no database here */
 vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
-vi.mock('../server/db/persist.ts', () => ({
-  readTasks: async () => ({ tasks: [], feedback: [] }),
-  saveCanvas: () => {},
-  saveFrame: () => {},
-  saveActivity: (...args: Parameters<typeof saveActivity>) => saveActivity(...args),
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 interface ToolInputSchema {
   properties?: Record<string, unknown>

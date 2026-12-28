@@ -7,6 +7,7 @@ import * as assets from '../../assets.ts'
 import * as imageSearch from '../../imageSearch.ts'
 import * as imageGen from '../../imageGen.ts'
 import * as backgrounds from '../../backgrounds.ts'
+import { keep } from '../../journal.ts'
 import { text, err } from '../responses.ts'
 import { searches, generations } from '../rateLimits.ts'
 import { agentName, type ToolContext } from '../context.ts'
@@ -32,6 +33,7 @@ export function registerImageTools(server: McpServer, ctx: ToolContext): void {
       if (!generations.take(ownerId ?? agent_name)) return err('image generation rate limit — wait a minute')
       try {
         const image = await imageGen.generateImage(ownerId, { prompt, aspect, quality })
+        keep()
         const asset = await assets.createAsset(image.buf, { canvasId: canvas_id, ownerId, uploadedBy: agent_name })
         const url = `${env.BETTER_AUTH_URL}/a/${asset.id}.${asset.ext}`
         capture(ownerId ?? agent_name, 'image_generated', {

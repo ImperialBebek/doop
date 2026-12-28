@@ -2,7 +2,7 @@ import { store } from '../store.ts'
 import * as persist from '../db/persist.ts'
 import { DEFAULT_ROLE_NAME } from '../../shared/agents.ts'
 import { runnerKey, type RunnerPick } from '../../shared/agentRunner.ts'
-import { tasksNow, feedbackNow, onTasks } from './taskLog.ts'
+import { tasksNow, feedbackNow, fromTasks } from './taskLog.ts'
 import { canvasRoster, addressee, stageAgent } from './routing.ts'
 import { feedbackRunner, feedbackFor, awaitingOwner } from './feedback.ts'
 import { isOutsideCard } from './cards.ts'
@@ -128,6 +128,6 @@ function nextWorkPayerNow(canvasId: string, agentName: string, skip?: ReadonlySe
   return oldestWork(canvasId, agentName, (work) => !!skip?.has(work.payer))?.payer
 }
 
-export const pendingWorkAgents = onTasks(pendingWorkAgentsNow)
-export const nextWork = onTasks(nextWorkNow)
-export const nextWorkPayer = onTasks(nextWorkPayerNow)
+export const pendingWorkAgents = fromTasks(pendingWorkAgentsNow)
+export const nextWork = fromTasks(nextWorkNow)
+export const nextWorkPayer = fromTasks(nextWorkPayerNow)

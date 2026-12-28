@@ -1,15 +1,20 @@
 import { awaited } from './db/writes/lifecycle.ts'
 import { reportError } from './errorReports.ts'
+import { RetryLaterError } from './retryLater.ts'
 
 /** A change Postgres did not store: nothing changed, and whoever asked for it hears so, a person as a
- *  503 (`notSaved` in server/middleware/errors.ts), an agent as its tool call's error. */
-export class NotSaved extends Error {
+ *  503 (`notSaved` in server/middleware/errors.ts), an agent as its tool call's error. A job does it
+ *  over, like after any `RetryLaterError`. */
+export class NotSaved extends RetryLaterError {
   /** names the refusal in the 503 */
   readonly code: string = 'not_saved'
+  /** may the editor send it again by itself, without asking the person: the 503 says when */
+  readonly resend: boolean
 
-  constructor(cause: unknown) {
+  constructor(cause: unknown, { resend = false } = {}) {
     super("Couldn't save that change. Try again.", { cause })
     this.name = 'NotSaved'
+    this.resend = resend
   }
 }
 

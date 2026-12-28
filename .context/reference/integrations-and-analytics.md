@@ -76,7 +76,8 @@ page: [INDEX.md](INDEX.md).
     `node:javascript` frames). Nothing else of the request is sent: no body, header, cookie or frame HTML.
   - A refusal is not reported (`isExpectedRefusal`): a status under 500, an error naming a 4xx itself, and
     `WorkBudgetError`, `RendererBusyError`, `WriteRefusedError`, `FrameVersionConflict`, `CanvasMismatchError`,
-    `ClaimOutcomeUnknownError`, `AbortError`. One error (same `where`, name and message) is sent once per five
+    `ClaimOutcomeUnknownError`, `AbortError`; `NotSaved` and `AccessNotSaved` neither, whose cause was reported where the
+    write failed. One error (same `where`, name and message) is sent once per five
     minutes, and at most 60 reports a minute leave the process; the log line is written every time.
   - `where` values: `route.unhandled` (the last error handler, `routeErrorAnswer` in `server/http.ts`: every
     route without a catch of its own), `process.unhandled_rejection`, `pages.duplicate`, `canvas.duplicate`,
@@ -86,7 +87,7 @@ page: [INDEX.md](INDEX.md).
     `workspaces.sharing_policy|delete|set_role|remove_member`, `billing.webhook`, `billing.webhook_crashed`,
     `ingest`, `mcp.request`, `agent_allowance.read`, `agent_runners.list`, `agent_runners.set_default`,
     `image_model.read`, `model_account.read`, `model_account.models`, and for rows that were not stored
-    `db.write`, `db.components.write_lost`, `db.<table>.write_lost`, `access.write`, `billing.write` and, for a
+    `db.commit` (an operation's), `db.write`, `db.components.write_lost`, `access.write`, `billing.write` and, for a
     folder's or group's name, `folders.write` (`mustSave`), and `billing.seats_put_back`. A new route that
     answers 500 from its own catch calls `reportError` there; other `console.error` lines (a retry that will
     run again, a read that falls back, an agent run's failure, which the card and Glassray carry) stay logs.

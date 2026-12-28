@@ -6,19 +6,7 @@ import { ActorDefinitions, RENDERED_FRAMES_CHARS } from '../actors/actorDefiniti
 import { ActorWriteStore, UnrenderableFrameError } from '../actors/actorWriteStore.ts'
 import { actorDatabase, sqliteUnavailable, watched } from './actorSqlite.ts'
 
-vi.mock('../server/db/persist.ts', () => ({
-  saveCanvas: () => {},
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveFrameNow: async () => {},
-  saveFrameVersion: () => {},
-  frameWritePending: () => false,
-  componentWritePending: () => false,
-  saveComponent: () => {},
-  deleteComponent: () => {},
-  saveActivity: () => {},
-  saveTask: () => {},
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 /* the real module, with the one function a store reads a frame through counted */
 vi.mock('../shared/frameWake.ts', async (original) => {

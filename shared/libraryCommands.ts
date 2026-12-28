@@ -573,7 +573,8 @@ function refuseSiblings(store: ComponentCommandStore, source: CopySource, origin
 function keepImportProgress(store: ComponentCommandStore, progress: ImportProgress) {
   progress.kept.push(...progress.pending)
   progress.pending = []
-  store.checkpoint()
+  /* not awaited: when it is undone, the operation is over and fails at its end */
+  void store.checkpoint()
 }
 
 /** Copy `origin` and what it is built from into this canvas, each linked to its origin; one

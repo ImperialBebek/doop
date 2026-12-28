@@ -16,31 +16,17 @@ const mocks = vi.hoisted(() => ({
   /* runs while a frame write is out, for whatever a person does meanwhile */
   duringFrameWrite: undefined as (() => Promise<unknown>) | undefined,
 }))
-vi.mock('../server/db/persist.ts', () => ({
-  frameCanvasId: async () => undefined,
-  saveTask: () => {},
-  saveFeedback: () => {},
-  saveComment: (c: ElementComment) => {
-    writes.push(`comment:${c.id}`)
-  },
-  saveActivity: () => {},
-  saveDecision: () => {},
-  saveProposal: () => {},
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveCanvas: () => {},
-  deleteFrame: (id: string) => {
-    writes.push(`delete:${id}`)
-  },
-  saveFrameNow: async (f: Frame) => {
-    await mocks.duringFrameWrite?.()
-    if (mocks.frameFails) throw new Error('db down')
-    writes.push(`frame:${f.id}`)
-  },
-  saveCommentNow: async (c: ElementComment) => {
-    writes.push(`comment:${c.id}`)
-  },
-}))
+vi.mock('../server/db/persist.ts', async () =>
+  (await import('./support/persistStandIn.ts')).persistStandIn({
+    saveComment: (_rows, c) => void writes.push(`comment:${c.id}`),
+    deleteFrame: (id) => void writes.push(`delete:${id}`),
+    saveFrameNow: async (f) => {
+      await mocks.duringFrameWrite?.()
+      if (mocks.frameFails) throw new Error('db down')
+      writes.push(`frame:${f.id}`)
+    },
+  }),
+)
 vi.mock('../server/distill.ts', () => ({ onDecision: () => {} }))
 
 const actions = await import('../server/actions.ts')

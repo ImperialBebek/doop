@@ -1,12 +1,12 @@
 import { Piscina } from 'piscina'
-import { activityOf, saveActivity } from './support/activityLog.ts'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Actor, Frame } from '../shared/types.ts'
 import type { ActorFrame, CommittedWrite, RenderedFrames, RunResult } from '../actors/actor.ts'
+import { activityOf, filedVersions } from './support/persistStandIn.ts'
+import { changeOnItsWay } from './support/refusedChange.ts'
 import { until } from './support/until.ts'
 
 const actorRows = vi.hoisted(() => new Map<string, Frame>())
-const versions = vi.hoisted(() => [] as { frameId: string; html: string }[])
 vi.mock('../server/db/writes/actorFrameRows.ts', () => ({
   openActorFrames: async (_canvasId: string, known: Frame[]) => ({
     frames: known.flatMap(({ id }) => actorRows.get(id) ?? []),
@@ -16,25 +16,7 @@ vi.mock('../server/db/writes/actorFrameRows.ts', () => ({
   readActorFrameHtml: async (_canvasId: string, ids: string[]) => ids.flatMap((id) => actorRows.get(id) ?? []),
   alignActorFrameRows: async () => {},
 }))
-vi.mock('../server/db/persist.ts', () => ({
-  readTasks: async () => ({ tasks: [], feedback: [] }),
-  saveCanvas: () => {},
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveFrameNow: async () => {},
-  adoptActorFrame: () => {},
-  saveFrameVersion: (version: { frameId: string; html: string }) => void versions.push(version),
-  deleteFrame: () => {},
-  frameWritePending: () => false,
-  componentWritePending: () => false,
-  saveComponent: () => {},
-  deleteComponent: () => {},
-  saveActivity: (...args: Parameters<typeof saveActivity>) => saveActivity(...args),
-  saveTask: () => {},
-  saveToken: () => {},
-  deleteToken: () => {},
-  getFrameVersion: async () => ({ html: '<main>v</main>', width: 640, height: 480, savedBy: 'Ada' }),
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 /* the open and a page read reach the actor through the generated client: the played actor */
 const current = vi.hoisted(() => ({ actor: undefined as unknown }))
@@ -43,10 +25,15 @@ vi.mock('../server/actorClient.ts', () => ({
 }))
 
 const actions = await import('../server/actions.ts')
+const { logActivity } = await import('../server/actions/effects.ts')
 const { store } = await import('../server/store.ts')
+const persist = await import('../server/db/persist.ts')
+const { canvases } = await import('../server/db/schema.ts')
+const { RowBatch } = await import('../server/db/writes/rowBatch.ts')
 const { runCanvasWrite } = await import('../server/canvasWrites.ts')
 const host = await import('../server/actorHost.ts')
 import type { Commit, HostActor } from '../server/actorHost.ts'
+import type { CanvasWrite } from '../server/canvasWrites.ts'
 const writers = await import('../server/actorWriters.ts')
 const { openActorCanvas, readActorFrames, closeActorCanvas, isActorFrame, actorCanvasOf, setActorCanvas } =
   await import('../server/actorFrames.ts')
@@ -54,6 +41,7 @@ const { unloadHtml, htmlLoaded } = await import('../server/frameHtml.ts')
 const { runOperation, WorkBudgetError } = await import('../server/workBudget.ts')
 const { createComponentFromHtml, deleteComponent } = await import('../server/componentActions.ts')
 const propagation = await import('../server/propagation.ts')
+const { openTransaction, restOn } = await import('../server/journal.ts')
 const { MAX_PAGES } = await import('../server/store.ts')
 const { canvasPages } = await import('../shared/pages.ts')
 
@@ -112,7 +100,7 @@ function renamed(frameId: string, name: string, revision: number): Commit {
 
 beforeEach(() => {
   actorRows.clear()
-  versions.length = 0
+  filedVersions.length = 0
   sent.length = 0
   actions.wire(
     (_canvasId: string, message: { type: string; rerender?: boolean }) => void sent.push(message),
@@ -256,10 +244,33 @@ describe('the feeder of an actor canvas', () => {
     expect(writers.appliedRevision(canvasId)).toBe(14)
   })
 
-  it('keeps what the actor committed when the caller throws afterwards', async () => {
+  /** Postgres refuses the rows of the next commits, `times` times. */
+  function refuseRows(times: number) {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(persist, 'saveCanvas').mockImplementation((rows, { id, name, createdAt, updatedAt }) =>
+      rows.put(canvases, { id, name, createdAt, updatedAt }),
+    )
+    const stored = vi.spyOn(RowBatch.prototype, 'store').mockResolvedValue()
+    for (let refused = 0; refused < times; refused++) stored.mockRejectedValueOnce(new Error('database unavailable'))
+    return stored
+  }
+
+  it('keeps a commit whose rows Postgres does not take, and stores them later', async () => {
     const [one] = frameIds
-    const before = fieldsOf(store.getFrame(one!)!)
-    const after = { ...before, name: 'Kept', updatedAt: before.updatedAt + 50 }
+    const commit = renamed(one!, 'Second', 11)
+    const stored = refuseRows(1)
+    await host.deliver(canvasId, commit)
+    expect(store.getFrame(one!)!.name).toBe('Second')
+    expect(writers.appliedRevision(canvasId)).toBe(11)
+    expect(sent.map(({ type }) => type)).toContain('frame:updated')
+    expect(played.renderedFrames).not.toHaveBeenCalled()
+    await vi.waitUntil(() => stored.mock.calls.length === 2)
+  })
+
+  /** The actor takes the next command, which renames a frame. */
+  function takesRename(frameId: string, name: string, by: Actor) {
+    const before = fieldsOf(store.getFrame(frameId)!)
+    const after = { ...before, name, updatedBy: by.name, updatedAt: before.updatedAt + 50 }
     played.run.mockResolvedValue({
       revision: 11,
       committed: true,
@@ -277,15 +288,149 @@ describe('the feeder of an actor canvas', () => {
         tooLarge: true,
       },
       effects: {
-        frames: [{ id: one!, change: 'updated', before, after, htmlChanged: false }],
+        frames: [{ id: frameId, change: 'updated', before, after, htmlChanged: false }],
         designChanged: [],
         activity: [],
         replacedLeftOut: false,
       },
     } satisfies RunResult)
+    return () => runCanvasWrite(canvasId, { type: 'write-frame', frameId, patch: { name }, actor: by })
+  }
+
+  it('answers a write the actor has as done, by whoever asked, though its rows are refused', async () => {
+    const [one] = frameIds
+    const agent: Actor = { name: 'Vega', kind: 'agent', color: '#111111' }
+    const rename = takesRename(one!, 'Kept', agent)
+    refuseRows(3)
+    const answer = await runOperation('an agent renames', canvasId, async () => {
+      restOn(canvasId)
+      return rename()
+    })
+    expect(answer).toMatchObject({ id: one, name: 'Kept' })
+    expect(store.getFrame(one!)).toMatchObject({ name: 'Kept', updatedBy: 'Vega' })
+    expect(sent.filter(({ type }) => type === 'frame:updated')).toMatchObject([{ actor: { name: 'Vega' } }])
+    expect(activityOf(canvasId).map(({ actorName }) => actorName)).toContain('Vega')
+  })
+
+  it('loses nothing done before a write either when others lose theirs while the actor is at work, and goes on', async () => {
+    const rename = takesRename(frameIds[0]!, 'Kept', ada)
+    const run = played.run.getMockImplementation() as (...command: unknown[]) => Promise<unknown>
+    const other = openTransaction()
+    other.run(() => store.renameCanvas(canvasId, 'Refused'))
+    played.run.mockImplementationOnce(async (...command) => {
+      refuseRows(1)
+      await expect(other.commit()).rejects.toMatchObject({ code: 'not_saved' })
+      return run(...command)
+    })
+    const answer = await runOperation('a tool with three steps', canvasId, async () => {
+      restOn(canvasId)
+      logActivity(canvasId, ada, 'the first step')
+      await rename()
+      return rename()
+    })
+    expect(played.run).toHaveBeenCalledTimes(2)
+    expect(answer).toMatchObject({ name: 'Kept' })
+    expect(activityOf(canvasId).map(({ message }) => message)).toContain('the first step')
+  })
+
+  it.each<[string, (pageId: string) => CanvasWrite]>([
+    ['makes a frame there', (pageId) => ({ type: 'create-frame', input: { name: 'New', pageId }, actor: ada })],
+    ['moves one there', (pageId) => ({ type: 'frame-meta', frameId: frameIds[0]!, patch: { pageId }, actor: ada })],
+  ])('sends nothing on a page that Postgres then refuses, and tells whoever %s so', async (_what, write) => {
+    const page = { id: 'refused', name: 'Refused' }
+    const other = changeOnItsWay(canvasId, () => {
+      actions.setCanvasPages(canvasId, [...canvasPages(store.getCanvas(canvasId)!), page], ada)
+    })
+    const written = expect(
+      runOperation('a write there', canvasId, () => runCanvasWrite(canvasId, write(page.id))),
+    ).rejects.toMatchObject({ code: 'not_saved' })
+    await other.refuse()
+    await written
+    expect(played.run).not.toHaveBeenCalled()
+  })
+
+  it('sends what waited for a commit of others in the order it came in, also what comes in as that ends', async () => {
+    const [one, two] = frameIds
+    const reached: string[] = []
+    played.run.mockImplementation(async (command: unknown) => {
+      reached.push(/(?:chunk|name) \d+/.exec(JSON.stringify(command))![0])
+      throw new Error('the order is all that counts here')
+    })
+    const other = changeOnItsWay(canvasId)
+    const send = (write: CanvasWrite) =>
+      runOperation('a write', canvasId, () => runCanvasWrite(canvasId, write)).catch(() => {})
+    const writes: Promise<unknown>[] = []
+    let taken: Promise<void> | undefined
+    for (let turn = 0; turn < 30; turn++) {
+      if (turn === 10) {
+        expect(reached).toEqual([])
+        taken = other.take()
+      }
+      writes.push(
+        send({ type: 'append-frame-html', frameId: one!, chunk: `chunk ${turn}`, actor: ada, start: turn === 0 }),
+        send({ type: 'write-frame', frameId: two!, patch: { name: `name ${turn}` }, actor: ada }),
+      )
+      await Promise.resolve()
+    }
+    await Promise.all([taken, ...writes])
+    const turns = [...Array(30).keys()]
+    expect(reached.filter((what) => what.startsWith('chunk'))).toEqual(turns.map((turn) => `chunk ${turn}`))
+    expect(reached.filter((what) => what.startsWith('name'))).toEqual(turns.map((turn) => `name ${turn}`))
+  })
+
+  it('answers a comment as not saved with its row, though the actor has its element’s id by then', async () => {
+    const [one] = frameIds
+    const before = fieldsOf(store.getFrame(one!)!)
+    const after = { ...before, updatedAt: before.updatedAt + 1 }
+    let revision = 10
+    played.run.mockImplementation(async (): Promise<RunResult> => {
+      revision++
+      return {
+        revision,
+        committed: true,
+        answer: {
+          ok: true,
+          kind: 'frames',
+          revision,
+          frames: [after],
+          wrote: true,
+          elementId: 'abc123',
+          issues: [],
+          changed: [],
+          moved: [],
+          savedIds: [],
+          tooLarge: false,
+        },
+        effects: {
+          frames: [{ id: one!, change: 'updated', before, after, htmlChanged: false }],
+          designChanged: [],
+          activity: [],
+          replacedLeftOut: false,
+        },
+      }
+    })
+    vi.spyOn(persist, 'saveComment').mockImplementation((rows, { id }) =>
+      rows.put(canvases, { id, name: 'A comment', createdAt: 1, updatedAt: 1 }),
+    )
+    vi.spyOn(RowBatch.prototype, 'store').mockRejectedValueOnce(new Error('database unavailable')).mockResolvedValue()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const comment = () =>
+      runOperation('a comment', canvasId, () => {
+        restOn(canvasId)
+        return actions.addElementComment(one!, { selector: 'body > main', text: 'Bigger' }, 'Ada', 'ada')
+      })
+    await expect(comment()).rejects.toMatchObject({ code: 'not_saved' })
+    expect(await actions.comments(canvasId)).toEqual([])
+    await expect(comment()).resolves.toMatchObject({ elementId: 'abc123' })
+    expect(await actions.comments(canvasId)).toHaveLength(1)
+  })
+
+  it('keeps what the actor committed when the caller throws afterwards', async () => {
+    const [one] = frameIds
+    const rename = takesRename(one!, 'Kept', ada)
     await expect(
       runOperation('then fails', canvasId, async () => {
-        await runCanvasWrite(canvasId, { type: 'write-frame', frameId: one!, patch: { name: 'Kept' }, actor: ada })
+        await rename()
         throw new Error('a later step failed')
       }),
     ).rejects.toThrow('a later step failed')
@@ -588,7 +733,7 @@ describe('the feeder of an actor canvas', () => {
     expect(htmlLoaded(store.getFrame(one!)!)).toBe(false)
     expect(store.getFrame(one!)!.name).toBe('Moved')
     expect(played.renderedFrames).not.toHaveBeenCalled()
-    expect(versions.map((version) => version.html)).toEqual(['<main><h1>One</h1></main>'])
+    expect(filedVersions.map((version) => version.html)).toEqual(['<main><h1>One</h1></main>'])
   })
 
   async function badge(pad = '', copies = 1) {
@@ -603,7 +748,7 @@ describe('the feeder of an actor canvas', () => {
     )
     await propagation.whenIdle()
     setActorCanvas(canvasId, true)
-    versions.length = 0
+    filedVersions.length = 0
     sent.length = 0
     const commit: Commit = {
       revision: 11,
@@ -646,7 +791,7 @@ describe('the feeder of an actor canvas', () => {
     expect(wake).toHaveBeenCalled()
     expect(user.html).toContain('Updated')
     expect(user.updatedAt).toBe(stamp)
-    expect(versions).toEqual([])
+    expect(filedVersions).toEqual([])
     expect(sent.some((message) => message.type === 'frame:updated' && message.rerender)).toBe(true)
   })
 
@@ -676,7 +821,7 @@ describe('the feeder of an actor canvas', () => {
     expect(wake).not.toHaveBeenCalled()
     expect(frames.every((frame) => frame.html.includes('Updated'))).toBe(true)
     expect(user.updatedAt).toBe(stamp)
-    expect(versions).toEqual([])
+    expect(filedVersions).toEqual([])
     expect(writers.appliedRevision(canvasId)).toBe(12)
     expect(sent.filter((msg) => msg.type === 'frame:updated').map((msg) => !!msg.rerender)).toEqual([
       true,
@@ -1247,6 +1392,17 @@ describe('the actor host, as #655 was reviewed', () => {
 
   it('answers a restore with the document the actor replaced', async () => {
     const [one] = frameIds
+    filedVersions.push({
+      id: 'v1',
+      frameId: one!,
+      canvasId,
+      html: '<main>v</main>',
+      htmlBytes: 14,
+      width: 640,
+      height: 480,
+      savedBy: 'Ada',
+      savedAt: 1,
+    })
     const before = fieldsOf(store.getFrame(one!)!)
     const after = { ...before, updatedAt: before.updatedAt + 3 }
     played.run.mockResolvedValue({

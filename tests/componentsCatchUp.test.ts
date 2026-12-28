@@ -1,24 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Frame } from '../shared/types.ts'
 
 /* what the database holds for each frame: set by hand here, to stand for rows a
    propagation never reached */
 const rows = vi.hoisted(() => ({ frames: new Map<string, string>(), saved: [] as string[] }))
 
-vi.mock('../server/db/persist.ts', () => ({
-  saveCanvas: () => {},
-  refreshAssetRefs: () => {},
-  saveFrame: (f: Frame) => void rows.saved.push(f.id),
-  saveFrameNow: async () => {},
-  saveActivity: () => {},
-  saveFrameVersion: () => {},
-  saveTask: () => {},
-  saveComponent: () => {},
-  deleteComponent: () => {},
-  frameWritePending: () => false,
-  componentWritePending: () => false,
-  readComponentRevisions: async () => new Map(),
-}))
+vi.mock('../server/db/persist.ts', async () =>
+  (await import('./support/persistStandIn.ts')).persistStandIn({ saveFrame: (f) => void rows.saved.push(f.id) }),
+)
 vi.mock('../server/db/frameHtmlRows.ts', () => ({
   loadFrameHtml: async (ids: readonly string[]) =>
     new Map(ids.flatMap((id) => (rows.frames.has(id) ? [[id, rows.frames.get(id)!] as const] : []))),

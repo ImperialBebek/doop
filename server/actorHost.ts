@@ -28,9 +28,10 @@ import { dryRunSettingsFor } from './actorDryRun.ts'
 import { noteActorFrame } from './actorFrames.ts'
 import { appliedRevision, asFeeder, noteAppliedBaseline } from './actorWriters.ts'
 import type { CanvasWrite } from './canvasWrites.ts'
+import { lastCommit } from './commitQueue.ts'
 import { refreshResident } from './compactResident.ts'
 import { htmlLoaded } from './frameHtml.ts'
-import { afterCommit, detached, transaction } from './journal.ts'
+import { afterCommit, detached, mustHold, restOn, stand, transaction } from './journal.ts'
 import { runResolvingLibraries } from './libraryAttachment.ts'
 import { store } from './store.ts'
 import { currentOperation, WorkBudgetError } from './workBudget.ts'
@@ -210,6 +211,7 @@ export async function runOnActor(canvasId: string, given: CanvasWrite): Promise<
   /* the queue's turns and the like are the server's own; a detach turn is sent on */
   const own = await runOnServer(canvasId, given, (command) => runOnActor(canvasId, command))
   if (own) return own.answer
+  restOn(canvasId)
   const seed = newIdSeed()
   const prepared = await prepareForActor(canvasId, given, seed)
   if ('answer' in prepared) return prepared.answer
@@ -247,6 +249,12 @@ async function runAwaited(
   awaited: Awaited,
 ): Promise<unknown> {
   const actor = actorFor(canvasId)
+  /* What the actor takes stays, so what others have on their way on the canvas is stored first: a frame would be out
+     of reach on a page that is then refused. From the check on, nothing waits until the command is sent. */
+  await lastCommit(canvasId)
+  mustHold()
+  /* an element's id is stamped for a comment or a link: by itself it is nothing anyone asked for */
+  if (command.type !== 'stamp-element-id') stand()
   const send = async (): Promise<RunResult> => {
     try {
       const { result } = await runResolvingLibraries(
@@ -517,9 +525,11 @@ async function drain(canvasId: string) {
  * Apply one commit of an actor canvas's actor to memory: the one feeder. In an operation of
  * its own, detached from whatever operation sent the command, so a caller that throws later
  * cannot undo in memory what the actor keeps; the revision counts as applied only once that
- * operation has committed. Each frame the commit created, changed or deleted goes through the
- * action that files it as the local host would have (`createFrame`, `updateFrame`,
- * `deleteFrame`, `setFrameApproval`, `adoptAnnotation`) with `adopted`, so the room, activity,
+ * operation has committed. It stands (`stand`, server/journal.ts): rows that Postgres does not
+ * take (activity, the canvas's own) are stored later. Each
+ * frame the commit created, changed or deleted goes through the action that files it as the
+ * local host would have (`createFrame`, `updateFrame`, `deleteFrame`, `setFrameApproval`,
+ * `adoptAnnotation`) with `adopted`, so the room, activity,
  * design history (the HTML replaced from memory when the frame's page is loaded, else from the
  * answer) and sign-off follow as for a local write. A frame whose HTML is not in memory gets
  * its fields alone (`adoptUnloadedFrame`). Definitions the commit saved come into memory, the
@@ -595,9 +605,12 @@ async function applyCommitted(canvasId: string, commit: Commit): Promise<void> {
   const written = new Set(entries.map((entry) => entry.id))
   const prepared = followed.length ? await prepareRerenders(canvasId, saved, followed, written) : undefined
   const lane = laneOf(canvasId)
-  detached(() =>
+  await detached(() =>
     asFeeder(() =>
-      transaction(() => {
+      /* a promise, so that its commit is waited for; it awaits nothing itself, since `asFeeder`
+         covers only what runs at once */
+      transaction(async () => {
+        stand()
         const { how } = commit
         /* a page the command added (a Components page, a page copy's), before the frames that
            go on it */

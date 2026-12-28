@@ -78,7 +78,9 @@ page: [INDEX.md](INDEX.md).
   The ordered agent pipeline, reference frames, targets and runner must also match. Each web
   Send or Retry carries a request id. Overlapping copies of the same request share one allowance
   check and result. The server remembers the last 10,000 submissions in memory
-  so a repeated HTTP request cannot restart work while its id is remembered.
+  so a repeated HTTP request cannot restart work while its id is remembered. A submission is an operation of its
+  own (`server/routes/cards.ts`): one that was not stored costs nothing (a charge goes back with the operation it was
+  made in, `consumeResidentTask`) and is not remembered, so the same request can come again.
   Tests: `agentChat.test.ts`, `recentTasks.browser.test.ts`, `cardPrompt.test.ts`, `cardSubmission.server.test.ts`.
 
 ## Work and tools
@@ -106,13 +108,14 @@ page: [INDEX.md](INDEX.md).
   frame render, `renderableFrame`, does not), so a room join, an MCP or agent API call and a canvas route find them in
   memory. A canvas's Memory decisions and proposals (`decisions`, `memory_proposals`) are kept the same way, by the
   same keeper in `server/actions/logs.ts` with its newest 100 of each read when it opens (`persist.readMemoryLogs`), none at boot, and let go with
-  its tasks (`evictMemoryLogs`, which waits for their writes); `getDecisions` / `getProposals` read memory, on a
+  its tasks (`evictMemoryLogs`); `getDecisions` / `getProposals` read memory, on a
   canvas that is open (the distiller holds its canvas through its model calls). From
-  then on a `set_status`, a card or a reply changes memory and writes its row behind, never waiting on the database.
+  then on a `set_status`, a card or a reply changes memory, and its row is stored as its operation commits. One made
+  by a job or a timer is an operation of its own that nobody waits for (`onTasks`, through `unattended`).
   What memory gained before a read came back is kept, the same objects. `evictTasks` drops them once the canvas has
-  no page in memory, nothing holds or uses it, nobody asked for `CANVAS_IDLE_MS`, and none of their writes is on its
-  way or given up (a given-up one is saved again from memory; `/healthz/store` counts the canvases with tasks in
-  memory, `tasks`). What reads across canvases asks the table instead: a task or feedback's canvas by id
+  no page in memory, nothing holds or uses it, nobody asked for `CANVAS_IDLE_MS`, and no commit on the canvas is on
+  its way (`/healthz/store` counts the canvases with tasks in memory, `tasks`). What reads across canvases asks the
+  table instead: a task or feedback's canvas by id
   (`persist.taskCanvasId`, `feedbackCanvasId`), Home's agents and open tasks for canvases not open (`agentWorkOf`,
   through `tasks_canvas_idx (canvas_id, started_at)` and `tasks_open_idx`, unfinished tasks only), Live Activities
   (`canvasesWithOpenTasks`, and `tasksOf`, which reads a closed canvas's without keeping them), the cards a boot
@@ -301,8 +304,9 @@ page: [INDEX.md](INDEX.md).
   could not be done with components), `notes` (reuse advice) and the human `feedback` it claimed. Errors are
   `{ error: { code, message } }`: 401 `unauthorized`, 403 `forbidden`, 404 `not_found`, 409 `conflict` (with the
   frame as it is now), 422 `refused` (inline data), 400 `invalid` (a body that is not HTML, a bad `If-Match`),
-  413 `too_large`. The agent is its account plus the `Doop-Agent` header, the identity an MCP agent of that
-  name has. Tested in `tests/agentApi.server.test.ts`.
+  413 `too_large`, 503 `busy` with `Retry-After` (not saved, or the canvas is busy; nothing was changed). The agent
+  is its account plus the `Doop-Agent` header, the identity an MCP agent of that name has. Tested in
+  `tests/agentApi.server.test.ts`.
 - Doop CLI (`cli/doop.ts`, `cli/doop/`, built to `public/cli/doop.mjs` by `bun run build:cli` and served at
   `/cli/doop.mjs`; the same bundle is the npm package `@doop-design/cli`, packed into `cli/dist` by
   `bun run pack:cli` with its own version in `cli/package.json`, released as in

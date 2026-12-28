@@ -1,3 +1,4 @@
+import { committing } from './commitQueue.ts'
 import { RetryLaterError } from './retryLater.ts'
 import type { Canvas, Frame } from '../shared/types.ts'
 import { canvasPages, framePageId, pageFrames } from '../shared/pages.ts'
@@ -58,9 +59,11 @@ export class CanvasLifecycle {
   private canvasUsed = new Map<string, number>()
   /** reads of canvases not in memory, so a second open waits for the first */
   private opening = new Map<string, Promise<Canvas | undefined>>()
-  /** canvases known to have no row (deleted here, or an open found none) -> when,
-   *  so a lookup of one answers "none" rather than throwing; forgotten once idle */
+  /** canvases an open found no row of -> when, so a lookup of one answers "none"
+   *  rather than throwing; forgotten once idle */
   private absent = new Map<string, number>()
+  /** the same for canvases deleted here, which are not read again: their rows may be on their way out */
+  private deleted = new Map<string, number>()
   /** is anyone connected to the canvas's room, whatever page they look at (wired by index.ts) */
   roomOpen: (canvasId: string) => boolean = () => false
   /** canvases with frame HTML in memory -> each page read -> when it was last used */
@@ -79,6 +82,7 @@ export class CanvasLifecycle {
 
   /** Read a canvas that is not in memory, once however many ask. */
   readIn(canvasId: string): Promise<Canvas | undefined> {
+    if (this.deleted.has(canvasId)) return Promise.resolve(undefined)
     let reading = this.opening.get(canvasId)
     if (!reading) {
       /* asked again: a row may have been made since the last open found none */
@@ -90,7 +94,7 @@ export class CanvasLifecycle {
           const held = this.host.canvas(canvasId)
           if (held) return held
           /* none, or deleted while it was read */
-          if (!read || this.absent.has(canvasId)) {
+          if (!read || this.deleted.has(canvasId)) {
             this.noteAbsent(canvasId)
             return undefined
           }
@@ -117,12 +121,17 @@ export class CanvasLifecycle {
     if (this.absent.size > MAX_ABSENT && !oldest.done) this.absent.delete(oldest.value)
   }
 
-  isAbsent(id: string) {
-    return this.absent.has(id)
+  noteDeleted(canvasId: string) {
+    this.deleted.set(canvasId, Date.now())
   }
 
+  isAbsent(id: string) {
+    return this.absent.has(id) || this.deleted.has(id)
+  }
+
+  /** It was not deleted after all. */
   restoreCanvas(id: string) {
-    this.absent.delete(id)
+    this.deleted.delete(id)
   }
 
   forgetCanvas(id: string) {
@@ -284,10 +293,12 @@ export class CanvasLifecycle {
     return pinned
   }
 
-  /** Is the canvas still in use: a page of it in memory, or something reading, holding or using
-   *  it (a room, an agent, a stream)? What is kept with an open canvas waits until it is not. */
+  /** Is the canvas still in use: a page of it in memory, something reading, holding or using it (a
+   *  room, an agent, a stream), or a change of it on its way to Postgres? What is kept with an open
+   *  canvas waits until it is not. */
   isBusy(canvasId: string): boolean {
-    if (this.pagesUsed.has(canvasId) || this.loads.has(canvasId) || this.holds.has(canvasId)) return true
+    if (committing(canvasId) || this.pagesUsed.has(canvasId)) return true
+    if (this.loads.has(canvasId) || this.holds.has(canvasId)) return true
     const inUse = this.inUse(canvasId)
     return inUse === true || (!!inUse && inUse.size > 0)
   }
@@ -300,7 +311,7 @@ export class CanvasLifecycle {
   }
 
   /** Drop the pages of a canvas `idle` picks, unless held, in use or waiting
-   *  on a frame write; returns how many were dropped. */
+   *  on a commit or a frame write; returns how many were dropped. */
   private evictPages(canvasId: string, idle: (usedAt: number) => boolean, now: number): number {
     const canvas = this.host.canvas(canvasId)
     const used = this.pagesUsed.get(canvasId)
@@ -308,6 +319,8 @@ export class CanvasLifecycle {
       this.pagesUsed.delete(canvasId)
       return 0
     }
+    /* the frames it changed are queued for saving once it is stored */
+    if (committing(canvasId)) return 0
     /* frames that came into memory some other way (a frame moved onto a page,
        a component's main read with a write) count their page as used now */
     for (const frame of canvas.frames) {
@@ -348,7 +361,8 @@ export class CanvasLifecycle {
   }
 
   idleCanvases(idleMs: number, now: number, retained: (canvas: Canvas) => boolean): Canvas[] {
-    for (const [canvasId, at] of this.absent) if (now - at >= idleMs) this.absent.delete(canvasId)
+    for (const gone of [this.absent, this.deleted])
+      for (const [canvasId, at] of gone) if (now - at >= idleMs) gone.delete(canvasId)
     const idle: Canvas[] = []
     for (const [canvasId, usedAt] of this.canvasUsed) {
       const canvas = this.host.canvas(canvasId)

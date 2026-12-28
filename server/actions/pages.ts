@@ -82,7 +82,15 @@ export function duplicatePage(canvasId: string, pageId: string, actor: Actor): P
 export async function copyPageLocally(canvasId: string, pageId: string, actor: Actor): Promise<PageCopy | undefined> {
   const copy = await store.copyPage(canvasId, pageId, actor.name)
   if (!copy) return undefined
-  broadcast(canvasId, { type: 'canvas:pages', pages: copy.pages, actor })
+  const canvas = store.getCanvas(canvasId)!
+  broadcast(canvasId, {
+    type: 'canvas:pages',
+    /* as they are when it is said: the copy stands, and a change it was made on top of may not */
+    get pages() {
+      return canvasPages(canvas)
+    },
+    actor,
+  })
   for (const guide of copy.guides) broadcast(canvasId, { type: 'guide', id: guide.id, guide, actor })
   for (const frame of copy.frames) {
     broadcast(canvasId, { type: 'frame:created', frame, actor })

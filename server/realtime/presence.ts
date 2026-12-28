@@ -1,6 +1,7 @@
 import * as actions from '../actions.ts'
 import { colorFor, type Actor, type Presence } from '../../shared/types.ts'
 import { agentKeyOf } from '../../shared/agentIdentity.ts'
+import { swallow } from '../db/writes/lifecycle.ts'
 import { connections } from './rooms.ts'
 import { broadcast } from './broadcast.ts'
 
@@ -97,7 +98,7 @@ export function expireAgentPresence(now: number): void {
       if (now - p.lastSeen > (p.status ? 60_000 : 20_000)) {
         byKey.delete(key)
         broadcast(canvasId, { type: 'presence:leave', clientId: p.clientId })
-        void actions.endAgentTasks(canvasId, p, p.lastSeen)
+        swallow(actions.endAgentTasks(canvasId, p, p.lastSeen), 'presence.end')
       }
     }
   }

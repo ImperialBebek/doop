@@ -1,20 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as actions from '../server/actions.ts'
 import { AGENT_VERSION_MS } from '../server/actions.ts'
-import * as persist from '../server/db/persist.ts'
 import { store } from '../server/store.ts'
 import type { Canvas } from '../shared/types.ts'
+import { filedVersions } from './support/persistStandIn.ts'
 
 /* The burst rules live in the action layer; persistence is mocked so the
  * test can read which states were filed, in order. */
-vi.mock('../server/db/persist.ts', () => ({
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveCanvas: () => {},
-  saveActivity: () => {},
-  saveTask: () => {},
-  saveFrameVersion: vi.fn(),
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 vi.mock('../server/resident.ts', () => ({ onFeedback: () => {} }))
 vi.mock('../server/distill.ts', () => ({ onDecision: () => {} }))
 
@@ -28,12 +21,12 @@ const doc = (body: string) => `<!doctype html><html><head>${STYLE}</head><body>$
 const agent = actions.resolveActor({ name: 'Claude', kind: 'agent' })
 
 function filed(): string[] {
-  return vi.mocked(persist.saveFrameVersion).mock.calls.map(([version]) => version.html)
+  return filedVersions.map((version) => version.html)
 }
 
 describe('frame history bursts', () => {
   beforeEach(() => {
-    vi.mocked(persist.saveFrameVersion).mockClear()
+    filedVersions.length = 0
     store.init([structuredClone(CANVAS)])
   })
 

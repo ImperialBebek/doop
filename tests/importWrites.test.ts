@@ -6,32 +6,12 @@ import type { Actor, ServerMessage } from '../shared/types'
 const rows = vi.hoisted(() => ({ saved: [] as string[] }))
 /* access reads from the server's memory: there is no database here */
 vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
-vi.mock('../server/db/persist.ts', () => ({
-  readTasks: async () => ({ tasks: [], feedback: [] }),
-  saveTask: () => {},
-  saveActivity: () => {},
-  saveCanvas: () => {},
-  refreshAssetRefs: () => {},
-  saveFrame: (frame: { html: string }) => void rows.saved.push(frame.html),
-  saveFrameNow: async (frame: { html: string }) => void rows.saved.push(frame.html),
-  saveFrameVersion: () => {},
-  deleteFrame: () => {},
-  frameWritePending: () => false,
-  componentWritePending: () => false,
-  getFrameVersion: async () => undefined,
-  saveToken: () => {},
-  deleteToken: () => {},
-  saveComponent: () => {},
-  deleteComponent: () => {},
-  settleActorFrame: () => {},
-  saveFeedback: () => {},
-  saveComment: () => {},
-  readComments: async () => [],
-  hasOpenAgentComments: async () => false,
-  saveCommentNow: async () => {},
-  saveDecision: () => {},
-  saveProposal: () => {},
-}))
+vi.mock('../server/db/persist.ts', async () =>
+  (await import('./support/persistStandIn.ts')).persistStandIn({
+    saveFrame: (frame) => void rows.saved.push(frame.html),
+    saveFrameNow: async (frame) => void rows.saved.push(frame.html),
+  }),
+)
 vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 /* no browser: a webpage capture is handed in */
 const captured = vi.hoisted(() => ({
@@ -110,7 +90,7 @@ describe('an import that writes inside a request or a tool call', () => {
     const { frame } = await request.run(() =>
       createImportedWebpageFrame({ canvasId, url: 'example.com', actor: person }),
     )
-    request.commit()
+    await request.commit()
     expect(frame).toBe(store.getFrame(frame!.id))
     expect(frame).toMatchObject({ name: 'Captured', width: 800, height: 600 })
     expect(sent.map((message) => message.type)).toContain('frame:created')
@@ -144,7 +124,7 @@ describe('an import that lands frame after frame in the background', () => {
       const second = await land('Two')
       return [first, second]
     })
-    request.commit()
+    await request.commit()
     expect(landed.map((page) => page.ok)).toEqual([true, false])
     expect(framesOn(canvasId).map((frame) => frame.name)).toEqual(['One'])
   })

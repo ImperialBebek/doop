@@ -1,4 +1,4 @@
-import { recordUndo } from '../journal.ts'
+import { recordUndo, restOn, unattended } from '../journal.ts'
 import { store } from '../store.ts'
 import * as persist from '../db/persist.ts'
 import type { AgentTask, TaskFeedback } from '../../shared/types.ts'
@@ -21,9 +21,9 @@ export async function canvasesWithOpenTasks(): Promise<Set<string>> {
 const taskLog = new Map<string, AgentTask[]>() // canvasId -> tasks (newest first)
 
 /* A canvas's tasks and feedback are in memory while it is open: read when something first opens
-   it (`loadTasks`, through store.loadContent) or first asks for them, changed there and written
-   through, and dropped once it has been left alone (`evictTasks`). Changing an open canvas's never
-   waits on the database. The public actions load them first through
+   it (`loadTasks`, through store.loadContent) or first asks for them, changed there and stored with
+   the operation that changed them, and dropped once it has been left alone (`evictTasks`). The
+   public actions load them first through
    onTasks. Synchronous helpers inside the action modules assume they are loaded. */
 
 /** canvases whose tasks and feedback are in memory -> when something last asked for them */
@@ -74,21 +74,12 @@ function takeTasks(canvasId: string, read: { tasks: AgentTask[]; feedback: TaskF
   tasksUsed.set(canvasId, Date.now())
 }
 
-/** Drop the tasks and feedback of canvases `idle` passes (nobody has asked for them for a
- *  while and nothing has the canvas open), unless one of their writes has not landed. One given
- *  up is saved again from memory, which is its only copy, and the canvas waits for it. */
+/** Drop the tasks and feedback of canvases `idle` passes: nobody has asked for them for a while,
+ *  nothing has the canvas open and no change of it is still being stored. */
 export function evictTasks(idle: (canvasId: string, usedAt: number) => boolean) {
   for (const [canvasId, usedAt] of tasksUsed) {
     /* a canvas deleted, or dropped from memory, lets its tasks go */
-    const open = !!store.canvasIfLoaded(canvasId)
-    if (open && !idle(canvasId, usedAt)) continue
-    if (open && persist.taskWritesPending(canvasId)) {
-      const lost = persist.lostTaskWrites(canvasId)
-      for (const task of tasksNow(canvasId)) if (lost.tasks.includes(task.id)) persist.saveTask(canvasId, task)
-      for (const feedback of feedbackNow(canvasId))
-        if (lost.feedback.includes(feedback.id)) persist.saveFeedback(feedback)
-      continue
-    }
+    if (store.canvasIfLoaded(canvasId) && !idle(canvasId, usedAt)) continue
     taskLog.delete(canvasId)
     feedbackLog.delete(canvasId)
     tasksUsed.delete(canvasId)
@@ -167,17 +158,17 @@ export function feedbackNow(canvasId: string): TaskFeedback[] {
 }
 
 /** Put new cards at the head of the canvas's task log (the last given ends up first) and
- *  trim it; undone, the log holds what it held before, in the list it already was. */
+ *  trim it; undone, they are out of it again and what the trim dropped is back. */
 export function enqueueCards(canvasId: string, cards: AgentTask[]) {
-  const had = taskLog.has(canvasId)
-  const list = taskLog.get(canvasId) ?? []
+  for (const card of cards) prepend(taskLog, canvasId, card, Infinity)
+  const list = tasksNow(canvasId)
   const before = [...list]
-  for (const card of cards) list.unshift(card)
-  taskLog.set(canvasId, trimTaskLog(list))
+  trimTaskLog(list)
+  const dropped = before.filter((task) => !list.includes(task))
+  if (!dropped.length) return
   recordUndo(() => {
-    list.length = 0
-    list.push(...before)
-    if (!had && taskLog.get(canvasId) === list) taskLog.delete(canvasId)
+    list.push(...dropped)
+    list.sort((a, b) => b.startedAt - a.startedAt)
   })
 }
 
@@ -209,9 +200,9 @@ export function trimTaskLog(list: AgentTask[]): AgentTask[] {
 /* so a caller cannot see an empty board because nothing loaded it.    */
 /* ------------------------------------------------------------------ */
 
-/** `run` once the canvas's tasks and feedback are in memory, the canvas opened first when it is
- *  not (a job or a timer that names a canvas left idle: store.open). */
-export function onTasks<A extends unknown[], R>(run: (canvasId: string, ...args: A) => R) {
+/** A look (`run`) at the canvas's tasks and feedback once they are in memory, the canvas opened
+ *  first when it is not (a job or a timer that names a canvas left idle: store.open). */
+export function fromTasks<A extends unknown[], R>(run: (canvasId: string, ...args: A) => R) {
   return async (canvasId: string, ...args: A): Promise<R> => {
     if (!store.canvasIfLoaded(canvasId)) await store.open(canvasId)
     await loadTasks(canvasId)
@@ -219,12 +210,24 @@ export function onTasks<A extends unknown[], R>(run: (canvasId: string, ...args:
   }
 }
 
+/** `fromTasks` for a change of them: part of the operation that asks for it; for a job or a
+ *  timer, one of its own (`unattended`). That waits for what is on its way there also when it
+ *  finds nothing left to do: the change that left it nothing may yet be undone. */
+export function onTasks<A extends unknown[], R>(run: (canvasId: string, ...args: A) => R) {
+  const change = fromTasks(run)
+  return (canvasId: string, ...args: A): Promise<R> =>
+    unattended(() => {
+      restOn(canvasId)
+      return change(canvasId, ...args)
+    })
+}
+
 /** A canvas's tasks, newest first. */
-export const tasks = onTasks(tasksNow)
+export const tasks = fromTasks(tasksNow)
 /** A canvas's feedback, newest first. */
-export const feedback = onTasks(feedbackNow)
+export const feedback = fromTasks(feedbackNow)
 /** One of a canvas's tasks, by id. */
-export const task = onTasks((canvasId: string, taskId: string) => tasksNow(canvasId).find((t) => t.id === taskId))
+export const task = fromTasks((canvasId: string, taskId: string) => tasksNow(canvasId).find((t) => t.id === taskId))
 
 export function hydrateTaskLogs(
   data: {

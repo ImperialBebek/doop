@@ -3,20 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { restingMap } from '../shared/frameLift.ts'
 import type { Actor, Frame } from '../shared/types.ts'
 
-vi.mock('../server/db/persist.ts', () => ({
-  saveTask: () => {},
-  saveActivity: () => {},
-  saveCanvas: () => {},
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveFrameNow: async () => {},
-  saveFrameVersion: () => {},
-  frameWritePending: () => false,
-  componentWritePending: () => false,
-  readComponentHistory: async () => [],
-  saveToken: () => {},
-  saveComponent: () => {},
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 /* reading a large frame on this thread throws in the operations named in server/writeOutGuard.ts */
 process.env.DOOP_WRITE_OUT_GUARD = 'throw'

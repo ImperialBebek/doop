@@ -4,21 +4,7 @@ import type { CustomFont } from '../shared/fonts'
 
 /* Frame writes mirror into Postgres and broadcast; only the saved HTML
    matters here. The idle sweep runs on the test clock. */
-vi.mock('../server/db/persist.ts', () => ({
-  saveToken: () => {},
-  deleteToken: () => {},
-  saveTask: () => {},
-  saveFeedback: () => {},
-  saveComment: () => {},
-  readComments: async () => [],
-  hasOpenAgentComments: async () => false,
-  saveActivity: () => {},
-  saveDecision: () => {},
-  saveProposal: () => {},
-  saveCanvas: () => {},
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 const BRAND: CustomFont = {
   id: 'f1',

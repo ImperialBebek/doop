@@ -8,27 +8,9 @@ import { ActorCommandStore } from '../actors/actorCommandStore.ts'
 import { ActorDefinitions } from '../actors/actorDefinitions.ts'
 import { UnrenderableFrameError } from '../actors/actorWriteStore.ts'
 import { actorDatabase, sqliteUnavailable } from './actorSqlite.ts'
+import { filedVersions } from './support/persistStandIn.ts'
 
-/* the recorded versions design history would read (persist.getFrameVersion), by id */
-const VERSIONS = vi.hoisted(() => new Map<string, { html: string; width: number; height: number; savedBy: string }>())
-
-vi.mock('../server/db/persist.ts', () => ({
-  saveTask: () => {},
-  saveActivity: () => {},
-  saveCanvas: () => {},
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveFrameNow: async () => {},
-  saveFrameVersion: () => {},
-  deleteFrame: () => {},
-  frameWritePending: () => false,
-  componentWritePending: () => false,
-  saveToken: () => {},
-  deleteToken: () => {},
-  saveComponent: () => {},
-  deleteComponent: () => {},
-  getFrameVersion: async (_frameId: string, versionId: string) => VERSIONS.get(versionId),
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 
 const actions = await import('../server/actions.ts')
@@ -488,10 +470,20 @@ describe.skipIf(!!sqliteUnavailable)('a frame command run by the server and as a
         actor: human,
       })
       const scratch = (prepared as Frame).id
-      VERSIONS.set('v1', { html: restingHtml(frameOf(scratch).html, defs()), width: 900, height: 700, savedBy: 'Ada' })
+      const version = { html: restingHtml(frameOf(scratch).html, defs()), width: 900, height: 700 }
+      /* a deleted frame's version too: the frame is what is missing below */
+      for (const frameId of [screen, 'gone'])
+        filedVersions.push({
+          ...version,
+          id: 'v1',
+          frameId,
+          canvasId: canvas.id,
+          savedBy: 'Ada',
+          savedAt: 1,
+          htmlBytes: version.html.length,
+        })
       await runCanvasWrite(canvas.id, { type: 'delete-frame', frameId: scratch, actor: human })
       actions.setFrameApproval(screen, true, ada)
-      const version = { html: VERSIONS.get('v1')!.html, width: 900, height: 700 }
       const run = await bothHosts(
         { type: 'restore-version', frameId: screen, version, by: human.name },
         { type: 'restore-version', frameId: screen, versionId: 'v1', actor: human },

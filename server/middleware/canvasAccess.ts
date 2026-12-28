@@ -6,6 +6,7 @@ import { roleAllows, type CanvasRole } from '../../shared/canvasRole.ts'
 import { mentionedRole } from '../../shared/agents.ts'
 import { rosterFor } from '../customAgents.ts'
 import { FRAME_CHANGED } from '../canvasWrites.ts'
+import { restOn } from '../journal.ts'
 import type { Canvas } from '../../shared/types.ts'
 import { holdForResponse } from './canvasLoading.ts'
 
@@ -71,6 +72,8 @@ async function checkRole(req: express.Request, res: express.Response, canvas: Ca
     res.status(403).json({ error: ROLE_DENIED[need], role })
     return false
   }
+  /* a write answers how the canvas is, "already done" and "gone" included: once that is stored */
+  if (need !== 'view') restOn(canvas.id)
   return true
 }
 

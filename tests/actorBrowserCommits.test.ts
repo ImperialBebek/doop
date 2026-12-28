@@ -1,25 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Actor } from '../shared/types.ts'
 import type { ActorFrame, BrowserEditResult, CommittedWrite, RenderedFrames, ReplacedHtml } from '../actors/actor.ts'
+import { filedVersions } from './support/persistStandIn.ts'
+import { changeOnItsWay } from './support/refusedChange.ts'
 
-const versions = vi.hoisted(() => [] as { frameId: string; html: string }[])
-vi.mock('../server/db/persist.ts', () => ({
-  saveCanvas: () => {},
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveFrameNow: async () => {},
-  adoptActorFrame: () => {},
-  saveFrameVersion: (version: { frameId: string; html: string }) => void versions.push(version),
-  deleteFrame: () => {},
-  frameWritePending: () => false,
-  componentWritePending: () => false,
-  saveComponent: () => {},
-  deleteComponent: () => {},
-  saveActivity: () => {},
-  saveTask: () => {},
-  saveToken: () => {},
-  deleteToken: () => {},
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 const current = vi.hoisted(() => ({ actor: undefined as unknown }))
 vi.mock('../server/actorClient.ts', () => ({
@@ -35,6 +20,7 @@ const writers = await import('../server/actorWriters.ts')
 const { setActorCanvas } = await import('../server/actorFrames.ts')
 const browser = await import('../server/actorBrowserEdits.ts')
 const { unloadHtml } = await import('../server/frameHtml.ts')
+const { restOn, transaction } = await import('../server/journal.ts')
 
 /* A browser's commit on an actor canvas, on the server's side (server/actorBrowserEdits.ts),
    against an actor played by the test: delivered to the feeder at once; a document read only
@@ -54,7 +40,7 @@ let played: {
 }
 
 beforeEach(() => {
-  versions.length = 0
+  filedVersions.length = 0
   actions.wire(
     () => {},
     () => {},
@@ -131,13 +117,13 @@ it('files the version of a frame out of memory with the edit, from what it repla
   expect(writers.appliedRevision(canvasId)).toBe(11)
   expect(store.getFrame(frameId)!.name).toBe('Redrawn')
   expect(played.replacedHtml).toHaveBeenCalledWith(11, [frameId])
-  await vi.waitFor(() => expect(versions).toHaveLength(1))
+  await vi.waitFor(() => expect(filedVersions).toHaveLength(1))
   /* the same commit again (the app API's answer): already in memory, nothing read or filed */
   await browser.deliverBrowserCommit(canvasId, committed)
   /* a revision already applied is answered at once; one turn lets anything it might have started run */
   await new Promise((resolve) => setImmediate(resolve))
   expect(played.replacedHtml).toHaveBeenCalledTimes(1)
-  expect(versions).toMatchObject([{ frameId, html: '<main><h1>One</h1></main>' }])
+  expect(filedVersions).toMatchObject([{ frameId, html: '<main><h1>One</h1></main>' }])
 })
 
 it('files the version all the same when the frame’s page is read in while what it replaced is read', async () => {
@@ -150,8 +136,8 @@ it('files the version all the same when the frame’s page is read in while what
   })
   await browser.deliverBrowserCommit(canvasId, committed)
   expect(store.getFrame(frameId)!.name).toBe('Redrawn')
-  await vi.waitFor(() => expect(versions).toHaveLength(1))
-  expect(versions).toMatchObject([{ frameId, html: '<main><h1>One</h1></main>' }])
+  await vi.waitFor(() => expect(filedVersions).toHaveLength(1))
+  expect(filedVersions).toMatchObject([{ frameId, html: '<main><h1>One</h1></main>' }])
 })
 
 it('says in one line that no version is filed when what it replaced is no longer kept', async () => {
@@ -163,7 +149,7 @@ it('says in one line that no version is filed when what it replaced is no longer
   expect(writers.appliedRevision(canvasId)).toBe(11)
   expect(said).toHaveBeenCalledTimes(1)
   expect(String(said.mock.calls[0]![0])).toMatch(/no version filed.*no longer kept/)
-  expect(versions).toEqual([])
+  expect(filedVersions).toEqual([])
 })
 
 it('applies the edit without a version when what it replaced is not read in time', async () => {
@@ -181,7 +167,7 @@ it('applies the edit without a version when what it replaced is not read in time
   expect(store.getFrame(frameId)!.name).toBe('Late')
   expect(said).toHaveBeenCalledTimes(1)
   expect(String(said.mock.calls[0]![0])).toMatch(/no version filed.*could not be read/)
-  expect(versions).toEqual([])
+  expect(filedVersions).toEqual([])
 })
 
 it('answers a repeat already in memory through the app API without reading anything', async () => {
@@ -219,6 +205,51 @@ it('files a new edit through the app API with the frame the actor answered, read
   )
   expect(through).toMatchObject({ frame: { html: '<main><h2>Through</h2></main>', name: 'Through' } })
   expect(played.renderedFrames).not.toHaveBeenCalled()
+})
+
+it('answers an edit the actor took as done, though others lose a change of the canvas meanwhile', async () => {
+  const after = fields({ name: 'Through' })
+  const other = changeOnItsWay(canvasId)
+  played.browserEdit.mockImplementation(async () => {
+    await other.refuse()
+    const frame = { ...after, html: '<main><h2>Through</h2></main>' }
+    return { reply: { type: 'edited', requestId: 'r11', revision: 11, frame }, event: event(11, true, after) }
+  })
+  const through = await transaction(async () => {
+    restOn(canvasId)
+    return browser.editThroughActor(canvasId, frameId, { name: 'Through' }, 'r11', ada)
+  })
+  expect(through).toMatchObject({ frame: { name: 'Through' } })
+})
+
+it.each(['committed', 'repeated'])('answers a property edit the actor has %s as done just the same', async (kind) => {
+  const frame = store.getFrame(frameId)!
+  const other = changeOnItsWay(canvasId)
+  current.actor = {
+    propertyEdit: async () => {
+      await other.refuse()
+      return { kind, version: frame.updatedAt, changed: true }
+    },
+  }
+  const answer = await transaction(async () => {
+    restOn(canvasId)
+    const edit = {
+      type: 'set-component-property',
+      requestId: `actor:${Date.now()}:label`,
+      canvasId,
+      frameId,
+      baseVersion: frame.updatedAt,
+      componentId: 'cbutton001',
+      revision: 1,
+      instanceId: 'abc123',
+      property: 'label',
+      expected: { kind: 'literal', value: 'Buy' },
+      expectedValue: 'Buy',
+      next: { kind: 'literal', value: 'Order' },
+    }
+    return browser.editPropertyThroughActor(frame, edit, ada, 'ada')
+  })
+  expect(answer).toMatchObject({ kind, version: frame.updatedAt })
 })
 
 it('gives up on an actor that does not answer within the deadline, trying twice', async () => {

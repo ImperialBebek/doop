@@ -64,8 +64,8 @@ export const liveActivityStarters = pgTable('live_activity_starters', {
  * One Postgres-dialect schema for every environment: PGlite (embedded, file
  * in ./data) during development, a managed Postgres via DATABASE_URL in
  * production. Timestamps are epoch-ms bigints to match the in-memory types.
- * No FK constraints — memory is the source of truth and writes are async
- * fire-and-forget, so we don't want ordering between them to matter.
+ * No FK constraints — frames and components are written in the background,
+ * so we don't want ordering between them and the other rows to matter.
  */
 
 export const canvases = pgTable(

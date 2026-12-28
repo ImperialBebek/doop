@@ -19,7 +19,7 @@ import {
 import { topFolder } from '../shared/folders.ts'
 import { readWorkspaceFolders, workspaceCanvasIds, type WorkspaceFolders } from './accessReads.ts'
 import * as persist from './db/persist.ts'
-import { afterCommit, recordUndo } from './journal.ts'
+import { recordUndo, storeRow } from './journal.ts'
 import { store } from './store.ts'
 import { getWorkspace, isActive } from './workspaces.ts'
 
@@ -399,9 +399,10 @@ export function publishLibrary(canvas: Canvas, ids: readonly string[] | undefine
     const snapshot = snapshotOf(canvas.id, def, by, at, next[index])
     if (index === -1) next.push(snapshot)
     else next[index] = snapshot
-    afterCommit(() => persist.saveLibraryComponent(snapshot))
+    storeRow(canvas.id, (rows) => persist.saveLibraryComponent(rows, snapshot))
   }
-  for (const gone of result.removed) afterCommit(() => persist.deleteLibraryComponent(canvas.id, gone.id))
+  for (const { id } of result.removed)
+    storeRow(canvas.id, (rows) => persist.deleteLibraryComponent(rows, canvas.id, id))
   next.sort((a, b) => a.name.localeCompare(b.name))
   setPublished(canvas.id, next)
   return result
@@ -412,7 +413,7 @@ export function publishLibrary(canvas: Canvas, ids: readonly string[] | undefine
 export function unpublishLibrary(canvasId: string, ids?: readonly string[]): LibraryComponent[] {
   const before = publishedOn(canvasId)
   const gone = ids ? before.filter((entry) => ids.includes(entry.id)) : before
-  for (const entry of gone) afterCommit(() => persist.deleteLibraryComponent(canvasId, entry.id))
+  for (const { id } of gone) storeRow(canvasId, (rows) => persist.deleteLibraryComponent(rows, canvasId, id))
   const kept = before.filter((entry) => !gone.includes(entry))
   setPublished(canvasId, kept)
   return gone

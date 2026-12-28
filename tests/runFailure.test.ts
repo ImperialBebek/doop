@@ -6,18 +6,7 @@ import { shellResult } from '../server/localAgentRuns.ts'
 
 const mocks = vi.hoisted(() => ({ pickModel: vi.fn() }))
 
-vi.mock('../server/db/persist.ts', () => ({
-  readCanvas: async () => undefined,
-  readTasks: async () => ({ tasks: [], feedback: [] }),
-  saveTask: () => {},
-  saveFeedback: () => {},
-  saveComment: () => {},
-  readComments: async () => [],
-  hasOpenAgentComments: async () => false,
-  saveActivity: () => {},
-  saveDecision: () => {},
-  saveProposal: () => {},
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 vi.mock('../server/agentModel.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../server/agentModel.ts')>()),
   pickModel: mocks.pickModel,

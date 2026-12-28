@@ -3,6 +3,7 @@ import { and, desc, eq, inArray, isNotNull, lte, ne } from 'drizzle-orm'
 import { nanoid } from 'nanoid'
 import { db } from './db/index.ts'
 import { automationApprovals, automationRuns, automations, tasks } from './db/schema.ts'
+import { detached } from './journal.ts'
 import { NO_PAGES, store } from './store.ts'
 import * as actions from './actions.ts'
 import * as allowance from './allowance.ts'
@@ -661,18 +662,17 @@ export async function advanceRun(id: string): Promise<void> {
       })
       if (done) await pruneRuns(row.id)
     } catch (error) {
-      if (state.taskId) {
-        const step = state.steps[state.stepIndex]
-        if (step) {
-          await actions.failCard(step.canvasId, state.taskId, 'The automation stopped')
-        }
+      const step = state.steps[state.stepIndex]
+      try {
+        if (state.taskId && step) await actions.failCard(step.canvasId, state.taskId, 'The automation stopped')
+      } finally {
+        await save({
+          status: 'failed',
+          endedAt: Date.now(),
+          error: error instanceof Error ? error.message : String(error),
+          failure: error instanceof StepError || error instanceof AutomationPullError ? (error.failure ?? null) : null,
+        })
       }
-      await save({
-        status: 'failed',
-        endedAt: Date.now(),
-        error: error instanceof Error ? error.message : String(error),
-        failure: error instanceof StepError || error instanceof AutomationPullError ? (error.failure ?? null) : null,
-      })
       await pruneRuns(run.automationId)
     }
   } finally {
@@ -789,7 +789,8 @@ export async function runAutomation(
     })
     .finally(release)
   if (!run) return undefined
-  await advanceRun(run.id)
+  /* a job of its own, also when a person's request started it */
+  await detached(() => advanceRun(run.id))
   const [updated] = await db.select().from(automationRuns).where(eq(automationRuns.id, run.id))
   return updated ? toRun(updated) : undefined
 }

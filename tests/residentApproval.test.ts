@@ -4,20 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
    about the approval the tool leaves behind, so both are stubbed, and so is the name lookup. */
 /* access reads from the server's memory: there is no database here */
 vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
-vi.mock('../server/db/persist.ts', () => ({
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveFrameNow: async () => {},
-  saveCanvas: () => {},
-  saveTask: () => {},
-  saveFeedback: () => {},
-  saveComment: () => {},
-  readComments: async () => [],
-  hasOpenAgentComments: async () => false,
-  saveActivity: () => {},
-  saveDecision: () => {},
-  saveProposal: () => {},
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 vi.mock('../server/auth.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../server/auth.ts')>()),
   getUserName: async (id: string) => (id === 'kevin' ? 'Kevin' : undefined),

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type Anthropic from '@anthropic-ai/sdk'
 import type { ComponentDef } from '../shared/components.ts'
-import type { ActivityItem, Actor, Canvas, Frame, FrameVersion, ServerMessage } from '../shared/types.ts'
+import type { Actor, Canvas, Frame, FrameVersion, ServerMessage } from '../shared/types.ts'
 
 /* The database, as far as this file needs one: what each persist call would leave in its
    table. A refused operation must leave it exactly as it was, and after any operation it
@@ -15,7 +15,7 @@ const db = vi.hoisted(() => ({
   components: new Map<string, { canvasId: string; id: string; row: string }>(),
   pages: new Map<string, string>(),
   activity: new Map<string, string[]>(),
-  versions: new Map<string, unknown>(),
+  versions: new Map<string, FrameVersion>(),
   library: new Map<string, { canvasId: string; id: string; rev: number }>(),
   tasks: new Map<string, { canvasId: string; row: string }>(),
   tokens: new Map<string, { canvasId: string; row: string }>(),
@@ -23,43 +23,32 @@ const db = vi.hoisted(() => ({
 
 /* access reads from the server's memory: there is no database here */
 vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
-vi.mock('../server/db/persist.ts', () => ({
-  readTasks: async () => ({ tasks: [], feedback: [] }),
-  writeCanvasAccess: async () => ({ linkClosed: false }),
-  noteActorSettings: () => {},
-  saveCanvas: (c: Canvas) => void db.pages.set(c.id, JSON.stringify(c.pages ?? null)),
-  refreshAssetRefs: () => {},
-  saveFrame: (f: Frame) =>
-    void db.frames.set(f.id, { canvasId: f.canvasId, name: f.name, html: rest.of(f.canvasId, f.html) }),
-  deleteFrame: (id: string) => void db.frames.delete(id),
-  saveActivity: (canvasId: string, item: ActivityItem) =>
-    void db.activity.set(canvasId, [item.id, ...(db.activity.get(canvasId) ?? [])]),
-  saveFrameVersion: (version: FrameVersion) => void db.versions.set(version.id, version),
-  getFrameVersion: (_frameId: string, versionId: string) => Promise.resolve(db.versions.get(versionId)),
-  saveTask: (canvasId: string, task: { id: string }) =>
-    void db.tasks.set(task.id, { canvasId, row: JSON.stringify(task) }),
-  saveComponent: (canvasId: string, def: ComponentDef) =>
-    void db.components.set(`${canvasId}:${def.id}`, { canvasId, id: def.id, row: JSON.stringify(def) }),
-  deleteComponent: (canvasId: string, id: string) => void db.components.delete(`${canvasId}:${id}`),
-  saveLibraryComponent: (snapshot: { canvasId: string; id: string; rev: number }) =>
-    void db.library.set(`${snapshot.canvasId}:${snapshot.id}`, {
-      canvasId: snapshot.canvasId,
-      id: snapshot.id,
-      rev: snapshot.rev,
-    }),
-  deleteLibraryComponent: (canvasId: string, id: string) => void db.library.delete(`${canvasId}:${id}`),
-  saveToken: (canvasId: string, token: { name: string }) =>
-    void db.tokens.set(`${canvasId}:${token.name}`, { canvasId, row: JSON.stringify(token) }),
-  deleteToken: (canvasId: string, name: string) => void db.tokens.delete(`${canvasId}:${name}`),
-  saveFeedback: () => {},
-  saveComment: () => {},
-  readComments: async () => [],
-  hasOpenAgentComments: async () => false,
-  saveDecision: () => {},
-  saveProposal: () => {},
-  saveGuideline: () => {},
-  saveGuidelineVersion: () => {},
-}))
+vi.mock('../server/db/persist.ts', async () =>
+  (await import('./support/persistStandIn.ts')).persistStandIn({
+    saveCanvas: (_rows, c) => void db.pages.set(c.id, JSON.stringify(c.pages ?? null)),
+    saveFrame: (f) =>
+      void db.frames.set(f.id, { canvasId: f.canvasId, name: f.name, html: rest.of(f.canvasId, f.html) }),
+    deleteFrame: (id) => void db.frames.delete(id),
+    saveActivity: (_rows, canvasId, item) =>
+      void db.activity.set(canvasId, [item.id, ...(db.activity.get(canvasId) ?? [])]),
+    saveFrameVersion: (version) => void db.versions.set(version.id, version),
+    getFrameVersion: async (_frameId, versionId) => db.versions.get(versionId),
+    saveTask: (_rows, canvasId, task) => void db.tasks.set(task.id, { canvasId, row: JSON.stringify(task) }),
+    saveComponent: (canvasId, def) =>
+      void db.components.set(`${canvasId}:${def.id}`, { canvasId, id: def.id, row: JSON.stringify(def) }),
+    deleteComponent: (canvasId, id) => void db.components.delete(`${canvasId}:${id}`),
+    saveLibraryComponent: (_rows, snapshot) =>
+      void db.library.set(`${snapshot.canvasId}:${snapshot.id}`, {
+        canvasId: snapshot.canvasId,
+        id: snapshot.id,
+        rev: snapshot.rev,
+      }),
+    deleteLibraryComponent: (_rows, canvasId, id) => void db.library.delete(`${canvasId}:${id}`),
+    saveToken: (_rows, canvasId, token) =>
+      void db.tokens.set(`${canvasId}:${token.name}`, { canvasId, row: JSON.stringify(token) }),
+    deleteToken: (_rows, canvasId, name) => void db.tokens.delete(`${canvasId}:${name}`),
+  }),
+)
 
 /* a workspace is its id here (a real one lives in the database), and every one has a library */
 vi.mock('../server/workspaces.ts', async (original) => ({
@@ -374,7 +363,7 @@ async function behindItsLibrary({ page, library, badgeMain }: Made) {
 /** A version of the page to go back to: its design is replaced, which files the one before. */
 function replaced({ page }: Made) {
   actions.updateFrame(page.id, { html: doc('<h1>Another design altogether</h1>') }, actor, { replace: true })
-  return [...db.versions.values()].at(-1) as FrameVersion
+  return [...db.versions.values()].at(-1)!
 }
 
 interface Case {

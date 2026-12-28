@@ -1,6 +1,6 @@
 import { Piscina } from 'piscina'
 import { DEFAULT_FRAME_STATUSES } from '../shared/frameStatuses.ts'
-import { activityOf, saveActivity } from './support/activityLog.ts'
+import { activityOf } from './support/persistStandIn.ts'
 import {
   afterEach,
   beforeEach,
@@ -13,6 +13,7 @@ import {
   type MockInstance,
 } from 'vitest'
 import type { WriteFrameCommand } from '../server/canvasWrites.ts'
+import { NotSaved } from '../server/notSaved.ts'
 import type { FrameRunner } from '../server/propagation.ts'
 import { RetryLaterError } from '../server/retryLater.ts'
 import { WriteRefusedError } from '../server/writeRefusal.ts'
@@ -22,32 +23,7 @@ import { DOOP_ATTR } from '../shared/doopAttrs.ts'
 const APPROVED = DEFAULT_FRAME_STATUSES.find((s) => s.category === 'approved')!
 
 /* persistence is not under test: what the entry does with an operation is */
-vi.mock('../server/db/persist.ts', () => ({
-  saveTask: () => {},
-  saveActivity: (...args: Parameters<typeof saveActivity>) => saveActivity(...args),
-  saveCanvas: () => {},
-  refreshAssetRefs: () => {},
-  saveFrame: () => {},
-  saveFrameNow: async () => {},
-  saveFrameVersion: () => {},
-  deleteFrame: () => {},
-  dropFrameSaves: () => {},
-  deleteCanvas: () => {},
-  frameWritePending: () => false,
-  componentWritePending: () => false,
-  getFrameVersion: async () => undefined,
-  saveToken: () => {},
-  deleteToken: () => {},
-  saveComponent: () => {},
-  deleteComponent: () => {},
-  saveFeedback: () => {},
-  saveComment: () => {},
-  readComments: async () => [],
-  hasOpenAgentComments: async () => false,
-  saveDecision: () => {},
-  saveProposal: () => {},
-  readCanvas: async () => undefined,
-}))
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 vi.mock('../shared/partialHtml.ts', { spy: true })
 
@@ -2283,6 +2259,33 @@ describe('the background queue through the canvas write entry', () => {
       propagation.setTurnTimeout(timeout)
       logged.mockRestore()
     }
+  })
+
+  it('tries a frame again until Postgres takes the change, through an outage of minutes', async () => {
+    const [page] = await chips(1)
+    let refusals = 8
+    const routed: FrameRunner | undefined = propagation.routeFrameTask('propagate', async (...turn) => {
+      const outcome = await routed!(...turn)
+      if (refusals-- > 0) throw new NotSaved(new Error('the database is shutting down'))
+      return outcome
+    })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await runCanvasWrite(canvasId, {
+        type: 'update-component',
+        component: 'Chip',
+        input: { find: 'class="chip"', replace: 'class="chip big"' },
+        actor: user,
+      })
+      const over = propagation.whenIdle()
+      for (let minutes = 0; minutes < 5; minutes++) await vi.advanceTimersByTimeAsync(60_000)
+      await over
+    } finally {
+      vi.useRealTimers()
+      propagation.routeFrameTask('propagate', routed!)
+    }
+    expect(refusals).toBe(-1)
+    expect(holdsChip(page!.id, 'chip big')).toBe(true)
   })
 
   it('keeps nothing of a turn whose canvas was deleted while it was in flight', async () => {

@@ -48,6 +48,12 @@ demand (not auto-imported): open it before writing or debugging a server or brow
   server runs (after `server.settleWrites()`), and `server.dropIdle(canvasId)` drops a canvas from memory, so the next
   request reads it from storage. Restart only when the restart is what the test is about, such as sockets on the
   actor runtime, which outlive the server that let them in.
+- A test that runs without a database mocks `server/db/persist.ts` with the shared stand-in
+  (`tests/support/persistStandIn.ts`), never with a stub of its own:
+  `vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())`.
+  It takes every write and holds nothing to read, except activity lines and frame versions, which it lists back. A
+  test about one call replaces that one (`persistStandIn({ saveTask: … })`) or watches it with `vi.spyOn`. The stand-in
+  is typed as the module: a function added to `persist.ts` fails the type check until it is there too.
 - Browser tests drive one shared Chromium and one fixture server (`tests/browser.ts`), which
   `tests/globalSetup.browser.ts` starts before any worker runs. The server hands out a production build:
   `tests/fixtures.vite.config.ts` is the app's own build with every `tests/fixtures/*.html` as an

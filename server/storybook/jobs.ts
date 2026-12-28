@@ -1,5 +1,6 @@
 import { nanoid } from 'nanoid'
 import * as actions from '../actions.ts'
+import { checkpoint, detached } from '../journal.ts'
 import { STORYBOOK_WORKER, type StorybookRunResult } from '../../shared/storybookSource.ts'
 import { runStorybookImport, summarize, type StorybookImportInput } from './importer.ts'
 
@@ -56,34 +57,43 @@ export async function startStorybookJob(
   }
   /* taken before the task is made, so a second start meanwhile is refused */
   jobs.set(job.id, job)
-  const task = await actions.startProgressTask(input.canvasId, worker, label, 1)
-  job.taskId = task.id
-  job.finished = runStorybookImport({
-    ...input,
-    onProgress: (status, done, total) => {
-      job.progress = { status, done, total }
-      void actions.advanceProgressTask(input.canvasId, task.id, { status, done, total })
-    },
-  })
-    .then(async (result) => {
-      job.result = result
-      job.state = 'done'
-      const landed = result.components.some((component) =>
-        ['created', 'updated', 'unchanged'].includes(component.outcome),
-      )
-      await actions.finishProgressTask(input.canvasId, task.id, { status: summarize(result), failed: !landed })
+  try {
+    job.taskId = (await actions.startProgressTask(input.canvasId, worker, label, 1)).id
+    await checkpoint()
+  } catch (error) {
+    jobs.delete(job.id)
+    throw error
+  }
+  /* no part of the request or tool call that starts it, even one that waits for it: each component is
+     stored before the source's row remembers it as imported */
+  job.finished = detached(() =>
+    runStorybookImport({
+      ...input,
+      onProgress: (status, done, total) => {
+        job.progress = { status, done, total }
+        void actions.advanceProgressTask(input.canvasId, job.taskId, { status, done, total })
+      },
     })
-    .catch(async (error: unknown) => {
-      job.error = error instanceof Error ? error.message : String(error)
-      job.state = 'failed'
-      await actions.finishProgressTask(input.canvasId, task.id, {
-        status: `Storybook import failed — ${job.error}`,
-        failed: true,
+      .then(async (result) => {
+        job.result = result
+        job.state = 'done'
+        const landed = result.components.some((component) =>
+          ['created', 'updated', 'unchanged'].includes(component.outcome),
+        )
+        await actions.finishProgressTask(input.canvasId, job.taskId, { status: summarize(result), failed: !landed })
       })
-    })
-    .finally(() => {
-      setTimeout(() => jobs.delete(job.id), KEEP_FINISHED_MS).unref?.()
-    })
+      .catch(async (error: unknown) => {
+        job.error = error instanceof Error ? error.message : String(error)
+        job.state = 'failed'
+        await actions.finishProgressTask(input.canvasId, job.taskId, {
+          status: `Storybook import failed — ${job.error}`,
+          failed: true,
+        })
+      })
+      .finally(() => {
+        setTimeout(() => jobs.delete(job.id), KEEP_FINISHED_MS).unref?.()
+      }),
+  )
   return job
 }
 

@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { env } from '../env.ts'
 import * as propagation from '../propagation.ts'
-import { afterCommit } from '../journal.ts'
+import { afterCommit, atCommit } from '../journal.ts'
 import { prepareFrameHtml, referencesComponent } from '../components.ts'
 import { isDeleted, type ComponentDef } from '../../shared/components.ts'
 import { store } from '../store.ts'
@@ -12,7 +12,7 @@ import { finishRender, type FinishedRender } from '../propagationRender.ts'
 import { WORKER_THRESHOLD } from '../frameThread.ts'
 import { renderOffThread } from '../propagationThread.ts'
 import { refreshResident } from '../compactResident.ts'
-import { htmlKey, htmlLoaded, loadedHtmlLength } from '../frameHtml.ts'
+import { frameAsItStands, htmlKey, htmlLoaded, loadedHtmlLength } from '../frameHtml.ts'
 import { frameMapOf, keepFrameMap, mapAtHand, standingMap } from '../frameMaps.ts'
 import { unpackMap } from '../../shared/frameMap.ts'
 import type { Actor, Frame } from '../../shared/types.ts'
@@ -187,7 +187,10 @@ export async function propagateIntoFrame(
     keepFrameMap(rendered, result.map)
     /* no row is written, so the write's own asset bookkeeping does not run: the images the
        frame shows are what agents are told it holds */
-    afterCommit(() => persist.refreshAssetRefs(rendered))
+    atCommit(() => {
+      const shown = frameAsItStands(rendered)
+      return () => persist.refreshAssetRefs(shown)
+    })
     broadcast(canvasId, { type: 'frame:updated', frame: rendered, actor, rerender: true })
     return { touched: { id: rendered.id, name: rendered.name, approvalLost: false } }
   }

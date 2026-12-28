@@ -6,7 +6,7 @@ import { runnerKey, type RunnerPick } from '../../shared/agentRunner.ts'
 import type { Actor, TaskFeedback } from '../../shared/types.ts'
 import { broadcast, stored, kickResident, edit, logActivity, resolveActor } from './effects.ts'
 import { captureDecision } from './memory.ts'
-import { tasksNow, feedbackNow, onTasks, prependFeedback } from './taskLog.ts'
+import { tasksNow, feedbackNow, fromTasks, onTasks, prependFeedback } from './taskLog.ts'
 import { canvasRoster, addressee } from './routing.ts'
 
 /** Feedback runs on what the task it answers ran on, so a reply to a card
@@ -201,7 +201,7 @@ function retryTaskFeedbackNow(canvasId: string, feedbackId: string, by: string):
 }
 
 export const addTaskFeedback = onTasks(addTaskFeedbackNow)
-export const openFeedbackFor = onTasks(openFeedbackForNow)
+export const openFeedbackFor = fromTasks(openFeedbackForNow)
 export const takeFeedbackFor = onTasks(takeFeedbackForNow)
 export const takeResidentFeedbackFor = onTasks(takeResidentFeedbackForNow)
 export const failTaskFeedback = onTasks(failTaskFeedbackNow)
