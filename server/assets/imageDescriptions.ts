@@ -16,7 +16,7 @@ import type { DescriberReason, DescriberStatus, ImageDescriptionPreference } fro
 import type { ServerMessage } from '../../shared/types.ts'
 
 /**
- * Image descriptions (.context/specs/image-descriptions.md): every raster
+ * Image descriptions (.context/reference/fonts-and-assets.md): every raster
  * image stored for a canvas is described ONCE by a small vision model, and
  * the paragraph lands on its assets row, from where get_canvas, get_frame
  * and the resident kickoff read it. The upload never waits: `asset.stored`
@@ -438,7 +438,7 @@ async function describeOne(
 /** Queue what an earlier process left undescribed: raster images on a canvas,
  *  with attempts left and never left undescribed for good (`describe_skipped`).
  *  Rows from before descriptions existed were marked out of attempts by
- *  migration 0049, so this never bills an owner for their history. */
+ *  migration 0050, so this never bills an owner for their history. */
 export async function enqueuePending(): Promise<number> {
   const ids = await pendingIds()
   for (const id of ids) backlog.left.add(id)

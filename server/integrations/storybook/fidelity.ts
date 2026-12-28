@@ -6,7 +6,7 @@ import { DOOP_ATTR } from '../../../shared/doopAttrs.ts'
 /**
  * How closely a component's main draws like the story it was lifted from: both rendered, sized
  * alike, compared pixel by pixel. A guide, not a proof: antialiasing and a font loading a moment
- * late cost a percent or two. Spec: .context/specs/storybook-import.md, "Writing".
+ * late cost a percent or two. See .context/reference/storybook.md, "Writing".
  */
 
 /* a channel this far apart is a different color, not antialiasing */

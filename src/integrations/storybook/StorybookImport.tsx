@@ -23,7 +23,7 @@ import { AppIcon } from '@/components/ui/brand-mark'
 import { cn } from '@/lib/utils'
 import { useChecklist } from '@/hooks/use-checklist'
 
-/* Storybook as one of the import modal's sources (spec: .context/specs/storybook-import.md):
+/* Storybook as one of the import modal's sources (.context/reference/storybook.md):
    a published Storybook's URL, the components to bring over, then the run and how each came
    across. What the canvas already imports from is listed with Sync now. A Storybook only the
    developer's machine reaches goes through the CLI, shown here too. */

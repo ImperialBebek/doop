@@ -13,7 +13,7 @@ import { storybookPicks } from '../../../shared/api/storybook.ts'
 /**
  * Storybook over MCP: list a Storybook's components, import them (or what the CLI captured on the
  * developer's machine), sync what a canvas imports from. Imports run on as a job; a call waits up
- * to `WAIT_MS` and then answers with its progress. Spec: .context/specs/storybook-import.md.
+ * to `WAIT_MS` and then answers with its progress. See .context/reference/storybook.md.
  */
 
 const WAIT_MS = 50_000

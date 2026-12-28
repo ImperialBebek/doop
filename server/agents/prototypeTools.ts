@@ -9,7 +9,7 @@ import { indexedPrototypeLinks } from '../canvas/prototypeIndex.ts'
  * The prototype tools every agent gets, whether it connects over MCP
  * (server/agents/mcp.ts) or runs in the server (server/agents/resident.ts): one reading of
  * the wiring and one way to move a page's flow start, so the two surfaces
- * cannot drift apart. Spec: .context/specs/prototyping.md.
+ * cannot drift apart. See .context/reference/prototypes.md.
  */
 
 export function prototypeUrl(canvasId: string, pageId?: string): string {

@@ -40,25 +40,7 @@ page: [INDEX.md](INDEX.md).
   `OWNER_FIRST_MS` (a minute, the presence lifetime) for that agent before any agent may take it,
   and `get_feedback` and delivered feedback say whose work it is about (`whoseWork`). Tests:
   `agentIdentity.test.ts`, `agentIdentity.server.test.ts`, the shared-name cases in `locate.fast.test.ts`.
-- Skills (`.context/specs/skills.md`, `shared/skills.ts`, `server/workspaces/skills.ts`, `server/workspaces/routes/skills.ts`,
-  `src/components/Skills.tsx`): named instructions a workspace (Workspace → Agents) or a person
-  (Settings → Doop Agent, for their personal canvases) writes once, at most 50 per scope, in
-  `skills` (migration 0067, `scope` as in `custom_agents`, mirrored in memory). A handle
-  (`brand-check`) is fixed once created. `/handle` in a request asks for one: `skillHandlesIn`
-  finds a `/handle` that starts the text or follows whitespace or `(` and ends at whitespace or
-  punctuation, so paths and URLs are never skills. The resident run scans its cards, comments,
-  feedback, each feedback's task and what came before each comment in its thread
-  and the instructions a team wrote for the running agent
-  (`requestedSkillsPrompt` in `server/agents/resident/prompts.ts`), and `skillsBlock` adds the bodies of the
-  first five the canvas's scope has as a cached system block after the guidelines, on both the API
-  and harness paths; a handle with no skill changes nothing. Skill text never reaches canvas
-  viewers. Route: `/api/skills` (`?workspace=`, members only). Typing `/` in the composer, a
-  comment, a reply, an automation's agent step, Home's prompt box or an agent's Instructions opens `useSkillMenu` (`src/components/SkillMenu.tsx`,
-  `partialHandleAt`), fed by `GET /api/canvases/:id/skills` (edit role, handle and description
-  only, plus `addIn`: where this viewer may add one); Home, before its canvas exists, reads
-  `/api/skills` for the scope it will make the canvas in. The composer also has a Skills button that
-  writes the `/`, and its menu ends with "New skill", the skills card's form via `?skill=new`. Tests: `skills.fast.test.ts`, `skills.server.test.ts`, `residentSkills.test.ts`,
-  `skillMenu.test.tsx`, `skillsCard.test.tsx`, `agentInstructionsSkills.test.tsx`.
+- Skills, the instructions a request asks for with `/handle`: [skills.md](skills.md).
 - Chat in the Agents tab (`src/components/AgentChat.tsx`, `src/lib/agentChat.ts`): under Recent
   tasks, each composer prompt (a board card without a `kind`) and any feedback left on it is a
   turn, oldest first, with the agent's answer under it: waiting, working, the run's closing words,
@@ -444,17 +426,6 @@ page: [INDEX.md](INDEX.md).
   feedback), 50 at a time with `kind`, `q` (searched on the server, account email included) and a
   `before=<at>:<id>` cursor for older pages. They never reach the humans on a canvas. Tests:
   `agentFeedback.test.ts`, `agentFeedback.server.test.ts` (separate HTTP requests).
-- Outbound webhooks (`shared/webhooks.ts`, `server/integrations/webhooks.ts`, `server/integrations/routes/webhooks.ts`,
-  `src/components/Webhooks.tsx`): a person registers URLs in Settings → Webhooks and Doop POSTs
-  signed canvas events there, for every canvas they durably reach. Agents make them over MCP too
-  (`server/agents/mcp/tools/webhooks.ts`: `create_webhook`, `list_webhooks`, `test_webhook`, `delete_webhook`),
-  with less reach, since an agent reads text other people wrote and a hook it was talked into keeps
-  sending: scoped to one canvas (`webhooks.canvas_id`, migration 0071) it edits with durable access,
-  `MAX_AGENT_WEBHOOKS_PER_CANVAS` there inside the account's cap, labelled with the agent's name
-  (`created_by_agent`) in Settings, and the owner is emailed when one is made. An agent sees, tests
-  and deletes only the hooks on the canvas it names; account-wide hooks, pausing and secret
-  rotation stay in Settings. The resident Doop Agent does not get the tools (comments start its
-  runs). Tests: `webhooks.test.ts`, `webhookRoutes.test.ts`, `mcpWebhooks.test.ts`.
 - Glassray (`server/agents/glassray.ts`, `@glassray/signals`): where the agents' work goes wrong, and
   why. Each signal describes one event and links it to a person and canvas when known.
   Agents send a signal for every

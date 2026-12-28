@@ -11,7 +11,7 @@ import type {
 
 /**
  * The Storybooks a canvas imports from (`storybook_sources`): read and written when someone
- * imports or syncs, never kept in memory. Spec: .context/specs/storybook-import.md, "Sync".
+ * imports or syncs, never kept in memory. See .context/reference/storybook.md, "Sync".
  */
 
 type Row = typeof storybookSources.$inferSelect

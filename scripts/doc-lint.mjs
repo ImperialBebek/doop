@@ -25,7 +25,7 @@
 // direction depends on what reading the index costs:
 //
 //   .context/INDEX.md      @-imported by CLAUDE.md, so it loads on every agent
-//   (Rule 4, WARNING)      session. A repo with years of accumulated specs/ and
+//   (Rule 4, WARNING)      session. A repo with years of accumulated
 //                          plans/ is right to let finished work age out of it.
 //                          Erroring here fails healthy repos and "fixes" them
 //                          by bloating the one file the convention exists to
@@ -70,13 +70,14 @@ const REQUIRED_ROOT_FILES = ['CLAUDE.md', 'README.md']
 // convention says never require a doc the repo cannot fill with real content.
 const REQUIRED_CONTEXT_DOCS = ['INDEX.md', 'TECHSTACK.md', 'DESIGN.md', 'CODESTYLE.md', 'RELEASE.md']
 
-// Subfolders of .context/ that own their own complete INDEX.md. These grow one
-// file per unit of work forever, so their index is a link (never @-imported)
-// and completeness in it is free -- which is why symmetry is an ERROR here but
-// only a warning for the root index. Folders NOT listed here keep their entries
-// inline in the root index. reference/ is listed: it holds one page of feature
-// behaviour per area, and its INDEX.md (auto-imported) names every page.
-const CHILD_INDEX_DIRS = ['specs', 'plans', 'reference']
+// Subfolders of .context/ that own their own complete INDEX.md, which is why
+// symmetry is an ERROR here but only a warning for the root index. plans/ holds
+// work that is not finished: when it ships, its behaviour moves to reference/
+// and the plan is deleted, so there is no folder of old specs to go stale.
+// Folders NOT listed here keep their entries inline in the root index.
+// reference/ is listed: it holds one page of feature behaviour per area, and
+// its INDEX.md (auto-imported) names every page.
+const CHILD_INDEX_DIRS = ['plans', 'reference']
 
 // Max lines for CLAUDE.md before warning. The convention's guidance is 200.
 const CLAUDE_MD_MAX_LINES = 200
@@ -93,7 +94,7 @@ const PLACEHOLDER_MARKERS = ['_(populate)_', '<!-- SCAFFOLD:', '[Placeholder]']
 // Together these stay under 27 KB.
 const ALWAYS_LOADED_BUDGETS = {
   'CLAUDE.md': { max: 4_000, advice: 'Project facts belong in .context/.' },
-  '.context/INDEX.md': { max: 4_000, advice: 'It lists docs and says where new text goes.' },
+  '.context/INDEX.md': { max: 3_500, advice: 'It lists docs and says where new text goes.' },
   '.context/TECHSTACK.md': {
     max: 7_000,
     advice:
@@ -105,7 +106,7 @@ const ALWAYS_LOADED_BUDGETS = {
     advice: 'How lint is built and tested goes in .context/LINT.md; a rule for one feature, on its reference page.',
   },
   '.context/reference/INDEX.md': {
-    max: 2_500,
+    max: 3_000,
     advice: 'It names pages, not entries: a new entry goes on its page only.',
   },
 }
@@ -176,13 +177,11 @@ if (claudeMd === null) {
     )
   }
 
-  // Over-importing: specs/plans/reference should be INDEX links, not @-imports,
+  // Over-importing: plans/reference should be INDEX links, not @-imports,
   // because every @-import is paid for on every session.
-  const overImports = [...claudeMd.matchAll(/^@(\.context\/(?:specs|plans|reference)\/\S+)/gm)]
+  const overImports = [...claudeMd.matchAll(/^@(\.context\/(?:plans|reference)\/\S+)/gm)]
   for (const m of overImports) {
-    warn(
-      `CLAUDE.md @-imports "${m[1]}"; specs/plans/reference belong in INDEX.md as links, not as always-loaded imports`,
-    )
+    warn(`CLAUDE.md @-imports "${m[1]}"; plans/reference belong in INDEX.md as links, not as always-loaded imports`)
   }
 }
 
@@ -235,8 +234,8 @@ if (indexSrc === null) {
   // A DIRECT child of a child-index folder is Rule 9's business, not this
   // warning's. Anything nested DEEPER than that is nobody's otherwise -- Rule 9
   // only reads the folder's top level -- so it stays here rather than falling
-  // through both rules unchecked. It is also off-convention: specs/ and plans/
-  // are flat, and only reference/ nests by topic.
+  // through both rules unchecked. It is also off-convention: plans/ is flat,
+  // and only reference/ nests by topic.
   const isDirectChildOf = (rel, dir) => {
     const prefix = `${dir}/`
     return rel.startsWith(prefix) && !rel.slice(prefix.length).includes('/')
@@ -388,8 +387,8 @@ for (const dir of CHILD_INDEX_DIRS) {
       // Resolve against every base the convention plausibly means, because a
       // form that silently matches nothing would turn this error into a
       // guarantee it is not making. Bare name -> this folder; a path -> either
-      // repo-root-relative (.context/specs/x.md) or .context-relative
-      // (specs/x.md), both of which people write.
+      // repo-root-relative (.context/plans/x.md) or .context-relative
+      // (plans/x.md), both of which people write.
       const bases = name.includes('/') ? [ROOT, CONTEXT_DIR] : [childDir]
       if (bases.some((base) => existsSync(join(base, name)))) {
         err(`.context/${dir}/INDEX.md lists "${name}" as archived, but the file still exists`)

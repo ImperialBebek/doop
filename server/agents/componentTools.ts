@@ -53,7 +53,7 @@ import type { ComponentChange } from './changeChecks.ts'
 /**
  * The component tools every agent gets, over MCP (server/agents/mcp.ts) or in the server
  * (server/agents/resident.ts): one schema and one handler each, so the two cannot drift.
- * Spec: .context/specs/components.md.
+ * See .context/reference/component-model.md.
  */
 
 export interface ToolContext {

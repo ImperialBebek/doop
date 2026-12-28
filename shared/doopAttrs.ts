@@ -34,7 +34,7 @@ export const DOOP_ATTR = {
   /** the hidden `<svg>` that holds an imported file's gradients, clips and masks: no layer of its own */
   defs: 'data-doop-defs',
 
-  /* --- components (.context/specs/components.md) --- */
+  /* --- components (.context/reference/component-model.md) --- */
   /** a component's main */
   component: 'data-doop-component',
   /** an instance's root, naming its component */

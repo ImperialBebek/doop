@@ -41,7 +41,7 @@ import { DOOP_ATTR } from './doopAttrs.ts'
  * canvas takes, whenever it lands (.context/reference/actor-writes.md). The actor
  * checks inside its transaction what the canvas itself decides: a local name wins, a canvas
  * holds at most `MAX_COMPONENTS`, an id that is the canvas's own is never replaced.
- * Spec: .context/specs/workspace-component-library.md.
+ * See .context/reference/component-libraries.md.
  */
 
 /** A library's component could not be taken up here: an id that is this canvas's own, or no room. */

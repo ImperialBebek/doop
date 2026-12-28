@@ -29,7 +29,7 @@ function StorybookSettingsCard(_props: SettingsCardProps) {
 }
 
 /** Everything the pages need to know about the Storybook import — its one line in
- *  `src/integrations/index.tsx` mounts all of it. Spec: .context/specs/storybook-import.md. */
+ *  `src/integrations/index.tsx` mounts all of it. See .context/reference/storybook.md. */
 export const storybookIntegration: ClientIntegration = {
   id: 'storybook',
   name: 'Storybook',

@@ -19,7 +19,7 @@ let components: (canvasId: string) => readonly ComponentDef[] | undefined = () =
 
 /** Store frames at rest as references into these components: `read(canvasId)` is
  *  what the canvas has now, undefined for a canvas whose frames are stored as given (one
- *  the store does not hold, compact storage switched off). */
+ *  the store does not hold, or whose components are not in memory). */
 export function restFramesThrough(read: (canvasId: string) => readonly ComponentDef[] | undefined) {
   components = read
 }

@@ -97,7 +97,7 @@ page: [INDEX.md](INDEX.md).
   Settings → General → Show Prompt Box restores it. The preference also updates other open tabs.
   Import makes a canvas and opens it with `?import=1`, which `CanvasPage` turns into the import
   picker. `GET /api/canvases` lists the canvases a person has for good, newest change first, from Postgres
-  (`listedCanvasesFor`; how in accounts-and-billing.md, "Where access is read"), its name, last change, frame
+  (`listedCanvasesFor`; how in [access.md](access.md#where-access-is-read)), its name, last change, frame
   count and preview from the server's copy, and adds `people` (owner, then members) for the tiles' avatar stacks
   and the agents and open tasks of each (`agentWorkOf`, agents.md). The other counts and lists of canvases read
   the rows too (`server/canvas/canvasRows.ts`): the Community gallery (`GET /api/community`; its columns, `published_at`,

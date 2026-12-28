@@ -42,7 +42,7 @@ flowchart LR
 | Pages (names, backgrounds, prototype start)     | A JSON list on the canvas row (`canvases`). Pages are not a table.                                                                                |
 | Ruler guides                                    | A JSON list on the canvas row                                                                                                                     |
 | Prototype interactions                          | Attributes inside the frame HTML                                                                                                                  |
-| A frame's sign-off (ready for dev)              | On the frame row                                                                                                                                  |
+| A frame's status and sign-off                   | On the frame row                                                                                                                                  |
 | Earlier versions of a frame                     | `frame_versions`, on actor canvases too                                                                                                           |
 | Comments and replies                            | `comments`, pinned to an element (by its id in the frame HTML), a point on a frame or a point on the canvas                                       |
 | Components                                      | `components`, earlier states in `component_revisions`; on actor canvases, only in the actor's database                                            |

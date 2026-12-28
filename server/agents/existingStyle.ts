@@ -84,7 +84,7 @@ export function existingStyle(canvas: Canvas): ExistingStyle | null {
   return { frames: frames.length, colors, fonts }
 }
 
-/** What to do with it, in the words both get_canvas and the resident kickoff use. */
+/** What to do with it, in the words get_canvas uses. */
 export function existingStyleBrief(style: ExistingStyle, { tokens }: { tokens: boolean }): string {
   const lines = [
     `This canvas already has a style: ${style.frames} frames set it. New work follows it rather than a fresh brief.`,

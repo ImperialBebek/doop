@@ -13,7 +13,7 @@ import { useStore } from './store'
  * the canvas once the plan is live, and the Components panel takes the note
  * once: it moves the canvas into the workspace when it is in none, then opens
  * the publish dialog. It never publishes.
- * Spec: .context/specs/workspace-component-library.md.
+ * See .context/reference/component-libraries.md.
  */
 
 export interface LibraryResumeIntent {

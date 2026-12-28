@@ -507,7 +507,7 @@ export const syncKeys = pgTable(
 )
 
 /** A Storybook a canvas imported components from, kept so it can be synced again
- *  (.context/specs/storybook-import.md, "Sync"). One per canvas and Storybook URL; cold path,
+ *  (.context/reference/storybook.md, "Sync"). One per canvas and Storybook URL; cold path,
  *  read when someone imports or syncs. */
 export const storybookSources = pgTable(
   'storybook_sources',

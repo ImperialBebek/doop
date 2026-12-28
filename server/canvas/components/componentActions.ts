@@ -70,7 +70,7 @@ import { mayPublishLibrary } from '../../workspaces/workspaces.ts'
  * restored; instances placed and changed) are
  * shared/componentCommands.ts, run here over the server's store
  * (server/canvas/components/componentCommandStore.ts) as a canvas actor runs them over its own.
- * Spec: .context/specs/components.md.
+ * See .context/reference/component-model.md.
  */
 
 export { ComponentError }
@@ -643,7 +643,7 @@ export function syncComponent(
 
 /* ------------------------------------------------------------------ */
 /* Workspace libraries: published once, used on every canvas there.     */
-/* Spec: .context/specs/workspace-component-library.md.                 */
+/* See .context/reference/component-libraries.md.                   */
 /* ------------------------------------------------------------------ */
 
 export function requireLibraryPlan(canvas: Canvas, doing: string) {

@@ -15,7 +15,8 @@ page: [INDEX.md](INDEX.md).
   retains refused drafts in the current session. The legacy instance route remains available. See
   `tests/components.browser.test.ts` and `tests/support/agentPropertyEdit.ts`.
 
-- Components (`.context/specs/components.md`): a main is an element marked `data-doop-component`; an
+- Components (the model, limits and work budget: [component-model.md](component-model.md)): a main is an element
+  marked `data-doop-component`; an
   instance is full markup marked `data-doop-instance`, so frame consumers need no changes. Every
   whole-document write passes `prepareFrameHtml` (`shared/framePipeline.ts`, which reads and writes the canvas through a
   `FrameWriteStore`; `server/canvas/components/components.ts` is the server's store for it): `<doop-use>` expands, a changed main
@@ -33,13 +34,8 @@ page: [INDEX.md](INDEX.md).
   `<doop-use>` naming a library family gets its face. A component's stylesheet and head tags are
   composed into a frame where it is rendered, not stored in it (Lean frame storage, in [frame-storage.md](frame-storage.md)), so a change to its rules alone writes no frame using it.
 
-  **Revisions.** A definition's `renderRev`
-  (`components.render_rev`, migration `0063_component_render_rev`, null meaning `rev`; set by
-  `store.saveComponent`) is the revision its template or props last changed at: instances are
-  marked with it, a rules-only revision raises `rev` alone, "behind" everywhere (a frame read from
-  storage, propagation) means a mark older than `renderRev`, and `stateAtRev` finds the base for a stale
-  save by the span of revisions (`renderRev`..`rev`) a kept state covers, so rules-only revisions
-  using up the 20 kept never strand an instance.
+  **Revisions.** What `rev` and `renderRev` mark, and which kept revision a stale save is merged against:
+  [component-model.md](component-model.md#definitions-mains-and-instances).
 
   **Agent tools and previews.** Agents read and write the short form
   (`get_frame`, `edit_frame_html`); tools live once in `server/agents/componentTools.ts` for MCP and the
@@ -129,10 +125,9 @@ page: [INDEX.md](INDEX.md).
   reported. A sheet read is remembered (the last 8, and each selector's compounds), since one frame
   write reads its page's sheet once per main; a broken `sourceMappingURL` comment is never loaded.
 
-  The CSS written for a component (its `data-doop-component-source`
-  block) is kept apart from the page's: a rule of it naming nothing in the main is kept, scoped by
-  its subject, when it is anchored to the component (a state, a script-added element), and left out
-  as `css_not_kept` when not (`extractComponentCss`'s `own`, `sortUnmatched`, #517). Tests: `componentCssEscapes.fast.test.ts`,
+  Which rules are kept for a component, how they are scoped, and `css_not_kept`:
+  [component-model.md](component-model.md#component-css) (`extractComponentCss`'s `own`, `sortUnmatched`).
+  Tests: `componentCssEscapes.fast.test.ts`,
   the state and script-added cases in `componentTools.chrome.test.ts`.
 
 - Rewriting a main (`update_component` html, `updateComponentIn`): `alignParts` reserves explicit part
@@ -223,12 +218,12 @@ page: [INDEX.md](INDEX.md).
   hardcoding four or more colors. Doop's own blocks (tokens, fonts, component CSS) are not counted;
   `edit_frame_html` stays quiet. `create_component` / `update_component` name rows a main repeats by
   hand (make one a component, `<doop-use>` it in the main) and what `auto_props=false` costs.
-  `get_canvas` and the resident kickoff say a canvas has no tokens yet (`NO_TOKENS_BRIEF`).
+  `get_canvas` says a canvas has no tokens yet (`NO_TOKENS_BRIEF`).
   `upload_asset` states its per-minute limit and its refusal says when to retry. Tests:
   `reuseNotes.test.ts`.
 - Adding to an established canvas (`server/agents/existingStyle.ts`): on a canvas with two or more of the
-  user's frames (demo frames and the Components page left out), `get_canvas` carries `existingStyle`
-  and an unscoped resident run gets an "Existing style" block: with no tokens, the colors and fonts the
+  user's frames (demo frames and the Components page left out), `get_canvas` carries `existingStyle`:
+  with no tokens, the colors and fonts the
   frames share (by how many frames name each, in their own CSS, on the instances they place or in those components'
   templates). The brief (`existingStyleBrief`, replacing
   `NO_TOKENS_BRIEF` there) asks for tokens from those values before the first new frame, and says to leave the existing
@@ -245,52 +240,44 @@ page: [INDEX.md](INDEX.md).
   reuse an active copy with that origin, even after edits or renaming, and stop there when
   collecting dependencies. Community copies have no update link. Publishing and whole-canvas
   duplication still use the existing gallery flow.
-- Workspace component libraries (`.context/specs/workspace-component-library.md`,
-  `server/canvas/components/componentLibrary.ts`): a workspace canvas publishes snapshots of its components
-  (`library_components`, migration `0053_library_components`, mirrored in memory) and every other
-  canvas of the workspace can use them, unless it sits in a private folder (top-level `access`
-  `none`): then only the canvases under that folder (`serves`), and the Libraries pane lists it to
-  the people who can open it. `serves` is asked in the middle of a frame write, which cannot wait for Postgres,
-  so a workspace's folders and plan are read with a canvas's content, and its frame statuses with them
-  (`server/canvas/heldWorkspaces.ts`, through `store.keepPerCanvas`), and read again once 10 s have passed or a
-  change of access, billing or statuses was stored; a library whose folder was not read serves nobody. Using one adds a linked definition with no main
-  (`source.library`), by `import_component`, by a click in the Components panel, or by a write
-  naming it (`contextFor`'s `LibraryAdoption` in `prepareFrameHtml` / `prepareChunk`); the tokens it
-  names come along (`actions.announceAdopted`). A publish or withdrawal tells the open canvases of the
-  workspace, and the library's own, with a `library` room message (`actions.broadcastLibrary`, over the open
-  rooms); a canvas nobody has open reads its libraries when it opens. Opening a canvas has its workspace's
-  libraries and the canvases its linked components come from in memory (`contentReachOf`); a library
-  that left memory is found by the workspace's canvas rows and read again
-  (`openWorkspaceLibraries`), and stays while a canvas reaching into it is in use. Updates wait until
-  `sync_component` pulls them.
-  `update_library_everywhere` (`updateLibraryConsumers`) is the one explicit push: it loads each canvas
-  that is behind and pulls there. Which canvases use a library (`libraryConsumers`) is asked of every
-  canvas of its workspace, listed from Postgres and loaded (`workspaceCanvases`); one the person cannot
-  open is never named. `workspaces.library_publish` (migration `0054_library_publish_policy`)
-  can keep publishing, and that push, to the owner and admins.
-  `libraryBlock` is the entitlement (a canvas in an active workspace; every workspace with billing
-  off), refused as a 402 the panel turns into `LibraryUpgradeFlow`, which resumes after Stripe
-  Checkout from a per-browser note (`src/lib/libraryResume.ts`). A workspace can keep publishing
-  to its owner and admins (`workspaces.library_publish`, migration `0054_library_publish_policy`,
-  set in the Workspace page's General pane; `requireLibraryPublisher`, a 403). Agents: `publish_library`,
-  `workspaceLibraries` in `get_canvas`. Editor: `LibrarySection.tsx`, and the Workspace page's Libraries pane
-  (`WorkspaceLibraries.tsx`). A library canvas opens on its components: the canvas GET and the
-  room's `init` carry `landingPageId` (`landingPageOf`; `libraryLandingPageId` in
-  `shared/pages.ts`: the page holding the most published components' mains, a tie to the page
-  named "Components", then page order; unset when the canvas has published nothing or no
-  published main is on a page), which the editor uses as the default page of a link naming none. Tests:
-  `workspaceLibrary.server.test.ts`, `libraryTools.test.ts`, `librarySection.test.tsx`,
-  `workspaceLibraries.test.tsx`, `libraryResume.test.ts`.
+- Workspace component libraries (publish once, use on every canvas): [component-libraries.md](component-libraries.md).
 
 ## Tokens and frame CSS
 
-- Design tokens (`shared/designTokens.ts`, spec `.context/specs/design-tokens.md`): a canvas's
+- Design tokens (`shared/designTokens.ts`): a canvas's
   typed design values (Paper's eleven types: color, opacity, radius, spacing, container,
   breakpoint, font family / weight / size, line height, letter spacing), each a CSS custom
   property frames use as `var(--name)`, with a value per theme (`canvas.tokenThemes`; a frame
-  switches with `data-doop-theme="dark"` on its `<html>`). `withTokenBlock` makes the
+  switches with `data-doop-theme="dark"` on its `<html>`). The vocabulary is Paper's, so an agent that knows its
+  `create_tokens` / `set_tokens` / `get_tokens` calls ours with the same payload.
+
+  **Tokens.** `DesignToken { name, type, value, themes?, description?, order, updatedAt, updatedBy }`, at most 500 a
+  canvas. `name` matches `^--[a-zA-Z0-9_-]+$` and is unique per canvas; every write runs the input through
+  `normalizeTokenName` (spaces to hyphens, the `--` added when missing), and the UI shows and takes names without the
+  `--` (`tokenLabel`). `type` is one of `TOKEN_TYPES`, grouped for menus by `TOKEN_GROUPS`. `value` is one CSS value
+  (`normalizeTokenValue`: trimmed, at most 512 characters, no `;{}<>`, backslash or line break, so a value can never
+  end the declaration or the block early) or `var(--other)` to alias another token on the canvas. An alias must name a
+  token that exists or comes earlier in the same batch, and loops are checked per theme (`resolveToken` follows the
+  chain, null on a loop or a missing link). A delete is refused while any value of another token, default or themed,
+  aliases the target.
+
+  **Themes.** `themes` holds the value under each canvas theme where it differs from `value`, which is the
+  value of the reserved `default` theme (`DEFAULT_THEME`: always present, never listed, renamed or
+  removed). `canvas.tokenThemes` lists the others (`isThemeName`: a lowercase slug, at most `MAX_TOKEN_THEMES`, 8). A
+  theme is declared the first time a token names it, and `set_token_themes` / `PUT /token-themes` replaces the list,
+  applying any `renames` (`{ from, to }`, every token's value follows) first; a theme that leaves takes its values with
+  it. `frameTheme` / `withFrameTheme` read and set the theme on a frame's root; a subtree can wear one too.
+
+  **The token block.** `withTokenBlock` makes the
   `<style data-doop-tokens>` block of the values a document names; it is composed in where a frame
-  is rendered, not stored in it (Lean frame storage, in [frame-storage.md](frame-storage.md)), so a value change writes no frame. A
+  is rendered, not stored in it (Lean frame storage, in [frame-storage.md](frame-storage.md)), so a value change writes no frame.
+  It sits first in the head: a `:root` rule with the values of the tokens named, alias targets included, then one rule
+  per theme for the root or any subtree wearing it. Each theme's rule carries every one of those values, not only the
+  ones that differ, because a custom property's `var()` is substituted where it is declared: an alias left on `:root`
+  would keep the default under a themed subtree. A write places the block before the font injection, so a family named
+  only through a font token is seen by the font scan.
+
+  **Renames.** A
   rename (`var(--old)` in frames' source) or a theme rename still rewrites the frames naming it, as
   an annotation (sign-off stands, no version), every rename of one write in a single pass over the frames, within the
   restyle budget (Lean frame storage, in [frame-storage.md](frame-storage.md)). It reaches the canvas's own component definitions
@@ -298,13 +285,42 @@ page: [INDEX.md](INDEX.md).
   template, stylesheet or head names the old name gets a revision with the new one (a linked
   library definition is left to its library), and instances marked with the revision it moved
   past are marked with the new one as their frames are rewritten, so the renamed markup is never
-  filed as an override. Stored in `design_tokens` + `canvases.token_themes` (migration 0050); REST under
+  filed as an override. A frame an agent is streaming into takes the rename when its stream closes, and one mid-reveal
+  has its playback rewound to where the documents diverge.
+
+  **Storage and API.** Stored in `design_tokens` + `canvases.token_themes` (migration `0046_design_tokens`), copied with
+  a duplicated canvas; REST under
   `/api/canvases/:id/tokens`, `/token-themes` and `/styleguide.md` (tokens + guidelines as one
   markdown); MCP `get_tokens` (json / css / tailwind / markdown), `create_tokens`, `set_tokens`,
-  `set_token_themes`, mirrored on the resident agent; the Layers panel's Tokens tab
-  (`TokensPanel.tsx`) and token menus on the Design panel's fields: colors, radius, font family, size and
-  weight, all one system. Gradient stops bind colours individually. Editing the angle, centre or positions keeps
-  inline `var()` bindings. Every token-bindable field, a dropdown included, shows its `{}` menu button inside it
+  `set_token_themes`, mirrored on the resident agent. Routes: `server/canvas/routes/designTokens.ts`; tool shapes and
+  handlers: `agentToolShapes.ts` and `sharedToolHandlers.ts` in `server/agents/`. Reads need view access, writes edit.
+  `POST` and `create_tokens` answer one in-band result per entry; an update merges `themes`, null removing a theme's
+  value. `get_tokens` filters by type and `name_pattern`, and `impact_of` lists the frames that depend on a token.
+  The Tailwind export names tokens in v4's `@theme` namespaces, adding the type's to a name without it
+  (`--primary` becomes `--color-primary`) unless that name is taken. After a change the room gets the whole list
+  (`{ type: 'tokens', tokens, themes, actor }`) and one activity line; `init`, the canvas GET and `get_canvas` carry
+  tokens and themes, `get_canvas` with a `tokensBrief`.
+
+  **The Tokens tab** (`TokensPanel.tsx`, in the Layers panel) has a Themes list over the tokens. Its plus adds
+  `theme-N` at once. Picking a theme puts it on the selected frames, else on every frame of the page, one undo step per
+  frame, and the token rows show that theme's values; for a viewer it only changes what the list shows. A theme is
+  renamed by double click or right click and deleted by right click; `default` is fixed. The Tokens plus is a menu of
+  the eleven types, over one folding row per type. Picking a type opens `TokenModal` with the next free name
+  (`nextTokenName`: `radius-1`, `color-2`) and a default value; it has no type control, since a type is fixed once a
+  token exists. It has one value row per theme, `default` first, with a control for the type (a number scrubs from the
+  glyph in its field, an alias or expression shows as text), and an X in a theme's field puts it back to following the
+  default. A save sends only the fields that changed.
+
+  **On the Design panel** there are token menus on the fields: colors, radius, font family, size and
+  weight, all one system. The menu's "+" opens a card with the field's current value and a name; Enter creates the token
+  and binds the field. Values and swatches resolve under the frame's own theme. The runtime's `inline` map
+  (`src/frame-runtime/inspect.ts`) also reports the shorthands the panel edits (`border-radius`, `border-color` and
+  the like), since a `var()` on a shorthand is invisible through its longhands.
+
+  Gradient stops bind colours individually. Editing the angle, centre or positions keeps
+  inline `var()` bindings.
+
+  Every token-bindable field, a dropdown included, shows its `{}` menu button inside it
   on hover, at the same place left of its end mark (unit or chevron); tokens are picked there only, never from a
   dropdown's own list. A field bound to a token shows the token's name in a pill where the value's text sits, and
   the broken chain that detaches it in the end mark's column (14px from the field's edge, where "px" and a
@@ -316,8 +332,14 @@ page: [INDEX.md](INDEX.md).
   The menu follows the field when the panel scrolls, Esc closes it without deselecting the layer, and closing it
   gives the focus back to the button that opened it.
   The bound field is a `div`, not a `label`, which would hand every click inside it to its first button.
+
   Tests: `designTokens.fast.test.ts`, `designTokenWrites.test.ts`, `designTokens.server.test.ts`,
-  `elementPanel.browser.test.ts`.
+  `elementPanel.browser.test.ts`, `tokensPanel.test.tsx`, `mcpTokens.test.ts`, `largeTokenRename.server.test.ts`,
+  `actorTokenCommands.test.ts`; `agentToolParity.test.ts` holds MCP and resident tools in step.
+
+  Not there yet: token libraries shared by a workspace, and a check that lists px literals matching a token (the
+  `TOKENS` reuse note covers colors).
+
 - Color tokens describe screen colors. Set CMYK ink percentages in the print export
   ([import-export.md](import-export.md)).
 - Where frame CSS goes (`FRAME_STYLES` in `server/agents/guide.ts`): agents are asked to style an element

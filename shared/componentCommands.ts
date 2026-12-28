@@ -79,7 +79,7 @@ import { pushAll } from './pushAll.ts'
  * frame there is rendered from the definitions when read), and storing frames again
  * (`storeAgain`). Ids come from the store, which takes them from the command where the
  * server minted them, so both hosts given one command write the same ones.
- * Spec: .context/specs/components.md.
+ * See .context/reference/component-model.md.
  */
 
 /** A component command refused as asked: nothing it wrote stays, and the message says why. */

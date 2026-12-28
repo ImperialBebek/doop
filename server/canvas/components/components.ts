@@ -19,7 +19,7 @@ import { noteCanvas } from '../workBudget.ts'
  * `FrameWriteStore`; this is the server's: the in-memory store (whose writes the journal
  * records and undoes, server/db/writes/journal.ts), the storage switches from the environment, the
  * canvas noted on the operation in progress, and a component the canvas does not have
- * taken up from its workspace library. Spec: .context/specs/components.md.
+ * taken up from its workspace library. See .context/reference/component-model.md.
  */
 
 const componentSuffix = customAlphabet('abcdefghijklmnopqrstuvwxyz0123456789', 9)

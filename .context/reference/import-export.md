@@ -155,23 +155,4 @@ page: [INDEX.md](INDEX.md).
   Import-picker card, a static-image fallback for scans and a progress indicator. Tests:
   `pdfImport.test.ts` (fixture `tests/fixtures/pdf/report.pdf`, a Chrome-printed page with five
   embedded subsets), the page count in `imagePaste.test.ts`.
-- Storybook import (`.context/specs/storybook-import.md`, an extension: `server/integrations/storybook/`,
-  `src/integrations/storybook/`, shared `shared/storybook*.ts`, CLI `cli/doop-storybook.ts` built to
-  `public/cli/doop-storybook.mjs` by `bun run build:storybook-cli`): a Storybook's stories into Doop
-  components. `storybookPage` runs in the story's page (the server's renderer for a public
-  Storybook; the developer's Playwright, Puppeteer or Chrome through the CLI for localhost or a VPN,
-  which sends captures to MCP `import_storybook` with an agent key): props from the preview's
-  story store (enum and boolean controls as enum props, shown string args as text props), each
-  value re-rendered over the addons channel, CSS from the CSSOM, decorators stepped past, dark
-  through a theme global or `prefers-color-scheme`. `buildKit` turns the class differences between
-  renders into `[data-<prop>]` rules, `.dark` into `[data-doop-theme="dark"]`, theme colors into
-  tokens; the importer writes fonts (`addCanvasFont`), tokens and components (`runComponentTool`,
-  so every note an agent gets applies), checks each main against its story's pixels
-  (`fidelity.ts`) and keeps the source in `storybook_sources` (migration 0066) for sync (a content
-  hash per component; tokens it made update, others are left alone). REST under
-  `/api/canvases/:id/storybook`, MCP `list_storybook_components` / `import_storybook` /
-  `sync_storybook`, a job per canvas shown as the "Storybook Import" task. The job is no part of the request or tool
-  call that starts it: each component is stored before the source remembers its hash. Tests:
-  `storybookKit.fast.test.ts`, `storybookCapture.browser.test.ts` (fixture `tests/fixtures/iframe.html`),
-  `storybookImport.test.ts`, `storybookImport.server.test.ts`, `storybookCli.server.test.ts`, and the opt-in
-  `storybookLive.server.test.ts` (`STORYBOOK_LIVE_URL`).
+- Storybook import, a Storybook's stories into Doop components: [storybook.md](storybook.md).

@@ -1,74 +1,13 @@
-# Accounts, access and billing
+# Accounts and billing
 
 Behaviour notes, read on demand (not auto-imported). Each entry says how the feature works now: when a change
 alters it, edit the entry in place rather than appending, and leave dates and PR numbers to git. Index of every
 page: [INDEX.md](INDEX.md).
 
-## Access and sign-in
+Who may open a canvas, share links, workspace membership, folders and approvers are in [access.md](access.md).
 
-- Canvas access: `canvasRole` in `server/workspaces/access.ts` is the highest of what applies: a personal
-  canvas's owner edits; a workspace canvas gives its workspace's owner and admins everything and a
-  member their folder's role (or edit on the top level), never its maker anything extra; an invite
-  carries its own role (`canvas_members.role`); share-link visitors get the link's level (`none` /
-  `view` / `comment` / `edit`). REST, the WebSocket room and MCP gate reads, comments and writes on
-  it separately; specs in `.context/specs/share-link-roles.md` and
-  `.context/specs/folders-and-groups.md`. A workspace's admins can switch link sharing off
-  (`workspaces.link_sharing`, migration 0065): every link in it reads as `none`, its canvases go
-  private and leave the Community gallery, and new links and listings are refused
-  (`link_sharing_off`). Switching it off and deleting a workspace each change its canvases in Postgres, in
-  the same transaction as the policy or the deletion, and find them there (`returning`); a listing waits for the
-  policy (`persist.writeCanvasListing` reads it under a share lock) and no content save writes one, so none comes
-  back. The server's copies follow: of every canvas in the workspace when
-  sharing stops, a row made private by hand included (`store.closePublicSharing`), and of the moved ones
-  when it is deleted (`store.detachWorkspace`). A canvas row's access columns (`owner_id`,
-  `link_access`, `workspace_id`, `folder_id`) are written only by the change that sets one, and only the
-  columns it changed (`persist.writeCanvasAccess`, awaited before it answers), never by a content save, so
-  neither a frame edit nor another access change puts back a value changed in the database
-  (`tests/accessFromDatabase.server.test.ts`).
-- Where access is read: every decision reads Postgres (`server/workspaces/accessReads.ts`), so a change made in
-  the database applies without a restart. The person's side is their workspaces and roles, those
-  workspaces' folders, and the folder grants that reach them or their groups; the canvas's side is its
-  owner, share link, workspace (with its link-sharing and approval policies), folder and invites, in
-  one query. Each person's side, and the canvases their requests read, are kept for at most 10 s (500
-  people, 50 canvases each), so a change made in the database applies within 10 s. Every access change made
-  through the app (a canvas's owner, share link, workspace, folder and invites, its creation and deletion;
-  workspaces, members, roles, policies, folders, grants and groups) is written to Postgres before memory
-  changes and before it answers (`accessWrite`, which empties the cache once it lands): a write that fails
-  changes nothing, broadcasts nothing, and answers 503 `access_not_saved` ("Couldn't save that change. Try
-  again."; the shared `mustSave`, [canvas-writes.md](canvas-writes.md)). A new canvas's row is written before it is handed out (`store.createStoredCanvas`), so a canvas
-  with no row gives nobody anything. A person's canvas list (Home, the search palette, MCP `list_canvases`,
-  home activity: `canvasesFor`, `listedCanvasesFor`) reads the person once, then the rows of the canvases they
-  own, are invited to or whose workspace they are in, from Postgres (`readCanvasesReaching`: the ids they are
-  invited to first, then the rows through the `canvases` indexes on owner and workspace; a subquery in that
-  `OR` would make Postgres read every canvas row), and decides each
-  row as a single canvas is decided; its name, last change, frame count and preview come from the server's
-  copy, whose content saves reach the row a moment later, and for a canvas not in memory the frame count and
-  preview come from its frames' rows, in one query for them all (`readListedFrames`). A loop over other canvases reads the person once and
-  just those canvases' rows in one query (`canvasesAllowing`, share link included; `canvasesHeld`, for good):
-  automations, Live Activities, waking the local agent on the canvases with work waiting that they may edit (theirs, and those an edit link opens), and the library
-  routes. A tool that reaches other canvases as it goes (an agent's library tools) asks of each one as it
-  reaches it (`canvasRole`, which needs only the id), and lists the person's canvases as Home does; a group of
-  people on one canvas is one read (`durableHolders`, `readersOf`); MCP keeps what a tool's gate read
-  for its notes. A room connection is given its role when it joins and keeps it, with no read per
-  message; an access change through the app re-decides the rooms it touches, uncached, in one read
-  (`refreshRoomRoles`, once the change is stored). A change made in the database is caught by a
-  re-check every 30 s (`recheckOpenAccess` in `server/realtime/access.ts`): every open room and every actor
-  ticket (`actorTicketHolders`, with the role each was given) is decided again, uncached, in one read
-  (tickets by their canvas id alone, so the re-check opens no canvas);
-  a connection hears only a role that changed and is closed (4403) when it has none, and an actor
-  canvas where anyone's role changed closes its sockets, which reconnect with their new role. The
-  server's copy of a canvas's access columns is not refreshed (lists keep it until they move to SQL).
-  `POST /test/recheck-access` runs it at once for tests. Nothing may read access inside a database
-  transaction: on PGlite it would wait for the transaction itself (automations read first).
-- Workspace membership (`server/workspaces/workspaceMembers.ts`): everything that asks who is in a workspace, or in
-  which role, reads `workspace_members` in Postgres, so a row written there by hand counts without a restart. A route on a
-  workspace gets the caller's role from its gate (`workspace()` in `workspaces.ts`). The workspace's name and settings are
-  still the server's copy, loaded at boot. Every add goes through `addMember`: a workspace
-  admin's invite (`POST /api/workspaces/:id/members`), the default workspace at signup, or an instance
-  admin's Admin → Accounts → Add to workspace (`GET /api/admin/workspaces`,
-  `POST /api/admin/workspaces/:id/members` with `{ userId, role }`), which works on a workspace the
-  admin is not in and keeps the plan gate (402). Each one applies at once, refreshes the member's
-  canvas list and syncs the seats (tests in `tests/admin.server.test.ts`).
+## Sign-in
+
 - Sign-in policy (`shared/instanceSettings.ts`, `server/accounts/instanceSettings.ts`): instance admins set,
   in Admin → Sign-in, whether visitors may sign up with email and password (off hides the form and
   the `/api/auth/*` mount refuses `sign-up/email` with `SIGNUP_DISABLED`; existing accounts still
@@ -168,44 +107,6 @@ page: [INDEX.md](INDEX.md).
   social sign-in tokens itself (`account.encryptOAuthTokens`). Sync-key secrets and APNs tokens
   stay plaintext (looked up by value); MCP OAuth tokens and client secrets are stored as hashes
   (MCP OAuth, above). Tests: `secretBox.test.ts`.
-
-- Folders and user groups (`shared/folders.ts`, `server/workspaces/folders.ts`, `server/workspaces/routes/folders.ts`,
-  migration 0069): a workspace's canvases sit on its top level or in folders, which nest but take
-  their access from their top-level folder: an `access` level for the workspace's other members
-  (`none` hides it) plus grants to people and groups at view, comment, edit or approve. Groups are
-  named sets of members (Workspace → Groups). Any member adds folders; admins decide who sees them
-  and manage groups; only an empty folder is deleted. The server keeps no copy: every read of a folder,
-  grant or group is a query (a list is one, whatever its length), so a row changed in the database shows in the
-  next answer, and only who may open what follows the 10 s above. Every change, a rename included, is stored
-  before it answers and before anyone hears of it. One Postgres refuses changes nothing and answers 503:
-  `not_saved` for a rename, `access_not_saved` for the rest, except that changing a folder's access or a grant,
-  deleting a group and taking someone out of one answer a 500 that says what failed. What two requests at once
-  could break is decided inside the write's transaction: a group's name is taken once per workspace, a folder
-  nests ten deep at most, and none is deleted with something in it. A change of access refreshes every open room
-  in the workspace and pings its members' dashboards (`folders.onAccessChanged`). `canvasesFor` lists only
-  canvases a person has for good, and comment mail and @mentions follow that durable access (a share
-  link only keeps a visitor who wrote in the thread on it). An owner's own powers (link access, the
-  Community listing) need durable edit too (`ownsCanvas`); inviting and removing people is
-  `canManageCanvas` (the owner so, or a workspace admin). A library in a private folder serves only
-  that folder (`serves` in `server/canvas/components/componentLibrary.ts`). Home shows folders
-  in the rail and as tiles, with a folder view, its Share dialog and "Move to folder…"; MCP has
-  `list_folders`, `create_canvas { folder_id }`, and in `server/agents/mcp/tools/folders.ts` `create_folder`,
-  `update_folder`, `delete_folder`, `duplicate_canvas`, `move_canvas` and `delete_canvas` (which takes the canvas's name too). Spec: `.context/specs/folders-and-groups.md`.
-  Tests: `folders.server.test.ts`, `folderWrites.server.test.ts`.
-- Workspace admins can change frame statuses in Settings. Each status belongs to draft, review, approved
-  or done (`shared/frameStatuses.ts`). Approved and done sign off the current design. Editing it returns
-  the frame to review. A canvas goes by the list held with its workspace (`server/canvas/heldWorkspaces.ts`, read from
-  Postgres when the canvas opens); a change is read again and sent to the open editors, so they end on the list stored
-  last. See `tests/frameStatuses.server.test.ts`.
-- Approvers (`workspaces.approvals`): `approvers` keeps marking frames approved to the workspace's
-  owner and admins and folder `approve` grants (`canApproveCanvas`), on REST, MCP and the resident
-  tool alike; the canvas carries `approver` to the editor, which disables its approval controls.
-- A workspace's name and settings are read from Postgres and stored before they answer
-  (`server/workspaces/workspaces.ts`): a write Postgres refuses changes nothing and answers 503 `not_saved`
-  (`access_not_saved` for link sharing and approvals).
-- Personal canvases off (`workspaces.personal_canvases`): a member's canvas made without a
-  workspace (REST, MCP, duplicates, Community copies) lands in the workspace that keeps them
-  (`personalCanvasHome`), and nothing moves out of it to a personal space.
 
 ## Account
 
@@ -347,6 +248,13 @@ page: [INDEX.md](INDEX.md).
   first. Checkout (`createCheckout` in `server/workspaces/billing.ts`) requires a billing address and offers a tax id
   field to business buyers, and saves both onto the Stripe customer for later invoices and the portal. "Team API keys for CLI and CI" is listed as Soon: not built. Tests: `planLimits.server.test.ts`,
   `upgradeModal.test.tsx`.
+- What needs a live plan: making a canvas in a workspace, moving or copying one in, adding or inviting people, and
+  publishing or using its component library ([component-libraries.md](component-libraries.md)). A plan is live while it
+  is `active`, `trialing` or `past_due`, since Stripe is still retrying the card then, and every workspace counts as
+  live with billing off (`workspaceActive`). Without one the answer is
+  402 `{ error: 'workspace_plan_required', workspaceId, message }`, which the client turns into `UpgradeModal` for that
+  workspace (`paywalledWorkspace` in `src/lib/api.ts`). Canvases already there are read and edited as before. A new
+  workspace starts without a plan, so Home opens the plan picker as soon as it is made.
 - What a workspace pays for (`server/workspaces/workspaceBilling.ts`) is in three tables. `stripe_customers` and
   `stripe_subscriptions` copy what Stripe says. `workspace_subscriptions` has a row for each plan a workspace has had:
   one per Stripe subscription, or one given by hand, which has no `stripe_subscription_id` and lasts until the row is
@@ -361,6 +269,22 @@ page: [INDEX.md](INDEX.md).
   write that fails changes nothing and answers 503 `not_saved`; the webhook answers 500, so Stripe sends the event
   again. The plan a canvas's libraries go by is held with its workspace's folders
   ([components-and-tokens.md](components-and-tokens.md)).
+  - Pro is $20 a seat a month or $192 a seat a year, and Enterprise is by contact. Shown prices are in
+    `shared/billing.ts`; the ones charged are the Stripe prices named by `STRIPE_PRICE_TEAM_MONTHLY` and
+    `STRIPE_PRICE_TEAM_YEARLY`, which `scripts/stripe-setup.mjs` creates. Doop sets up no trial.
+  - The owner alone pays: checkout, seats and the portal (`POST /api/workspaces/:id/billing/checkout` and `…/portal`).
+    A checkout while a Stripe plan is live is a 409, since it would bill twice. Stripe's own portal has the cards,
+    invoices, cancelling and the switch between monthly and yearly.
+  - Stripe returns to `/w/:id?checkout=success&session_id=…`, and the page posts `billing/sync { sessionId }` (admins
+    too) to store the plan at once, so local development needs no webhook tunnel.
+  - `POST /stripe/webhook` is outside the session gate and reads the raw body, which `STRIPE_WEBHOOK_SECRET` signs: 501
+    unconfigured, 400 for a bad signature. It takes `checkout.session.completed` and `customer.subscription.created`,
+    `.updated` and `.deleted`, and finds the workspace by `metadata.workspaceId`.
+  - Stripe's statuses fold into five (`workspaceStatusFrom`): `unpaid` reads as `past_due`, `incomplete_expired` as
+    `canceled`, and `incomplete` and `paused` as `inactive`.
+  - Someone joining or leaving changes the billed seats in the background (`reconcileSeats`), so a failure at Stripe
+    never fails the invite. An added seat is invoiced at once, a removed one is a credit on the next invoice
+    (`syncSeats`).
   - Checkout stores the Stripe customer and the seats before it opens. `createCustomer` sends an idempotency key made
     from the workspace id, email and name, so asking again (a write that failed, two checkouts at once) gives the same
     customer, and a rename asks for a new one. Two open checkouts can both be paid; the one bought first is then

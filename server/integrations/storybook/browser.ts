@@ -12,7 +12,7 @@ import type { StoryTab } from '../../../shared/storybookAcquire.ts'
 /**
  * A story page in the server's renderer: a public Storybook, every request through the
  * renderer's public-network guard, one isolated page per component (the renderer closes a page
- * held past its lease). Spec: .context/specs/storybook-import.md.
+ * held past its lease). See .context/reference/storybook.md.
  */
 
 const VIEWPORT = { width: 1280, height: 900 }

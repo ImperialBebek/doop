@@ -168,7 +168,7 @@ find-and-replace edits. Agents see a component instance as a short `<doop-use>` 
 | `set_frame_html`        | Replaces the whole document, at the version the agent has read         | W    |
 | `edit_frame_html`       | Exact find-and-replace that must match once                            | W    |
 | `update_frame`          | Renames, moves, resizes, rotates, locks, or moves it to another page   | W    |
-| `set_frame_approval`    | Marks a frame ready for dev, or back to draft                          | W    |
+| `set_frame_approval`    | Moves a frame to one of the canvas's statuses, when a person asks      | W    |
 | `inspect_frame`         | The rendered page's palette, fonts, element boxes and problems         | R    |
 | `get_frame_screenshot`  | JPEG of the current design, from the image cache while it is unchanged | R    |
 | `list_frame_versions`   | The frame's design history                                             | R    |

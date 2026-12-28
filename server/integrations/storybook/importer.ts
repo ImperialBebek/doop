@@ -30,7 +30,7 @@ import { recordRun, upsertSource, type StorybookSource } from './sources.ts'
 /**
  * A Storybook import or sync, end to end: render the picked stories (or take the CLI's
  * captures), build them into components and tokens, and write fonts, tokens and components onto
- * the canvas. Spec: .context/specs/storybook-import.md.
+ * the canvas. See .context/reference/storybook.md.
  */
 
 export interface StorybookImportInput {

@@ -37,7 +37,7 @@ import { DOOP_ATTR } from '../../shared/doopAttrs'
 /**
  * The editor's side of components. The server owns rendering and merging; this
  * reads what a selected element is from the frame's saved HTML and asks for
- * changes. Spec: .context/specs/components.md.
+ * changes. See .context/reference/component-model.md.
  */
 
 export type ComponentContext =

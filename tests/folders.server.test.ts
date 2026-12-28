@@ -5,7 +5,7 @@ import { Client, startServer, type Server } from './harness.ts'
 /**
  * Folders, user groups, approvers and the personal-canvas switch, against the
  * real server: who opens, edits and approves a workspace canvas over REST, the
- * WebSocket room and MCP. Spec: .context/specs/folders-and-groups.md
+ * WebSocket room and MCP. See .context/reference/access.md
  */
 
 let server: Server

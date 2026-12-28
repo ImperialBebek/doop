@@ -2,7 +2,7 @@
  * Skills: named instructions a workspace (or a person, for their personal
  * canvases) writes once and asks for by name. Writing `/handle` in a request
  * adds that skill's instructions to the run that does the work, whichever
- * agent takes it. Spec: .context/specs/skills.md.
+ * agent takes it. See .context/reference/skills.md.
  *
  * The handle is fixed once a skill exists: queued work may name it.
  */

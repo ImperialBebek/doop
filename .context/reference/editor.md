@@ -433,42 +433,4 @@ page: [INDEX.md](INDEX.md).
 
 ## Prototypes
 
-- Prototypes (`.context/specs/prototyping.md`): interactions are `data-doop-on` /
-  `data-doop-action` (or the JSON `data-doop-interactions`) attributes in frame HTML, parsed by
-  `shared/prototype.ts`, whose parser the frame runtime bundles too (`src/frame-runtime/proto.ts`). `PrototypePlayer.tsx`
-  (Play, and the full-page `/c/<id>/proto`, which a signed-out visitor plays too while the canvas is shared by link) runs them with Web Animations transitions, under the
-  desktop tab strip (`--app-inset`), its controls in a bar above the screens (never over the design), scaled by the viewer's pick
-  (`screenLayout`, remembered under `doop:proto-scaling`). Auto, the default, fits ordinary screens
-  whole and fits pages taller than a 20:9 phone to the width, never enlarging either. Explicit
-  Fit still shows the entire screen. Fit width and Fill can enlarge it. Back restores the
-  player's scroll position for that visit. A new visit starts at the top. A screen larger than the player scrolls
-  in the player's own scroller, and a wheel no box of the screen can take is handed to it
-  (`doop:proto-wheel`, `wheelRelay.ts`), since a gesture that began on the screen's document (one
-  a little longer than its frame) stays there and the screen stopped. Under the screens, Figma's ‹ n / N › pager steps through the frames of the shown screen's page in reading order (`pagerPlace`); its strip is kept even with nowhere to step. A click on the space around the screens hides the bar and the pager, keeping their room so the screens stay put, and a click there or in their room brings them back; the
-  Prototype tab and `PrototypeOverlay.tsx` edit and draw them (every link while no frame is
-  selected; with one selected, or an element picked in it, only the links into and out of it, as
-  Figma does); MCP has `get_prototype` and
-  `set_prototype_start`. `tests/prototype.browser.test.ts` drives the player in Chromium.
-- MCP and the Doop Agent share the `get_prototype` reader (`server/canvas/prototypeIndex.ts`). It snapshots
-  frame order, names, flow starts and documents in one turn. One worker expands compact instances
-  and scans changed documents in batches. A 16 MiB cache holds up to 8,192 encoded scan results
-  keyed by the loaded document, including negative results. A rerender or reload gets a new key.
-  Each report resolves target names and missing frames against its own snapshot. Concurrent callers
-  share a scan of the same documents. Up to two revisions per canvas and eight scans overall can
-  be pending. A scan has 30 seconds, including queue time. The worker refuses more than 8,388,608
-  characters of indexed interaction data per report before the request thread decodes it. The caller
-  can retry when busy or on worker failure. Tests in `tests/prototypeIndex.test.ts` and `tests/prototypeMcp.test.ts`.
-- The player’s full screen button and F cover the tab strip. A screen's own key:f has priority.
-  Escape and closing the player leave full screen if it began during playback. A window already
-  in full screen when playback started stays there (`usePlayerFullScreen`).
-- A mouse's Back and Forward buttons (`src/lib/sideButtons.ts`, `sideButtonStep` in `shared/prototype.ts`) never
-  move the browser's history on a canvas, as in Figma: there it is the pages opened before (in the desktop app,
-  the last tab). `CanvasPage` and the player refuse the step in the page's document (`takeSideButtons`), and the
-  frame runtime in a frame's own (`proto.ts`: a text edit, a playing screen), on `mousedown`, `mouseup` and
-  `auxclick` alike. In the player Back steps the prototype (closes an overlay, else one screen back)
-  and Forward does nothing; on the full-page route Forward is the history's, and Back is too while an earlier
-  screen is behind (by the entry's depth, which a reload and Restart keep, not the player's stack), leaving from
-  the first screen in a browser but not in the desktop shell (`sideButtonMove` in `src/lib/prototypePlayer.ts`).
-  A screen sends the step over a private port the player hands its runtime (`side-button`, as the editor's keys
-  travel), never as a window message, so a design's script cannot move the page's history. Tests: `sideButtons.browser.test.ts`, the Back
-  button cases in `prototype.browser.test.ts`, the side-button case in `prototype.test.ts`.
+Prototype mode, the player and the agents' prototype tools: [prototypes.md](prototypes.md).

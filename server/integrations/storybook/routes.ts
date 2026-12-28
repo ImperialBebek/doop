@@ -12,7 +12,7 @@ import { deleteSource, publicView, sourceById, sourceByUrl, sourcesOf } from './
 /**
  * The import section's HTTP surface, under /api/canvases/:id/storybook (edit role): read a
  * Storybook's components, import a pick, list and sync what the canvas imports from.
- * Spec: .context/specs/storybook-import.md, "Surfaces".
+ * See .context/reference/storybook.md, "Surfaces".
  */
 
 const NOT_FOUND = refuse(404, 'not found')

@@ -2,7 +2,7 @@
  * doop-storybook: a Storybook only this machine reaches (localhost, behind a VPN) into Doop
  * components. It renders the stories here, with the Playwright or Puppeteer the project already
  * has, captures them the way Doop's server does, and sends the captures to Doop's
- * `import_storybook` over MCP with an agent key. Spec: .context/specs/storybook-import.md.
+ * `import_storybook` over MCP with an agent key. See .context/reference/storybook.md.
  *
  *   node doop-storybook.mjs list <storybook url>
  *   DOOP_KEY=… node doop-storybook.mjs push <storybook url> --canvas <id> [--server <origin>]

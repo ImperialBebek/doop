@@ -40,7 +40,7 @@ import { DOOP_ATTR } from './doopAttrs.ts'
  * first: `<doop-use>` written out, a changed main folded into its component,
  * instances reconciled and brought up to the current revision, and exactly the
  * right stylesheets put in the head. Sync, so no write can slip between the
- * read and the commit. Spec: .context/specs/components.md.
+ * read and the commit. See .context/reference/component-model.md.
  *
  * It reads and writes the canvas through a `FrameWriteStore` and nothing else, so the
  * same pass runs wherever a canvas's components and frames are kept: on the server over

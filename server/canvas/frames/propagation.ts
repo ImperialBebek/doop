@@ -34,9 +34,8 @@ import { runOperation, WorkBudgetError } from '../workBudget.ts'
  * and nothing is read or held for it. A frame at rest holds references to its
  * components, not their markup (server/canvas/frames/frameRest.ts), so one that is not in
  * memory needs nothing: it is rendered from the component as it then is when its
- * page is read. `all` (`detach`, which writes real markup into every frame, and
- * `propagate` on a canvas whose frames live on an actor, rendered): the canvas is
- * loaded and held (store.load / store.hold) until its queue drains.
+ * page is read. `all` (`detach`, which writes real markup into every frame): the
+ * canvas is loaded and held (store.load / store.hold) until its queue drains.
  *
  * What is done to a frame belongs to the task's handler (actions/propagation.ts registers
  * `propagate`, componentActions.ts `detach`); this file only decides which

@@ -121,7 +121,7 @@ page: [INDEX.md](INDEX.md).
   memory, not a stored row. Shutdown and `settleWrites` wait for it.
   Billing and the names of folders and groups use it, and access writes through `accessWrite`, whose
   `AccessNotSaved` keeps the code `access_not_saved`; a route defined with a `failure` text answers that one as a 500
-  in those words ([accounts-and-billing.md](accounts-and-billing.md)).
+  in those words ([access.md](access.md#folders-and-user-groups)).
   Tests: `notSaved.test.ts`, `routeRejections.test.ts`, `sharedToolHandlers.test.ts`.
 - Canvas writes (`server/canvas/canvasWrites.ts`): a frame's
   HTML and metadata are written through one entry, `runCanvasWrite(canvasId, command)`. It is a typed

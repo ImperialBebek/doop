@@ -31,7 +31,7 @@ import { billingEnabled } from '../../workspaces/billing.ts'
  * is a library while it has published snapshots; it serves the workspace it is
  * in, unless it sits in a private folder: then only that folder (`serves`).
  * Mirrored in memory like components, since frame writes read it.
- * Spec: .context/specs/workspace-component-library.md.
+ * See .context/reference/component-libraries.md.
  */
 
 const published = new Map<string, LibraryComponent[]>()

@@ -5,7 +5,7 @@ import type { StoryAnswer, StoryArgType, StoryCapture, StoryCommand } from './st
 /**
  * Rendering one Storybook component every way an import needs it: its base story, each value of
  * each prop it can turn into a Doop variant, and dark. Browser-agnostic: the server drives it with
- * its renderer's pages, the CLI with Playwright. Spec: .context/specs/storybook-import.md.
+ * its renderer's pages, the CLI with Playwright. See .context/reference/storybook.md.
  */
 
 /** One browser tab on a Storybook, as the import uses it. */

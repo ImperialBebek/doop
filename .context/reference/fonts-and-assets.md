@@ -136,20 +136,67 @@ page: [INDEX.md](INDEX.md).
   at a time (`warmHostedIcons`), since viewers' browsers loading a canvas full of hotlinked icons
   drew a 429 from Iconify and left icons blank until a reload. Canvas actors do not rehost yet.
   Tests: `iconProxy.test.ts`, `photoProxy.test.ts`, `iconFrameWrites.test.ts`.
-- Image descriptions (`.context/specs/image-descriptions.md`, `server/assets/imageDescriptions.ts`,
-  `shared/imageDescriptions.ts`): eligible uploads emit `asset.stored` and get an asynchronous
-  description. Billing resolves uploader → eligible canvas owner → server; Off on either
-  person stops analysis, and a server-only uploader bypasses both accounts. The stable uploader
-  ID is `assets.owner_id`; migration 0050 persists `describe_payer_id` and `describe_provider`
-  before work so retries never change payer. Runtime errors do not trigger billing fallback.
-  The in-memory queue defaults to two concurrent jobs, three attempts 30s apart, and 200
-  attempts per canvas per UTC day (counter resets on restart). A 20s deadline bounds storage,
-  resizing and model work. Startup recovers unfinished raster assets on a canvas and logs one
-  line for the batch. An image left undescribed for good (off, no model, canvas or bytes gone)
-  is marked in `assets.describe_skipped` (migration 0073) and never requeued, so a model
-  connected later describes new uploads only. Migration 0050 excludes pre-feature history. Settings uses `image_description_prefs` and
-  `GET`/`PUT /api/image-descriptions`. Agents read `images` on frame summaries. The resident reads one frame’s images on demand with
-  `get_frame_images`; only standalone image layers are marked pasted references. Success broadcasts
-  `asset:described` without changing frame HTML. Tests: `imageDescriptions.test.ts`,
-  `describerModels.test.ts`, `imageDescriptionsMcp.test.ts`, `imageDescriptions.server.test.ts`,
-  `imageDescriptionsCard.test.tsx`.
+
+## Image descriptions
+
+A small vision model writes, once per uploaded image, what the picture shows, so an agent arriving on a canvas knows a
+frame holds a checkout screenshot and when to look at the pixels.
+
+- What is described (`server/assets/imageDescriptions.ts`, `shared/imageDescriptions.ts`): every PNG, JPEG, WebP, GIF
+  and AVIF stored for a canvas (`DESCRIBABLE_IMAGE_MIMES`), whether pasted, dropped, uploaded over MCP or generated.
+  `storeAsset` emits `asset.stored` and the upload never waits. SVG, fonts and files moved out of a frame's markup
+  (`describe_skipped = 'inline'`) are not described.
+- The turn: the image is resized to a long edge of at most 1500 px and flattened to JPEG, and one model turn without
+  tools asks for under 120 words on the content, layout, copy and palette. It asks for at most 400 output tokens, a cap
+  the ChatGPT transport doesn't support, and the text is cut at 1,200 characters.
+- The queue is in memory and runs `DESCRIBE_CONCURRENCY` (2) jobs at a time. The asset row is the recovery record: at
+  boot the undescribed images on a canvas with attempts left and no `describe_skipped` are queued again, and once each
+  has had a first try one log line counts what became of them. There is no claim across processes, so nothing promises
+  exactly once.
+- A 20 s deadline covers every awaited step of a job, from the first asset lookup to saving its failure. Nothing new
+  starts after it; a query already sent may still finish, but holds no worker slot.
+- A failure (lookup, storage, model or write) is tried again after `DESCRIBE_RETRY_MS` (30 s), three attempts in all.
+  When the failure itself can't be saved, the count stays in memory and is written before the next model work; a restart
+  loses it. A saved count never goes down.
+- `DESCRIBE_PER_CANVAS_PER_DAY` (200) caps attempts per canvas and UTC day, failed ones included, counted in memory. An
+  image over it stays undescribed, is logged once per canvas a day, and may be described after a later boot.
+- An image no model may describe is left undescribed for good: `describe_skipped` says why (`off`, `no-model`,
+  `text-only`, `no-canvas` for a deleted canvas, `missing` for bytes no longer stored) and it is never queued again.
+  Connecting a model or switching descriptions back on covers new uploads only. Migration 0050 marked the images from
+  before the feature as out of attempts, so nobody is billed for them.
+- Success stores `description`, `described_at` and `described_by` on the asset and broadcasts `asset:described`. It
+  never changes frame HTML, alt text, versions or activity.
+
+Who pays:
+
+- `assets.owner_id` is the signed-in uploader's id, not the canvas owner's, and `uploaded_by` only a display name, from
+  which a payer is never guessed. Each person's mode is in `image_description_prefs`: `account` (the default), `server`
+  or `off`. `describerFor` decides:
+  1. `off` for the uploader or the canvas owner stops it.
+  2. An uploader on `server` uses the server's model only, past both accounts.
+  3. Otherwise the uploader's connected accounts that can see images, the default connection first and the rest in
+     connection order. Agents running on a person's own computer are never used.
+  4. Then the canvas owner's accounts, if the owner's mode is `account`. An upload with no known uploader starts here.
+  5. Then the server's model. With none, the image stays undescribed.
+- A failed account lookup is a failure to retry, not a reason to charge the next person, and neither are a model's
+  error, spent credits or a timeout. The choice is saved before any storage or model work (`describe_payer_id`, null for
+  the server, and `describe_provider`), so retries, also after a restart, keep the payer. If that account is
+  disconnected or its consent withdrawn, the job ends instead of finding another payer.
+- Models (`accountDescriber`, `serverDescriber`, `DESCRIBER_MODELS` in `shared/modelMenu.ts`): the provider's small
+  vision model (Haiku, Gemini Flash, Mistral Small), whatever model the person picked for design work. Accounts not on
+  that list run their own model at low effort if it sees images; ChatGPT and OpenAI are left off on purpose, since the
+  ChatGPT backend's models differ per subscription. The server uses Haiku, Mistral Small or its Azure deployment.
+  Descriptions don't use up free tasks.
+- `GET` and `PUT /api/image-descriptions` read and save the mode, with a preview of the model that would run and who
+  would pay (`paidBy`). The preview knows no canvas, so it leaves out a canvas owner's account. The card is in Settings
+  → Doop Agent.
+
+What agents see:
+
+- `get_canvas` and `get_frame` list a frame's `images: [{ src, description }]` from `asset_refs`, the description null
+  while there is none, and tell the agent to look at the relevant ones. The Doop Agent reads a frame's with
+  `get_frame_images`, up to 20 at a time. It marks a frame `pasted` only when the frame is nothing but one image layer
+  (`isStandaloneImage`): a reference, not a design to edit.
+- Known gaps: a description that arrives during a run doesn't reach that run, and the editor shows none.
+- Tests: `imageDescriptions.test.ts` (queue, payer, retries), `describerModels.test.ts`, `mistralServerTier.test.ts`,
+  `imageDescriptionsMcp.test.ts`, `imageDescriptions.server.test.ts`, `imageDescriptionsCard.test.tsx`.

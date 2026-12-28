@@ -15,7 +15,7 @@ page: [INDEX.md](INDEX.md).
   before the rule may hold `false` or a turn of 0; the reads (`persist.hydrate`, the actor's `toFrame`) pass every
   row through `normalizeFrameFields`, which reads both as unset. A new frame column goes into `frameRowFields`,
   `normalizeFrameFields` and both schemas. Tests: `frameRows.test.ts`.
-- Compact frame storage (`shared/frameRest.ts` and `shared/frameWake.ts`, the server's entry `server/canvas/frames/frameRest.ts`; spec `.context/specs/components.md`, Model): the compatibility view
+- Compact frame storage (`shared/frameRest.ts` and `shared/frameWake.ts`, the server's entry `server/canvas/frames/frameRest.ts`; [component-model.md](component-model.md#instances-at-rest)): the compatibility view
   holds each component instance written out. At rest
   (`frames.html`, `frame_versions.html`) an instance is a reference,
   `<doop-use component="<id>" id="…" …>` with its props, overrides and slot content. The content of a slot is a

@@ -73,7 +73,7 @@ page: [INDEX.md](INDEX.md).
   opens the link, not the thread). Names are not unique, so the picker sends the ids it picked as `mentions`
   beside the text (the latest pick of a name in the draft; an agent picked over a person
   named like its handle rides as `agent:<id>`, so the agent gets it). The routes, MCP `reply_to_comment` and the resident's reply resolve the text
-  once (`resolveCommentMentions` → `resolvePersonMentions`) against everyone eligible (those
+  once (`checkCommentRecipients` → `resolvePersonMentions`) against everyone eligible (those
   people plus the thread's authors) before any filtering: a name several people share reaches
   only the picked ones, and nobody when none was picked. The result's `roleText` (people
   blanked out) is what the agent matcher, the edit-access check and the meter read, so
@@ -99,3 +99,28 @@ page: [INDEX.md](INDEX.md).
   sends nothing, Esc mid-drag puts the pin back. A move the server was too busy for is sent again only
   while the thread is still where it was moved from. Tests: `commentMove.fast.test.ts`,
   `canvasCommentsRoute.server.test.ts`, `elementIds.fast.test.ts`, the drag case in `drawingGeometry.browser.test.ts`.
+
+## Comment email
+
+- Comment email (`server/canvas/commentNotifications.ts`) tells people about comments and replies they were not on the
+  canvas to see. It listens to the canvas event bus (`server/canvas/events.ts`,
+  [Outbound webhooks](integrations-and-analytics.md#outbound-webhooks)) for `comment.created` and `comment.replied`, so
+  REST and MCP comments both count. A resolve sends no email, being low signal for the person who left the comment; it
+  is a webhook event instead.
+- Who gets it (`recipientsFor`): the canvas's owner, invited members, the members of its workspace, and everyone who
+  already wrote in the thread, which is the only lasting trace a share-link visitor leaves. All of them only while they
+  can open the canvas, where the share link counts for the thread's writers alone. The author of a person's comment is
+  left out. An agent's reply also goes to the account that ran it, which did not type the words.
+- When: a review comes as a burst, so each person's mail for a canvas is held for `COALESCE_MS` (2 minutes) and sent as
+  one plain-text digest. Held mail is in memory only and a restart inside the window drops it, which is acceptable for a
+  courtesy email. Someone the comment `@mentions` is mailed at once instead (People in comments, above).
+- At send time everything is checked again: nothing goes to someone who lost access, was banned or switched comment
+  emails off (`mailableForComments`), or for a deleted canvas, and comments by someone the recipient blocked are left
+  out. An edited comment is quoted in its latest wording.
+- Links open the thread: `/c/<canvasId>?frame=<frameId>&comment=<rootId>`, with `?page=` instead of `?frame=` for a
+  canvas comment, always with the root's id since only roots have pins.
+- Delivery is SMTP (`server/ops/mailer.ts`). Without `SMTP_HOST` nothing is queued.
+- The switch (`server/accounts/notificationPrefs.ts`, table `notification_prefs`): a row exists only for someone who
+  changed it, and no row means on. `GET` and `PUT /api/notifications` (`shared/notifications.ts`) also answer
+  `emailConfigured`, so Settings → Your account can say why the switch does nothing on a server without SMTP.
+- Tests: `commentNotifications.test.ts`, `notificationPrefs.test.ts`, `canvasEvents.test.ts` (the bus).

@@ -1,6 +1,6 @@
 /**
  * A Storybook a canvas imports from, as the server keeps it and the import section shows it.
- * Spec: .context/specs/storybook-import.md, "Sync".
+ * See .context/reference/storybook.md, "Sync".
  */
 
 /** A component picked from the Storybook, and what it became on the canvas. */

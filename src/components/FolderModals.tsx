@@ -24,7 +24,7 @@ import {
 /**
  * The folder dialogs Home opens: naming a folder (new or renamed), moving a
  * canvas into one, and who sees a top-level folder. Spec:
- * .context/specs/folders-and-groups.md
+ * .context/reference/access.md
  */
 
 /** The top-level choice in a folder picker: Radix Select keeps '' for "nothing chosen". */

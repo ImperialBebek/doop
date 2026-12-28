@@ -25,7 +25,7 @@ import { Pressable } from './ui/pressable'
  * The workspace library in the Components panel: what the workspace has
  * published for this canvas to use, the updates waiting to be pulled, the
  * canvas's own publish step, and, on a canvas that cannot have a library, the
- * card that says how to get one. Spec: .context/specs/workspace-component-library.md.
+ * card that says how to get one. See .context/reference/component-libraries.md.
  */
 
 function notice(text: string) {

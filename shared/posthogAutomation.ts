@@ -54,7 +54,7 @@ export const DEFAULT_POSTHOG_WATCH: Omit<PostHogWatchTrigger, 'url'> = {
 }
 
 /** How often a watch reads PostHog. A personal key has a few hundred queries
- *  an hour; a reading is six of them. */
+ *  an hour; a reading is seven of them. */
 export const POSTHOG_WATCH_INTERVAL_MS = 15 * 60_000
 
 export function isPostHogMetric(value: unknown): value is PostHogMetric {

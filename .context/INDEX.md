@@ -27,15 +27,9 @@ Everything else is read on demand: open every page your change could affect.
 
 ## Subfolders
 
-### `specs/`
-
-- [specs/INDEX.md](specs/INDEX.md) - Complete record of design specs. Feature and API designs for
-  doop (canvas, MCP server, auth, realtime).
-
 ### `plans/`
 
-- [plans/INDEX.md](plans/INDEX.md) - Complete record of implementation plans: task breakdowns and
-  designs, each with its status.
+- [plans/INDEX.md](plans/INDEX.md) - Work that is not finished: designs and task breakdowns, each with its status.
 
 ## Where new documentation goes
 
@@ -50,6 +44,7 @@ Run `bun run doc-lint` to check the indexes.
 - A UI primitive or variant: `COMPONENTS.md` (its name in `DESIGN.md`'s list). Lint internals: `LINT.md`. How tests
   run: `TESTING.md`.
 - Behaviour that only one module needs to explain: that module's header comment.
-- A feature design or a plan: `specs/` or `plans/`, with its line in that folder's index.
+- A design or a plan for work under way: `plans/`, with its line in that folder's index. When the work ships, its
+  behaviour moves to `reference/` and the file is deleted.
 - `docs/architecture/` is the hand-checked overview: update it when a change alters what it describes.
 - A rule every task must follow: the `@` doc it belongs to, in a few words.

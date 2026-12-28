@@ -1,6 +1,6 @@
 /* Folders and user groups inside a workspace: which canvases each member sees,
    edits and approves. Shared by the server's access gate and the dashboard.
-   Spec: .context/specs/folders-and-groups.md */
+   See .context/reference/access.md */
 
 import type { CanvasRole } from './canvasRole.ts'
 

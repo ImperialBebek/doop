@@ -1,7 +1,7 @@
 /**
  * Reading a Storybook's story index (`index.json`, or v6's `stories.json`) into the components an
  * import offers: one per story title, with the story it is lifted from.
- * Spec: .context/specs/storybook-import.md.
+ * See .context/reference/storybook.md.
  */
 
 export interface StoryEntry {
