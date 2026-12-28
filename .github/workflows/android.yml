@@ -40,7 +40,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - name: Build, test and lint
         working-directory: android
-        run: ./gradlew assembleDebug assembleRelease bundleRelease testDebugUnitTest lintDebug --no-daemon
+        run: ./gradlew assembleDebug assembleDebugAndroidTest assembleRelease bundleRelease testDebugUnitTest lintDebug --no-daemon
       - uses: actions/upload-artifact@v7
         with:
           name: doop-android

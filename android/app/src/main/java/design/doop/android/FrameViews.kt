@@ -4,7 +4,12 @@ import java.net.URLEncoder
 import org.json.JSONObject
 import kotlin.math.abs
 
-enum class FrameContent { Pending, Ready, Snapshot, Failed }
+enum class FrameContent(internal val notice: String?) {
+    Pending("Loading frame…"),
+    Ready(null),
+    Snapshot("Read-only preview"),
+    Failed("Preview unavailable"),
+}
 
 internal data class Viewport(val page: String, val x: Float, val y: Float, val width: Float, val height: Float)
 

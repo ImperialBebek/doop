@@ -1,230 +1,820 @@
 package design.doop.android
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.*
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.text.input.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.*
-import org.json.JSONObject
 
-private val specialists=listOf("ux" to "UX Lead","copy" to "Copywriter","brand" to "Brand Compliance","a11y" to "Accessibility","polish" to "Visual Polish")
+internal val specialists =
+    listOf(
+        "ux" to "UX Lead",
+        "copy" to "Copywriter",
+        "brand" to "Brand Compliance",
+        "a11y" to "Accessibility",
+        "polish" to "Visual Polish",
+    )
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable fun CanvasScreen(app:AppModel,model:CanvasModel) {
-    val context=LocalContext.current;val dark=isSystemInDarkTheme();val scope=rememberCoroutineScope()
-    var panel by remember {mutableStateOf<String?>(null)};var menu by remember {mutableStateOf(false)}
-    var draft by rememberSaveable(model.id) {mutableStateOf("")};var assignment by rememberSaveable(model.id) {mutableStateOf<String?>(null)}
-    var references by rememberSaveable(model.id) {mutableStateOf(listOf<String>())};var sending by remember {mutableStateOf(false)}
-    var actionBusy by remember {mutableStateOf(false)};var deleting by remember {mutableStateOf<Pair<Frame,ElementSelection?>?>(null)}
-    var inspector by remember {mutableStateOf<Frame?>(null)}
-    var scoped by remember(model.selectedId,model.element?.selector) {mutableStateOf(true)}
-    var modelMenu by remember {mutableStateOf(false)}
-    val view=remember(model) {BlitzCanvasView(context)}
-    DisposableEffect(view) {onDispose {view.dispose()}}
-    BackHandler {if(panel!=null) panel=null else {app.closeBoard();app.action {app.reload()}}}
-    LaunchedEffect(model.deleted) {if(model.deleted) {app.closeBoard();app.restore()}}
-    fun runAction(block:suspend ()->Unit) {if(actionBusy) return;actionBusy=true;scope.launch {try {block()} catch(e:CancellationException) {throw e} catch(e:Exception) {model.error=e.message} finally {actionBusy=false}}}
-    val selection=model.selected
-    Scaffold(topBar={TopAppBar(title={Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-        DoopLogo(24)
-        Column {
-        Text(model.board?.name ?: "Opening canvas…",maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=14.sp,fontWeight=FontWeight.Medium)
-        Text(if(model.connected) "Live · ${model.presences.size+1} present" else if(model.connecting) "Connecting…" else "Offline",fontSize=11.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-    }}},navigationIcon={Tool("Back to library",DoopIcons.ArrowBack) {app.closeBoard();app.action {app.reload()}}},actions={
-        Tool("Pages",DoopIcons.Layers) {panel="pages"}
-        Box {Tool("Canvas menu",DoopIcons.MoreVert) {menu=true};DropdownMenu(menu,{menu=false}) {
-            listOf("Frames" to "frames","Comments" to "comments","Agent tasks" to "tasks","People" to "people").forEach { (title,key) -> DropdownMenuItem(text={Text(title)},onClick={panel=key;menu=false}) }
-            DropdownMenuItem(text={Text("Paste")},enabled=model.canEdit,onClick={menu=false;runAction {SelectionActions.paste(context,model)}})
-            DropdownMenuItem(text={Text("Share canvas link")},onClick={menu=false;SelectionActions.shareText(context,SelectionActions.link(model,null,null))})
-            DropdownMenuItem(text={Text("Open in browser")},onClick={menu=false;openBrowser(context,SelectionActions.link(model))})
-        }}
-    })}) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).imePadding()) {
-            AndroidView(factory={view},update={it.sync(model,dark)},modifier=Modifier.fillMaxSize())
-            if(model.board==null && model.connecting) CircularProgressIndicator(Modifier.align(Alignment.Center))
-            if(model.board!=null && model.pageFrames.isEmpty()) Column(Modifier.align(Alignment.Center).padding(bottom=140.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                Text("An open canvas.",fontFamily=Hanken,fontSize=32.sp)
-                Text("Add a frame, or ask Doop to make something.",fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun CanvasScreen(app: AppModel, model: CanvasModel) {
+    model.closedReason?.let { reason ->
+        LaunchedEffect(model) { app.closeUnavailableBoard(model, reason) }
+        return
+    }
+    val context = LocalContext.current
+    if (model.waitingForRetry && model.board == null) {
+        fun leave() {
+            app.closeBoard()
+            app.action { app.reload() }
+        }
+        BackHandler { leave() }
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = {
+                        val canvas = app.canvases.find { it.string("id") == model.id }
+                        Text(canvas?.string("name") ?: "Canvas", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    },
+                    navigationIcon = { Tool("Back to library", DoopIcons.ArrowBack, onClick = ::leave) },
+                )
             }
-            (model.connectionError ?: model.previewError)?.let { message -> Surface(Modifier.align(Alignment.TopCenter).padding(12.dp),shape=RoundedCornerShape(14.dp),color=MaterialTheme.colorScheme.errorContainer) {
-                Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically) {Text(message,Modifier.weight(1f),fontSize=12.sp);if(!model.connecting) TextButton(onClick={if(model.connectionError!=null) {model.stop();model.start()} else view.retryPreviews()}) {Text("Retry")}}
-            } }
-            Surface(Modifier.align(Alignment.TopEnd).padding(top=if(model.connectionError==null && model.previewError==null) 12.dp else 80.dp,end=12.dp),shape=RoundedCornerShape(14.dp),shadowElevation=1.dp,border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)) {
-                Column {
-                    if(model.canUndo) Tool("Undo",DoopIcons.Undo,model.canUndo) {model.action {model.undo()}}
-                    Tool("Fit canvas",DoopIcons.FitScreen) {view.fit(null)}
-                    Tool("Add frame",DoopIcons.Add,model.canEdit) {model.action {model.addFrame()}}
-                    Tool("Frames",DoopIcons.ViewQuilt) {panel="frames"}
-                }
-            }
-            Column(Modifier.align(Alignment.BottomCenter).widthIn(max=680.dp).fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                if(selection!=null) Surface(shape=RoundedCornerShape(14.dp),shadowElevation=1.dp,border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)) {
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.Center) {
-                        if(!selection.editableDocument) Text(when(selection.content) {
-                            FrameContent.Pending -> "Loading frame…"
-                            FrameContent.Failed -> "Preview unavailable"
-                            else -> "Read-only preview"
-                        },Modifier.padding(12.dp))
-                        Tool("Copy selection",DoopIcons.ContentCopy,selection.editableDocument && !actionBusy) {val f=selection!!;val e=model.element;runAction {SelectionActions.copy(context,f,e)}}
-                        Tool("Paste",DoopIcons.ContentPaste,selection.editableDocument && model.canEdit && !actionBusy) {runAction {SelectionActions.paste(context,model)}}
-                        Tool("Duplicate selection",DoopIcons.CopyAll,selection.editableDocument && model.canEdit && !selection.locked && !actionBusy) {
-                            val f=selection!!;val e=model.element
-                            runAction {if(e==null) model.addFrame(f) else model.patchFrame(f,obj("html" to SelectionActions.edit(context,f,e,"duplicate")))}
-                        }
-                        Tool("Delete selection",DoopIcons.DeleteOutline,selection.editableDocument && model.canEdit && !selection.locked && !actionBusy) {deleting=selection!! to model.element}
-                        Tool("Export selection",DoopIcons.IosShare,selection.editableDocument && !actionBusy) {panel="export"}
-                        Tool("Frame properties",DoopIcons.Tune,selection.editableDocument) {inspector=selection}
-                    }
-                }
-                Surface(shape=RoundedCornerShape(18.dp),shadowElevation=2.dp,border=BorderStroke(1.dp,MaterialTheme.colorScheme.outline)) {Column(Modifier.padding(horizontal=10.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                    if(selection!=null && scoped) InputChip(selected=true,onClick={view.fit(selection)},label={Text(model.element?.label ?: selection.name,maxLines=1,overflow=TextOverflow.Ellipsis)},trailingIcon={IconButton(onClick={scoped=false},Modifier.size(28.dp)) {Icon(DoopIcons.Close,"Ask about the whole canvas",Modifier.size(16.dp))}})
-                    if(references.isNotEmpty() || assignment!=null) Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                        assignment?.let { a -> InputChip(selected=true,onClick={assignment=null},label={Text(specialists.find {it.first==a}?.second ?: a)},trailingIcon={Icon(DoopIcons.Close,"Remove agent",Modifier.size(16.dp))}) }
-                        references.forEach { r -> InputChip(selected=true,onClick={references=references-r},label={Text(r.substringBefore(" (id:").removePrefix("- "),maxLines=1)},trailingIcon={Icon(DoopIcons.Close,"Remove reference",Modifier.size(16.dp))}) }
-                    }
-                    BasicTextField(draft,{draft=it},modifier=Modifier.fillMaxWidth().heightIn(min=40.dp,max=120.dp).padding(horizontal=8.dp,vertical=6.dp).semantics {contentDescription="Prompt"},
-                        textStyle=MaterialTheme.typography.bodyMedium.copy(color=MaterialTheme.colorScheme.onSurface),cursorBrush=SolidColor(DoopBlue),maxLines=4,
-                        decorationBox={inner ->Box {if(draft.isEmpty()) Text("What would you like to make?",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant);inner()}})
-                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                        IconButton(onClick={panel="context"},modifier=Modifier.size(48.dp).semantics {contentDescription="Add context"}) {Text("@",fontSize=20.sp)}
-                        Tool("Comment",DoopIcons.ChatBubbleOutline) {panel="comments"}
-                        Spacer(Modifier.weight(1f))
-                        Box {
-                            val account=AccountModelSelection.parse(model.modelAccount)
-                            val options=account?.options ?: emptyList()
-                            val label=account?.label ?: "Auto"
-                            TextButton(onClick={modelMenu=true}) {Text(label,maxLines=1,fontSize=12.sp);Icon(DoopIcons.ExpandMore,null,Modifier.size(16.dp))}
-                            DropdownMenu(modelMenu,{modelMenu=false}) {
-                                options.forEach { option -> DropdownMenuItem(text={Text(option.optString("name"))},onClick={modelMenu=false;model.action {model.chooseModel(account!!.kind,option.getString("id"))}}) }
-                                DropdownMenuItem(text={Text("Connect a model account")},onClick={modelMenu=false;openBrowser(context,model.client.server.origin+"/account")})
+        ) { insets ->
+            Box(Modifier.fillMaxSize().padding(insets), contentAlignment = Alignment.Center) {
+                Column(
+                    Modifier.widthIn(max = 416.dp).verticalScroll(rememberScrollState()).padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    EmptyMessage("Can’t open this canvas", model.connectionError.orEmpty())
+                    Button(
+                        onClick = {
+                            try {
+                                SelectionActions.shareText(context, SelectionActions.link(model, null, null))
+                            } catch (_: android.content.ActivityNotFoundException) {
+                                app.error = "No app is available to share the link."
                             }
                         }
-                        FilledIconButton(onClick={
-                            sending=true;val prompt=draft;val refs=references;val agent=assignment;val useScope=scoped
-                            scope.launch {try {model.queue(prompt,agent,refs,useScope);if(draft==prompt) draft="";references=emptyList();assignment=null} catch(e:Exception) {model.error=e.message} finally {sending=false}}
-                        },colors=IconButtonDefaults.filledIconButtonColors(containerColor=DoopBlue,contentColor=androidx.compose.ui.graphics.Color.White),enabled=draft.isNotBlank() && model.connected && !sending) {if(sending) CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp) else Icon(DoopIcons.ArrowUpward,"Send prompt",Modifier.size(20.dp))}
+                    ) {
+                        Icon(DoopIcons.Link, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Share canvas link")
                     }
-                } }
-            }
-        }
-    }
-    if(panel!=null) ModalBottomSheet(onDismissRequest={panel=null},sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)) {
-        Column(Modifier.fillMaxWidth().heightIn(max=650.dp).padding(horizontal=20.dp).navigationBarsPadding()) {
-            Text(when(panel) {"frames"->"Frames";"pages"->"Pages";"comments"->"Comments";"tasks"->"Agent tasks";"people"->"People on this canvas";"context"->"Add context";else->"Export selection"},style=MaterialTheme.typography.headlineSmall,modifier=Modifier.padding(bottom=16.dp))
-            when(panel) {
-                "frames"->LazyColumn {items(model.pageFrames,key={it.id}) { f ->
-                    ListItem(headlineContent={Text(f.name)},supportingContent={Text("${f.width.toInt()} × ${f.height.toInt()}"+(if(f.locked) " · Locked" else "")+(if(f.hidden) " · Hidden" else ""))},modifier=Modifier.clickable {model.select(f.id);view.fit(f);panel=null},
-                        trailingContent={Tool("Properties for ${f.name}",DoopIcons.Tune,f.editableDocument) {inspector=f;panel=null}})
-                };item {TextButton(onClick={model.action {model.addFrame()};panel=null},enabled=model.canEdit) {Icon(DoopIcons.Add,null);Text("Add frame")}}}
-                "pages"->LazyColumn {items(model.pages,key={it.id}) { p -> ListItem(headlineContent={Text(p.name)},supportingContent={Text("${model.board?.frames?.count { model.board!!.pageOf(it)==p.id } ?: 0} frames")},trailingContent={if(model.activePage==p.id) Icon(DoopIcons.Check,null)},modifier=Modifier.clickable {model.selectPage(p.id);panel=null}) }}
-                "comments"->CommentsPanel(model)
-                "tasks"->LazyColumn {if(model.tasks.isEmpty()) item {Text("No agent tasks yet. Send a prompt to get started.",Modifier.padding(vertical=24.dp))};items(model.tasks.sortedByDescending {it.optLong("startedAt")},key={it.getString("id")}) { task ->
-                    ListItem(headlineContent={Text(task.optString("agentName","Agent"))},supportingContent={Column {Text(task.optString("status"));task.string("failureReason")?.let {Text(it,color=MaterialTheme.colorScheme.error)};task.optJSONArray("pipeline")?.let {Text("Stage ${task.optInt("stage")+1} of ${it.length()}",fontSize=12.sp)}}},leadingContent={Icon(DoopIcons.AutoAwesome,null)})
-                }}
-                "people"->LazyColumn {items(model.presences,key={it.getString("clientId")}) { p ->ListItem(headlineContent={Text(p.optString("name"))},supportingContent={Text(if(p.optString("kind")=="agent") "Agent" else "Collaborator")},leadingContent={Icon(if(p.optString("kind")=="agent") DoopIcons.AutoAwesome else DoopIcons.Person,null)})};item {Text("You are here as ${app.user?.optString("name") ?: "Android"}.",Modifier.padding(16.dp))}}
-                "context"->LazyColumn {
-                    fun addReference(kind:String,id:String,name:String) {
-                        val ref="- $kind: ${JSONObject.quote(name)} (id: ${JSONObject.quote(id)})"
-                        references=(references+ref).distinct();draft=draft.replace(Regex("(^|\\s)@[^\\n]*$"),"$1");panel=null
-                    }
-                    item {Text("Agents",fontWeight=FontWeight.Bold)}
-                    item {ListItem(headlineContent={Text("Doop · automatic")},modifier=Modifier.clickable {assignment=null;panel=null})}
-                    items(specialists) { (id,name) ->ListItem(headlineContent={Text(name)},modifier=Modifier.clickable {assignment=id;panel=null})}
-                    item {HorizontalDivider();Text("People",fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=12.dp))}
-                    app.user?.let { u ->item {ListItem(headlineContent={Text(u.optString("name"))},modifier=Modifier.clickable {addReference("person",u.getString("id"),u.optString("name"))})} }
-                    items(model.presences.filter {it.optString("kind")=="user"}.distinctBy {it.string("userId") ?: it.getString("clientId")}) { p ->ListItem(headlineContent={Text(p.optString("name"))},modifier=Modifier.clickable {addReference("person",p.string("userId") ?: "client:"+p.getString("clientId"),p.optString("name"))})}
-                    item {HorizontalDivider();Text("Frames",fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=12.dp))}
-                    items(model.pageFrames,key={it.id}) { f ->ListItem(headlineContent={Text(f.name)},modifier=Modifier.clickable {addReference("frame",f.id,f.name)})}
+                    TextButton(onClick = model::retryConnection) { Text("Retry") }
                 }
-                "export"->selection?.let { f ->Column(Modifier.padding(bottom=24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                    val e=model.element
-                    Text(e?.label ?: f.name)
-                    Button(onClick={panel=null;runAction {SelectionActions.export(context,model,f,e,true)}},modifier=Modifier.fillMaxWidth()) {Text("Export PNG")}
-                    OutlinedButton(onClick={panel=null;runAction {SelectionActions.export(context,model,f,e,false)}},modifier=Modifier.fillMaxWidth()) {Text("Export HTML")}
-                    OutlinedButton(onClick={context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Doop link",SelectionActions.link(model,f,e)));panel=null},modifier=Modifier.fillMaxWidth()) {Text("Copy selection link")}
-                    Text("Sharing a link keeps the canvas’s existing access settings.",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                }}
             }
-            Spacer(Modifier.height(24.dp))
+        }
+        return
+    }
+    val readOnly = model.board != null && !model.hasEditAccess
+    val dark = isSystemInDarkTheme()
+    val scope = rememberCoroutineScope()
+    var panel by remember { mutableStateOf<String?>(null) }
+    var menu by remember { mutableStateOf(false) }
+    val draft = model.prompt
+    var assignment by model::assignment
+    var references by model::references
+    val sending = model.sendingPrompt
+    var deleting by remember(readOnly) { mutableStateOf<Pair<Frame, ElementSelection?>?>(null) }
+    var inspector by model::inspector
+    val scoped = model.promptUsesSelection
+    var modelAccounts by remember(readOnly) { mutableStateOf(false) }
+    var modelMenu by remember(readOnly) { mutableStateOf(false) }
+    var minimized by rememberSaveable(model.id) { mutableStateOf(false) }
+    val backdrop = rememberStageBackdrop(app.translucentControls)
+    val view = remember(model) { BlitzCanvasView(context) }
+    DisposableEffect(view) { onDispose { view.dispose() } }
+    BackHandler {
+        if (panel != null) panel = null
+        else {
+            app.closeBoard()
+            app.action { app.reload() }
         }
     }
-    inspector?.let { frame ->FrameInspector(model,frame) {inspector=null} }
-    deleting?.let { (f,e) ->ConfirmDialog(if(e==null) "Delete ${f.name}?" else "Delete ${e.label}?","You can undo this change during this session.",{deleting=null}) {
-        if(e==null) model.deleteFrame(f) else model.patchFrame(f,obj("html" to SelectionActions.edit(context,f,e,"delete")))
-        deleting=null
-    } }
-    model.error?.let {message ->AlertDialog(onDismissRequest={model.error=null},title={Text("Couldn’t finish")},text={Text(message)},confirmButton={TextButton(onClick={model.error=null}) {Text("OK")}})}
-}
-
-@Composable private fun CommentsPanel(model:CanvasModel) {
-    var draft by rememberSaveable {mutableStateOf("")};var sending by remember {mutableStateOf(false)};val scope=rememberCoroutineScope()
-    val frame=model.selected;val element=model.element
-    Column {
-        Text(if(frame==null) "Comment on ${model.pages.find {it.id==model.activePage}?.name ?: "this page"}" else "Comment on ${element?.label ?: frame.name}",fontSize=13.sp)
-        OutlinedTextField(draft,{draft=it},label={Text("Write a comment")},modifier=Modifier.fillMaxWidth().padding(top=8.dp),maxLines=4)
-        Button(onClick={val text=draft;sending=true;scope.launch {try {model.comment(text,frame,element);if(draft==text) draft=""} catch(e:Exception) {model.error=e.message} finally {sending=false}}},enabled=draft.isNotBlank() && !sending && model.connected) {Text(if(sending) "Posting…" else "Post comment")}
-        val comments=model.pageComments.filter {it.string("resolvedAt")==null}
-        LazyColumn(Modifier.heightIn(max=340.dp)) {
-            if(comments.isEmpty()) item {Text("No open comments on this page.",Modifier.padding(vertical=24.dp))}
-            items(comments.sortedByDescending {it.optLong("at")},key={it.getString("id")}) {c ->ListItem(headlineContent={Text(c.optString("from"),fontWeight=FontWeight.Medium)},supportingContent={Text(c.optString("text"))},modifier=Modifier.clickable {c.string("frameId")?.let {model.select(it);model.viewportCommand++}})}
+    val selection = model.selected
+    var copied by remember(selection?.id, model.element?.selector) { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1600)
+            copied = false
         }
     }
+    var slowDocument by remember(selection?.id, selection?.content) { mutableStateOf(false) }
+    LaunchedEffect(selection?.id, selection?.content) {
+        if (selection?.content == FrameContent.Pending) {
+            delay(400)
+            slowDocument = true
+        }
+    }
+    val frameNotice =
+        when {
+            selection == null -> null
+            selection.content == FrameContent.Pending && !slowDocument -> null
+            !selection.editableDocument -> selection.content.notice
+            !selection.canPreview -> "Preview this large frame on the web."
+            else -> null
+        }
+    val colors = MaterialTheme.colorScheme
+    val textScale = LocalDensity.current.fontScale
+    val focus = LocalFocusManager.current
+    var typing by remember(readOnly) { mutableStateOf(false) }
+    LaunchedEffect(readOnly) {
+        if (readOnly && (panel == "context" || panel == "tasks")) panel = null
+    }
+    val keyboardOpen = typing && WindowInsets.isImeVisible
+    val pageName = model.pages.find { it.id == model.activePage }?.name
+    val account = AccountModelSelection.parse(model.modelAccount)
+    fun openPanel(key: String) {
+        focus.clearFocus()
+        panel = key
+    }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    val status =
+                        when {
+                            model.connected && model.presences.isEmpty() -> "Live"
+                            model.connected -> "${model.presences.size + 1} present"
+                            model.connecting -> "Connecting…"
+                            else -> "Offline"
+                        }
+                    Column(
+                        Modifier.selectorAction("Switch page") { openPanel("pages") }
+                            .semantics {
+                                contentDescription = "Pages"
+                                stateDescription =
+                                    listOfNotNull(pageName, status).joinToString(", ")
+                            },
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        if (textScale <= 1.4f) {
+                            Text(
+                                model.board?.name ?: "Opening canvas…",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                        }
+                        BoxWithConstraints {
+                            val statusLabel =
+                                when {
+                                    model.connected && model.presences.isEmpty() -> null
+                                    maxWidth < 132.dp * textScale -> null
+                                    model.connecting && maxWidth < 152.dp * textScale -> null
+                                    else -> status
+                                }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    pageName ?: "Pages",
+                                    style =
+                                        if (textScale > 1.4f) MaterialTheme.typography.titleSmall
+                                        else MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                Icon(
+                                    DoopIcons.ExpandMore,
+                                    null,
+                                    Modifier.size(14.dp),
+                                    tint = colors.onSurfaceVariant,
+                                )
+                                if (statusLabel != null)
+                                    Box(
+                                        Modifier.size(4.dp)
+                                            .background(
+                                                if (model.connected) colors.tertiary
+                                                else colors.onSurfaceVariant,
+                                                CircleShape,
+                                            )
+                                    )
+                                if (statusLabel != null)
+                                    Text(
+                                        statusLabel,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colors.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                            }
+                        }
+                    }
+                },
+                navigationIcon = {
+                    Tool("Back to library", DoopIcons.ArrowBack) {
+                        app.closeBoard()
+                        app.action { app.reload() }
+                    }
+                },
+                actions = {
+                    if (model.hasEditAccess && model.hasHistory)
+                        Tool("Undo", DoopIcons.Undo, enabled = model.canUndo) {
+                            model.action { model.undo() }
+                        }
+                    Tool("Fit canvas", DoopIcons.FitScreen) { view.fit(null) }
+                    Tool("Canvas menu", DoopIcons.MoreVert) {
+                        focus.clearFocus()
+                        menu = true
+                    }
+                },
+            )
+        }
+    ) { padding ->
+        BoxWithConstraints(
+            Modifier.fillMaxSize()
+                .padding(padding)
+                .consumeWindowInsets(padding)
+                .then(if (typing) Modifier.imePadding() else Modifier)
+        ) {
+            AndroidView(
+                factory = { view },
+                update = { it.sync(model, dark) },
+                modifier = Modifier.fillMaxSize().clipToBounds().recordStage(backdrop),
+            )
+            if (model.board == null && model.connecting)
+                CircularProgressIndicator(Modifier.align(Alignment.Center))
+            val short = maxHeight < 420.dp
+            if (!short && !keyboardOpen && model.board != null && model.pageFrames.isEmpty())
+                Box(
+                    Modifier.align(Alignment.Center)
+                        .padding(bottom = if (minimized) 64.dp else 108.dp)
+                ) {
+                    EmptyMessage(
+                        "An open canvas",
+                        if (model.canEdit) "Add a frame or describe what you want to make."
+                        else "There are no frames on this page.",
+                    )
+                }
+            val message = model.connectionError ?: model.previewError
+            Column(
+                Modifier.align(Alignment.TopCenter),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (message != null)
+                    Surface(
+                        Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.errorContainer,
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                message,
+                                Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            TextButton(
+                                enabled = !model.connecting,
+                                onClick = {
+                                    if (model.connectionError != null) model.retryConnection()
+                                    else view.retryPreviews()
+                                }
+                            ) {
+                                Text("Retry")
+                            }
+                        }
+                    }
+                else if (frameNotice != null && !keyboardOpen && !short)
+                    Surface(
+                        Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        shape = MaterialTheme.shapes.medium,
+                        color = colors.surfaceContainerHigh,
+                    ) {
+                        Text(
+                            frameNotice,
+                            Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+            }
+            val dockSize = MotionScheme.standard().fastSpatialSpec<IntSize>()
+            val motion = MaterialTheme.motionScheme
+            val showTools = selection != null && !keyboardOpen
+            Column(
+                Modifier.align(Alignment.BottomCenter)
+                    .widthIn(max = 660.dp)
+                    .fillMaxWidth()
+                    .onSizeChanged { view.controlsHeight = it.height }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                AnimatedVisibility(
+                    visible = showTools,
+                    enter =
+                        fadeIn(motion.defaultEffectsSpec()) +
+                            expandVertically(dockSize, expandFrom = Alignment.Bottom, clip = false),
+                    exit =
+                        fadeOut(motion.fastEffectsSpec()) +
+                            shrinkVertically(
+                                dockSize,
+                                shrinkTowards = Alignment.Bottom,
+                                clip = false,
+                            ),
+                    modifier = if (showTools) Modifier else Modifier.clearAndSetSemantics {},
+                ) {
+                    val ready = showTools && !model.selectionBusy && selection.editableDocument
+                    val editable = ready && model.canEdit && !selection.locked
+                    CanvasSurface(backdrop, Modifier.padding(bottom = 8.dp), capsule = true) {
+                        Row(
+                            Modifier.horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Tool(
+                                if (copied) "Copied" else "Copy selection",
+                                if (copied) DoopIcons.Check else DoopIcons.ContentCopy,
+                                ready,
+                                animateIcon = true,
+                            ) {
+                                val f = selection ?: return@Tool
+                                val e = model.element
+                                model.runSelectionAction(scope) {
+                                    SelectionActions.copy(context, f, e)
+                                    copied = true
+                                }
+                            }
+                            if (model.hasEditAccess) {
+                                Tool("Paste", DoopIcons.ContentPaste, model.canEdit && ready) {
+                                    model.runSelectionAction { SelectionActions.paste(context, model) }
+                                }
+                                Tool("Duplicate selection", DoopIcons.CopyAll, editable) {
+                                    val f = selection ?: return@Tool
+                                    val e = model.element
+                                    model.runSelectionAction {
+                                        if (e == null) model.addFrame(f)
+                                        else
+                                            model.patchFrame(
+                                                f,
+                                                obj(
+                                                    "html" to
+                                                        SelectionActions.edit(
+                                                            context,
+                                                            f,
+                                                            e,
+                                                            "duplicate",
+                                                        )
+                                                ),
+                                            )
+                                    }
+                                }
+                            }
+                            Tool("Export selection", DoopIcons.IosShare, ready) {
+                                openPanel("export")
+                            }
+                            if (model.hasEditAccess) {
+                                val element = model.element
+                                Tool(
+                                    if (element == null) "Frame properties" else "Element properties",
+                                    DoopIcons.Tune,
+                                    ready,
+                                ) {
+                                    selection?.let { inspector = InspectorTarget(it, element) }
+                                }
+                                VerticalDivider(
+                                    Modifier.height(20.dp),
+                                    color = colors.onSurface.copy(alpha = .16f),
+                                )
+                                Tool("Delete selection", DoopIcons.DeleteOutline, editable) {
+                                    selection?.let { deleting = it to model.element }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (readOnly) {
+                    CanvasSurface(backdrop, capsule = true) {
+                        Row(
+                            Modifier.padding(start = 18.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                if (model.hasCommentAccess) "Can comment" else "View only",
+                                Modifier.weight(1f, fill = false).padding(end = 8.dp),
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                            Tool("Comments", DoopIcons.ChatBubbleOutline) { openPanel("comments") }
+                            Tool("Frames", DoopIcons.ViewQuilt) { openPanel("frames") }
+                        }
+                    }
+                } else CanvasSurface(backdrop, focused = typing) {
+                    Column(
+                        Modifier.animateContentSize(dockSize, alignment = Alignment.BottomCenter)
+                            .verticalScroll(rememberScrollState())
+                            .padding(6.dp)
+                    ) {
+                        if (!minimized) {
+                            if (model.promptTargetChanged) {
+                                TextButton(onClick = model::useCurrentPromptTarget, enabled = !sending) {
+                                    Text(
+                                        if (selection == null) "Selection changed. Use the whole canvas"
+                                        else "Selection changed. Use this frame"
+                                    )
+                                }
+                            }
+                            if (
+                                (selection != null && scoped) ||
+                                    references.isNotEmpty() ||
+                                    assignment != null
+                            )
+                                Row(
+                                    Modifier.horizontalScroll(rememberScrollState())
+                                        .padding(horizontal = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    if (selection != null && scoped) {
+                                        SelectionScope(
+                                            model.element?.label ?: selection.name,
+                                            fit = { view.fit(selection) },
+                                            remove = model::askAboutCanvas,
+                                        )
+                                    }
+                                    assignment?.let { a ->
+                                        InputChip(
+                                            selected = true,
+                                            onClick = { assignment = null },
+                                            label = {
+                                                Text(
+                                                    specialists.find { it.first == a }?.second ?: a
+                                                )
+                                            },
+                                            trailingIcon = {
+                                                Icon(
+                                                    DoopIcons.Close,
+                                                    "Remove agent",
+                                                    Modifier.size(16.dp),
+                                                )
+                                            },
+                                        )
+                                    }
+                                    references.forEach { r ->
+                                        InputChip(
+                                            selected = true,
+                                            onClick = { references = references - r },
+                                            label = {
+                                                Text(
+                                                    r.substringBefore(" (id:").removePrefix("- "),
+                                                    Modifier.widthIn(max = 180.dp),
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    maxLines = 1,
+                                                )
+                                            },
+                                            trailingIcon = {
+                                                Icon(
+                                                    DoopIcons.Close,
+                                                    "Remove reference",
+                                                    Modifier.size(16.dp),
+                                                )
+                                            },
+                                        )
+                                    }
+                                }
+                            BasicTextField(
+                                state = draft,
+                                enabled = model.hasEditAccess,
+                                modifier =
+                                    Modifier.fillMaxWidth()
+                                        .onFocusChanged { typing = it.isFocused }
+                                        .heightIn(min = 48.dp)
+                                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                                        .semantics { contentDescription = "Prompt" },
+                                textStyle =
+                                    MaterialTheme.typography.bodyLarge.copy(
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    ),
+                                cursorBrush = SolidColor(colors.primary),
+                                lineLimits =
+                                    TextFieldLineLimits.MultiLine(
+                                        maxHeightInLines = if (short) 2 else 4
+                                    ),
+                                decorator = { inner ->
+                                    Box {
+                                        if (draft.text.isEmpty())
+                                            Text(
+                                                if (selection != null && scoped)
+                                                    "Describe a change…"
+                                                else "Ask Doop to design…",
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                color = colors.onSurface.copy(alpha = .74f),
+                                            )
+                                        inner()
+                                    }
+                                },
+                            )
+                        }
+                        val compact =
+                            animateFloatAsState(
+                                if (minimized) 1f else 0f,
+                                motion.defaultEffectsSpec(),
+                                label = "Prompt actions",
+                            )
+                        Row(
+                            Modifier.fillMaxWidth().graphicsLayer {
+                                val remaining = if (minimized) 1f - compact.value else compact.value
+                                alpha = 1f - .44f * remaining
+                            },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (!minimized) {
+                                ToolHint("Add context") {
+                                    IconButton(
+                                        onClick = { openPanel("context") },
+                                        enabled = model.hasEditAccess,
+                                        modifier =
+                                            Modifier.semantics {
+                                                contentDescription = "Add context"
+                                            },
+                                    ) {
+                                        Text("@", fontSize = 20.sp)
+                                    }
+                                }
+                                Row(
+                                    Modifier.weight(1f)
+                                        .wrapContentWidth(Alignment.Start)
+                                        .selectorAction("Choose model", enabled = model.hasEditAccess && !app.switchingModelAccount) {
+                                            focus.clearFocus()
+                                            modelMenu = true
+                                        },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        when {
+                                            app.switchingModelAccount -> "Switching…"
+                                            model.modelAccount.string("default") == "claude-local" -> "Claude Plan"
+                                            else -> account?.label ?: "Auto"
+                                        },
+                                        Modifier.weight(1f, fill = false),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.titleSmall,
+                                    )
+                                    Icon(DoopIcons.ExpandMore, null, Modifier.size(14.dp))
+                                }
+                            } else {
+                                TextButton(
+                                    onClick = { minimized = false },
+                                    modifier =
+                                        Modifier.weight(1f).semantics {
+                                            contentDescription = "Show prompt"
+                                        },
+                                ) {
+                                    Icon(
+                                        DoopIcons.AutoAwesome,
+                                        null,
+                                        Modifier.size(18.dp),
+                                        tint = colors.tertiary,
+                                    )
+                                    Text(
+                                        "Ask Doop",
+                                        Modifier.padding(start = 8.dp),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            if (minimized) {
+                                Tool("Comment", DoopIcons.ChatBubbleOutline) {
+                                    openPanel("comments")
+                                }
+                                Tool("Frames", DoopIcons.ViewQuilt) { openPanel("frames") }
+                                ToolHint("Add frame") {
+                                    FilledIconButton(
+                                        onClick = { model.action { model.addFrame() } },
+                                        enabled = model.canEdit,
+                                        shapes = IconButtonDefaults.shapes(),
+                                    ) {
+                                        Icon(DoopIcons.Add, "Add frame", Modifier.size(22.dp))
+                                    }
+                                }
+                            } else {
+                                if (!keyboardOpen)
+                                    Tool("Add frame", DoopIcons.Add, model.canEdit) {
+                                        model.action { model.addFrame() }
+                                    }
+                                Tool("Hide prompt", DoopIcons.ExpandMore) {
+                                    focus.clearFocus()
+                                    minimized = true
+                                }
+                                FilledIconButton(
+                                    onClick = {
+                                        focus.clearFocus()
+                                        app.sendPrompt(model)
+                                    },
+                                    shapes = IconButtonDefaults.shapes(),
+                                    colors =
+                                        IconButtonDefaults.filledIconButtonColors(
+                                            containerColor = MaterialTheme.colorScheme.primary,
+                                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                                        ),
+                                    enabled = draft.text.isNotBlank() && model.canEdit && !(scoped && model.checkingElement) && !model.promptTargetChanged && !sending && !app.switchingModelAccount,
+                                ) {
+                                    if (sending)
+                                        CircularProgressIndicator(
+                                            Modifier.size(18.dp),
+                                            color = LocalContentColor.current,
+                                            strokeWidth = 2.dp,
+                                        )
+                                    else
+                                        Icon(
+                                            DoopIcons.ArrowUpward,
+                                            "Send prompt",
+                                            Modifier.size(20.dp),
+                                        )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (modelAccounts)
+        ModelAccountsPanel(app) { modelAccounts = false }
+    if (modelMenu)
+        Panel("Choose a model", { modelMenu = false }) {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Column(Modifier.selectableGroup()) {
+                    account?.options?.forEach { option ->
+                        val id = option.getString("id")
+                        Choice(option.optString("name"), id == account.model) {
+                            modelMenu = false
+                            if (id != account.model)
+                                app.action { app.chooseModel(account.kind, id) }
+                        }
+                    }
+                }
+                if (account?.options?.isNotEmpty() == true) Spacer(Modifier.height(12.dp))
+                ActionGroup {
+                    ActionRow("Model accounts", DoopIcons.Key, opensPanel = true) {
+                        modelMenu = false
+                        modelAccounts = true
+                    }
+                }
+            }
+        }
+    if (menu)
+        Panel("Canvas menu", { menu = false }, subtitle = model.board?.name) {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                ActionGroup {
+                    ActionRow("Pages", DoopIcons.Layers, value = pageName, opensPanel = true) {
+                        menu = false
+                        openPanel("pages")
+                    }
+                    ActionRow(
+                        "Frames",
+                        DoopIcons.ViewQuilt,
+                        value = model.pageFrames.size.toString(),
+                        opensPanel = true,
+                    ) {
+                        menu = false
+                        openPanel("frames")
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                ActionGroup {
+                    ActionRow("Comments", DoopIcons.ChatBubbleOutline, opensPanel = true) {
+                        menu = false
+                        openPanel("comments")
+                    }
+                    if (model.hasEditAccess) {
+                        ActionRow("Agent tasks", DoopIcons.AutoAwesome, opensPanel = true) {
+                            menu = false
+                            openPanel("tasks")
+                        }
+                    }
+                    ActionRow(
+                        "People",
+                        DoopIcons.Person,
+                        value = (model.presences.size + 1).toString(),
+                        opensPanel = true,
+                    ) {
+                        menu = false
+                        openPanel("people")
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                ActionGroup {
+                    if (model.canEdit)
+                        ActionRow("Paste", DoopIcons.ContentPaste) {
+                            menu = false
+                            model.runSelectionAction { SelectionActions.paste(context, model) }
+                        }
+                    ActionRow("Share canvas link", DoopIcons.Link) {
+                        menu = false
+                        SelectionActions.shareText(
+                            context,
+                            SelectionActions.link(model, null, null),
+                        )
+                    }
+                }
+            }
+        }
+    panel?.let { current ->
+        CanvasPanel(
+            current,
+            app,
+            model,
+            view,
+            assignment,
+            { assignment = it },
+            { ref -> references = (references + ref).distinct() },
+            { inspector = InspectorTarget(it) },
+            { model.runSelectionAction(scope, it) },
+            { panel = null },
+        )
+    }
+    inspector?.let { target -> FrameInspector(model, target) { inspector = null } }
+    deleting?.let { (f, e) ->
+        ConfirmDialog(
+            if (e == null) "Delete ${f.name}?" else "Delete ${e.label}?",
+            "You can undo this change during this session.",
+            { deleting = null },
+        ) {
+            if (e == null) model.deleteFrame(f)
+            else model.patchFrame(f, obj("html" to SelectionActions.edit(context, f, e, "delete")))
+            deleting = null
+        }
+    }
+    model.error?.let { message -> ErrorDialog(message) { model.error = null } }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun FrameInspector(model:CanvasModel,original:Frame,onDismiss:()->Unit) {
-    var name by rememberSaveable(original.id) {mutableStateOf(original.name)};var width by rememberSaveable(original.id) {mutableStateOf(original.width.toInt().toString())}
-    var height by rememberSaveable(original.id) {mutableStateOf(original.height.toInt().toString())};var html by remember(original.id) {mutableStateOf(original.html)}
-    var busy by remember {mutableStateOf(false)};var error by remember {mutableStateOf<String?>(null)};val scope=rememberCoroutineScope()
-    ModalBottomSheet(onDismissRequest={if(!busy) onDismiss()},sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true)) {
-        Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment=Alignment.CenterVertically) {Text("Frame properties",style=MaterialTheme.typography.headlineSmall,modifier=Modifier.weight(1f));TextButton(onClick=onDismiss,enabled=!busy) {Text("Close")}}
-            if(original.locked) {
-                Text("This frame is locked.")
-                Button(onClick={model.action {model.patchFrame(original,obj("locked" to false));onDismiss()}},enabled=model.canEdit) {Text("Unlock frame")}
+@Composable
+private fun SelectionScope(label: String, fit: () -> Unit, remove: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Box {
+        Box(
+            Modifier.matchParentSize()
+                .padding(vertical = 8.dp)
+                .background(colors.secondaryContainer, MaterialTheme.shapes.small)
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.selectorAction("Fit selection", chip = true, onClick = fit),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    DoopIcons.ViewQuilt,
+                    null,
+                    Modifier.size(16.dp),
+                    tint = colors.onSecondaryContainer,
+                )
+                Text(
+                    label,
+                    Modifier.widthIn(max = 180.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.onSecondaryContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-            OutlinedTextField(name,{name=it},label={Text("Name")},modifier=Modifier.fillMaxWidth(),enabled=!original.locked,singleLine=true)
-            Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(width,{width=it},label={Text("Width")},modifier=Modifier.weight(1f),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),enabled=!original.locked,singleLine=true)
-                OutlinedTextField(height,{height=it},label={Text("Height")},modifier=Modifier.weight(1f),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),enabled=!original.locked,singleLine=true)
+            Box(
+                Modifier.selectorAction("Remove selection", chip = true, onClick = remove),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    DoopIcons.Close,
+                    "Ask about the whole canvas",
+                    Modifier.size(16.dp),
+                    tint = colors.onSecondaryContainer,
+                )
             }
-            OutlinedTextField(html,{html=it},label={Text("Frame HTML")},modifier=Modifier.fillMaxWidth().height(280.dp),textStyle=MaterialTheme.typography.bodySmall.copy(fontFamily=FontFamily.Monospace),enabled=!original.locked)
-            error?.let {Text(it,color=MaterialTheme.colorScheme.error)}
-            Button(onClick={busy=true;scope.launch {try {
-                val w=width.toFloatOrNull();val h=height.toFloatOrNull()
-                require(name.isNotBlank() && w!=null && h!=null && w.isFinite() && h.isFinite() && w in 1f..10000f && h in 1f..10000f) {"Enter a name and dimensions between 1 and 10,000."}
-                val patch=JSONObject()
-                if(name!=original.name) patch.put("name",name)
-                if(w!=original.width) patch.put("width",w)
-                if(h!=original.height) patch.put("height",h)
-                if(html!=original.html) patch.put("html",html)
-                if(patch.length()>0) model.patchFrame(original,patch)
-                onDismiss()
-            } catch(e:Exception) {error=e.message} finally {busy=false}}},enabled=model.canEdit && !original.locked && !busy,modifier=Modifier.fillMaxWidth()) {Text(if(busy) "Saving…" else "Save changes")}
-            if(!original.locked) TextButton(onClick={model.action {model.patchFrame(original,obj("locked" to true));onDismiss()}},enabled=model.canEdit) {Text("Lock frame")}
-            Spacer(Modifier.height(16.dp))
         }
     }
 }

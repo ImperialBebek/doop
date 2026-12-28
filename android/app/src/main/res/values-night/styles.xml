@@ -1,0 +1,4 @@
+<resources>
+    <bool name="doop_light_theme">false</bool>
+    <style name="Base.Theme.Doop" parent="android:style/Theme.Material.NoActionBar" />
+</resources>

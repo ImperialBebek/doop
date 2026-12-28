@@ -6,7 +6,7 @@
     <application android:label="Doop" android:icon="@drawable/app_mark" android:theme="@style/Theme.Doop"
         android:allowBackup="false" android:dataExtractionRules="@xml/data_extraction_rules" android:supportsRtl="true" android:usesCleartextTraffic="false">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
-            android:windowSoftInputMode="adjustResize">
+            android:theme="@style/Theme.Doop.Launch" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -18,6 +18,8 @@
                 <data android:scheme="doop" android:host="auth" />
             </intent-filter>
         </activity>
+        <activity-alias android:name="${applicationId}.FollowedCanvas"
+            android:exported="false" android:targetActivity=".MainActivity" />
         <service android:name=".AgentFollowService" android:exported="false" android:foregroundServiceType="dataSync" />
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.exports"
             android:exported="false" android:grantUriPermissions="true">

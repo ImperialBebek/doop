@@ -1,6 +1,6 @@
-// Runs in an isolated WKWebView world against an inert DOMParser document.
 // Frame scripts are never loaded or executed. ID remapping mirrors src/lib/layers.ts.
-globalThis.doopEditSelection = function (html, selector, action, markup) {
+// oxlint-disable-next-line no-undef -- Android 8 WebView lacks globalThis
+window.doopEditSelection = function (html, selector, action, markup) {
   const doc = new DOMParser().parseFromString(html, 'text/html')
   const matches = selector ? doc.querySelectorAll(selector) : [doc.body]
   if (matches.length > 1)
@@ -35,7 +35,7 @@ globalThis.doopEditSelection = function (html, selector, action, markup) {
       taken.add(next)
       node.id = next
     }
-    const rename = (id) => renamed.get(id) ?? id
+    const rename = (id) => (renamed.has(id) ? renamed.get(id) : id)
     const references = new Set([
       'for',
       'form',
@@ -71,7 +71,8 @@ globalThis.doopEditSelection = function (html, selector, action, markup) {
       const siblings = [...node.parentElement.children].filter((sibling) => sibling.tagName === node.tagName)
       path.unshift(`${node.localName}:nth-of-type(${siblings.indexOf(node) + 1})`)
     }
-    if (parsed.querySelector('body > ' + path.join(' > '))?.outerHTML !== copy.outerHTML) {
+    const inserted = parsed.querySelector('body > ' + path.join(' > '))
+    if (!inserted || inserted.outerHTML !== copy.outerHTML) {
       throw new Error('This element cannot be pasted here.')
     }
     return next

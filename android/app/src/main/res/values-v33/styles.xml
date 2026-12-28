@@ -1,0 +1,7 @@
+<resources>
+    <style name="Base.Theme.Doop.Launch" parent="Theme.SplashScreen">
+        <item name="android:windowLightNavigationBar">@bool/doop_light_theme</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowSplashScreenBehavior">icon_preferred</item>
+    </style>
+</resources>

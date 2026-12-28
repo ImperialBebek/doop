@@ -1,8 +1,11 @@
 package design.doop.android
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.*
 import android.view.*
+import android.view.animation.DecelerateInterpolator
+import androidx.core.animation.doOnEnd
 import kotlinx.coroutines.*
 import org.json.JSONObject
 import kotlin.math.*
@@ -18,9 +21,26 @@ class BlitzCanvasView(context:Context):View(context) {
     }
     private var requested:Viewport?=null
     private var cameraX=0f;private var cameraY=0f;private var zoom=1f
+    private var cameraMotion: ValueAnimator? = null
+    private var destinationZoom = 1f
     private val dp=resources.displayMetrics.density
+    private var followFit=true
+    private var fittedFrameId:String?=null
+    var controlsHeight=0
+        set(value) {
+            if(field==value) return
+            field=value
+            refit()
+        }
+    private fun refit() {
+        if (followFit && fitted && drag == null && cameraMotion == null)
+            fit(frames.find { it.id == fittedFrameId }, animate = false)
+    }
+    private val contentTop get()=min(44*dp,height*.25f)
+    private val contentHeight get()=max(32*dp,height-controlsHeight-contentTop-16*dp)
+    private val contentCenterY get() = contentTop + contentHeight / 2f
     private val labelFont=androidx.core.content.res.ResourcesCompat.getFont(context,R.font.inter)
-    private val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val paint=android.text.TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private var command=-1;private var page="";private var fitted=false
     private var lastState="";private var dark=false;private var drag:Frame?=null
     private var dragOrigin=PointF();private var dragPosition=PointF();private var down=PointF();private var last=PointF()
@@ -28,17 +48,21 @@ class BlitzCanvasView(context:Context):View(context) {
     private var moved=false;private var pinching=false;private var lastPresence=0L
     private var disposed=false
     private val zoomGesture=ScaleGestureDetector(context,object:ScaleGestureDetector.SimpleOnScaleGestureListener() {
-        override fun onScaleBegin(detector:ScaleGestureDetector):Boolean { pinching=true;drag=null;return true }
+        override fun onScaleBegin(detector:ScaleGestureDetector):Boolean { cameraMotion?.cancel();pinching=true;followFit=false;drag=null;return true }
         override fun onScale(detector:ScaleGestureDetector):Boolean {
             val wx=(detector.focusX-cameraX)/zoom;val wy=(detector.focusY-cameraY)/zoom
             zoom=(zoom*detector.scaleFactor).coerceIn(.0001f*dp,16f*dp)
             cameraX=detector.focusX-wx*zoom;cameraY=detector.focusY-wy*zoom;invalidate();return true
         }
     })
+    private fun selectIfDifferent(frame: Frame) {
+        val canvas = model ?: return
+        if (canvas.selectedId != frame.id) canvas.select(frame.id)
+    }
     private val taps=GestureDetector(context,object:GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e:MotionEvent)=true
         override fun onSingleTapConfirmed(e:MotionEvent):Boolean {
-            if(moved || pinching) return false
+            if(disposed || moved || pinching) return false
             val frame=frameAt(e.x,e.y)
             model?.select(frame?.id)
             if(frame!=null && e.y >= cameraY+frame.y*zoom) pick(frame,e.x,e.y)
@@ -47,22 +71,36 @@ class BlitzCanvasView(context:Context):View(context) {
         override fun onDoubleTap(e:MotionEvent):Boolean {
             val frame=frameAt(e.x,e.y)
             if(frame==null) fit(null) else {
-                model?.select(frame.id)
-                val fitScale=min((width-64*dp)/frame.width,(height-230*dp)/frame.height)
+                selectIfDifferent(frame)
+                val fitScale=fitZoom(frame.layoutWidth,frame.layoutHeight)
                 if(abs(zoom-fitScale)<fitScale*.12f) {
                     val wx=(e.x-cameraX)/zoom;val wy=(e.y-cameraY)/zoom
-                    zoom=(fitScale*2.5f).coerceAtMost(16*dp);cameraX=width/2f-wx*zoom;cameraY=(height-180*dp)/2-wy*zoom
+                    followFit = false
+                    moveCamera(wx, wy, true, e.x, e.y) { (fitScale * 2.5f).coerceAtMost(16 * dp) }
                 } else fit(frame)
             }
             invalidate();return true
         }
     })
-    init { isFocusable=true;contentDescription="Design canvas. Pinch to zoom, drag to pan, double tap to fit. Move frames by their titles." }
+    init { isFocusable = true }
     fun sync(value:CanvasModel,isDark:Boolean) {
         model=value;dark=isDark;frames=value.pageFrames.filterNot { it.hidden }
-        if(page!=value.activePage) { page=value.activePage;fitted=false }
-        if(command!=value.viewportCommand) { command=value.viewportCommand;post { fit(value.selected) } }
-        if(!fitted && frames.isNotEmpty() && width>0) { fit(null);fitted=true }
+        val gestures = "Design canvas. Pinch to zoom, drag to pan, double tap to fit."
+        contentDescription = if (value.hasEditAccess) "$gestures Move frames by their titles." else gestures
+        if (!value.canEdit && drag != null) {
+            drag = null
+            guideX = null
+            guideY = null
+        }
+        if (page != value.activePage || frames.isEmpty()) {
+            cameraMotion?.cancel()
+            page = value.activePage
+            fitted = false
+        }
+        if (command != value.viewportCommand || !fitted) {
+            command = value.viewportCommand
+            fit(value.selected, animate = fitted)
+        }
         val state=frames.joinToString { "${it.id}:${it.content}:${it.html.hashCode()}:${it.width}:${it.height}" }
         if(lastState!=state) {
             lastState=state
@@ -73,36 +111,108 @@ class BlitzCanvasView(context:Context):View(context) {
         }
         invalidate()
     }
-    fun fit(frame:Frame?) {
+    private fun fitZoom(w: Float, h: Float) =
+        canvasFitScale(w, h, max(100f, width - 72 * dp), contentHeight, dp)
+
+    fun fit(frame: Frame?, animate: Boolean = true) {
+        followFit=true;fittedFrameId=frame?.id
         val targets=if(frame!=null) listOf(frame) else frames
         if(targets.isEmpty() || width==0 || height==0) return
-        val left=targets.minOf { it.x };val top=targets.minOf { it.y };val right=targets.maxOf { it.x+it.width };val bottom=targets.maxOf { it.y+it.height }
-        val availableW=max(100f,width-72*dp);val availableH=max(100f,height-240*dp)
-        zoom=canvasFitScale(right-left,bottom-top,availableW,availableH,dp)
-        cameraX=width/2f-(left+right)/2*zoom;cameraY=40*dp+availableH/2-(top+bottom)/2*zoom
-        fitted=true;invalidate()
+        val left = targets.minOf { it.x }
+        val top = targets.minOf { it.y }
+        val right = targets.maxOf { it.x + it.layoutWidth }
+        val bottom = targets.maxOf { it.y + it.layoutHeight }
+        moveCamera((left + right) / 2f, (top + bottom) / 2f, animate) {
+            fitZoom(right - left, bottom - top)
+        }
+        fitted = true
     }
-    override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int) { if(!fitted) fit(null) }
+
+    private fun moveCamera(
+        worldX: Float,
+        worldY: Float,
+        animate: Boolean,
+        pivotX: Float = width / 2f,
+        pivotY: Float = contentCenterY,
+        targetZoom: () -> Float,
+    ) {
+        cameraMotion?.cancel()
+        val fromZoom = zoom
+        val fromX = (pivotX - cameraX) / fromZoom
+        val fromY = (pivotY - cameraY) / fromZoom
+        fun update(t: Float) {
+            destinationZoom = targetZoom()
+            val remaining = 1f - t
+            zoom = if (t == 1f) destinationZoom else fromZoom * (destinationZoom / fromZoom).pow(t)
+            cameraX = pivotX * remaining + width / 2f * t - (fromX * remaining + worldX * t) * zoom
+            cameraY = pivotY * remaining + contentCenterY * t - (fromY * remaining + worldY * t) * zoom
+            invalidate()
+        }
+        if (!animate || !isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled() ||
+            (fromZoom == targetZoom() &&
+                abs(cameraX + worldX * zoom - width / 2f) < .5f &&
+                abs(cameraY + worldY * zoom - contentCenterY) < .5f)) {
+            if (animate) lastPresence = 0L
+            update(1f)
+            return
+        }
+        val motion = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 250L
+            interpolator = DecelerateInterpolator(1.5f)
+            addUpdateListener { update(it.animatedFraction) }
+            doOnEnd {
+                cameraMotion = null
+                lastPresence = 0L
+                invalidate()
+            }
+        }
+        cameraMotion = motion
+        motion.start()
+    }
+    override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int) { if(!fitted) fit(model?.selected, animate = false) else refit() }
     private fun bounds(f:Frame):RectF {
         val x=if(drag?.id==f.id) dragPosition.x else f.x;val y=if(drag?.id==f.id) dragPosition.y else f.y
-        return RectF(cameraX+x*zoom,cameraY+y*zoom,cameraX+(x+f.width)*zoom,cameraY+(y+f.height)*zoom)
+        return RectF(cameraX+x*zoom,cameraY+y*zoom,cameraX+(x+f.layoutWidth)*zoom,cameraY+(y+f.layoutHeight)*zoom)
     }
     private fun frameAt(x:Float,y:Float)=frames.asReversed().firstOrNull { bounds(it).apply { top-=32*dp }.contains(x,y) }
+    private fun drawWebPlaceholder(canvas: Canvas, rect: RectF) {
+        paint.color = if (dark) Color.rgb(42, 43, 46) else Color.rgb(221, 223, 227)
+        canvas.drawRect(rect, paint)
+        val visible = RectF(rect)
+        if (!visible.intersect(0f, 0f, width.toFloat(), height.toFloat())) return
+        val label = "Preview on the web"
+        paint.typeface = labelFont
+        paint.textSize = 12 * dp
+        val labelWidth = paint.measureText(label)
+        val vertical = visible.width() < labelWidth + 16 * dp
+        val space = if (vertical) visible.height() else visible.width()
+        val thickness = if (vertical) visible.width() else visible.height()
+        if (space < labelWidth + 16 * dp || thickness < 16 * dp) return
+        paint.color = if (dark) Color.LTGRAY else Color.DKGRAY
+        canvas.save()
+        canvas.translate(visible.centerX(), visible.centerY())
+        if (vertical) canvas.rotate(-90f)
+        canvas.drawText(label, -labelWidth / 2, -(paint.ascent() + paint.descent()) / 2, paint)
+        canvas.restore()
+    }
     override fun onDraw(canvas:Canvas) {
         super.onDraw(canvas)
-        canvas.drawColor(if(dark) Color.rgb(20,20,20) else Color.rgb(245,245,245))
+        canvas.drawColor(if(dark) Color.rgb(12,13,15) else Color.rgb(240,241,243))
         val now=android.os.SystemClock.uptimeMillis()
         var animations=0
         for(f in frames) {
             val rect=bounds(f)
             if(rect.right<0 || rect.left>width || rect.bottom<0 || rect.top>height) continue
-            val e=entries.getOrPut(f.id) { Entry(f) };e.seen=now
-            paint.color=Color.WHITE;paint.style=Paint.Style.FILL;canvas.drawRect(rect,paint)
-            e.bitmap?.let {
+            val e=if(f.canPreview) entries.getOrPut(f.id) { Entry(f) } else null
+            e?.seen=now
+            paint.style=Paint.Style.FILL
+            if (e == null) drawWebPlaceholder(canvas, rect)
+            else { paint.color=Color.WHITE;canvas.drawRect(rect,paint) }
+            e?.bitmap?.let {
                 val dest=RectF(rect.left+e.region.left*zoom,rect.top+e.region.top*zoom,rect.left+e.region.right*zoom,rect.top+e.region.bottom*zoom)
                 canvas.drawBitmap(it,null,dest,paint)
             }
-            if(e.failed) {
+            if(e!=null && (e.failed || f.content==FrameContent.Failed)) {
                 paint.color=if(dark) Color.LTGRAY else Color.GRAY;paint.textSize=12*dp
                 if(rect.width()>110*dp) canvas.drawText("Preview unavailable",rect.left+12*dp,max(rect.top+24*dp,24*dp),paint)
             }
@@ -111,13 +221,23 @@ class BlitzCanvasView(context:Context):View(context) {
             paint.style=Paint.Style.STROKE;paint.strokeWidth=if(model?.selectedId==f.id) 2*dp else dp;canvas.drawRect(rect,paint);paint.style=Paint.Style.FILL
             paint.color=if(dark) Color.LTGRAY else Color.DKGRAY;paint.textSize=12*dp;paint.typeface=labelFont
             val label=(if(f.locked) "🔒 " else "")+f.name
-            canvas.drawText(label.take(paint.breakText(label,true,max(20f,rect.width()),null)),rect.left,rect.top-9*dp,paint)
+            val title=android.text.TextUtils.ellipsize(label,paint,rect.width(),android.text.TextUtils.TruncateAt.END)
+            canvas.drawText(title,0,title.length,rect.left,rect.top-9*dp,paint)
             worker?.let {
                 paint.color=color(it.optString("color"));paint.textSize=10*dp
                 val text=it.optString("name","Agent")+if(model?.streams?.containsKey(f.id)==true) " is designing…" else " is editing"
                 canvas.drawText(text,rect.left,rect.top-25*dp,paint)
             }
+            if(e==null) continue
             val region=RectF(max(0f,(-rect.left)/zoom-40),max(0f,(-rect.top)/zoom-40),min(f.width,(width-rect.left)/zoom+40),min(f.height,(height-rect.top)/zoom+40))
+            if (cameraMotion != null) {
+                if (followFit && f.hasPreview && (fittedFrameId == null || fittedFrameId == f.id) &&
+                    !e.rendering && !e.failed && !e.region.contains(region)) {
+                    region.set(0f, 0f, f.width, f.height)
+                    render(e, region, destinationZoom.coerceAtMost(8f), false)
+                }
+                continue
+            }
             val animate=e.animating && drag==null && !pinching && rect.width()>100*dp && animations++<2
             if(f.hasPreview && !e.rendering && !e.failed && region.width()>0 && region.height()>0 &&
                 (e.dirty || abs(e.scale-zoom.coerceAtMost(8f))>zoom*.15f || !e.region.contains(region) || (e.loading && now-e.lastPaint>180) || (animate && now-e.lastPaint>45))) render(e,region,zoom.coerceAtMost(8f),animate)
@@ -158,6 +278,7 @@ class BlitzCanvasView(context:Context):View(context) {
                     e.bitmap=rendered.first;e.region=RectF(region);e.scale=density;e.loading=rendered.second;e.animating=rendered.third;e.dirty=false;e.lastPaint=android.os.SystemClock.uptimeMillis()
                 }
             } catch(ex:CancellationException) { throw ex } catch(ex:Exception) {
+                if(disposed || entries[e.frame.id]!==e) return@launch
                 e.failed=true;e.dirty=false
                 model?.previewError="A frame preview couldn’t be drawn."
                 android.util.Log.w("DoopRenderer","Preview failed at ${region.width()} × ${region.height()}, scale $density",ex)
@@ -174,7 +295,8 @@ class BlitzCanvasView(context:Context):View(context) {
         val px=(x-rect.left)/zoom;val py=(y-rect.top)/zoom
         scope.launch {
             val info=withContext(BlitzNative.dispatcher) { if(e.ptr==0L) null else BlitzNative.pick(e.ptr,px,py,null)?.let { JSONObject(it.toString(Charsets.UTF_8)) } }
-            if(info!=null && model?.selectedId==frame.id && model?.selected?.html==frame.html) {
+            if(info!=null && entries[frame.id]===e && model?.selectedId==frame.id &&
+                model?.selected?.let { it.canPreview && it.html==frame.html }==true) {
                 model?.element=runCatching { ElementSelection.parse(frame,info) }.getOrNull();invalidate()
             }
         }
@@ -184,21 +306,32 @@ class BlitzCanvasView(context:Context):View(context) {
         // Queue destruction after any outstanding render, even after the View scope closes.
         CoroutineScope(BlitzNative.dispatcher).launch { if(entry.ptr!=0L) {BlitzNative.destroy(entry.ptr);entry.ptr=0};entry.bitmap=null }
     }
-    fun dispose() { disposed=true;entries.keys.toList().forEach(::release);scope.cancel() }
+    override fun onDetachedFromWindow() {
+        cameraMotion?.cancel()
+        super.onDetachedFromWindow()
+    }
+    fun dispose() { disposed=true;cameraMotion?.cancel();entries.keys.toList().forEach(::release);scope.cancel() }
     override fun performClick():Boolean { super.performClick();return true }
     override fun onTouchEvent(event:MotionEvent):Boolean {
         parent.requestDisallowInterceptTouchEvent(true)
+        if (cameraMotion != null && (event.actionMasked == MotionEvent.ACTION_DOWN ||
+                event.actionMasked == MotionEvent.ACTION_POINTER_DOWN)) {
+            followFit = false
+            cameraMotion?.cancel()
+        }
         zoomGesture.onTouchEvent(event);taps.onTouchEvent(event)
         when(event.actionMasked) {
             MotionEvent.ACTION_DOWN->{
                 down=PointF(event.x,event.y);last=PointF(event.x,event.y);moved=false;pinching=false
                 val frame=frameAt(event.x,event.y)
                 drag=frame?.takeIf { model?.canEdit==true && !it.locked && event.y<bounds(it).top }
-                drag?.let { dragOrigin=PointF(it.x,it.y);dragPosition=PointF(it.x,it.y);model?.select(it.id) }
+                drag?.let { dragOrigin=PointF(it.x,it.y);dragPosition=PointF(it.x,it.y);selectIfDifferent(it) }
             }
             MotionEvent.ACTION_MOVE->if(!zoomGesture.isInProgress && !pinching) {
                 if(hypot(event.x-down.x,event.y-down.y)>ViewConfiguration.get(context).scaledTouchSlop) moved=true
                 if(moved) {
+                    cameraMotion?.cancel()
+                    followFit=false
                     val f=drag
                     if(f!=null) {
                         val snap=snapFrame(f,dragOrigin.x+(event.x-down.x)/zoom,dragOrigin.y+(event.y-down.y)/zoom,frames,zoom/dp)

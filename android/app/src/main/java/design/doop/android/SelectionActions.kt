@@ -18,7 +18,7 @@ object SelectionActions {
     suspend fun edit(context:Context,frame:Frame,element:ElementSelection?,action:String,markup:String=""):String = withContext(Dispatchers.Main) {
         frame.requireDocument()
         require(element==null || element.html==frame.html) { "This selection changed. Select it again." }
-        withTimeout(10000) { suspendCancellableCoroutine { continuation ->
+        withTimeoutOrNull(10000) { suspendCancellableCoroutine<String> { continuation ->
             val web=WebView(context)
             web.settings.apply { javaScriptEnabled=true;blockNetworkLoads=true;allowFileAccess=false;allowContentAccess=false;domStorageEnabled=false }
             continuation.invokeOnCancellation { android.os.Handler(android.os.Looper.getMainLooper()).post { web.destroy() } }
@@ -38,12 +38,13 @@ object SelectionActions {
                 }
             }
             web.loadDataWithBaseURL("https://selection.invalid/","<meta http-equiv='Content-Security-Policy' content=\"default-src 'none'\"><body></body>","text/html","UTF-8",null)
-        } }
+        } } ?: error("The selection took too long to load. Try again.")
     }
     suspend fun copy(context:Context,frame:Frame,element:ElementSelection?) {
         frame.requireDocument()
         val markup=if(element==null) null else edit(context,frame,element,"copy")
-        val payload=obj("frame" to frame.json(),"markup" to markup).toString()
+        val payload = if (markup == null) obj("frame" to frame.json()).toString()
+                      else obj("markup" to markup).toString()
         // Android's clipboard travels through Binder. Leave room for both text
         // representations and metadata rather than overflowing its 1 MB buffer.
         require(payload.toByteArray().size + (markup ?: frame.html).toByteArray().size*2 < 500000) { "This design is too large for the Android clipboard. Export its HTML instead." }
@@ -54,8 +55,9 @@ object SelectionActions {
     suspend fun paste(context:Context,model:CanvasModel) {
         val raw=context.getSystemService(ClipboardManager::class.java).primaryClip?.description?.extras?.getString("doop.selection") ?: error("Copy a frame or element in Doop first.")
         require(raw.length<=16*1024*1024) { "This clipboard item is too large." }
-        val value=JSONObject(raw);val source=Frame.parse(value.getJSONObject("frame"));val markup=value.string("markup")
-        if(markup==null) model.addFrame(source) else {
+        val value = JSONObject(raw)
+        val markup = value.string("markup")
+        if (markup == null) model.addFrame(Frame.parse(value.getJSONObject("frame"))) else {
             val target=model.selected ?: error("Select a frame to paste this element into.")
             val html=edit(context,target,model.element,"paste",markup)
             model.patchFrame(target,obj("html" to html))
@@ -67,6 +69,7 @@ object SelectionActions {
     fun shareText(context:Context,text:String) { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,text),"Share")) }
     suspend fun export(context:Context,model:CanvasModel,frame:Frame,element:ElementSelection?,image:Boolean) {
         frame.requireDocument()
+        require(!image || frame.canPreview) { "Export a PNG of this large frame on the web." }
         if(element!=null) edit(context,frame,element,"copy") // reject an ambiguous/stale selector before exporting
         val directory=File(context.cacheDir,"exports").apply { mkdirs() }
         // Export files are short-lived, private cache files. Clean only this app's old exports.

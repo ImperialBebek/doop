@@ -1,8 +1,26 @@
 <resources>
-    <style name="Theme.Doop" parent="android:style/Theme.Material.Light.NoActionBar">
+    <bool name="doop_light_theme">true</bool>
+    <style name="Base.Theme.Doop" parent="android:style/Theme.Material.Light.NoActionBar" />
+
+    <style name="Theme.Doop" parent="Base.Theme.Doop">
         <item name="android:fontFamily">sans</item>
-        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowBackground">@color/doop_paper</item>
+        <item name="android:colorBackground">@color/doop_paper</item>
+        <item name="android:windowLightStatusBar">@bool/doop_light_theme</item>
         <item name="android:windowActionModeOverlay">true</item>
-        <item name="android:colorAccent">#D95639</item>
+        <item name="android:colorAccent">@color/doop_ink</item>
+    </style>
+
+    <style name="Base.Theme.Doop.Launch" parent="Theme.SplashScreen">
+        <item name="android:navigationBarColor">@android:color/black</item>
+    </style>
+
+    <item type="drawable" name="doop_splash">@drawable/doop_launch_mark</item>
+    <style name="Theme.Doop.Launch" parent="Base.Theme.Doop.Launch">
+        <item name="android:windowLightStatusBar">@bool/doop_light_theme</item>
+        <item name="windowSplashScreenBackground">@color/doop_paper</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/doop_splash</item>
+        <item name="windowSplashScreenAnimationDuration">940</item>
+        <item name="postSplashScreenTheme">@style/Theme.Doop</item>
     </style>
 </resources>

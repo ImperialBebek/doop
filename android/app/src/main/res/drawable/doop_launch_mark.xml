@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools" tools:ignore="VectorRaster"
+    android:width="288dp" android:height="288dp"
+    android:viewportWidth="480" android:viewportHeight="480">
+    <group android:name="mark" android:translateX="150" android:translateY="137">
+        <group android:name="disc" android:pivotX="78" android:pivotY="100">
+            <path android:fillColor="@color/doop_ink" android:pathData="M78,36 A64,64 0,0 1,78 164 Z" />
+        </group>
+        <group android:name="dot" android:pivotX="78" android:pivotY="100">
+            <path android:fillColor="@color/doop_ink" android:pathData="M31,146 A19,19 0,1 0,69 146 A19,19 0,1 0,31 146" />
+        </group>
+    </group>
+</vector>

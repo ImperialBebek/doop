@@ -29,12 +29,12 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
-    sourceSets["main"].jniLibs.srcDir("build/native/jniLibs")
+    sourceSets["main"].jniLibs.directories.add("build/native/jniLibs")
     packaging { jniLibs { useLegacyPackaging = false } }
     testOptions { unitTests.isReturnDefaultValues = true }
 }
 
-val buildRenderer by tasks.registering(Exec::class) {
+val buildRenderer = tasks.register<Exec>("buildRenderer") {
     workingDir(rootDir)
     commandLine("python3", "scripts/build-native.py")
     inputs.files(fileTree("../../ios/BlitzKit/rust/src"), file("../../ios/BlitzKit/rust/Cargo.toml"),
@@ -45,16 +45,17 @@ val buildRenderer by tasks.registering(Exec::class) {
 tasks.named("preBuild").configure { dependsOn(buildRenderer) }
 
 dependencies {
-    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
+    val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
+    implementation(composeBom)
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.ui:ui-tooling-preview")
     debugImplementation("androidx.compose.ui:ui-tooling")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.2")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.2")
     implementation("androidx.browser:browser:1.10.0")
     implementation("androidx.core:core-ktx:1.20.0")
+    implementation("androidx.core:core-splashscreen:1.2.0")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     testImplementation("junit:junit:4.13.2")
@@ -65,7 +66,7 @@ dependencies {
     androidTestImplementation("androidx.test:rules:1.7.0")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
     androidTestImplementation("com.squareup.okhttp3:mockwebserver:5.5.1")
-    androidTestImplementation(platform("androidx.compose:compose-bom:2026.12.00"))
+    androidTestImplementation(composeBom)
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

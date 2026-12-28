@@ -1,0 +1,35 @@
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:drawable="@drawable/doop_launch_mark">
+    <target android:name="mark">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="translateX" android:valueType="floatType"
+                android:valueFrom="162" android:valueTo="150" android:duration="720"
+                android:interpolator="@interpolator/doop_orbit" />
+        </aapt:attr>
+    </target>
+    <target android:name="disc">
+        <aapt:attr name="android:animation">
+            <set android:ordering="sequentially">
+                <objectAnimator android:propertyName="rotation" android:valueType="floatType"
+                    android:valueFrom="90" android:valueTo="-4" android:duration="680"
+                    android:interpolator="@interpolator/doop_orbit" />
+                <objectAnimator android:propertyName="rotation" android:valueType="floatType"
+                    android:valueFrom="-4" android:valueTo="0" android:duration="180"
+                    android:interpolator="@android:interpolator/linear_out_slow_in" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="dot">
+        <aapt:attr name="android:animation">
+            <set android:ordering="sequentially">
+                <objectAnimator android:propertyName="rotation" android:valueType="floatType"
+                    android:valueFrom="149" android:valueTo="-3" android:duration="760"
+                    android:interpolator="@interpolator/doop_orbit" />
+                <objectAnimator android:propertyName="rotation" android:valueType="floatType"
+                    android:valueFrom="-3" android:valueTo="0" android:duration="180"
+                    android:interpolator="@android:interpolator/linear_out_slow_in" />
+            </set>
+        </aapt:attr>
+    </target>
+</animated-vector>

@@ -13,8 +13,23 @@ import androidx.compose.ui.unit.dp
 object DoopIcons {
     private fun icon(name:String,vararg paths:String)=ImageVector.Builder(name,24.dp,24.dp,24f,24f).apply {
         paths.forEach { addPath(PathParser().parsePathString(it).toNodes(),stroke=SolidColor(Color.Black),
-            strokeLineWidth=1.5f,strokeLineCap=StrokeCap.Round,strokeLineJoin=StrokeJoin.Round) }
+            strokeLineWidth=1.7f,strokeLineCap=StrokeCap.Round,strokeLineJoin=StrokeJoin.Round) }
     }.build()
+    val Globe=icon("globe","M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0","M2 12h20M12 2q-8 10 0 20q8-10 0-20")
+    val Eye=icon("eye","M2 12Q12 -4 22 12Q12 28 2 12Z","M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0")
+    val EyeOff=icon("eye-off","M3 3l18 18M9 5q8-2 13 7l-3 4M5 7l-3 5q5 9 14 6M9 10q-1 5 5 5")
+    val Pencil=icon("pencil","M15 5l4 4M3 21l5-1L21 7q2-2-1-4t-4 0L4 16Z")
+    val Link=icon("link","M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2","M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2")
+    val Code=icon("code","M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16")
+    private const val lockBody="M5 11H19Q21 11 21 13V20Q21 22 19 22H5Q3 22 3 20V13Q3 11 5 11Z"
+    val Lock=icon("lock",lockBody,"M7 11V7a5 5 0 0 1 10 0v4")
+    val LockOpen=icon("lock-open",lockBody,"M7 11V7a5 5 0 0 1 9.9-1")
+    val Maximize=icon("maximize-2","M15 3h6v6m0-6-7 7M3 21l7-7M9 21H3v-6")
+    val Minimize=icon("minimize-2","M14 10l7-7m-1 7h-6V4M3 21l7-7M4 14h6v6")
+    val Picture=icon("image","M3 3h18v18H3zM3 18l6-6 3 3 4-5 5 6M8 8h.5")
+    val Exit=icon("log-out","M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5M10 12h11m-5-5 5 5-5 5")
+    val ListView=icon("list","M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5")
+    val Grid=icon("grid","M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z")
     val ArrowBack = icon("arrow-left","m12 19-7-7 7-7","M19 12H5")
     val Undo = icon("undo-2","M9 14 4 9l5-5","M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11")
     val Layers = icon("layers","M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z","M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12","M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17")
@@ -33,11 +48,13 @@ object DoopIcons {
     val ExpandMore = icon("chevron-down","m6 9 6 6 6-6")
     val ArrowUpward = icon("arrow-up","m5 12 7-7 7 7","M12 19V5")
     val Search = icon("search","m21 21-4.34-4.34","M3.0,11.0 A8.0,8.0 0 1 0 19.0,11.0 A8.0,8.0 0 1 0 3.0,11.0")
-    val Settings = icon("settings-2","M14 17H5","M19 7h-9","M14.0,17.0 A3.0,3.0 0 1 0 20.0,17.0 A3.0,3.0 0 1 0 14.0,17.0","M4.0,7.0 A3.0,3.0 0 1 0 10.0,7.0 A3.0,3.0 0 1 0 4.0,7.0")
+    val Settings = icon("settings","M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915","M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0")
     val AutoAwesome = icon("sparkles","M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z","M20 2v4","M22 4h-4","M2.0,20.0 A2.0,2.0 0 1 0 6.0,20.0 A2.0,2.0 0 1 0 2.0,20.0")
     val Refresh = icon("refresh-cw","M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8","M21 3v5h-5","M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16","M8 16H3v5")
     val Person = icon("user-round","M7.0,8.0 A5.0,5.0 0 1 0 17.0,8.0 A5.0,5.0 0 1 0 7.0,8.0","M20 21a8 8 0 0 0-16 0")
     val Check = icon("check","M20 6 9 17l-5-5")
+    val Flag = icon("flag","M5 21V4q4-3 8 0t7 0v10q-3 3-7 0t-8 0")
+    val Block = icon("block","M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0","M5 5l14 14")
     val Key = icon("key-round","M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z","M16.0,7.5 A0.5,0.5 0 1 0 17.0,7.5 A0.5,0.5 0 1 0 16.0,7.5")
     val Dashboard = icon("panels-top-left","M5.0,3.0 H19.0 Q21.0,3.0 21.0,5.0 V19.0 Q21.0,21.0 19.0,21.0 H5.0 Q3.0,21.0 3.0,19.0 V5.0 Q3.0,3.0 5.0,3.0 Z","M3 9h18","M9 21V9")
     val Send = icon("arrow-up","m5 12 7-7 7 7","M12 19V5")
