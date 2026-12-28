@@ -1,14 +1,17 @@
-import { rm, symlink } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { readFile, rm, symlink } from 'node:fs/promises'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { type Diagnostic, lint, scratchRepo } from './lintHarness.ts'
 
 /**
- * The layer-boundary rule (scripts/lint-import-boundaries.mjs), run the way `bun run lint` runs
+ * The layer-boundary rules (scripts/lint-import-boundaries.mjs), run the way `bun run lint` runs
  * it: this repo's .oxlintrc.json and oxlint, over probe files laid out like the repo in a scratch
  * directory (tests/lintHarness.ts says why). The probes import files that need not exist; the rule
  * only resolves paths.
  */
+
+const root = path.resolve(import.meta.dirname, '..')
 
 /** probe file -> its source -> how many imports the rule reports in it */
 const PROBES: [string, string, number][] = [
@@ -94,17 +97,71 @@ const PROBES: [string, string, number][] = [
   ['tests/actor.test.ts', "import { ActorWriteStore } from '../actors/actorWriteStore.ts'", 0],
 ]
 
-/** The rule's reports for the probes, oxlint run from `cwd`. */
+/** The same for the areas inside server/, with two entries of its own as the list of imports let through. */
+const AREA_PROBES: [string, string, number][] = [
+  /* an area imports itself and those below it */
+  [
+    'server/canvas/ok.ts',
+    "import { db } from '../db/index.ts'\nimport { env } from '../env.ts'\nimport { store } from './store.ts'\nimport { x } from '../../shared/types.ts'\nimport { z } from 'zod'",
+    0,
+  ],
+  ['server/canvas/up.ts', "import { run } from '../agents/resident.ts'", 1],
+  ['server/canvas/frames/deep.ts', "export * from '../../render/screenshot.ts'", 1],
+  ['server/canvas/dynamic.ts', "export const load = () => import('../agents/resident.ts')", 1],
+  /* a type is gone at run time; `import { type X }` still loads the file */
+  ['server/canvas/type.ts', "import type { Run } from '../agents/resident.ts'", 0],
+  ['server/canvas/inlineType.ts', "import { type Run } from '../agents/resident.ts'", 1],
+  /* routes, middleware and the start-up files stand above every area, and realtime/ is the highest area */
+  [
+    'server/agents/top.ts',
+    "import { a } from './routes/mcp.ts'\nimport { b } from '../http/middleware/session.ts'\nimport { c } from '../realtime/access.ts'\nimport { d } from '../wiring.ts'",
+    4,
+  ],
+  [
+    'server/lib/routes/frames.ts',
+    "import { run } from '../../agents/resident.ts'\nimport { c } from '../../realtime/access.ts'",
+    0,
+  ],
+  ['server/realtime/ok.ts', "import { run } from '../agents/resident.ts'", 0],
+  ['server/realtime/up.ts', "import { a } from '../agents/routes/mcp.ts'", 1],
+  /* the settings are read by everyone, so they import from no area above lib/ */
+  ['server/envOrigin.ts', "import { store } from './canvas/store.ts'", 1],
+  /* every other file has an area */
+  ['server/loose.ts', 'export const x = 1', 1],
+  ['server/misc/lost.ts', "import { run } from '../agents/resident.ts'", 1],
+  /* a folder is an area or it is not, whatever the folders inside it are called */
+  ['server/misc/routes/lost.ts', 'export const x = 1', 1],
+  ['server/misc/realtime/lost.ts', 'export const x = 1', 1],
+  ['server/routes/old.ts', 'export const x = 1', 1],
+  ['server/middleware/old.ts', 'export const x = 1', 1],
+  ['server/canvas/realtime/nested.ts', "import { run } from '../../agents/resident.ts'", 1],
+  ['server/canvas/middleware/nested.ts', "import { run } from '../../agents/resident.ts'", 1],
+  /* an import on the list passes, and an entry whose import is gone is asked back */
+  ['server/ops/listed.ts', "import { store } from '../canvas/store.ts'", 0],
+  ['server/ops/listedAndNew.ts', "import { store } from '../canvas/store.ts'\nimport { d } from '../db/index.ts'", 1],
+  ['server/ops/gone.ts', "import type { Store } from '../canvas/store.ts'", 1],
+]
+const LISTED = `POINTING_UP = {
+  'ops/listed': ['canvas/store'],
+  'ops/listedAndNew': ['canvas/store'],
+  'ops/gone': ['canvas/store'],
+}`
+
+/** A rule's reports for the probes, oxlint run from `cwd`. */
 const boundaries = (cwd: string) => lint(cwd).filter((d) => d.code === 'boundaries(layers)')
 
 let scratch = ''
 let diagnostics: Diagnostic[] = []
 let linkedDiagnostics: Diagnostic[] = []
+let areaDiagnostics: Diagnostic[] = []
 
 beforeAll(async () => {
-  scratch = await scratchRepo(PROBES)
+  const areas = await readFile(path.join(root, 'scripts/lint-server-areas.mjs'), 'utf8')
+  const withOwnList = areas.replace(/POINTING_UP = \{[^]*\n\}/, LISTED)
+  scratch = await scratchRepo([...PROBES, ...AREA_PROBES, ['scripts/lint-server-areas.mjs', withOwnList]])
   const dir = path.join(scratch, 'repo')
   diagnostics = boundaries(dir)
+  areaDiagnostics = lint(dir).filter((d) => d.code === 'boundaries(server-areas)')
   /* the same checkout opened through a link (a junction on Windows, which needs no rights) */
   const linked = path.join(scratch, 'linked')
   await symlink(dir, linked, 'junction')
@@ -142,5 +199,32 @@ describe('layer-boundary lint rule', () => {
     /* oxlint lints files in parallel, so the order of its reports varies from run to run */
     const reports = (all: Diagnostic[]) => all.map((d) => `${d.filename}: ${d.message}`).sort()
     expect(reports(linkedDiagnostics)).toEqual(reports(diagnostics))
+  })
+})
+
+describe('server areas lint rule', () => {
+  it.each(AREA_PROBES)('%s: %s', (file, _source, reports) => {
+    expect(areaDiagnostics.filter((d) => d.filename === file).map((d) => d.message)).toHaveLength(reports)
+  })
+
+  it('says what is wrong and what to do', () => {
+    const message = (file: string) => areaDiagnostics.find((d) => d.filename === file)?.message
+    expect(message('server/canvas/up.ts')).toBe(
+      "'../agents/resident.ts' points up, from canvas/ to agents/. In server/ an area imports only those before it in scripts/lint-server-areas.mjs. Take what this needs as an argument, connect the two in server/wiring.ts, or move the shared piece down.",
+    )
+    expect(message('server/loose.ts')).toContain('Put this file in the folder of its area')
+    expect(message('server/misc/lost.ts')).toContain('server/misc/ is not an area.')
+    expect(message('server/misc/routes/lost.ts')).toContain('server/misc/ is not an area.')
+    expect(message('server/routes/old.ts')).toContain('server/routes/ is not an area.')
+    expect(message('server/ops/listedAndNew.ts')).toContain("'../db/index.ts' points up, from ops/ to db/.")
+    expect(message('server/ops/gone.ts')).toContain('This file no longer imports canvas/store')
+  })
+
+  it('lets through only imports between files that are there', async () => {
+    const areas = (await import(path.join(root, 'scripts/lint-server-areas.mjs'))) as {
+      POINTING_UP: Record<string, string[]>
+    }
+    const names = Object.entries(areas.POINTING_UP).flatMap(([file, imported]) => [file, ...imported])
+    expect(names.filter((name) => !existsSync(path.join(root, 'server', `${name}.ts`)))).toEqual([])
   })
 })

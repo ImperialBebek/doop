@@ -42,6 +42,9 @@ or a lint test. The rules code has to follow are in [CODESTYLE.md](CODESTYLE.md#
   ([TESTING.md](TESTING.md)), to what is safe there: no `vi.mock`, `vi.doMock`, `vi.hoisted`, `vi.resetModules`,
   `vi.stubGlobal`, `vi.stubEnv` or `vi.useFakeTimers`, and no `@vitest-environment` (found anywhere in the file's
   text, with vitest's own pattern). Its message says the fix: drop `.fast` from the file name.
+- `boundaries/server-areas` reads the areas of `server/`, their order and the imports it lets through from
+  `scripts/lint-server-areas.mjs`. A new area gets its place in `AREAS` there. An entry of `POINTING_UP` whose import
+  is gone is reported on its file. A file a worker is started from (`new URL('…', import.meta.url)`) is not an import.
 - `doop/isolated-functions` is eslint-plugin-unicorn's rule of that name, written out as an oxlint JS plugin with its
   messages kept: the package itself needs ESLint beside it.
 

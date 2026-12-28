@@ -218,6 +218,7 @@
       "jsPlugins": ["./scripts/lint-import-boundaries.mjs"],
       "rules": {
         "boundaries/layers": "error",
+        "boundaries/server-areas": "error",
         "import/no-cycle": "error"
       }
     },

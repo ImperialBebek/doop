@@ -100,6 +100,9 @@ Everything else is in a folder of its area:
 | `ops/`          | Error reports, analytics, mail, secrets at rest, watchdogs, health checks                         |
 | `lib/`          | Small helpers with no area of their own                                                           |
 
+The areas stand in an order, and lint lets one import only those below it
+([Layer boundaries](../../.context/CODESTYLE.md#layer-boundaries)).
+
 - Add HTTP handlers in the `routes/` folder of their area and register them in [app.ts](../../server/app.ts).
   Registration order matters. Webhooks that need raw bytes run before the JSON parser. Signed-in API routes
   follow the [session check](../../server/http/middleware/session.ts). Canvas routes also use
