@@ -3,15 +3,15 @@ import { activityOf } from './support/persistStandIn.ts'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { describe, expect, it, vi } from 'vitest'
-import { buildMcpServer } from '../server/mcp.ts'
-import { FRAME_PREVIEW_URI } from '../server/chatgptApp.ts'
-import { IMAGE_PROVIDER_NOTE } from '../server/imageGen.ts'
-import { RESIDENT_TOOLS } from '../server/resident.ts'
+import { buildMcpServer } from '../server/agents/mcp.ts'
+import { FRAME_PREVIEW_URI } from '../server/agents/chatgptApp.ts'
+import { IMAGE_PROVIDER_NOTE } from '../server/agents/imageGen.ts'
+import { RESIDENT_TOOLS } from '../server/agents/resident.ts'
 import { MAX_DECISION_CHARS } from '../shared/designDecisions.ts'
 import packageJson from '../package.json' with { type: 'json' }
 
 /* access reads from the server's memory: there is no database here */
-vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
+vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts'))
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 interface ToolInputSchema {
@@ -123,7 +123,7 @@ describe('MCP generate_image tool contract', () => {
     const canvas = { id: 'no-image-provider', ownerId: 'test-owner-id', name: 'Test', frames: [] }
     const { client, close } = await pagesClient(canvas, 'ChatGPT')
     onTestFinished(close)
-    const accounts = vi.spyOn(await import('../server/modelAccounts.ts'), 'getAccounts').mockResolvedValue([])
+    const accounts = vi.spyOn(await import('../server/models/modelAccounts.ts'), 'getAccounts').mockResolvedValue([])
     onTestFinished(() => accounts.mockRestore())
     onTestFinished(unstubAllEnvs)
     for (const key of ['OPENAI_API_KEY', 'GEMINI_API_KEY', 'ARK_API_KEY']) stubEnv(key, undefined)
@@ -176,7 +176,7 @@ describe('save_decision length limit', () => {
 })
 
 it('requires the original page list and rejects stale agent replacements', async () => {
-  const { store } = await import('../server/store.ts')
+  const { store } = await import('../server/canvas/store.ts')
   const canvas = {
     id: 'mcp-page-conflict',
     ownerId: 'test-owner-id',
@@ -221,7 +221,7 @@ async function pagesClient(
   canvas: { id: string; ownerId: string; name: string; pages?: unknown; frames: unknown[] },
   clientName?: string,
 ) {
-  const { store } = await import('../server/store.ts')
+  const { store } = await import('../server/canvas/store.ts')
   store.canvases.set(canvas.id, { createdAt: 0, updatedAt: 0, ...canvas } as never)
   const server = buildMcpServer('Test Owner', 'test-owner-id', clientName)
   const client = new Client({ name: 'pages-test', version: '1.0.0' })
@@ -243,8 +243,8 @@ async function pagesClient(
 it('returns a retryable tool error when the target canvas is changing too quickly to load', async ({
   onTestFinished,
 }) => {
-  const { store } = await import('../server/store.ts')
-  const { CanvasLoadConflict } = await import('../server/canvasLifecycle.ts')
+  const { store } = await import('../server/canvas/store.ts')
+  const { CanvasLoadConflict } = await import('../server/canvas/canvasLifecycle.ts')
   const canvas = { id: 'mcp-conflict', ownerId: 'test-owner-id', name: 'Pages', frames: [] }
   const { client, close } = await pagesClient(canvas)
   onTestFinished(close)
@@ -282,8 +282,8 @@ it('create_canvas_page adds a named page with a fresh id and keeps the rest', as
 })
 
 it('update_canvas renames the canvas, tells the room and logs it once', async () => {
-  const actions = await import('../server/actions.ts')
-  const { store } = await import('../server/store.ts')
+  const actions = await import('../server/canvas/actions.ts')
+  const { store } = await import('../server/canvas/store.ts')
   const { MAX_CANVAS_NAME } = await import('../shared/pages.ts')
   const broadcast = vi.fn()
   actions.wire(broadcast, () => {})
@@ -314,7 +314,7 @@ it('update_canvas renames the canvas, tells the room and logs it once', async ()
 
 it('update_canvas refuses a canvas the agent can only view', async () => {
   const canvas = { id: 'mcp-rename-view', ownerId: 'someone-else', name: 'Theirs', linkAccess: 'view', frames: [] }
-  const { store } = await import('../server/store.ts')
+  const { store } = await import('../server/canvas/store.ts')
   const { client, close } = await pagesClient(canvas)
   try {
     const result = await client.callTool({
@@ -329,7 +329,7 @@ it('update_canvas refuses a canvas the agent can only view', async () => {
 })
 
 it('create_canvas_page refuses a page beyond the canvas limit', async () => {
-  const { MAX_PAGES } = await import('../server/store.ts')
+  const { MAX_PAGES } = await import('../server/canvas/store.ts')
   const { client, close } = await pagesClient({
     id: 'mcp-page-full',
     ownerId: 'test-owner-id',
@@ -430,7 +430,7 @@ it.each([
 
 /* What ChatGPT's app review checks on every tool (developers.openai.com/apps-sdk):
    the three safety hints set explicitly, a title, and — for the tools that
-   render a preview card — the component wiring (server/chatgptApp.ts). */
+   render a preview card — the component wiring (server/agents/chatgptApp.ts). */
 describe('MCP ChatGPT app contract', () => {
   async function connected(clientName?: string) {
     const server = buildMcpServer('Test Owner', 'test-owner-id', clientName)
@@ -641,7 +641,7 @@ it('update_frame normalizes and clears rotation while retaining page validation'
     ],
     frames: [],
   })
-  const { store } = await import('../server/store.ts')
+  const { store } = await import('../server/canvas/store.ts')
   const frame = store.createFrame(canvasId, { name: 'Turn', pageId: 'first', width: 100, height: 50 }, 'Agent')!
   const update = (patch: Record<string, unknown>) =>
     client.callTool({

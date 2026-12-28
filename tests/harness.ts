@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { expect, inject } from 'vitest'
 import WebSocket from 'ws'
-import { withDefaultHeaders } from '../server/defaultHeaders.ts'
+import { withDefaultHeaders } from '../server/lib/defaultHeaders.ts'
 import { optionalEnv } from '../server/optionalEnv.ts'
 
 /**
@@ -201,10 +201,10 @@ export async function boot(
              would file every test run's tool calls and reactions as real ones */
         GLASSRAY_API_KEY: '',
         GLASSRAY_ENDPOINT: '',
-        /* a store write outside any write boundary is an error here (server/journal.ts),
+        /* a store write outside any write boundary is an error here (server/db/writes/journal.ts),
              so a path that escapes the all-or-nothing guarantee fails the test that takes it */
         DOOP_WRITE_BOUNDARY: 'throw',
-        /* and so is writing out a canvas of frames in one turn (server/writeOutGuard.ts) */
+        /* and so is writing out a canvas of frames in one turn (server/canvas/frames/writeOutGuard.ts) */
         DOOP_WRITE_OUT_GUARD: 'throw',
         /* POST /test/settle-writes, behind Server.settleWrites */
         DOOP_TEST_HOOKS: 'true',

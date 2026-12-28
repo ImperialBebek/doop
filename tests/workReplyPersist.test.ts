@@ -16,7 +16,7 @@ vi.mock('../server/db/index.ts', async () => {
 })
 
 const persist = await import('../server/db/persist.ts')
-const { storeRow, transaction } = await import('../server/journal.ts')
+const { storeRow, transaction } = await import('../server/db/writes/journal.ts')
 
 const CANVAS = 'canvas-1'
 

@@ -4,7 +4,7 @@ import { buildKit, cleanRules, cssEscape, darkSelector, kitTokens, tokenType } f
 import { groupComponents, parseStoryIndex, storybookBase, storyUrl } from '../shared/storybookIndex.ts'
 import { propName, type ComponentCapture } from '../shared/storybookAcquire.ts'
 import type { StoryCapture } from '../shared/storybookCapture.ts'
-import { extractComponentCss, unmatchedSelectors, unreadCss } from '../server/componentCss.ts'
+import { extractComponentCss, unmatchedSelectors, unreadCss } from '../server/canvas/components/componentCss.ts'
 import { parse } from 'parse5'
 import type { DefaultTreeAdapterTypes as Tree } from 'parse5'
 

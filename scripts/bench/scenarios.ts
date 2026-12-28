@@ -421,7 +421,7 @@ async function componentScenarios(server: Server, env: Record<string, string>, s
   )
 
   /* An agent changes Icon's markup, and every frame in memory that uses it is
-     rendered again in the background (server/propagation.ts, `propagateIntoFrame`), one frame a
+     rendered again in the background (server/canvas/frames/propagation.ts, `propagateIntoFrame`), one frame a
      tick, after the reply. The round ends when that queue is empty, read by the server's own probe:
      the one signal that covers every frame, whether its turn rendered it, found nothing to change
      or was skipped over its work budget. The room's frame:updated messages miss the last two */

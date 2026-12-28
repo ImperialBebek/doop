@@ -5,15 +5,15 @@ import type { Canvas, Frame } from '../shared/types'
 
 const mocks = vi.hoisted(() => ({ renderFrame: vi.fn() }))
 /* access reads from the server's memory: there is no database here */
-vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
-vi.mock('../server/screenshot.ts', () => ({ renderFrame: mocks.renderFrame }))
+vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts'))
+vi.mock('../server/render/screenshot.ts', () => ({ renderFrame: mocks.renderFrame }))
 /* the canvas has no tasks to read */
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
-import { buildMcpServer } from '../server/mcp.ts'
-import { previewOf } from '../server/chatgptApp.ts'
-import { cachedCapture, getImage } from '../server/previews.ts'
-import { store } from '../server/store.ts'
+import { buildMcpServer } from '../server/agents/mcp.ts'
+import { previewOf } from '../server/agents/chatgptApp.ts'
+import { cachedCapture, getImage } from '../server/render/previews.ts'
+import { store } from '../server/canvas/store.ts'
 
 const ownerId = 'test-owner-id'
 const canvasId = 'shot-canvas'

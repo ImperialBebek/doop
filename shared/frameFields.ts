@@ -5,7 +5,7 @@ import type { Frame, FrameApproval } from './types.ts'
 
 /**
  * The rules for a frame's fields that every host keeping frames applies the same way: the
- * server's store (server/store.ts) and the commands a canvas actor runs
+ * server's store (server/canvas/store.ts) and the commands a canvas actor runs
  * (shared/frameCommands.ts). Pure.
  */
 
@@ -59,7 +59,7 @@ export function nextVersion(now: number, before: number): number {
  *  still moves, so a save made against the frame as it was is a conflict and cannot drop
  *  the annotation, but it stays a millisecond from the last design edit, and `updatedBy`
  *  stays that edit's author: `updatedAt` and `updatedBy` keep saying who last changed the
- *  design and when, which is how agents tell a frame mid-edit (server/guide.ts, Multiplayer
+ *  design and when, which is how agents tell a frame mid-edit (server/agents/guide.ts, Multiplayer
  *  etiquette). Nobody edited a frame by commenting on it. */
 export function annotationVersion(before: number): number {
   return nextVersion(before, before)
@@ -104,11 +104,11 @@ export type FrameRowSource = Pick<
 
 /** A frame's fields as a row stores them: the inverse of `normalizeFrameFields`, and the one
  *  mapping every frames table is written with (Postgres, server/db/persist.ts and
- *  server/canvasMoves.ts; a canvas actor's SQLite, actors/actor.ts and actors/actor-db/rows.ts),
+ *  server/canvas/canvasMoves.ts; a canvas actor's SQLite, actors/actor.ts and actors/actor-db/rows.ts),
  *  so a frame is stored the same whichever path wrote it. An unset field is null: a flag
  *  is `true` or null (`hidden: false` stores null, as shown), a turn of 0 is null, and the
  *  sign-off is whatever the frame carries (a copied canvas or page has already dropped its
- *  own in server/store.ts). Rows written before this rule may hold `false` or a turn of 0;
+ *  own in server/canvas/store.ts). Rows written before this rule may hold `false` or a turn of 0;
  *  `normalizeFrameFields` reads both as unset. The HTML is left to the caller: a store may
  *  write it at rest, leave it to the actor, or leave it out. */
 export function frameRowFields(frame: FrameRowSource) {

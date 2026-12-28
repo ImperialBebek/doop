@@ -6,19 +6,19 @@ import { reloadEnv } from '../server/env.ts'
 // search_logos' favicon fallback downloads through fetchRemote and stores an asset; keep both offline.
 const fetchRemote = vi.hoisted(() => vi.fn(async () => Promise.reject(new Error('fetch failed: HTTP 404'))))
 const createAsset = vi.hoisted(() => vi.fn())
-vi.mock('../server/assets.ts', async (original) => ({
-  ...(await original<typeof import('../server/assets.ts')>()),
+vi.mock('../server/assets/assets.ts', async (original) => ({
+  ...(await original<typeof import('../server/assets/assets.ts')>()),
   fetchRemote,
   createAsset,
 }))
-import { buildMcpServer } from '../server/mcp.ts'
+import { buildMcpServer } from '../server/agents/mcp.ts'
 import {
   clearInspirationCache,
   INSPIRATION_UNAVAILABLE_NOTE,
   describeInspiration,
   inspirationSearchEnabled,
   searchInspiration,
-} from '../server/inspiration.ts'
+} from '../server/agents/inspiration.ts'
 
 /**
  * search_inspiration reads One Page Love's API: /v1/search turns the agent's

@@ -112,7 +112,7 @@ describe('the routes the browser calls', () => {
   })
 })
 
-/* a router's failure is reported under its mount and its route (server/errorReports.ts), so the
+/* a router's failure is reported under its mount and its route (server/ops/errorReports.ts), so the
    mount's words must be the list's too */
 describe('the paths the server mounts routers at', () => {
   const MOUNT = /\.use\(\s*'(\/[^']*)'/g

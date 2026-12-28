@@ -14,7 +14,7 @@
  * A Chat Completions provider can also draw: it lists which entries of
  * Doop's image-model catalogue (IMAGE_MODELS) it serves, each under the id
  * the endpoint knows it by, and generate_image calls its OpenAI Images API
- * (`POST {base}/images/generations`) for them (server/imageGen.ts). One that
+ * (`POST {base}/images/generations`) for them (server/agents/imageGen.ts). One that
  * lists image models may list no chat models at all: it is then an image
  * provider only and never runs the agent (`drawsOnly`).
  *
@@ -119,7 +119,7 @@ const fail = (error: string): { ok: false; error: string } => ({ ok: false, erro
 
 /** The base URL as it will be stored: http(s), no credentials, query or
  *  fragment, no trailing slash. Whether its host may be reached is the
- *  server's call (server/customProviderFetch.ts). */
+ *  server's call (server/models/customProviderFetch.ts). */
 export function normalizeBaseUrl(raw: string): Parsed<string> {
   const text = raw.trim()
   if (!text) return fail('Enter the base URL of the API')

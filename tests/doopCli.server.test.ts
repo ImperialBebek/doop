@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { findBrowserPath } from '../server/screenshot.ts'
+import { findBrowserPath } from '../server/render/screenshot.ts'
 import { comparableMarkup } from '../shared/attrAngles.ts'
 import { Client, sharedServer, type Server } from './harness.ts'
 

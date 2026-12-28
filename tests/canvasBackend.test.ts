@@ -4,7 +4,7 @@ import type { ActorSeed, SeedResult } from '../actors/actor.ts'
 import { blankComponent } from '../shared/framePipeline.ts'
 import type { Canvas } from '../shared/types.ts'
 
-/* Which backend keeps a canvas's design (server/canvasBackend.ts), where the canvas and the server's
+/* Which backend keeps a canvas's design (server/canvas/canvasBackend.ts), where the canvas and the server's
    list of actor canvases do not say the same: while a canvas is being made, copied, or deleted without
    ever having been read. Real rows, and an actor that is played. */
 vi.mock('../server/db/index.ts', async () => {
@@ -19,19 +19,19 @@ const actor = vi.hoisted(() => ({
   /* never answered: nothing here follows an actor */
   accessVersion: () => new Promise<number>(() => {}),
 }))
-vi.mock('../server/actorClient.ts', () => ({ actors: { CanvasActor: { get: () => actor } } }))
+vi.mock('../server/canvas/actor/actorClient.ts', () => ({ actors: { CanvasActor: { get: () => actor } } }))
 
 vi.stubEnv('DURABLE_ACTORS_CONTROL_PLANE_URL', 'http://actors.test')
 const { db } = await import('../server/db/index.ts')
 const t = await import('../server/db/schema.ts')
 const persist = await import('../server/db/persist.ts')
-const { featureFlags } = await import('../server/featureFlags.ts')
-const { store } = await import('../server/store.ts')
-const { runCanvasWrite } = await import('../server/canvasWrites.ts')
-const { storeRow, transaction } = await import('../server/journal.ts')
-const { backendNamed, backendOf } = await import('../server/canvasBackend.ts')
-const { actorBackend } = await import('../server/actorBackend.ts')
-const { postgresBackend } = await import('../server/postgresBackend.ts')
+const { featureFlags } = await import('../server/accounts/featureFlags.ts')
+const { store } = await import('../server/canvas/store.ts')
+const { runCanvasWrite } = await import('../server/canvas/canvasWrites.ts')
+const { storeRow, transaction } = await import('../server/db/writes/journal.ts')
+const { backendNamed, backendOf } = await import('../server/canvas/canvasBackend.ts')
+const { actorBackend } = await import('../server/canvas/actor/actorBackend.ts')
+const { postgresBackend } = await import('../server/canvas/postgresBackend.ts')
 
 /* with an actor runtime configured, every canvas made here goes on an actor */
 vi.spyOn(featureFlags, 'has').mockReturnValue(true)

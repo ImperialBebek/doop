@@ -5,7 +5,7 @@ import { t } from './i18n'
 /** A link that opens the canvas with this comment's thread expanded: on its
  *  frame for a frame or element comment, on its page for a canvas comment.
  *  Always the ROOT's id, since only roots have pins. The same shape as the
- *  comment email's link (server/links.ts). */
+ *  comment email's link (server/lib/links.ts). */
 export function commentLink(
   comment: Pick<ElementComment, 'id' | 'parentId' | 'canvasId' | 'frameId' | 'pageId'>,
   origin = location.origin,

@@ -12,11 +12,11 @@ import {
   vi,
   type MockInstance,
 } from 'vitest'
-import type { WriteFrameCommand } from '../server/canvasWrites.ts'
-import { NotSaved } from '../server/notSaved.ts'
-import type { FrameRunner } from '../server/propagation.ts'
-import { RetryLaterError } from '../server/retryLater.ts'
-import { WriteRefusedError } from '../server/writeRefusal.ts'
+import type { WriteFrameCommand } from '../server/canvas/canvasWrites.ts'
+import { NotSaved } from '../server/db/writes/notSaved.ts'
+import type { FrameRunner } from '../server/canvas/frames/propagation.ts'
+import { RetryLaterError } from '../server/lib/retryLater.ts'
+import { WriteRefusedError } from '../server/lib/writeRefusal.ts'
 import type { Actor, Frame, ServerMessage } from '../shared/types'
 import { DOOP_ATTR } from '../shared/doopAttrs.ts'
 
@@ -24,11 +24,11 @@ const APPROVED = DEFAULT_FRAME_STATUSES.find((s) => s.category === 'approved')!
 
 /* persistence is not under test: what the entry does with an operation is */
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
-vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
+vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 vi.mock('../shared/partialHtml.ts', { spy: true })
 
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { store } = await import('../server/canvas/store.ts')
 const {
   CanvasMismatchError,
   FRAME_CHANGED,
@@ -37,24 +37,24 @@ const {
   settleIdleStreams,
   settleRetriesPending,
   wireCanvasWrites,
-} = await import('../server/canvasWrites.ts')
+} = await import('../server/canvas/canvasWrites.ts')
 const { newInlineData } = await import('../shared/inlineData.ts')
 const { healPartialHtml } = await import('../shared/partialHtml.ts')
-const { blankComponent, prepareFrameHtml } = await import('../server/components.ts')
-const { frameMapOf, keepFrameMap } = await import('../server/frameMaps.ts')
+const { blankComponent, prepareFrameHtml } = await import('../server/canvas/components/components.ts')
+const { frameMapOf, keepFrameMap } = await import('../server/canvas/frames/frameMaps.ts')
 const { restingMap } = await import('../shared/frameLift.ts')
 const { restingHtml } = await import('../shared/frameRest.ts')
 const { ComponentError, compactFrameHtml, createComponentFromHtml, instancesIn, updateComponent } =
-  await import('../server/componentActions.ts')
-const { openTransaction, transaction } = await import('../server/journal.ts')
-const { setActorCanvas } = await import('../server/actorCanvasRegistry.ts')
-const { runOperation, usage, WorkBudgetError } = await import('../server/workBudget.ts')
-const { withArgsCanvases } = await import('../server/toolLoads.ts')
-const propagation = await import('../server/propagation.ts')
-const { execTool, newRunState } = await import('../server/resident.ts')
+  await import('../server/canvas/components/componentActions.ts')
+const { openTransaction, transaction } = await import('../server/db/writes/journal.ts')
+const { setActorCanvas } = await import('../server/canvas/actor/actorCanvasRegistry.ts')
+const { runOperation, usage, WorkBudgetError } = await import('../server/canvas/workBudget.ts')
+const { withArgsCanvases } = await import('../server/agents/toolLoads.ts')
+const propagation = await import('../server/canvas/frames/propagation.ts')
+const { execTool, newRunState } = await import('../server/agents/resident.ts')
 const { DEFAULT_ROLE_ID, roleName } = await import('../shared/agents.ts')
 
-/* The canvas write entry (server/canvasWrites.ts) and its local host: the server's own
+/* The canvas write entry (server/canvas/canvasWrites.ts) and its local host: the server's own
    actions. Its contract: always a promise, a failure only ever its rejection, and every
    kind of operation that awaits it undone by that rejection as by a thrown error. */
 
@@ -106,7 +106,7 @@ describe('browser saves', () => {
     const upload = new Promise<void>((resolve) => {
       finish = resolve
     })
-    const put = vi.spyOn(await import('../server/assets.ts'), 'storeInlineAssets').mockReturnValueOnce(upload)
+    const put = vi.spyOn(await import('../server/assets/assets.ts'), 'storeInlineAssets').mockReturnValueOnce(upload)
     const first = save(frame, { html })
     const last = save(frame, { html: doc('last') })
     expect(put).toHaveBeenCalledOnce()
@@ -122,7 +122,7 @@ describe('browser saves', () => {
   })
 
   it('protects the commit round trip from legacy writes and rechecks delayed documents', async () => {
-    const { holdPropertyCommit, PropertyCommitPending } = await import('../server/propertyCommit.ts')
+    const { holdPropertyCommit, PropertyCommitPending } = await import('../server/canvas/frames/propertyCommit.ts')
     const frame = screen()
     const release = holdPropertyCommit(canvasId)
     const stale = save(frame, { html: doc('stale') })
@@ -252,7 +252,7 @@ describe('a browser save of a large frame of components', () => {
 
   afterEach(() => vi.restoreAllMocks())
 
-  /** A frame with its map, as a page read leaves one (server/store.ts `takeStoredHtml`). */
+  /** A frame with its map, as a page read leaves one (server/canvas/store.ts `takeStoredHtml`). */
   function screen(body = uses) {
     createComponentFromHtml(canvasId, { name: 'Tag', html: '<b class="tag" data-doop-prop="label">New</b>' }, agent)
     const frame = actions.createFrame(canvasId, { name: 'Screen', html: doc(`<p>before</p>${body}`) }, user)!
@@ -555,7 +555,7 @@ describe('whole documents from agents and imports', () => {
   })
 
   it('answers with the frame as it was saved, though the next save lands before the notes are there', async () => {
-    const { saveDocument } = await import('../server/agentDocuments.ts')
+    const { saveDocument } = await import('../server/agents/agentDocuments.ts')
     const frame = screen()
     const saved = await saveDocument(frame, { html: large('mine'), actor: agent, surface: 'mcp' })
     /* what the caller reads before the notes is its own save */
@@ -567,7 +567,7 @@ describe('whole documents from agents and imports', () => {
   })
 
   it('is answered before the write waiting behind it changes the frame', async () => {
-    const { saveDocument } = await import('../server/agentDocuments.ts')
+    const { saveDocument } = await import('../server/agents/agentDocuments.ts')
     const frame = screen()
     const versions: number[] = []
     const read = () => void versions.push(frame.updatedAt)
@@ -587,7 +587,7 @@ describe('whole documents from agents and imports', () => {
   it('keeps the save when what to say of it cannot be told', async () => {
     const frame = screen()
     const said = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const { saveDocument } = await import('../server/agentDocuments.ts')
+    const { saveDocument } = await import('../server/agents/agentDocuments.ts')
     let jobs = 0
     meanwhile(() => {
       if (++jobs === 2) throw new Error('worker stopped')
@@ -987,7 +987,7 @@ describe('a rejected canvas write inside each kind of operation', () => {
   it('an MCP tool call is undone and tells nobody', async () => {
     const fails = refuseNextWrite()
     let created: string | undefined
-    /* the wrapper every MCP tool runs in (server/toolLoads.ts), with what a tool does */
+    /* the wrapper every MCP tool runs in (server/agents/toolLoads.ts), with what a tool does */
     await expect(
       withArgsCanvases(
         {},
@@ -1755,7 +1755,7 @@ describe('design tokens through the canvas write entry', () => {
 
   it('a rejected token command inside a request is undone, and tells nobody', async () => {
     const fails = refuseNextTokens()
-    /* what the HTTP middleware and undoRequest do with a request (server/middleware/errors.ts) */
+    /* what the HTTP middleware and undoRequest do with a request (server/http/middleware/errors.ts) */
     const request = openTransaction()
     await expect(
       request.run(async () => {

@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Client, startServer, type Server } from './harness.ts'
 import { Client as McpClient } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
-import { buildMcpServer } from '../server/mcp.ts'
+import { buildMcpServer } from '../server/agents/mcp.ts'
 
 const TOKEN = 'lin_api_' + 'a'.repeat(40)
 let server: Server

@@ -11,7 +11,7 @@ import { Modal, ModalActions, ModalLede, ModalTitle } from './ui/modal'
 
 /** Settings → Your account: starts a change of sign-in email through
  *  better-auth's `POST /api/auth/change-email`, with the password
- *  server/emailChange.ts asks for. Nothing changes yet: the first link goes to
+ *  server/accounts/emailChange.ts asks for. Nothing changes yet: the first link goes to
  *  `currentEmail`, which must be verified, and the links make the change. */
 export function ChangeEmailDialog({
   currentEmail,

@@ -36,7 +36,7 @@ usual `SameSite=Lax` session cookie is never sent. Each time a view loads, the e
 single-use ticket (`POST /editor/embed-ticket`, with the agent key), and the iframe opens `/editor/embed?ticket=…`,
 which sets the session cookie again as `SameSite=None; Secure; Partitioned`, and only for an iframe. That cookie
 lives in a jar keyed by the webview, so it signs in that one view and no other site can send it. All views of one
-key share one session, which ends with the key. Server side: `server/editorConnect.ts`; shared link rules:
+key share one session, which ends with the key. Server side: `server/accounts/routes/editorConnect.ts`; shared link rules:
 `shared/editorConnect.ts`.
 
 ## Settings

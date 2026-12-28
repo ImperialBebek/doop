@@ -4,7 +4,7 @@
  * fetched from provider catalogs: every entry here has been judged fit for
  * design work, and the `vision` flag is what gates degraded no-screenshot
  * runs, so it must be deliberate, not scraped. Where a provider publishes a
- * catalog (server/modelCatalog.ts) these entries become the recommendations
+ * catalog (server/models/modelCatalog.ts) these entries become the recommendations
  * at the top of it rather than the whole menu.
  */
 
@@ -280,7 +280,7 @@ export const DEFAULT_LECHAT_MODEL = 'mistral-large-4-0'
  * The image-model registry. `provider` names the credential family that can
  * run it — imageGen resolves a generator per provider (user account first,
  * then a server key). Adding a model later is one entry here, plus a new
- * generator in server/imageGen.ts only if it introduces a new provider.
+ * generator in server/agents/imageGen.ts only if it introduces a new provider.
  *
  * `openai` runs on a ChatGPT subscription or an OpenAI key; `openai-api` on an
  * OpenAI key only. The ChatGPT (Codex) backend ignores the image tool's
@@ -375,7 +375,7 @@ export const IMAGE_MODELS: ImageModelOption[] = [
 /** One place for "what do we call this account kind" — Settings, meter lines. */
 /** Claude API (a user's Anthropic key): full ids, which the Messages API
  *  wants; the aliases in shared/localAgent.ts are Claude Code's, not the
- *  API's. The live catalog (server/modelCatalog.ts) adds newer ones. */
+ *  API's. The live catalog (server/models/modelCatalog.ts) adds newer ones. */
 export const ANTHROPIC_MODELS: ModelOption[] = [
   {
     id: 'claude-fable-5-1',

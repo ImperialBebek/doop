@@ -60,8 +60,8 @@ owner's analytics through it.
 ## Automations
 
 Both the watch trigger and the pull step use the workflow owner's PostHog connection.
-`server/posthog/automation.ts` reads the page and prepares a summary and a brief.
-`server/automations.ts` stores the brief in the run and includes it in every subsequent agent
+`server/integrations/posthog/automation.ts` reads the page and prepares a summary and a brief.
+`server/integrations/automations.ts` stores the brief in the run and includes it in every subsequent agent
 task. Choose the destination canvases and agents with that sharing in mind.
 
 ### Pull a page

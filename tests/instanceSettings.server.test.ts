@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Client, startServer, type Server } from './harness.ts'
-import { refusalFor } from '../server/instanceSettings.ts'
+import { refusalFor } from '../server/accounts/instanceSettings.ts'
 
 /**
  * Admin → Sign-in: the instance's sign-in policy, against the real server.

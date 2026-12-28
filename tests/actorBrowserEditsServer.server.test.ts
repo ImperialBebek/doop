@@ -3,7 +3,7 @@ import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import { Client, startServer, type Server } from './harness'
-import { actors } from '../server/actorClient.ts'
+import { actors } from '../server/canvas/actor/actorClient.ts'
 import type { EditAnswer, EditError } from '../actors/actor'
 import type { Canvas, Frame, FrameVersionInfo, ServerMessage } from '../shared/types'
 import { until } from './support/until'
@@ -13,7 +13,7 @@ import { until } from './support/until'
    server hands the actor its settings, a browser's edit commits in the actor with the server
    out of its path, and the server files it after the commit (memory, rows, design history,
    activity, sign-off and the room), taking nothing in. The server seeds the canvas's actor when it
-   makes it (server/actorCanvases.ts) and hands the actor its settings. */
+   makes it (server/canvas/actor/actorCanvases.ts) and hands the actor its settings. */
 
 const ROOT = process.cwd()
 const ACTORS = !!process.env.DURABLE_ACTORS_CONTROL_PLANE_URL

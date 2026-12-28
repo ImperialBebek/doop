@@ -7,11 +7,11 @@ import {
   revokeActorAccess,
   revokeAllActorAccess,
   setActorCanvas,
-} from '../server/actorFrames.ts'
-import { store } from '../server/store.ts'
-import { confirmActorRevocation, recordActorVisitor, revokeActorVisits } from '../server/accessReads.ts'
+} from '../server/canvas/actor/actorFrames.ts'
+import { store } from '../server/canvas/store.ts'
+import { confirmActorRevocation, recordActorVisitor, revokeActorVisits } from '../server/workspaces/accessReads.ts'
 import { user } from '../server/db/auth-schema.ts'
-import { dropMember } from '../server/folders.ts'
+import { dropMember } from '../server/workspaces/folders.ts'
 
 /**
  * A revocation reaches an actor canvas the server holds nothing of in memory: whether a canvas is
@@ -29,7 +29,7 @@ vi.mock('../server/db/index.ts', async () => {
 
 /* the actors asked to revoke, by canvas id */
 const revoked = vi.hoisted(() => [] as string[])
-vi.mock('../server/actorClient.ts', () => ({
+vi.mock('../server/canvas/actor/actorClient.ts', () => ({
   actors: {
     CanvasActor: {
       get: (canvasId: string) => ({ revokeAccess: async () => void revoked.push(canvasId) }),

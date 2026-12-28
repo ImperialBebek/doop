@@ -1,9 +1,9 @@
 import type { ViewMode } from '../../shared/frameViews.ts'
 import type { WebSocket } from 'ws'
-import { store } from '../store.ts'
+import { store } from '../canvas/store.ts'
 import type { CanvasRole } from '../../shared/canvasRole.ts'
 import type { Presence } from '../../shared/types.ts'
-import type { SentFrames } from '../legacyFrames.ts'
+import type { SentFrames } from '../canvas/frames/legacyFrames.ts'
 
 export interface Conn {
   ws: WebSocket
@@ -45,10 +45,10 @@ export interface Conn {
   composes: boolean
   /** the browser reads frames' HTML from the canvas's actor (its join said `actorReads`, on a
    *  canvas kept in an actor when it joined; step 7a): the room sends it frames' metadata,
-   *  and only a stream's HTML (server/roomFrames.ts) */
+   *  and only a stream's HTML (server/canvas/frames/roomFrames.ts) */
   actorReads: boolean
   /** legacy connections only: a key of what the canvas supplied to each frame's document
-   *  when it was last sent (server/legacyFrames.ts), so a shared-style change sends just
+   *  when it was last sent (server/canvas/frames/legacyFrames.ts), so a shared-style change sends just
    *  the frames it restyles */
   sent: SentFrames
 }

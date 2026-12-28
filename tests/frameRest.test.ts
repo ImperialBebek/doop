@@ -6,7 +6,7 @@ import { comparableMarkup } from '../shared/attrAngles.ts'
 import { filedVersions } from './support/persistStandIn.ts'
 
 /* The database, as far as this file needs one: a frame's row holds it at rest, as the real
-   persist layer writes it (server/frameRest.ts), and a read gives the row back. */
+   persist layer writes it (server/canvas/frames/frameRest.ts), and a read gives the row back. */
 const rows = vi.hoisted(() => ({
   frames: new Map<string, string>(),
   saved: [] as string[],
@@ -30,20 +30,21 @@ vi.mock('../server/db/frameHtmlRows.ts', () => ({
   loadFrameHtml: async (ids: readonly string[]) =>
     new Map(ids.flatMap((id) => (rows.frames.has(id) ? [[id, rows.frames.get(id)!] as const] : []))),
 }))
-vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
+vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
-const propagation = await import('../server/propagation.ts')
-const { prepareFrameHtml } = await import('../server/components.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { store } = await import('../server/canvas/store.ts')
+const propagation = await import('../server/canvas/frames/propagation.ts')
+const { prepareFrameHtml } = await import('../server/canvas/components/components.ts')
 const { changeInstances, createComponentFromHtml, deleteComponent, detachAllInstances, updateComponent } =
-  await import('../server/componentActions.ts')
-const { sourceHtml, stampRender } = await import('../server/frameCompose.ts')
-const { forgetKeptReferences, restingHtml, wakingHtml } = await import('../server/frameRest.ts')
-const { forgetKeptTemplates, lostUsePlaceholder, reviveLostUses } = await import('../server/componentEngine.ts')
-const { renderStamp, stampCurrent } = await import('../server/styleVersion.ts')
-const { transaction } = await import('../server/journal.ts')
-const { runOperation, usage } = await import('../server/workBudget.ts')
+  await import('../server/canvas/components/componentActions.ts')
+const { sourceHtml, stampRender } = await import('../server/canvas/frames/frameCompose.ts')
+const { forgetKeptReferences, restingHtml, wakingHtml } = await import('../server/canvas/frames/frameRest.ts')
+const { forgetKeptTemplates, lostUsePlaceholder, reviveLostUses } =
+  await import('../server/canvas/components/componentEngine.ts')
+const { renderStamp, stampCurrent } = await import('../server/canvas/frames/styleVersion.ts')
+const { transaction } = await import('../server/db/writes/journal.ts')
+const { runOperation, usage } = await import('../server/canvas/workBudget.ts')
 const { newElementId, withIdStream } = await import('../shared/elementId.ts')
 const { readStored } = await import('../shared/frameWake.ts')
 const { canvasPages } = await import('../shared/pages.ts')
@@ -56,7 +57,7 @@ type ComponentDef = import('../shared/components.ts').ComponentDef
 rows.atRest = (canvasId, html) => restingHtml(html, store.getComponents(canvasId))
 
 /**
- * Compact frame storage (server/frameRest.ts): what a frame is stored as, and what
+ * Compact frame storage (server/canvas/frames/frameRest.ts): what a frame is stored as, and what
  * reading it back gives. In memory a frame holds every instance written out; at rest
  * an instance is a `<doop-use>` reference, rendered from its component when read.
  */
@@ -795,7 +796,7 @@ describe('what a review of compact storage found', () => {
   })
 
   it('counts a frame’s instances again once its page is read back rendering something else', async () => {
-    const { usageOf } = await import('../server/componentUsage.ts')
+    const { usageOf } = await import('../server/canvas/components/componentUsage.ts')
     const { canvas, frame } = setup('usage after reload')
     const page = frame('<doop-use component="Button" label="A"></doop-use>')
     const two = frame(

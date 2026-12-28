@@ -8,7 +8,7 @@ import { serverUrl } from './server.ts'
    webview, so it is the same multiplayer canvas as in the browser (cursors,
    agents streaming frames in, comments), not a copy. The iframe first loads
    /editor/embed with a one-minute ticket, which signs that one view in
-   (server/editorConnect.ts explains the partitioned cookie) and lands on the
+   (server/accounts/routes/editorConnect.ts explains the partitioned cookie) and lands on the
    canvas. */
 
 export const VIEW_TYPE = 'doop.canvas'

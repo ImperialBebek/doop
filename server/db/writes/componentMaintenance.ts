@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm'
 import { checkConversion, validBackup } from '../../../shared/componentMaintenance.ts'
 import type { ComponentDef } from '../../../shared/components.ts'
 import type { Db } from '../index.ts'
-import { outlineIn } from '../../storedText.ts'
+import { outlineIn } from '../../canvas/frames/storedText.ts'
 import { outlineColumns, writeOutlined } from './frameOutline.ts'
 import { canvases, components, frames } from '../schema.ts'
 

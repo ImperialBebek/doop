@@ -1,12 +1,12 @@
 import { afterAll, beforeEach, expect, it, vi } from 'vitest'
-import type { LocalHarnessRequest } from '../server/localAgentRuns.ts'
+import type { LocalHarnessRequest } from '../server/models/localAgentRuns.ts'
 import type { AgentTask, TaskFeedback } from '../shared/types.ts'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
 
 const mocks = vi.hoisted(() => ({ pickModel: vi.fn(), signal: vi.fn() }))
 vi.mock('@glassray/signals', () => ({ init: vi.fn(), flush: vi.fn(), signal: mocks.signal }))
-vi.mock('../server/agentModel.ts', async (load) => ({
-  ...(await load<typeof import('../server/agentModel.ts')>()),
+vi.mock('../server/models/agentModel.ts', async (load) => ({
+  ...(await load<typeof import('../server/models/agentModel.ts')>()),
   pickModel: mocks.pickModel,
 }))
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
@@ -14,8 +14,8 @@ vi.mock('../server/db/persist.ts', async () => (await import('./support/persistS
 /* Tool registration reads the setting when the resident module is loaded. */
 stubEnv('GLASSRAY_API_KEY', 'local-fixture')
 afterAll(unstubAllEnvs)
-const actions = await import('../server/actions.ts')
-const { onFeedback } = await import('../server/resident.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { onFeedback } = await import('../server/agents/resident.ts')
 const { DEFAULT_ROLE_ID, roleName } = await import('../shared/agents.ts')
 const agent = roleName(DEFAULT_ROLE_ID)
 

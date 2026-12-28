@@ -1,11 +1,12 @@
 import { expect, it } from 'vitest'
-import type { HostActor } from '../server/actorHost.ts'
+import type { HostActor } from '../server/canvas/actor/actorHost.ts'
 
-const { noteActorCanvasOpened, pendingSeed, seedNewActorCanvas } = await import('../server/actorCanvases.ts')
-const { setHostActor } = await import('../server/actorHost.ts')
-const { appliedRevision, noteAppliedBaseline } = await import('../server/actorWriters.ts')
+const { noteActorCanvasOpened, pendingSeed, seedNewActorCanvas } =
+  await import('../server/canvas/actor/actorCanvases.ts')
+const { setHostActor } = await import('../server/canvas/actor/actorHost.ts')
+const { appliedRevision, noteAppliedBaseline } = await import('../server/canvas/actor/actorWriters.ts')
 
-/* How a new actor canvas's actor is seeded (server/actorCanvases.ts): empty, and memory (empty)
+/* How a new actor canvas's actor is seeded (server/canvas/actor/actorCanvases.ts): empty, and memory (empty)
    holds it as of the seed's revision; an opening waits for a seed on its way, and asks nothing
    otherwise. Against an actor played by the test. */
 

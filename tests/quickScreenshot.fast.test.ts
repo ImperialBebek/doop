@@ -5,7 +5,7 @@ import {
   quickScreenshotEndpoint,
   withSettleMarker,
   type QuickShot,
-} from '../server/quickScreenshot.ts'
+} from '../server/render/quickScreenshot.ts'
 
 /**
  * A whole-frame screenshot as one request to Cloudflare's screenshot

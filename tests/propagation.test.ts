@@ -7,8 +7,8 @@ vi.mock('../server/db/persist.ts', async () => (await import('./support/persistS
 /* what a write landing while a frame is being prepared looks like: the hook runs inside the prepare */
 const duringPrepare = vi.hoisted(() => ({ run: undefined as ((frameId: string) => void) | undefined }))
 
-vi.mock('../server/components.ts', async (original) => {
-  const real = await original<typeof import('../server/components.ts')>()
+vi.mock('../server/canvas/components/components.ts', async (original) => {
+  const real = await original<typeof import('../server/canvas/components/components.ts')>()
   return {
     ...real,
     prepareFrameHtml: (...args: Parameters<typeof real.prepareFrameHtml>) => {
@@ -21,22 +21,22 @@ vi.mock('../server/components.ts', async (original) => {
 
 import { restingHtml } from '../shared/frameRest.ts'
 import { wakingHtml } from '../shared/frameWake.ts'
-import { refreshResident, retainCompactRead } from '../server/compactResident.ts'
-import { currentFrameMap, frameMapOf, keepFrameMap, standingMap } from '../server/frameMaps.ts'
+import { refreshResident, retainCompactRead } from '../server/canvas/frames/compactResident.ts'
+import { currentFrameMap, frameMapOf, keepFrameMap, standingMap } from '../server/canvas/frames/frameMaps.ts'
 import { restingMap } from '../shared/frameLift.ts'
 import { withoutSlotKeys } from '../shared/slotKeys.ts'
-import { residentDigest, residentSource, residentOverview } from '../server/frameHtml.ts'
-import { transaction } from '../server/journal.ts'
-import { store } from '../server/store.ts'
-import { onOperation } from '../server/workBudget.ts'
-import * as actions from '../server/actions.ts'
-import * as propagation from '../server/propagation.ts'
-import type { RenderInput } from '../server/propagationRender.ts'
-import { blankComponent, prepareFrameHtml } from '../server/components.ts'
-import { updateComponent } from '../server/componentActions.ts'
-import { withCanvasFaces } from '../server/canvasFaces.ts'
-import { composedHtml } from '../server/frameCompose.ts'
-import { referencesComponent } from '../server/components.ts'
+import { residentDigest, residentSource, residentOverview } from '../server/canvas/frames/frameHtml.ts'
+import { transaction } from '../server/db/writes/journal.ts'
+import { store } from '../server/canvas/store.ts'
+import { onOperation } from '../server/canvas/workBudget.ts'
+import * as actions from '../server/canvas/actions.ts'
+import * as propagation from '../server/canvas/frames/propagation.ts'
+import type { RenderInput } from '../server/canvas/frames/propagationRender.ts'
+import { blankComponent, prepareFrameHtml } from '../server/canvas/components/components.ts'
+import { updateComponent } from '../server/canvas/components/componentActions.ts'
+import { withCanvasFaces } from '../server/canvas/frames/canvasFaces.ts'
+import { composedHtml } from '../server/canvas/frames/frameCompose.ts'
+import { referencesComponent } from '../server/canvas/components/components.ts'
 import { type ComponentDef } from '../shared/components.ts'
 import type { Actor, Canvas } from '../shared/types.ts'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
@@ -183,7 +183,7 @@ describe('the propagation queue', () => {
   })
 
   it('invalidates resident references without expanding them, touching the row, or losing a rollback', async () => {
-    const { frameSummary } = await import('../server/canvasOverview.ts')
+    const { frameSummary } = await import('../server/agents/canvasOverview.ts')
     const { canvas, buttonMain, button, frames } = library(15)
     await propagation.whenIdle()
     const copies = frames.filter((_, i) => i % 3 === 1)
@@ -445,7 +445,7 @@ describe('the propagation queue', () => {
   })
 
   /* it used to load the whole canvas and hold it until the queue drained. A frame at rest
-     holds references to its components (server/frameRest.ts), so only frames in memory are
+     holds references to its components (server/canvas/frames/frameRest.ts), so only frames in memory are
      visited, and a canvas is neither read nor kept for it */
   it('holds no canvas for a changed main: frames that leave memory mid-drain are passed over', async () => {
     const { canvas, buttonMain, frames } = library(3)
@@ -641,7 +641,7 @@ describe('large frame propagation', () => {
   }
 
   it('retries an in-flight render after a property commit on its canvas', async () => {
-    const { holdPropertyCommit } = await import('../server/propertyCommit.ts')
+    const { holdPropertyCommit } = await import('../server/canvas/frames/propertyCommit.ts')
     const setup = await largeFrame()
     const { canvas, target } = setup
     const original = store.rerenderFrame.bind(store)

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { LocalAgentRuns, type LocalHarnessRequest } from '../server/localAgentRuns.ts'
+import { LocalAgentRuns, type LocalHarnessRequest } from '../server/models/localAgentRuns.ts'
 
 function harness(
   execute: LocalHarnessRequest['execute'] = async (block) => ({

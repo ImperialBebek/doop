@@ -7,9 +7,9 @@ import {
   ssoStartBody,
   storedToken,
   tokenFields,
-} from '../server/mcpOAuth.ts'
+} from '../server/accounts/mcpOAuth.ts'
 
-/* What server/mcpOAuth.ts does to a request before better-auth 1.7 reads it, so the addresses
+/* What server/accounts/mcpOAuth.ts does to a request before better-auth 1.7 reads it, so the addresses
    and request shapes agents and identity providers learned from 1.6 keep working. The HTTP
    side is in mcpOAuthAliases.server.test.ts. */
 

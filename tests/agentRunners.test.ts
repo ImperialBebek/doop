@@ -11,19 +11,19 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../server/db/index.ts', () => ({
   db: { select: () => ({ from: () => ({ where: async () => mocks.stored() }) }) },
 }))
-vi.mock('../server/localAgentPreferences.ts', () => ({ getLocalAgentPreference: mocks.preference }))
-vi.mock('../server/cliAgentPreferences.ts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../server/cliAgentPreferences.ts')>()),
+vi.mock('../server/models/localAgentPreferences.ts', () => ({ getLocalAgentPreference: mocks.preference }))
+vi.mock('../server/models/cliAgentPreferences.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../server/models/cliAgentPreferences.ts')>()),
   getCliAgentPreferences: mocks.cli,
 }))
-vi.mock('../server/modelAccounts.ts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../server/modelAccounts.ts')>()),
+vi.mock('../server/models/modelAccounts.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../server/models/modelAccounts.ts')>()),
   getAccounts: mocks.accounts,
 }))
-vi.mock('../server/localAgentRuns.ts', () => ({ localAgentRuns: { online: mocks.online, start: vi.fn() } }))
-import { accountsView, cliAgentModels, listRunners } from '../server/agentRunners.ts'
-import { accountWithPick, type ModelAccount } from '../server/modelAccounts.ts'
-import { resolveDefault } from '../server/agentDefaults.ts'
+vi.mock('../server/models/localAgentRuns.ts', () => ({ localAgentRuns: { online: mocks.online, start: vi.fn() } }))
+import { accountsView, cliAgentModels, listRunners } from '../server/models/agentRunners.ts'
+import { accountWithPick, type ModelAccount } from '../server/models/modelAccounts.ts'
+import { resolveDefault } from '../server/models/agentDefaults.ts'
 
 const cliOff = { opencode: { enabled: false, model: 'default', models: [] } }
 mocks.cli.mockResolvedValue(cliOff)

@@ -1,7 +1,7 @@
 import { activityOf } from './support/persistStandIn.ts'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Canvas, Frame, ServerMessage } from '../shared/types.ts'
-import type { CanvasEvent } from '../server/events.ts'
+import type { CanvasEvent } from '../server/canvas/events.ts'
 import { isCanvasComment } from '../shared/comments.ts'
 
 /**
@@ -12,13 +12,14 @@ import { isCanvasComment } from '../shared/comments.ts'
  */
 
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
-vi.mock('../server/distill.ts', () => ({ onDecision: () => {} }))
+vi.mock('../server/canvas/distill.ts', () => ({ onDecision: () => {} }))
 
-const actions = await import('../server/actions.ts')
-const events = await import('../server/events.ts')
-const { commentLink } = await import('../server/links.ts')
-const { createFrameInput, describeCommentAnchor, placeBeside, placementFor } = await import('../server/resident.ts')
-const { store } = await import('../server/store.ts')
+const actions = await import('../server/canvas/actions.ts')
+const events = await import('../server/canvas/events.ts')
+const { commentLink } = await import('../server/lib/links.ts')
+const { createFrameInput, describeCommentAnchor, placeBeside, placementFor } =
+  await import('../server/agents/resident.ts')
+const { store } = await import('../server/canvas/store.ts')
 const { DEFAULT_ROLE_ID, roleName } = await import('../shared/agents.ts')
 
 const AGENT = roleName(DEFAULT_ROLE_ID)

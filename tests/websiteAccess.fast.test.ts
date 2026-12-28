@@ -6,7 +6,7 @@ import {
   trackMainDocumentResponse,
   WebsiteCaptureUnavailableError,
   websiteAccessErrorMessage,
-} from '../server/websiteAccess.ts'
+} from '../server/imports/websiteAccess.ts'
 
 function response(
   status: number,

@@ -2,25 +2,25 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Actor } from '../shared/types'
 
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
-vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
+vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 /* canvas-actors: a canvas in `claimed` has its writes committed by its actor, played by the test */
 const { claimed, runOnActor } = vi.hoisted(() => ({ claimed: new Set<string>(), runOnActor: vi.fn() }))
-vi.mock('../server/actorFrames.ts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../server/actorFrames.ts')>()),
+vi.mock('../server/canvas/actor/actorFrames.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../server/canvas/actor/actorFrames.ts')>()),
   isActorCanvas: (canvasId: string) => claimed.has(canvasId),
 }))
-vi.mock('../server/actorHost.ts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../server/actorHost.ts')>()),
+vi.mock('../server/canvas/actor/actorHost.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../server/canvas/actor/actorHost.ts')>()),
   runOnActor,
 }))
 
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
-const { runComponentTool } = await import('../server/componentTools.ts')
-const { runCanvasWrite, wireCanvasWrites } = await import('../server/canvasWrites.ts')
-const { compactFrameHtml, unbalancedProblem } = await import('../server/componentActions.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { store } = await import('../server/canvas/store.ts')
+const { runComponentTool } = await import('../server/agents/componentTools.ts')
+const { runCanvasWrite, wireCanvasWrites } = await import('../server/canvas/canvasWrites.ts')
+const { compactFrameHtml, unbalancedProblem } = await import('../server/canvas/components/componentActions.ts')
 const { tagBalance } = await import('../shared/componentEngine.ts')
-const { runOperation } = await import('../server/workBudget.ts')
+const { runOperation } = await import('../server/canvas/workBudget.ts')
 
 /**
  * edit_frame_html is a plain find-and-replace. A replacement that opened a <doop-use> or a

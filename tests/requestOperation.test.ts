@@ -7,10 +7,10 @@ vi.mock('../server/db/persist.ts', async () => (await import('./support/persistS
 
 const { RowBatch } = await import('../server/db/writes/rowBatch.ts')
 const t = await import('../server/db/schema.ts')
-const { afterCommit, recordUndo, restOn, storeRow } = await import('../server/journal.ts')
-const { requestOperation } = await import('../server/middleware/operation.ts')
-const { canvasRefusal, notSaved, undoRequest, workBudgetRefusal } = await import('../server/middleware/errors.ts')
-const { routeErrorAnswer } = await import('../server/http.ts')
+const { afterCommit, recordUndo, restOn, storeRow } = await import('../server/db/writes/journal.ts')
+const { requestOperation } = await import('../server/http/middleware/operation.ts')
+const { canvasRefusal, notSaved, undoRequest, workBudgetRefusal } = await import('../server/http/middleware/errors.ts')
+const { routeErrorAnswer } = await import('../server/http/http.ts')
 
 /*
  * What a request is told, and when: its answer starts once Postgres has what it changed. The app's

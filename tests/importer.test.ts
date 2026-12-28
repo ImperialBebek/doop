@@ -4,9 +4,9 @@ const browserMocks = vi.hoisted(() => ({ openIsolatedPage: vi.fn() }))
 const contextMocks = vi.hoisted(() => ({ configured: vi.fn(), scrape: vi.fn(), sitemap: vi.fn() }))
 const publicUrlMocks = vi.hoisted(() => ({ fetchPinned: vi.fn() }))
 
-vi.mock('../server/screenshot.ts', () => ({ openIsolatedPage: browserMocks.openIsolatedPage }))
-vi.mock('../server/contextDev.ts', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../server/contextDev.ts')>()
+vi.mock('../server/render/screenshot.ts', () => ({ openIsolatedPage: browserMocks.openIsolatedPage }))
+vi.mock('../server/imports/contextDev.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../server/imports/contextDev.ts')>()
   return {
     ...actual,
     contextDevConfigured: contextMocks.configured,
@@ -14,8 +14,8 @@ vi.mock('../server/contextDev.ts', async (importOriginal) => {
     scrapeContextWebsiteHtml: contextMocks.scrape,
   }
 })
-vi.mock('../server/publicUrl.ts', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../server/publicUrl.ts')>()
+vi.mock('../server/lib/publicUrl.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../server/lib/publicUrl.ts')>()
   return {
     ...actual,
     assertPublicNetworkUrl: vi.fn(async (raw: string | URL) => actual.parsePublicHttpUrl(String(raw))),
@@ -32,8 +32,8 @@ import {
   normalizePageUrl,
   parseHtmlPage,
   parseSitemap,
-} from '../server/importer.ts'
-import { PRUNE_WAIT_MS } from '../server/cssPrune.ts'
+} from '../server/imports/importer.ts'
+import { PRUNE_WAIT_MS } from '../server/imports/cssPrune.ts'
 
 interface PageStubOptions {
   finalUrl?: string

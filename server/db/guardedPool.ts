@@ -17,7 +17,7 @@ import { writes } from './writes/lifecycle.ts'
 export const CLIENT_LIMITS = { connectionTimeoutMillis: 10_000, query_timeout: 25_000 }
 
 /* Shorter than ours, so that Postgres gives up first. The last one leaves room for what some do in a transaction (a token
-   renewed at Linear, server/linear/oauth.ts: 20 s at most). */
+   renewed at Linear, server/integrations/linear/oauth.ts: 20 s at most). */
 const LIMITS = `set local lock_timeout = '10s'; set local statement_timeout = '20s'; set local idle_in_transaction_session_timeout = '22s'`
 
 const BEGIN = /^\s*begin\b/i

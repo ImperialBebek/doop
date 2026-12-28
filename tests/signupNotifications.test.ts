@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { auth, initAuth } from '../server/auth.ts'
+import { auth, initAuth } from '../server/accounts/auth.ts'
 
 const { slow, broken, last } = vi.hoisted(() => ({ slow: vi.fn(), broken: vi.fn(), last: vi.fn() }))
 vi.mock('../server/extensions.ts', () => ({
@@ -11,9 +11,9 @@ vi.mock('../server/extensions.ts', () => ({
 }))
 // Capture the real signup hook without starting a server, sending mail or touching an account.
 vi.mock('better-auth', () => ({ betterAuth: (options: unknown) => ({ options }) }))
-vi.mock('../server/store.ts', () => ({ store: { createStoredCanvas: async () => undefined } }))
-vi.mock('../server/mailer.ts', () => ({ mailerConfigured: true }))
-vi.mock('../server/featureFlags.ts', () => ({
+vi.mock('../server/canvas/store.ts', () => ({ store: { createStoredCanvas: async () => undefined } }))
+vi.mock('../server/ops/mailer.ts', () => ({ mailerConfigured: true }))
+vi.mock('../server/accounts/featureFlags.ts', () => ({
   CANVAS_ACTORS: 'canvas-actors',
   featureFlags: { enableWhileUnder: async () => false },
 }))

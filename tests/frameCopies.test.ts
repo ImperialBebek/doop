@@ -7,14 +7,15 @@ import { wakingHtml } from '../shared/frameWake.ts'
 import { remapFrameTargets } from '../shared/prototype.ts'
 import type { Frame } from '../shared/types.ts'
 
-/* What a copied page or canvas is made of (server/frameCopies.ts). Large frames are copied as their
+/* What a copied page or canvas is made of (server/canvas/frames/frameCopies.ts). Large frames are copied as their
    references: nothing writes them out on this thread, and memory does not hold them. */
 
 vi.mock('../server/db/index.ts', () => ({ db: {} }))
-const { answeredCopies, componentsWithoutImports, copyFrames, copySources } = await import('../server/frameCopies.ts')
-const { htmlLoaded, setHtml } = await import('../server/frameHtml.ts')
-const { keepFrameMap, standingMap } = await import('../server/frameMaps.ts')
-const { onOperation } = await import('../server/workBudget.ts')
+const { answeredCopies, componentsWithoutImports, copyFrames, copySources } =
+  await import('../server/canvas/frames/frameCopies.ts')
+const { htmlLoaded, setHtml } = await import('../server/canvas/frames/frameHtml.ts')
+const { keepFrameMap, standingMap } = await import('../server/canvas/frames/frameMaps.ts')
+const { onOperation } = await import('../server/canvas/workBudget.ts')
 
 const card: ComponentDef = {
   ...blankComponent(() => 'ccard00001', { name: 'Card', by: 'Ada', now: 1 }),

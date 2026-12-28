@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { designColors, normalizeHex, parsePrintColors, printColorMap } from '../shared/printColors.ts'
-import { readIcc } from '../server/cmykProfile.ts'
-import { recolorContent } from '../server/printExport.ts'
+import { readIcc } from '../server/render/cmykProfile.ts'
+import { recolorContent } from '../server/render/printExport.ts'
 
-/** The print color map (shared/printColors.ts) and the profile registry (server/cmykProfile.ts). */
+/** The print color map (shared/printColors.ts) and the profile registry (server/render/cmykProfile.ts). */
 
 describe('the print color map', () => {
   it('reads a map, the last entry for a color winning', () => {
@@ -94,7 +94,7 @@ describe('print profiles', () => {
       vi.stubEnv('PRINT_PROFILES_DIR', dir)
       /* env.ts reads the environment once: a fresh copy of the modules sees the stub */
       vi.resetModules()
-      const { printProfiles, printProfile } = await import('../server/cmykProfile.ts')
+      const { printProfiles, printProfile } = await import('../server/render/cmykProfile.ts')
       expect(printProfiles().map(({ id, name }) => ({ id, name }))).toEqual([
         { id: 'generic', name: 'Generic CMYK (Ghostscript)' },
         { id: 'press-profile', name: 'Artifex PS CMYK Profile' },

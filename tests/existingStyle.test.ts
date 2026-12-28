@@ -2,12 +2,12 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Actor } from '../shared/types'
 
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
-vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
+vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
-const { existingStyle, existingStyleBrief } = await import('../server/existingStyle.ts')
-const { COMPONENTS, DESIGN_BRIEF } = await import('../server/guide.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { store } = await import('../server/canvas/store.ts')
+const { existingStyle, existingStyleBrief } = await import('../server/agents/existingStyle.ts')
+const { COMPONENTS, DESIGN_BRIEF } = await import('../server/agents/guide.ts')
 
 /**
  * An agent asked for one more page on a canvas that already has a look should reuse that look:

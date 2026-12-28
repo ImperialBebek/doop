@@ -3,8 +3,8 @@ import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
 import { afterEach, expect, it, vi } from 'vitest'
 import { extensions } from '../server/extensions.ts'
-import { mountFrameImageRoutes } from '../server/routes/assets.ts'
-import { store } from '../server/store.ts'
+import { mountFrameImageRoutes } from '../server/assets/routes/assets.ts'
+import { store } from '../server/canvas/store.ts'
 import type { Frame } from '../shared/types.ts'
 
 afterEach(() => {

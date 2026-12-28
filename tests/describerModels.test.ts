@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { accountDescriber, serverDescriber } from '../server/agentModel.ts'
-import { type ModelAccount } from '../server/modelAccounts.ts'
+import { accountDescriber, serverDescriber } from '../server/models/agentModel.ts'
+import { type ModelAccount } from '../server/models/modelAccounts.ts'
 
 /**
  * The describer never runs on the model a person picked for design work: each

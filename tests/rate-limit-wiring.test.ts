@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
  */
 
 /* access reads from the server's memory: there is no database here */
-vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
+vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts'))
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 const OWNER_ID = 'rate-limit-owner'
@@ -21,8 +21,8 @@ interface CallResult {
 }
 
 async function connect() {
-  const { buildMcpServer } = await import('../server/mcp.ts')
-  const { store } = await import('../server/store.ts')
+  const { buildMcpServer } = await import('../server/agents/mcp.ts')
+  const { store } = await import('../server/canvas/store.ts')
   /* upload_asset resolves its canvas through canAccessCanvas, so the owner
      must actually own a canvas for the call to reach the limiter */
   const canvas = store.createCanvas('rate limits', OWNER_ID)

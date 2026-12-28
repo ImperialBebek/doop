@@ -15,7 +15,7 @@ import { Client, startServer, type Server } from './harness.ts'
  * decodeJwt-based getUserInfo (see node_modules/better-auth/dist/plugins/
  * generic-oauth/routes.mjs) currently accepts either way.
  *
- * This exists to prove server/auth.ts's linkVerifiedProviderEmail: better-auth's
+ * This exists to prove server/accounts/auth.ts's linkVerifiedProviderEmail: better-auth's
  * own account-linking gate requires the LOCAL user to already be
  * emailVerified before it will link an incoming OAuth sign-in to them, which
  * an SMTP-less instance (the default in this test harness, and a supported
@@ -234,7 +234,7 @@ describe('OIDC account linking against a real (faked-IdP) callback', () => {
   })
 
   it("keeps an SSO-only account's email the provider's: it has no password to change it with", async () => {
-    /* server/emailChange.ts: a change takes the account's password, and the
+    /* server/accounts/emailChange.ts: a change takes the account's password, and the
        address of an account without one is whatever its provider asserts */
     const client = new Client(server)
     codeToClaims.set('code-gwen', { sub: 'oidc-sub-gwen', email: 'gwen@test.dev', email_verified: true, name: 'Gwen' })

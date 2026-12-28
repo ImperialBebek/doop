@@ -8,16 +8,16 @@ in the conversation.
 Source: developers.openai.com/apps-sdk (build/auth, build/mcp-server, app-submission-guidelines),
 read 2026-10-14.
 
-| Requirement                                                                                                                     | Where it is met                                                                                                    |
-| ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Streamable HTTP endpoint on public HTTPS                                                                                        | `app.all('/mcp')` in `server/routes/mcp.ts`                                                                        |
-| 401 + `WWW-Authenticate: Bearer resource_metadata=…` for missing/stale tokens                                                   | `serveMcpRequest` in `server/mcp/http.ts`                                                                          |
-| Protected-resource metadata whose `authorization_servers` equals the issuer                                                     | `/.well-known/oauth-protected-resource[/mcp]`, `authorization_servers: [BETTER_AUTH_URL]`                          |
-| AS metadata with `code_challenge_methods_supported: ["S256"]`, `registration_endpoint`, `token_endpoint_auth_methods_supported` | `@better-auth/oauth-provider` at `/.well-known/oauth-authorization-server` and `/.well-known/openid-configuration` |
-| Client registration: CIMD preferred, DCR accepted                                                                               | DCR at `/api/auth/oauth2/register`. `server/mcpOAuth.ts` keeps `/api/auth/mcp/register` as a legacy alias.         |
-| Explicit `readOnlyHint` / `destructiveHint` / `openWorldHint` on every tool                                                     | `server/mcp/tools/` and extensions, enforced by `tests/mcp-tools.test.ts`                                          |
-| A human-readable `title` per tool                                                                                               | same                                                                                                               |
-| Optional `openai/profile` tool for multi-account                                                                                | `get_profile`                                                                                                      |
+| Requirement                                                                                                                     | Where it is met                                                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Streamable HTTP endpoint on public HTTPS                                                                                        | `app.all('/mcp')` in `server/agents/routes/mcp.ts`                                                                  |
+| 401 + `WWW-Authenticate: Bearer resource_metadata=…` for missing/stale tokens                                                   | `serveMcpRequest` in `server/agents/mcp/http.ts`                                                                    |
+| Protected-resource metadata whose `authorization_servers` equals the issuer                                                     | `/.well-known/oauth-protected-resource[/mcp]`, `authorization_servers: [BETTER_AUTH_URL]`                           |
+| AS metadata with `code_challenge_methods_supported: ["S256"]`, `registration_endpoint`, `token_endpoint_auth_methods_supported` | `@better-auth/oauth-provider` at `/.well-known/oauth-authorization-server` and `/.well-known/openid-configuration`  |
+| Client registration: CIMD preferred, DCR accepted                                                                               | DCR at `/api/auth/oauth2/register`. `server/accounts/mcpOAuth.ts` keeps `/api/auth/mcp/register` as a legacy alias. |
+| Explicit `readOnlyHint` / `destructiveHint` / `openWorldHint` on every tool                                                     | `server/agents/mcp/tools/` and extensions, enforced by `tests/mcp-tools.test.ts`                                    |
+| A human-readable `title` per tool                                                                                               | same                                                                                                                |
+| Optional `openai/profile` tool for multi-account                                                                                | `get_profile`                                                                                                       |
 
 The OAuth provider advertises `authorization_response_iss_parameter_supported` and includes
 the issuer (`iss`) in authorization responses. Doop does not pin ChatGPT's egress certificate.
@@ -64,10 +64,10 @@ the issuer (`iss`) in authorization responses. Doop does not pin ChatGPT's egres
   photos, icons, logos, inspiration, `upload_asset` (fetches a URL),
   `generate_image` (external image provider). `list_backgrounds` serves Doop's own library, so `false`.
 
-## The preview card (`server/chatgptApp.ts`)
+## The preview card (`server/agents/chatgptApp.ts`)
 
 ChatGPT renders an HTML component next to a tool result when the tool's `_meta` names a
-resource. The server registers the current `FRAME_PREVIEW_URI` in `server/chatgptApp.ts` and
+resource. The server registers the current `FRAME_PREVIEW_URI` in `server/agents/chatgptApp.ts` and
 keeps serving all entries in `RETIRED_PREVIEW_URIS` for existing chats. It serves the card as
 `text/html;profile=mcp-app` (the MCP Apps standard, which ChatGPT now speaks) with ChatGPT's
 original `openai/*` aliases set as well:
@@ -101,7 +101,7 @@ original `openai/*` aliases set as well:
 - Image loads are metered: the card runs in a sandbox iframe that sends no Doop cookies, so each
   uncached render counts against the anonymous per-IP budget (`PREVIEW_RENDERS_PER_MIN`, 12).
   Three things keep it inside that budget: `get_frame_screenshot` primes the image cache with
-  the render it already made (`primeImage` in `server/previews.ts`, keyed per frame version), so
+  the render it already made (`primeImage` in `server/render/previews.ts`, keyed per frame version), so
   the usual edit → screenshot → card sequence loads from cache; the card shows at most six frames
   and a "+N more" tile that opens the canvas; a failed load keeps its slot with a Retry button
   instead of vanishing.

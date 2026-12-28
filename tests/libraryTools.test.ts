@@ -5,14 +5,14 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /* access reads from the server's memory: there is no database here */
-vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
+vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts'))
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 /* a workspace is its id here: creating a real one writes to the database. Its
    publish setting is this switch, and its only admin the account named in it */
 const policy = vi.hoisted(() => ({ adminsOnly: false, admin: '' }))
-vi.mock('../server/workspaces.ts', async (original) => ({
-  ...(await original<typeof import('../server/workspaces.ts')>()),
+vi.mock('../server/workspaces/workspaces.ts', async (original) => ({
+  ...(await original<typeof import('../server/workspaces/workspaces.ts')>()),
   getWorkspace: (id: string) => ({ id, name: 'Team' }),
   /* the account these tests connect as is in every workspace here */
   isWorkspaceMember: (_id: string, userId: string | undefined) => userId === OWNER,
@@ -21,12 +21,12 @@ vi.mock('../server/workspaces.ts', async (original) => ({
     !policy.adminsOnly || userId === policy.admin,
 }))
 
-import { buildMcpServer } from '../server/mcp.ts'
-import { store } from '../server/store.ts'
-import { unpublishLibrary } from '../server/componentLibrary.ts'
+import { buildMcpServer } from '../server/agents/mcp.ts'
+import { store } from '../server/canvas/store.ts'
+import { unpublishLibrary } from '../server/canvas/components/componentLibrary.ts'
 
 /* The workspace library as an agent meets it: the same tools the resident
-   agent runs (server/componentTools.ts), over MCP. */
+   agent runs (server/agents/componentTools.ts), over MCP. */
 
 const OWNER = 'owner-1'
 const AGENT = { agent_name: 'Tester' }

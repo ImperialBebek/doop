@@ -2,11 +2,11 @@ import type express from 'express'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
 
-/* server/errorReports.ts: an unexpected failure is logged and sent to PostHog error tracking as
-   an `$exception`, with where it happened and nothing a person typed. server/analytics.ts reads
+/* server/ops/errorReports.ts: an unexpected failure is logged and sent to PostHog error tracking as
+   an `$exception`, with where it happened and nothing a person typed. server/ops/analytics.ts reads
    its key when it loads, so each test loads both afresh under the key it set. */
 
-type Reports = typeof import('../server/errorReports.ts')
+type Reports = typeof import('../server/ops/errorReports.ts')
 
 interface Sent {
   api_key: string
@@ -28,7 +28,7 @@ async function load(key: string | null = 'phc_test'): Promise<Reports> {
   stubEnv('POSTHOG_KEY', key ?? undefined)
   stubEnv('VITE_POSTHOG_KEY', undefined)
   vi.resetModules()
-  return import('../server/errorReports.ts')
+  return import('../server/ops/errorReports.ts')
 }
 
 function request(fields: Partial<express.Request> & { userId?: string }): express.Request {
@@ -292,7 +292,7 @@ describe('reportError', () => {
 describe('component render reports', () => {
   it('reports missing references with safe IDs, throttles repeats and keeps failures independent', async () => {
     await load()
-    const { renderNotices, reportViewResults } = await import('../server/componentRenderReports.ts')
+    const { renderNotices, reportViewResults } = await import('../server/canvas/components/componentRenderReports.ts')
     const notify = renderNotices('canvas', 'frame', true)
     for (let i = 0; i < 100; i++)
       notify('', { kind: 'lost', name: 'private title', id: 'cbadge0000', why: 'private html' })
@@ -326,7 +326,7 @@ describe('component render reports', () => {
 
   it('logs locally without a key and preserves the placeholder even if logging fails', async () => {
     await load(null)
-    const { wakeFrame } = await import('../server/frameRest.ts')
+    const { wakeFrame } = await import('../server/canvas/frames/frameRest.ts')
     const html = '<doop-use component="cbadge0000"></doop-use>'
     expect(wakeFrame('canvas', 'frame', html, [])).toContain('Missing component')
     expect(vi.mocked(console.error).mock.calls.flat()).toContain('component_reference_missing')

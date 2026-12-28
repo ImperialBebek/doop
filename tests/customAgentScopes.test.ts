@@ -25,7 +25,7 @@ vi.mock('../server/db/index.ts', async () => {
 })
 
 const { AgentInputError, hydrateCustomAgents, resetBuiltInAgent, updateBuiltInAgent } =
-  await import('../server/customAgents.ts')
+  await import('../server/workspaces/customAgents.ts')
 
 beforeAll(() => hydrateCustomAgents())
 

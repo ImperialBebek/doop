@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
    which work a run claims. */
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { store } = await import('../server/canvas/store.ts')
 const { roleName, DEFAULT_ROLE_ID } = await import('../shared/agents.ts')
 const { canvasPages } = await import('../shared/pages.ts')
 

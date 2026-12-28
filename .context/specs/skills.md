@@ -69,27 +69,27 @@ any canvas, with any agent.
   whitespace or `(`, and ends at whitespace, the end, or one of `.,;:!?)`. Order of first
   appearance, no duplicates. It only finds candidates; the server keeps the ones the scope has.
 
-## Storage (`server/skills.ts`)
+## Storage (`server/workspaces/skills.ts`)
 
 - Table `skills` (`id`, `scope`, `handle`, `description`, `body`, `created_by`, `created_at`,
   `updated_at`), unique index on (`scope`, `handle`), `scope` keyed `ws:<id>` / `user:<id>` as in
   `custom_agents`. Next free migration number, generated with drizzle-kit.
 - Mirrored in memory at boot (`hydrateSkills()` beside `hydrateCustomAgents()` in
   `server/index.ts`), database written before the mirror, writes queued per scope: the same shape
-  as `server/customAgents.ts`, copied rather than shared (two small modules read more plainly
+  as `server/workspaces/customAgents.ts`, copied rather than shared (two small modules read more plainly
   than one generic one).
 - `skillsForCanvas(canvas)`: the workspace's skills, else the owner's, as `customAgentsForCanvas`.
 - Workspace deletion and account deletion drop the scope's skills (`dropWorkspaceSkills` in
-  `server/workspaces.ts`, `dropPersonalSkills` in `server/accountDeletion.ts`).
+  `server/workspaces/workspaces.ts`, `dropPersonalSkills` in `server/accounts/accountDeletion.ts`).
 
-## API (`server/skillRoutes.ts`, mounted at `/api/skills`)
+## API (`server/workspaces/routes/skills.ts`, mounted at `/api/skills`)
 
 `GET /`, `POST /`, `PATCH /:handle`, `DELETE /:handle`, `?workspace=<id>` for a workspace's
 skills (members only), without it the signed-in person's own. Same membership check, error
-shape and 400/403/500 messages as `customAgentRoutes.ts`. Any workspace member may change them,
+shape and 400/403/500 messages as `routes/customAgents.ts`. Any workspace member may change them,
 as with custom agents. No realtime broadcast: the `/` menu reads the list again for each new `/`.
 
-## The run (`server/resident.ts`)
+## The run (`server/agents/resident.ts`)
 
 - After `workText` is built, `requestedSkills = skillHandlesIn(skillText)` matched against
   `skillsForCanvas(canvas)`, where `skillText` is `workText` plus each feedback item's `about`

@@ -1,6 +1,6 @@
 import { afterAll, expect, it, vi } from 'vitest'
 import { api } from '../src/lib/api'
-import { findBrowserPath } from '../server/screenshot'
+import { findBrowserPath } from '../server/render/screenshot'
 import { Client, startServer, type Server } from './harness'
 import { until } from './support/until'
 

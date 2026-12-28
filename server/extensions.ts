@@ -4,12 +4,12 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { Actor, Canvas, Frame } from '../shared/types.ts'
 import type { CanvasRole } from '../shared/canvasRole.ts'
 import type { PullStep, SlackStep, LinearStep, WatchTrigger } from '../shared/automations.ts'
-import type { ToolContext } from './mcp/context.ts'
+import type { ToolContext } from './agents/mcp/context.ts'
 import { optionalExtensions, optionalFileExtensions } from './optionalExtensions.ts'
-import { linearExtension } from './linear/extension.ts'
-import { posthogExtension } from './posthog/extension.ts'
-import { slackExtension } from './slack/extension.ts'
-import { storybookExtension } from './storybook/extension.ts'
+import { linearExtension } from './integrations/linear/extension.ts'
+import { posthogExtension } from './integrations/posthog/extension.ts'
+import { slackExtension } from './integrations/slack/extension.ts'
+import { storybookExtension } from './integrations/storybook/extension.ts'
 
 /**
  * Server extensions: integrations that are removable as a unit. The core

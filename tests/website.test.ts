@@ -2,10 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const importerMocks = vi.hoisted(() => ({ importPage: vi.fn() }))
 
-vi.mock('../server/importer.ts', () => ({ importPage: importerMocks.importPage }))
+vi.mock('../server/imports/importer.ts', () => ({ importPage: importerMocks.importPage }))
 
-import { viewWebsite } from '../server/website.ts'
-import { WebsiteCaptureUnavailableError } from '../server/websiteAccess.ts'
+import { viewWebsite } from '../server/agents/website.ts'
+import { WebsiteCaptureUnavailableError } from '../server/imports/websiteAccess.ts'
 
 beforeEach(() => {
   importerMocks.importPage.mockReset()

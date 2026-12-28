@@ -20,12 +20,12 @@ vi.mock('../server/db/persist.ts', async () =>
   }),
 )
 
-import { wire } from '../server/actions/effects.ts'
-import { blankComponent } from '../server/components.ts'
+import { wire } from '../server/canvas/actions/effects.ts'
+import { blankComponent } from '../server/canvas/components/components.ts'
 import * as t from '../server/db/schema.ts'
 import { RowBatch } from '../server/db/writes/rowBatch.ts'
-import { savepoint, storeRow, transaction, WriteBoundaryError } from '../server/journal.ts'
-import { store } from '../server/store.ts'
+import { savepoint, storeRow, transaction, WriteBoundaryError } from '../server/db/writes/journal.ts'
+import { store } from '../server/canvas/store.ts'
 import { canvasPages } from '../shared/pages.ts'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
 

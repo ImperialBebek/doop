@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { createGeminiCloudWorker, runGeminiCli, geminiWorkerSettings } from '../server/geminiCloudWorker.ts'
-import { geminiCloudWorkerFor } from '../server/geminiCloudRuns.ts'
+import { createGeminiCloudWorker, runGeminiCli, geminiWorkerSettings } from '../server/models/geminiCloudWorker.ts'
+import { geminiCloudWorkerFor } from '../server/models/geminiCloudRuns.ts'
 import { httpOrigin, type GeminiCloudJob } from '../shared/geminiCloud.ts'
 
 const job: GeminiCloudJob = {

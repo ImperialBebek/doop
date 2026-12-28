@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
-import { buildMcpServer } from '../server/mcp.ts'
-import { listAgentFeedback, recordAgentFeedback } from '../server/agentFeedback.ts'
+import { buildMcpServer } from '../server/agents/mcp.ts'
+import { listAgentFeedback, recordAgentFeedback } from '../server/agents/agentFeedback.ts'
 
 vi.mock('../server/db/index.ts', async () => {
   const { migratedPglite } = await import('./support/pgliteSnapshot.ts')

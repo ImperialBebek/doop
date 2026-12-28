@@ -262,7 +262,7 @@ page: [INDEX.md](INDEX.md).
   is turned back into design px (`unrotatePoint`, `frameDesignPoint` for the element move hook and the
   path editor's `frameTurnMatrix`) before the runtime is probed; the frame's own grips pull along
   its axes with the far corner held still (`keepAnchorTurned`) and do not snap while turned. MCP `update_frame`
-  takes `rotation` through `server/pageTools.ts` (normalisation and page validation), and
+  takes `rotation` through `server/canvas/pageTools.ts` (normalisation and page validation), and
   `get_canvas` lists it when set; copy, paste and duplicate
   (`frameClipboard.ts`) carry it. A drawing dragged in, out of or between turned frames lands
   through `turnedDropRect` (its centre carried through each frame's turn), and a turn whose frame,

@@ -4,7 +4,7 @@ import type { ComponentDef } from '../shared/components.ts'
 import { blankComponent } from '../shared/framePipeline.ts'
 import type { Actor, ServerMessage } from '../shared/types.ts'
 
-/* A direct property edit stores the frame in a transaction of its own (server/serverPropertyEdit.ts). Only then is it
+/* A direct property edit stores the frame in a transaction of its own (server/canvas/frames/serverPropertyEdit.ts). Only then is it
    an operation: memory takes the change, and the rows that tell of it (its activity line) are stored. */
 vi.mock('../server/db/index.ts', async () => {
   const { migratedPglite } = await import('./support/pgliteSnapshot.ts')
@@ -17,10 +17,10 @@ const { db } = await import('../server/db/index.ts')
 const { frames } = await import('../server/db/schema.ts')
 const persist = await import('../server/db/persist.ts')
 const { RowBatch } = await import('../server/db/writes/rowBatch.ts')
-const { store } = await import('../server/store.ts')
-const actions = await import('../server/actions.ts')
-const { restOn, transaction } = await import('../server/journal.ts')
-const { runPropertyWrite } = await import('../server/canvasWrites.ts')
+const { store } = await import('../server/canvas/store.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { restOn, transaction } = await import('../server/db/writes/journal.ts')
+const { runPropertyWrite } = await import('../server/canvas/canvasWrites.ts')
 
 const ada: Actor = { name: 'Ada', kind: 'user', color: '#2743ee' }
 const button: ComponentDef = {

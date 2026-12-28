@@ -11,8 +11,8 @@ vi.mock('../server/db/persist.ts', async () =>
   }),
 )
 
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { store } = await import('../server/canvas/store.ts')
 
 /**
  * The Agents tab shows a chat: each prompt from the composer and the agent's

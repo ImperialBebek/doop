@@ -30,7 +30,7 @@ lists every file in this folder.
   the history modal.
 - [chatgpt-app.md](chatgpt-app.md) - Doop as a ChatGPT app: what app review needs from `/mcp`
   (discovery, DCR, explicit tool annotations, profile tool), the inline preview card component
-  (`server/chatgptApp.ts`), setup and testing.
+  (`server/agents/chatgptApp.ts`), setup and testing.
 - [slack-agent.md](slack-agent.md) - Slack app: install per workspace, signed Events API / slash
   command inbox, the durable worker that creates a canvas, runs the resident agent and posts the
   result back in the thread, thread follow-ups, billing to the installer.

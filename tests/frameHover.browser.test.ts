@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findBrowserPath } from '../server/screenshot'
+import { findBrowserPath } from '../server/render/screenshot'
 import { fixtureUrl, frameBarrier, pagePerTest, waitForFrameZoom } from './browser'
 import { canvasFrame, openCanvasPage } from './canvasPageFixture'
 

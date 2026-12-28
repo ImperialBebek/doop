@@ -1,9 +1,9 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({ capture: vi.fn() }))
-vi.mock('../server/analytics.ts', () => ({ capture: mocks.capture }))
+vi.mock('../server/ops/analytics.ts', () => ({ capture: mocks.capture }))
 
-const { captureFeature, captureTokenResults } = await import('../server/featureEvents.ts')
+const { captureFeature, captureTokenResults } = await import('../server/ops/featureEvents.ts')
 
 beforeEach(() => mocks.capture.mockReset())
 

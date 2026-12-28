@@ -48,7 +48,7 @@ import { DOOP_ATTR } from './doopAttrs.ts'
  *
  * Both read a mix of the two forms.
  * A canvas on an actor keeps its frames' HTML there in the same two forms: the server
- * writes it at rest and reads it awake (server/actorFrames.ts), and a browser, which
+ * writes it at rest and reads it awake (server/canvas/actor/actorFrames.ts), and a browser, which
  * writes to the actor directly, writes it rendered.
  */
 

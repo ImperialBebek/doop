@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import sharp from 'sharp'
-import { isIco, readImage } from '../server/icoImage.ts'
+import { isIco, readImage } from '../server/assets/icoImage.ts'
 import { dibIcon, icon } from './icoFixture.ts'
 
 async function rgba(buf: Buffer) {

@@ -8,13 +8,15 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import type { GeminiCloudJob } from '../shared/geminiCloud.ts'
 
 const state = vi.hoisted(() => ({ allowed: true, banned: false }))
-vi.mock('../server/auth.ts', () => ({ isBanned: async () => state.banned }))
-vi.mock('../server/access.ts', () => ({ canEditCanvas: (user: string) => user === 'alice' && state.allowed }))
-vi.mock('../server/store.ts', () => ({
+vi.mock('../server/accounts/auth.ts', () => ({ isBanned: async () => state.banned }))
+vi.mock('../server/workspaces/access.ts', () => ({
+  canEditCanvas: (user: string) => user === 'alice' && state.allowed,
+}))
+vi.mock('../server/canvas/store.ts', () => ({
   store: { getCanvas: (id: string) => ({ id }), load: async (id: string) => ({ id }) },
 }))
-import { handleGeminiCloudMcp } from '../server/geminiCloudMcp.ts'
-import { geminiCloudRuns } from '../server/geminiCloudRuns.ts'
+import { handleGeminiCloudMcp } from '../server/models/routes/geminiCloudMcp.ts'
+import { geminiCloudRuns } from '../server/models/geminiCloudRuns.ts'
 
 const servers: Server[] = []
 afterEach(async () => {

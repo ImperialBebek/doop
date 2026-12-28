@@ -25,16 +25,16 @@ vi.mock('../server/db/index.ts', () => ({
     }),
   },
 }))
-vi.mock('../server/workspaces.ts', () => ({
+vi.mock('../server/workspaces/workspaces.ts', () => ({
   workspaceIdsFor: (userId: string) => [...rig.workspaces].filter(([, m]) => m.has(userId)).map(([id]) => id),
   removeMember: (workspaceId: string, userId: string) => rig.workspaces.get(workspaceId)?.delete(userId) ?? false,
 }))
-vi.mock('../server/slack/jobs.ts', () => ({ disconnectAgent: vi.fn() }))
-vi.mock('../server/linear/jobs.ts', () => ({ disconnectAgent: vi.fn() }))
-import { store } from '../server/store.ts'
-import { purgeUserData } from '../server/accountDeletion.ts'
-import { disconnectAgent as disconnectSlack } from '../server/slack/jobs.ts'
-import { disconnectAgent as disconnectLinear } from '../server/linear/jobs.ts'
+vi.mock('../server/integrations/slack/jobs.ts', () => ({ disconnectAgent: vi.fn() }))
+vi.mock('../server/integrations/linear/jobs.ts', () => ({ disconnectAgent: vi.fn() }))
+import { store } from '../server/canvas/store.ts'
+import { purgeUserData } from '../server/accounts/accountDeletion.ts'
+import { disconnectAgent as disconnectSlack } from '../server/integrations/slack/jobs.ts'
+import { disconnectAgent as disconnectLinear } from '../server/integrations/linear/jobs.ts'
 
 beforeEach(() => {
   for (const canvas of [...store.canvases.values()]) store.deleteCanvas(canvas.id)

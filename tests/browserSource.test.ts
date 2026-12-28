@@ -1,13 +1,17 @@
 import { createHash } from 'node:crypto'
 import { Piscina } from 'piscina'
 import { afterEach, expect, it, vi } from 'vitest'
-import { cachedPropertySource, compactBrowserPage, rememberBrowserSource } from '../server/browserSource.ts'
+import {
+  cachedPropertySource,
+  compactBrowserPage,
+  rememberBrowserSource,
+} from '../server/canvas/frames/browserSource.ts'
 import { blankComponent } from '../shared/framePipeline.ts'
 import type { FrameView } from '../shared/frameViews.ts'
 import { wakingHtml } from '../shared/frameWake.ts'
 import type { Frame } from '../shared/types.ts'
 
-vi.mock('../server/componentRenderReports.ts', () => ({ reportRender: vi.fn() }))
+vi.mock('../server/canvas/components/componentRenderReports.ts', () => ({ reportRender: vi.fn() }))
 afterEach(() => vi.restoreAllMocks())
 
 const def = {

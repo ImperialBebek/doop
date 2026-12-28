@@ -3,8 +3,8 @@ import { expect, it, vi } from 'vitest'
 it('starts frame playback and local agent expiry only once and only when asked', async () => {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
   try {
-    const actions = await import('../server/actions.ts')
-    const { localAgentRuns, startLocalAgentExpiry } = await import('../server/localAgentRuns.ts')
+    const actions = await import('../server/canvas/actions.ts')
+    const { localAgentRuns, startLocalAgentExpiry } = await import('../server/models/localAgentRuns.ts')
     const settle = vi.fn()
     actions.settleIdleStreamsWith(settle)
     const expire = vi.spyOn(localAgentRuns, 'expire').mockResolvedValue(undefined)

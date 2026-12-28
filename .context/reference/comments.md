@@ -18,12 +18,12 @@ page: [INDEX.md](INDEX.md).
   entry. Pending digests use corrected wording. Sent mail and the original activity excerpt remain as posted.
   Tests: `canvasCommentsRoute.server.test.ts`, `commentNotifications.test.ts`, `commentReplies.test.ts`,
   `commentsPanel.test.tsx`, `commentThreadStack.browser.test.ts`.
-- Comments in memory (`server/actions/commentLog.ts`, `persist.readComments`): a canvas's newest 100 comments are in memory while
-  the canvas is in use, never from boot. Callers of `server/actions.ts` use actions that read them
+- Comments in memory (`server/canvas/actions/commentLog.ts`, `persist.readComments`): a canvas's newest 100 comments are in memory while
+  the canvas is in use, never from boot. Callers of `server/canvas/actions.ts` use actions that read them
   when they are not in memory: `actions.comments(canvasId)`, `actions.comment(id)` (which finds the canvas from the
   comment's id in the table and opens it) and the changes (`addCanvasComment`, `addElementComment`, `replyToComment`,
   `openThread`, `resolveComment`, `moveComment`, `retryComment`), all async. The synchronous readers stay inside
-  `server/actions/`, so no caller can see a canvas's comments as missing because it forgot to load them. The room join
+  `server/canvas/actions/`, so no caller can see a canvas's comments as missing because it forgot to load them. The room join
   reads them beside the page it opens on, so pins show as the canvas opens; `/api/comments/:id/*` finds the comment
   while working out what the route loads (`commentRouteTarget`). Once read, posting, replying, moving and resolving
   work on memory, stored and then broadcast as their operation commits. A resident sweep asks the table whether
@@ -31,7 +31,7 @@ page: [INDEX.md](INDEX.md).
   canvas a person can edit reads none for the rest; a run's own claimed comments are then settled in memory.
   `evictIdleComments` drops a canvas's comments with the frame-HTML sweep once nobody has asked for them for
   `CANVAS_IDLE_MS`, the canvas is idle (`store.isBusy`: no page in memory, nothing reading, holding or using it) and
-  no commit on it is on its way (`committing`, `server/commitQueue.ts`). At boot one statement fails the requests an
+  no commit on it is on its way (`committing`, `server/db/writes/commitQueue.ts`). At boot one statement fails the requests an
   agent had claimed and not finished, and the legacy selectors are read alone. `/healthz/store` counts the canvases with
   comments in memory (`comments`). Tests: `commentsOnDemand.server.test.ts`, the cold read in
   `commentHandBack.test.ts`.
@@ -47,7 +47,7 @@ page: [INDEX.md](INDEX.md).
   server starts listening (reading each one's canvas's comments for it), frame by frame with awaited, ordered writes (the stamped frame, then
   the comments naming its ids); unresolvable paths become lost anchors, a row that throws or a
   frame write that fails is logged and left for the next boot. Tests: `elementIdBackfill.test.ts`.
-- Agents answer in the thread (`server/resident/comments.ts`): a resident run about `@mentioned` comments
+- Agents answer in the thread (`server/agents/resident/comments.ts`): a resident run about `@mentioned` comments
   posts its closing summary as the agent's reply in each thread (one message per thread) before
   resolving it, and a failed run posts the reason and marks the comment failed for a retry
   (`settleComments`). The kickoff lists each comment's id, and the resident has
@@ -59,7 +59,7 @@ page: [INDEX.md](INDEX.md).
   (`actions.handBackComment`: unclaimed, no longer an agent item in memory and in its row, the thread open), so the
   person's `@mention` answer queues fresh work carrying the whole conversation. MCP agents have
   had the same two tools all along. Tests: `residentComments.test.ts`, `agentToolParity.test.ts`.
-- People in comments (`shared/personMentions.ts`, `server/canvasPeople.ts`, `src/components/MentionPicker.tsx`):
+- People in comments (`shared/personMentions.ts`, `server/canvas/canvasPeople.ts`, `src/components/MentionPicker.tsx`):
   a mention is `@` plus the person's account name in the text (`@Ana Souza`, longest name first,
   no case, a name ends where no letter, combining mark, digit or `_` follows). Typing `@` in the
   composer, a thread reply or the Comments panel's reply lists the canvas's people (owner,
@@ -79,7 +79,7 @@ page: [INDEX.md](INDEX.md).
   `commentNotifications.ts` emails each at once (`mentionEmail`) and leaves them out of that
   comment's digest. The author, someone who switched comment emails off, a banned account or
   someone who lost access is not written to. Comment links (`src/lib/commentLink.ts`, the shape
-  of `server/links.ts`'s `commentLink`): "Copy link to comment" on a pin's right-click menu, an
+  of `server/lib/links.ts`'s `commentLink`): "Copy link to comment" on a pin's right-click menu, an
   open Comments panel row's, and the link button in the thread footer, beside Resolve when available. Opening one,
   `Stage` follows the root to its current frame, not the one the link names. Tests:
   `personMentions.fast.test.ts`, `linkify.fast.test.ts`, `commentLink.fast.test.ts`, the `@mentions` cases in

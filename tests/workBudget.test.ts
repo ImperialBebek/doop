@@ -3,16 +3,16 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 /* access reads from the server's memory: there is no database here */
-vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
+vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts'))
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
-import { buildMcpServer } from '../server/mcp.ts'
-import { store } from '../server/store.ts'
-import * as actions from '../server/actions.ts'
-import * as propagation from '../server/propagation.ts'
-import { blankComponent } from '../server/components.ts'
-import { updateComponent } from '../server/componentActions.ts'
-import { parse, runOperation, usage, WorkBudgetError } from '../server/workBudget.ts'
+import { buildMcpServer } from '../server/agents/mcp.ts'
+import { store } from '../server/canvas/store.ts'
+import * as actions from '../server/canvas/actions.ts'
+import * as propagation from '../server/canvas/frames/propagation.ts'
+import { blankComponent } from '../server/canvas/components/components.ts'
+import { updateComponent } from '../server/canvas/components/componentActions.ts'
+import { parse, runOperation, usage, WorkBudgetError } from '../server/canvas/workBudget.ts'
 import type { Actor } from '../shared/types.ts'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
 import { DOOP_ATTR } from '../shared/doopAttrs.ts'

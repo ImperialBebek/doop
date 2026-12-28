@@ -11,28 +11,28 @@ const mocks = vi.hoisted(() => ({
   cli: vi.fn(),
   saveCli: vi.fn(),
 }))
-vi.mock('../server/auth.ts', () => ({ isBanned: async () => false }))
-vi.mock('../server/resident.ts', () => ({ onFeedback: mocks.wake }))
-vi.mock('../server/access.ts', () => ({
+vi.mock('../server/accounts/auth.ts', () => ({ isBanned: async () => false }))
+vi.mock('../server/agents/resident.ts', () => ({ onFeedback: mocks.wake }))
+vi.mock('../server/workspaces/access.ts', () => ({
   canEditCanvas: () => true,
   canvasesFor: async () => [],
   canvasesAllowing: async (_userId: string, ids: string[]) => new Set(ids),
 }))
 /* the canvas is not theirs: it is open to edit by link */
-vi.mock('../server/accessReads.ts', () => ({ canvasIdsOpenToEdit: async () => ['canvas'] }))
+vi.mock('../server/workspaces/accessReads.ts', () => ({ canvasIdsOpenToEdit: async () => ['canvas'] }))
 /* the table says which canvases have work waiting: here, every one */
-vi.mock('../server/actions.ts', () => ({ canvasesWithWaitingWork: async (ids: string[]) => ids }))
-vi.mock('../server/store.ts', () => ({ store: {} }))
-vi.mock('../server/localAgentPreferences.ts', () => ({
+vi.mock('../server/canvas/actions.ts', () => ({ canvasesWithWaitingWork: async (ids: string[]) => ids }))
+vi.mock('../server/canvas/store.ts', () => ({ store: {} }))
+vi.mock('../server/models/localAgentPreferences.ts', () => ({
   getLocalAgentPreference: async () => ({ enabled: true, model: 'claude-sonnet-5' }),
   saveLocalAgentPreference: mocks.save,
 }))
-vi.mock('../server/cliAgentPreferences.ts', () => ({
+vi.mock('../server/models/cliAgentPreferences.ts', () => ({
   getCliAgentPreferences: mocks.cli,
   saveCliAgentPreference: mocks.saveCli,
 }))
-vi.mock('../server/localAgentRuns.ts', () => ({ localAgentRuns: mocks }))
-import { localAgentRouter } from '../server/localAgent.ts'
+vi.mock('../server/models/localAgentRuns.ts', () => ({ localAgentRuns: mocks }))
+import { localAgentRouter } from '../server/models/routes/localAgent.ts'
 let server: Server
 let origin: string
 beforeAll(async () => {

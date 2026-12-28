@@ -2,10 +2,10 @@ import { activityOf } from './support/persistStandIn.ts'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import * as actions from '../server/actions.ts'
-import * as allowance from '../server/allowance.ts'
-import { buildMcpServer } from '../server/mcp.ts'
-import { store } from '../server/store.ts'
+import * as actions from '../server/canvas/actions.ts'
+import * as allowance from '../server/workspaces/allowance.ts'
+import { buildMcpServer } from '../server/agents/mcp.ts'
+import { store } from '../server/canvas/store.ts'
 import type { Canvas, ElementComment, Frame } from '../shared/types.ts'
 
 /* One file, two levels of isolation. The contract/guard/meter tests spy the
@@ -13,10 +13,10 @@ import type { Canvas, ElementComment, Frame } from '../shared/types.ts'
  * action layer run and mock only persistence, so they can read the stored
  * comment/activity/decision logs back. */
 /* access reads from the server's memory: there is no database here */
-vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
+vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts'))
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
-vi.mock('../server/resident.ts', () => ({ onFeedback: () => {} }))
-vi.mock('../server/distill.ts', () => ({ onDecision: () => {} }))
+vi.mock('../server/agents/resident.ts', () => ({ onFeedback: () => {} }))
+vi.mock('../server/canvas/distill.ts', () => ({ onDecision: () => {} }))
 
 const OWNER_ID = 'owner-1'
 

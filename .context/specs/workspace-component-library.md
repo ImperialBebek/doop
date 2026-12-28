@@ -15,7 +15,7 @@ stays free.
 already know how to edit; there is no second editor.
 
 - `library_components` (migration `0053_library_components`, mirrored in memory by
-  `server/componentLibrary.ts`): one snapshot per published component, keyed `canvasId` + `id`,
+  `server/canvas/components/componentLibrary.ts`): one snapshot per published component, keyed `canvasId` + `id`,
   holding name, description, template, css, rawCss, head, props, slots, code, `nested` (which
   other library each nested component came from), a `rev`,
   `publishedAt`, `publishedBy`. `rev` is the publication's version: the library canvas's revision
@@ -80,7 +80,7 @@ already know how to edit; there is no second editor.
 ### Update everywhere
 
 One action from the library's side pulls its latest publication into every canvas of the workspace
-that uses it (`updateLibraryConsumers` in `server/componentActions.ts`). It is a separate request,
+that uses it (`updateLibraryConsumers` in `server/canvas/components/componentActions.ts`). It is a separate request,
 never a side effect of publishing, and it applies what is published, not work in progress.
 
 - It walks `libraryConsumers(canvas)` and, for each canvas that is behind, runs the same
@@ -117,7 +117,7 @@ default, and all there was before the setting) or its owner and admins only. It 
 restricts), `libraryPublish` on `WorkspaceSummary`, changed by an admin through
 `PATCH /api/workspaces/:id { libraryPublish }` from the Workspace page's General pane.
 
-- One gate, `requireLibraryPublisher` in `server/componentActions.ts`, called by
+- One gate, `requireLibraryPublisher` in `server/canvas/components/componentActions.ts`, called by
   `publishToLibrary` and `unpublishFromLibrary`, which is everything REST, MCP and the resident
   agent publish or withdraw through. Both take the acting account's id: `req.user.id` on REST,
   the connecting account on MCP, the run's requester for the resident agent (`ToolContext.userId`).
@@ -136,7 +136,7 @@ restricts), `libraryPublish` on `WorkspaceSummary`, changed by an admin through
 
 ## Surfaces
 
-- **Agents** (`server/componentTools.ts`, so MCP and the resident agent alike): `get_canvas` lists
+- **Agents** (`server/agents/componentTools.ts`, so MCP and the resident agent alike): `get_canvas` lists
   `workspaceLibraries` (what is published and not yet used here, each with its signature and a
   ready `<doop-use>`), the resident kickoff has the same as a "Workspace library" block,
   `list_components` adds `workspace_libraries` and marks linked components with `library`,
@@ -174,7 +174,7 @@ restricts), `libraryPublish` on `WorkspaceSummary`, changed by an admin through
   library" in place of "Go to main".
 - **Opening a library**: a library canvas opened by a link naming no page, frame or element lands
   on the page its components are on, not the first page. The server decides which
-  (`landingPageOf` in `server/componentLibrary.ts`, from frame metadata, so no frame HTML is
+  (`landingPageOf` in `server/canvas/components/componentLibrary.ts`, from frame metadata, so no frame HTML is
   loaded): the page holding the most published components' main frames, a tie going to the page
   named "Components", then to page order. It rides on the canvas the GET and the room's `init`
   hand out as `landingPageId`, never stored, so the editor opens on that page in its first paint

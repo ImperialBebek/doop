@@ -1,6 +1,6 @@
 import { viewMode } from '../../shared/frameViews.ts'
-import { frameStatusesOf } from '../workspaces.ts'
-import { landingPageOf } from '../componentLibrary.ts'
+import { frameStatusesOf } from '../workspaces/workspaces.ts'
+import { landingPageOf } from '../canvas/components/componentLibrary.ts'
 import { canvasPages } from '../../shared/pages.ts'
 import type http from 'node:http'
 import { createHash } from 'node:crypto'
@@ -8,17 +8,17 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fromNodeHeaders } from 'better-auth/node'
 import { WebSocket } from 'ws'
-import { NO_PAGES, store } from '../store.ts'
-import * as actions from '../actions.ts'
+import { NO_PAGES, store } from '../canvas/store.ts'
+import * as actions from '../canvas/actions.ts'
 import { avatarUrl } from '../../shared/avatar.ts'
-import { canvasAccessFor, canvasRole, guestCanvasRole } from '../access.ts'
-import { auth } from '../auth.ts'
-import * as demo from '../demo.ts'
-import { teamOfCanvas } from '../customAgents.ts'
+import { canvasAccessFor, canvasRole, guestCanvasRole } from '../workspaces/access.ts'
+import { auth } from '../accounts/auth.ts'
+import * as demo from '../canvas/demo.ts'
+import { teamOfCanvas } from '../workspaces/customAgents.ts'
 import { colorFor, type Canvas, type ClientMessage, type ElementComment, type Presence } from '../../shared/types.ts'
-import { isActorCanvas } from '../actorFrames.ts'
-import { pendingSeed } from '../actorCanvases.ts'
-import { rememberTokens, type SentFrames } from '../legacyFrames.ts'
+import { isActorCanvas } from '../canvas/actor/actorFrames.ts'
+import { pendingSeed } from '../canvas/actor/actorCanvases.ts'
+import { rememberTokens, type SentFrames } from '../canvas/frames/legacyFrames.ts'
 import { room, connectionFor, joinConnection, type Conn } from './rooms.ts'
 import { send } from './delivery.ts'
 import { joinMark } from './access.ts'
@@ -342,7 +342,7 @@ export async function joinRoom(
     demo.maybePlay(msg.canvasId) // first visit to a fresh signup canvas: the demo agent performs
     /* Start never-attempted cards. Failed/interrupted cards are excluded. */
     if (tasks.some((t) => t.queuedBy && !t.agentName && !t.endedAt && !actions.isOutsideCard(t))) {
-      import('../resident.ts').then((r) => r.onFeedback(msg.canvasId)).catch(() => {})
+      import('../agents/resident.ts').then((r) => r.onFeedback(msg.canvasId)).catch(() => {})
     }
     return
   } catch (error) {

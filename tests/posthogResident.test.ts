@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { AgentTask } from '../shared/types.ts'
-import type { AgentTurnRequest } from '../server/agentModel.ts'
+import type { AgentTurnRequest } from '../server/models/agentModel.ts'
 
 /* The resident agent reads PostHog with the requester's connection, whoever
    pays for the model: a free-tier run (no model account of the requester's)
@@ -8,28 +8,28 @@ import type { AgentTurnRequest } from '../server/agentModel.ts'
 const mocks = vi.hoisted(() => ({ pickModel: vi.fn(), getConnection: vi.fn() }))
 
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
-vi.mock('../server/agentModel.ts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../server/agentModel.ts')>()),
+vi.mock('../server/models/agentModel.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../server/models/agentModel.ts')>()),
   pickModel: mocks.pickModel,
 }))
 /* a server with a free tier: its key pays for runs of people without an account */
-vi.mock('../server/allowance.ts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../server/allowance.ts')>()),
+vi.mock('../server/workspaces/allowance.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../server/workspaces/allowance.ts')>()),
   RESIDENT_TASK_LIMIT: 100,
 }))
-vi.mock('../server/posthog/connection.ts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../server/posthog/connection.ts')>()),
+vi.mock('../server/integrations/posthog/connection.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../server/integrations/posthog/connection.ts')>()),
   getConnection: mocks.getConnection,
 }))
 
-vi.mock('../server/posthog/insights.ts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../server/posthog/insights.ts')>()),
+vi.mock('../server/integrations/posthog/insights.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../server/integrations/posthog/insights.ts')>()),
   topPages: async () => [{ url: 'https://shop.example/' }],
   pageInsights: async () => ({ page: 'https://shop.example/', traffic: { pageviews: 42 } }),
 }))
 
-const actions = await import('../server/actions.ts')
-const resident = await import('../server/resident.ts')
+const actions = await import('../server/canvas/actions.ts')
+const resident = await import('../server/agents/resident.ts')
 
 let n = 0
 

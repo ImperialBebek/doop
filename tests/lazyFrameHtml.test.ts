@@ -14,10 +14,10 @@ vi.mock('../server/db/index.ts', async () => {
 
 const persist = await import('../server/db/persist.ts')
 const frameHtmlRows = await import('../server/db/frameHtmlRows.ts')
-const { store } = await import('../server/store.ts')
-const { CanvasLoadConflict } = await import('../server/canvasLifecycle.ts')
-const { inCanvasOrder } = await import('../server/commitQueue.ts')
-const { FrameHtmlNotLoadedError, htmlLoaded } = await import('../server/frameHtml.ts')
+const { store } = await import('../server/canvas/store.ts')
+const { CanvasLoadConflict } = await import('../server/canvas/canvasLifecycle.ts')
+const { inCanvasOrder } = await import('../server/db/writes/commitQueue.ts')
+const { FrameHtmlNotLoadedError, htmlLoaded } = await import('../server/canvas/frames/frameHtml.ts')
 
 const HOUR = 60 * 60_000
 
@@ -25,7 +25,7 @@ beforeEach(() => store.setInUse(() => false))
 
 /** An agent signed in as the canvases' owner. */
 async function mcpClient() {
-  const { buildMcpServer } = await import('../server/mcp.ts')
+  const { buildMcpServer } = await import('../server/agents/mcp.ts')
   const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
   const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js')
   const client = new Client({ name: 'cold-test', version: '1' })
@@ -150,7 +150,7 @@ it('keeps a canvas while a frame write is in flight, and drops it once the write
 })
 
 it('answers compact canvas reads without loading any frame HTML, even for preview clients', async () => {
-  const { buildMcpServer } = await import('../server/mcp.ts')
+  const { buildMcpServer } = await import('../server/agents/mcp.ts')
   const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
   const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js')
   const { canvasId, firstId, secondId } = await bootedCanvas('Layout')
@@ -236,7 +236,7 @@ it('answers get_canvas and the component lists again after a restart without rea
 })
 
 it('reads the component mains for a frame write, and the whole canvas to delete a frame', async () => {
-  const { withArgsCanvases } = await import('../server/toolLoads.ts')
+  const { withArgsCanvases } = await import('../server/agents/toolLoads.ts')
   const { onHome, onSecond, main } = await bootedPages('Tool scopes')
   const loaded = () => [onHome, onSecond, main].map((frame) => htmlLoaded(store.getFrame(frame.id)!))
   await withArgsCanvases({ frame_id: onHome.id }, () => expect(loaded()).toEqual([true, false, false]), 'get_frame')
@@ -249,7 +249,7 @@ it('reads the component mains for a frame write, and the whole canvas to delete 
 })
 
 it('opens only metadata before a paged MCP token preview chooses its window', async () => {
-  const { withArgsCanvases } = await import('../server/toolLoads.ts')
+  const { withArgsCanvases } = await import('../server/agents/toolLoads.ts')
   const { canvasId, firstId, secondId } = await bootedCanvas('Token previews')
   await withArgsCanvases(
     { canvas_id: canvasId, impact_of: '--ink' },
@@ -264,7 +264,7 @@ it('opens only metadata before a paged MCP token preview chooses its window', as
 })
 
 it('holds only the inspected or guarded MCP target, retaining broad loads for legacy changes', async () => {
-  const { withArgsCanvases } = await import('../server/toolLoads.ts')
+  const { withArgsCanvases } = await import('../server/agents/toolLoads.ts')
   const { canvasId, firstId, secondId } = await bootedCanvas('Guarded MCP')
   const input = { canvas_id: canvasId, frame_id: firstId }
   const check = () => {
@@ -284,7 +284,7 @@ it('holds only the inspected or guarded MCP target, retaining broad loads for le
 })
 
 it('holds the canvases a tool call names until the tool returns', async () => {
-  const { withArgsCanvases } = await import('../server/toolLoads.ts')
+  const { withArgsCanvases } = await import('../server/agents/toolLoads.ts')
   const { canvasId, firstId } = await bootedCanvas('Tool hold')
   const later = Date.now() + HOUR
   const html = await withArgsCanvases({ frame_id: firstId }, async () => {
@@ -297,7 +297,7 @@ it('holds the canvases a tool call names until the tool returns', async () => {
 })
 
 it('leaves a canvas unloaded when the resident agent is woken with no work on it', async () => {
-  const { onFeedback } = await import('../server/resident.ts')
+  const { onFeedback } = await import('../server/agents/resident.ts')
   const { canvasId } = await bootedCanvas('Nothing queued')
   onFeedback(canvasId)
   await new Promise((resolve) => setTimeout(resolve, 50))
@@ -442,7 +442,7 @@ it('shares a failed page read and releases both load holds so the next read can 
 })
 
 it('restores page tracking when a canvas deletion rolls back', async () => {
-  const { transaction } = await import('../server/journal.ts')
+  const { transaction } = await import('../server/db/writes/journal.ts')
   const { canvasId } = await bootedCanvas('Rollback')
   await store.load(canvasId)
   expect(() =>
@@ -499,8 +499,8 @@ it('discards cold worker results after a component replacement or a direct frame
 it('keeps verified references resident across metadata, eviction, definition replacement and rollback', async () => {
   const { canvasId, firstId, secondId } = await bootedCanvas('Resident references')
   const { blankComponent } = await import('../shared/framePipeline.ts')
-  const { transaction } = await import('../server/journal.ts')
-  const { residentSource, carriesHtml, frameMeta } = await import('../server/frameHtml.ts')
+  const { transaction } = await import('../server/db/writes/journal.ts')
+  const { residentSource, carriesHtml, frameMeta } = await import('../server/canvas/frames/frameHtml.ts')
   const def = {
     ...blankComponent(() => 'cbutton001', { name: 'Button', by: 'Ada', now: 1 }),
     rev: 4,
@@ -567,7 +567,7 @@ it('keeps verified references resident across metadata, eviction, definition rep
 
 it('counts verified document lengths without rendering resident views', async () => {
   const { canvasId, firstId } = await bootedCanvas('Memory counters')
-  const { setResidentSource } = await import('../server/frameHtml.ts')
+  const { setResidentSource } = await import('../server/canvas/frames/frameHtml.ts')
   const { restingHtml } = await import('../shared/frameRest.ts')
   await store.load(canvasId)
   const frame = store.getFrame(firstId)!
@@ -582,12 +582,12 @@ it('counts verified document lengths without rendering resident views', async ()
 
 it('reads a warm canvas overview and preview beyond the render cache without expanding frames', async () => {
   const { canvasId, firstId } = await bootedCanvas('Overview')
-  const { canvasOverview } = await import('../server/canvasOverview.ts')
-  const { previewOf } = await import('../server/chatgptApp.ts')
-  const { syncedFrameCount } = await import('../server/ingest.ts')
-  const { retainCompactRead } = await import('../server/compactResident.ts')
-  const { residentSource } = await import('../server/frameHtml.ts')
-  const { onOperation } = await import('../server/workBudget.ts')
+  const { canvasOverview } = await import('../server/agents/canvasOverview.ts')
+  const { previewOf } = await import('../server/agents/chatgptApp.ts')
+  const { syncedFrameCount } = await import('../server/imports/ingest.ts')
+  const { retainCompactRead } = await import('../server/canvas/frames/compactResident.ts')
+  const { residentSource } = await import('../server/canvas/frames/frameHtml.ts')
+  const { onOperation } = await import('../server/canvas/workBudget.ts')
   const { blankComponent } = await import('../shared/framePipeline.ts')
   const { wakingHtml } = await import('../shared/frameWake.ts')
   await store.load(canvasId)
@@ -682,8 +682,8 @@ describe('component edits during a cold load', () => {
   })
 
   it('maps a large frame to the components it rendered when another is put before them meanwhile', async () => {
-    const { frameMapOf } = await import('../server/frameMaps.ts')
-    const { WORKER_THRESHOLD } = await import('../server/frameThread.ts')
+    const { frameMapOf } = await import('../server/canvas/frames/frameMaps.ts')
+    const { WORKER_THRESHOLD } = await import('../server/canvas/frames/frameThread.ts')
     const { button, other, defs, firstId, read } = await coldButton(source + `<p>${'x'.repeat(WORKER_THRESHOLD)}</p>`)
     const run = duringRead(() => defs.unshift({ ...other, id: 'cfirst0001', name: 'First' }))
     await read()
@@ -711,7 +711,7 @@ describe('component edits during a cold load', () => {
 
   it('notices when an already written-out instance now needs a kept revision', async () => {
     const { wakingHtml } = await import('../shared/frameWake.ts')
-    const { bumpRevision } = await import('../server/components.ts')
+    const { bumpRevision } = await import('../server/canvas/components/components.ts')
     const { button, other, defs, firstId, load, read } = await coldButton()
     const written = wakingHtml(source.replace(button.id, other.id).replace('abc123', 'def456'), defs, firstId)
     load.mockResolvedValue(new Map([[firstId, source + written]]))

@@ -5,13 +5,13 @@ import { wakingMap } from '../shared/frameLift.ts'
 import { blankComponent } from '../shared/framePipeline.ts'
 import type { Frame } from '../shared/types.ts'
 import type { SourceHtml } from '../shared/frameHtml.ts'
-import { setHtml, setResidentSource, unloadHtml } from '../server/frameHtml.ts'
-import { keepFrameMap } from '../server/frameMaps.ts'
-import { onOperation } from '../server/workBudget.ts'
-import { writtenFrames } from '../server/writeOut.ts'
+import { setHtml, setResidentSource, unloadHtml } from '../server/canvas/frames/frameHtml.ts'
+import { keepFrameMap } from '../server/canvas/frames/frameMaps.ts'
+import { onOperation } from '../server/canvas/workBudget.ts'
+import { writtenFrames } from '../server/canvas/frames/writeOut.ts'
 
 /* A pass over the frames of a page or a canvas has them written out on a worker first
-   (server/writeOut.ts), however many more there are than the server keeps written out. */
+   (server/canvas/frames/writeOut.ts), however many more there are than the server keeps written out. */
 
 const def: ComponentDef = {
   ...blankComponent(() => 'cpicture01', { name: 'Picture', by: 'Ada', now: 1 }),

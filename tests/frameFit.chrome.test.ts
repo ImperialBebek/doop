@@ -1,22 +1,22 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ContentProbe } from '../server/screenshot.ts'
+import type { ContentProbe } from '../server/render/screenshot.ts'
 import type { Frame } from '../shared/types.ts'
 
 /* fit_to_content (#532): a frame sized to its content, measured in the
    server's Chromium. Writes persist like any canvas change; only the frame
    left behind and what viewers are sent matter here, so persistence is stubbed. */
 /* access reads from the server's memory: there is no database here */
-vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
+vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts'))
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 /* The tests about what happens around a measure (a frame changed meanwhile, the broadcasts, the
    result's notes, sign-off) lay a frame out with this stand-in instead of Chromium: its content is
    as tall as the tallest px height in its HTML and as wide as the viewport, and nothing overflows.
    How a design lays out is the browser tests' subject, each of which measures in Chromium. */
 const standIn = vi.hoisted(() => ({ on: false }))
-vi.mock('../server/screenshot.ts', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../server/screenshot.ts')>()
+vi.mock('../server/render/screenshot.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../server/render/screenshot.ts')>()
   const laidOut = (html: string): ContentProbe => {
     const tallest = Math.max(0, ...Array.from(html.matchAll(/height:(\d+)px/g), (match) => Number(match[1])))
     return {
@@ -34,11 +34,11 @@ vi.mock('../server/screenshot.ts', async (importOriginal) => {
   return (await import('./measureGate.ts')).gatedScreenshot({ ...real, measureContent, freshFrameOverflow })
 })
 
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
-const { buildMcpServer } = await import('../server/mcp.ts')
-const { findBrowserPath, loadFramePage } = await import('../server/screenshot.ts')
-const { FIT_HEIGHT_MAX, settleHeight } = await import('../server/frameFit.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { store } = await import('../server/canvas/store.ts')
+const { buildMcpServer } = await import('../server/agents/mcp.ts')
+const { findBrowserPath, loadFramePage } = await import('../server/render/screenshot.ts')
+const { FIT_HEIGHT_MAX, settleHeight } = await import('../server/agents/frameFit.ts')
 const { holdNextMeasure } = await import('./measureGate.ts')
 
 const OWNER = 'fit-owner'

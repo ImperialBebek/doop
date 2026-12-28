@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { PGlite } from '@electric-sql/pglite'
 import { db } from '../server/db/index.ts'
 import * as t from '../server/db/schema.ts'
-import { canvasIdsOpenToEdit, readCanvasesReaching, workspaceCanvasIds } from '../server/accessReads.ts'
+import { canvasIdsOpenToEdit, readCanvasesReaching, workspaceCanvasIds } from '../server/workspaces/accessReads.ts'
 
 /**
  * The canvas lists find their rows through the `canvases` indexes on owner, workspace and link

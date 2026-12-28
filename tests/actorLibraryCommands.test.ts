@@ -24,36 +24,36 @@ import { actorDatabase, sqliteUnavailable } from './actorSqlite.ts'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
 
 /* access reads from the server's memory: there is no database here */
-vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
+vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts'))
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
-vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
+vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 /* a workspace is its id here, on a plan with a library unless a test lapses it */
 const plan = vi.hoisted(() => ({ active: true }))
-vi.mock('../server/workspaces.ts', async (original) => ({
-  ...(await original<typeof import('../server/workspaces.ts')>()),
+vi.mock('../server/workspaces/workspaces.ts', async (original) => ({
+  ...(await original<typeof import('../server/workspaces/workspaces.ts')>()),
   getWorkspace: (id: string) => ({ id, name: 'Team' }),
   isActive: () => plan.active,
   mayPublishLibrary: () => true,
 }))
 
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
-const propagation = await import('../server/propagation.ts')
-const { runCanvasWrite, wireCanvasWrites } = await import('../server/canvasWrites.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { store } = await import('../server/canvas/store.ts')
+const propagation = await import('../server/canvas/frames/propagation.ts')
+const { runCanvasWrite, wireCanvasWrites } = await import('../server/canvas/canvasWrites.ts')
 const { createComponentFromHtml, deleteComponent, publishToLibrary, updateComponent } =
-  await import('../server/componentActions.ts')
-const { unpublishLibrary } = await import('../server/componentLibrary.ts')
+  await import('../server/canvas/components/componentActions.ts')
+const { unpublishLibrary } = await import('../server/canvas/components/componentLibrary.ts')
 const { libraryAttachmentFor, libraryDryRunCommand, runResolvingLibraries, withLibraryAttached } =
-  await import('../server/libraryAttachment.ts')
-const { restingHtml } = await import('../server/frameRest.ts')
-const { dryRunSettingsFor } = await import('../server/actorDryRun.ts')
+  await import('../server/canvas/components/libraryAttachment.ts')
+const { restingHtml } = await import('../server/canvas/frames/frameRest.ts')
+const { dryRunSettingsFor } = await import('../server/canvas/actor/actorDryRun.ts')
 const { normalizeFrameFields } = await import('../shared/frameFields.ts')
 const { runFrameCommand } = await import('../shared/frameCommands.ts')
 const { ComponentError, runComponentCommand } = await import('../shared/componentCommands.ts')
 const { InvalidCommandError } = await import('../shared/frameCommands.ts')
 const { checkDryRun } = await import('../actors/actorCommandStore.ts')
 const { withIdStream } = await import('../shared/elementId.ts')
-const { communityPicker } = await import('../server/communityComponents.ts')
+const { communityPicker } = await import('../server/canvas/components/communityComponents.ts')
 const { MAX_COMPONENTS } = await import('../shared/components.ts')
 
 /* What a canvas takes from its workspace library, run twice from the same state: by the
@@ -62,7 +62,7 @@ const { MAX_COMPONENTS } = await import('../shared/components.ts')
    actors/actorComponentStore.ts, on a SQLite with the actor's schema holding what the server would
    have saved there), rolled back as `CanvasActor.dryRun` rolls it back. The actor cannot read
    the libraries: it answers the names it lacks (`needs`), the server attaches what they resolve
-   to (server/libraryAttachment.ts) and the actor applies it. Both must save the same
+   to (server/canvas/components/libraryAttachment.ts) and the actor applies it. Both must save the same
    definitions, linked the same way, create the same tokens, write the same frames and say the
    same about them; and the dry run must leave the actor's rows and the definitions it holds as
    they were. tests/actorPreparedWrite.test.ts runs the round trip inside a real actor. */

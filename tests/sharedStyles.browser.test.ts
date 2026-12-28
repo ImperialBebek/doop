@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Frame as BrowserFrame, Page } from 'puppeteer-core'
-import { findBrowserPath } from '../server/screenshot'
+import { findBrowserPath } from '../server/render/screenshot'
 import { type WireComponentDef } from '../shared/components'
 import { type DesignToken } from '../shared/designTokens'
 import type { Canvas } from '../shared/types'

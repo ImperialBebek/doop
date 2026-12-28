@@ -11,11 +11,11 @@ page: [INDEX.md](INDEX.md).
   a live save, a canvas or page copy, the frame rows of an actor canvas, the way back from an actor); a canvas
   actor's SQLite through `frameRowOf` (`actors/actor-db/rows.ts`, and `toRow` in `actors/actor.ts`). An unset field is
   null: `hidden`, `locked` and `demo` are `true` or null, a turn of 0 is null, and the sign-off is what the frame
-  carries (a copied canvas or page has none: `server/store.ts` clears it before the copy is written). Rows from
+  carries (a copied canvas or page has none: `server/canvas/store.ts` clears it before the copy is written). Rows from
   before the rule may hold `false` or a turn of 0; the reads (`persist.hydrate`, the actor's `toFrame`) pass every
   row through `normalizeFrameFields`, which reads both as unset. A new frame column goes into `frameRowFields`,
   `normalizeFrameFields` and both schemas. Tests: `frameRows.test.ts`.
-- Compact frame storage (`shared/frameRest.ts` and `shared/frameWake.ts`, the server's entry `server/frameRest.ts`; spec `.context/specs/components.md`, Model): the compatibility view
+- Compact frame storage (`shared/frameRest.ts` and `shared/frameWake.ts`, the server's entry `server/canvas/frames/frameRest.ts`; spec `.context/specs/components.md`, Model): the compatibility view
   holds each component instance written out. At rest
   (`frames.html`, `frame_versions.html`) an instance is a reference,
   `<doop-use component="<id>" id="…" …>` with its props, overrides and slot content. The content of a slot is a
@@ -34,7 +34,7 @@ page: [INDEX.md](INDEX.md).
   pipeline would hold for it; an instance of an unknown, deleted, hollow or not-yet-stored definition
   stays written out. A frame with a map (next entry) has only its changes converted, on the request
   thread. Any other local frame or history version with instance markup and at least 32,768 UTF-16 code
-  units goes to a single worker (`server/compactFrameWorker.ts`), which gets the definitions and which
+  units goes to a single worker (`server/canvas/frames/compactFrameWorker.ts`), which gets the definitions and which
   ones are stored. A busy worker is waited for: load never changes the form a frame is stored in. A
   conversion has a work budget of its own, not what is left of the edit's. One that finishes after a
   definition changed is kept, for a reference renders from the definition as it is when read. Only a
@@ -42,7 +42,7 @@ page: [INDEX.md](INDEX.md).
   its write generation, and a row that must land (`saveFrameNow`) is then written from the frame as it
   stands. Tests include `frameCompaction.test.ts`.
   `wakingHtml` writes references out where the store reads frame HTML
-  (`server/pageFrameWorker.ts` for page loads, `store.wakeHtml` for `renderableFrame`, the version
+  (`server/canvas/frames/pageFrameWorker.ts` for page loads, `store.wakeHtml` for `renderableFrame`, the version
   preview and restore), one frame per operation, and brings instances stored written out up to their
   components' current revision; a reference it cannot render is kept as a visible placeholder
   (`data-doop-lost-use`) that the next save stores as the reference again, never dropped. So a change to
@@ -53,7 +53,7 @@ page: [INDEX.md](INDEX.md).
   actors). Rolling the code back past this needs the compact rows, and actor frames, written out first. Tests: `frameRest.test.ts`,
   `compactFrames.server.test.ts`, `frameRerenderStore.test.ts`, `frameRestBench.test.ts` (the round
   trips on a small page each run; what a heavy page costs to read and store with `RUN_BENCH=1`).
-- Frame maps (`shared/frameMap.ts`, `server/frameMaps.ts`): a loaded frame of at least 32,768 UTF-16 code
+- Frame maps (`shared/frameMap.ts`, `server/canvas/frames/frameMaps.ts`): a loaded frame of at least 32,768 UTF-16 code
   units keeps where each outermost reference of its source stands in its HTML, and the reference's text, so
   that work on it costs what changed. An edited document takes back the references of the instances the edit
   left alone (`mixedDocument`), and only the small document left is converted (`shared/frameLift.ts`),
@@ -67,8 +67,8 @@ page: [INDEX.md](INDEX.md).
   holds the references and not the source, which it puts together when asked. A function that builds one must
   not close over the source. Tests: `frameLift.fast.test.ts`, `framePatch.fast.test.ts` (each edit against the
   whole pass), `canvasWrites.test.ts`.
-- Large component frames in memory (`compacted` in `server/frameMaps.ts`, `setRenderedHtml` in
-  `server/frameHtml.ts`): a mapped frame whose source is at most half its HTML, and gives that HTML back to the
+- Large component frames in memory (`compacted` in `server/canvas/frames/frameMaps.ts`, `setRenderedHtml` in
+  `server/canvas/frames/frameHtml.ts`): a mapped frame whose source is at most half its HTML, and gives that HTML back to the
   character, holds the source alone. Reading `frame.html` writes it out from the definitions the map names, as
   they were when the frame was rendered, and keeps it in one cache for the whole server (`largeViews`), bounded
   in bytes. That costs milliseconds for a frame of a million characters, and hundreds of them where components
@@ -82,26 +82,26 @@ page: [INDEX.md](INDEX.md).
   (`htmlLoaded`, `carriesHtml`) must know all three ways: plain, a small frame's getter and a large one's. Tests:
   `framesInMemory.test.ts` (one measures the heap), `largeFrameRoom.server.test.ts` (what open clients are sent),
   `frameCompaction.test.ts`, `propagation.test.ts`.
-- One frame read by an agent (`readFrame`, `inspectFrameInstances`; `server/frameRead.ts`): MCP `get_frame`, the
+- One frame read by an agent (`readFrame`, `inspectFrameInstances`; `server/canvas/frames/frameRead.ts`): MCP `get_frame`, the
   Doop Agent's `get_frame_html` and `GET /api/v1/frames/:id/html` read a frame through these alone, never `frame.html`.
   A small frame is read on the request thread, and so is a large one whose answer is at hand: its map tells it without
-  the HTML being written out or much of it parsed (`agentFrameAtHand`, `server/framePatch.ts`), or its HTML is in
-  memory and the composed document is asked for. Anything else is a job (`server/frameChange/readFrame.ts`): a frame
+  the HTML being written out or much of it parsed (`agentFrameAtHand`, `server/canvas/frames/framePatch.ts`), or its HTML is in
+  memory and the composed document is asked for. Anything else is a job (`server/canvas/frames/frameChange/readFrame.ts`): a frame
   with a component's main in it, one whose slots have to be read from HTML that is not in memory, and every inspection
-  of a large frame's instances (`server/instanceInspection.ts`). The answer is of the frame as it was at the call,
+  of a large frame's instances (`server/canvas/components/instanceInspection.ts`). The answer is of the frame as it was at the call,
   whatever is written to it meanwhile, so a caller takes the version it answers with (the `ETag`) at the call too. The
   HTML a job had to write out is kept for the next reader. Tests: `frameRead.test.ts`, `largeFrameSaves.server.test.ts`.
-- Many frames' HTML at once (`writtenFrames`, `server/writeOut.ts`): what sends a page or a canvas whole
+- Many frames' HTML at once (`writtenFrames`, `server/canvas/frames/writeOut.ts`): what sends a page or a canvas whole
   first has its frames written out on a worker, and then reads each through `whole(frame)`. Read one after
   another they are written out on the request thread, every one of them on a canvas larger than `largeViews`
   holds. Frames that change meanwhile are written out again, and those who read a canvas at the same time share the
   work. `init`, `page:frames`, the frames of a copy that need it and the saves after a component change go through it; an older
-  client's restyle hands its worker the references. `server/writeOutGuard.ts` watches for a pass that does not:
+  client's restyle hands its worker the references. `server/canvas/frames/writeOutGuard.ts` watches for a pass that does not:
   over 4M characters of several frames written out in one turn of the event loop is logged once per place, and
   refused in the server tests (`DOOP_WRITE_OUT_GUARD`). So is a single frame over 128K characters written out or
   parsed on the request thread by an operation that leaves those to a worker (`ON_WORKERS` there lists them).
   Tests: `writeOut.test.ts`, `largeCanvasOpen.server.test.ts`, `largeFrameSaves.server.test.ts`.
-- Copied frames (`server/frameCopies.ts`; `store.duplicateCanvas`, `store.copyPage`): up to 128K characters of them are
+- Copied frames (`server/canvas/frames/frameCopies.ts`; `store.duplicateCanvas`, `store.copyPage`): up to 128K characters of them are
   copied written out, held in memory, and answered and broadcast whole, and go compact when next saved. More than that
   is copied from what is stored: a frame held as its references is stored as those, links between the copies remapped
   as text, and the copy's frames are out of memory from the start, read on a worker with their page. A frame is stored
@@ -123,7 +123,7 @@ page: [INDEX.md](INDEX.md).
   expanded frame queue remains available. The actor commits locally and retains pending history
   until the server records it. See `tests/componentTransaction.test.ts`, `tests/serverPropertyEdit.test.ts` and
   `tests/componentPropertyHistory.test.ts`.
-- Lean frame storage (`shared/frameCompose.ts`, `server/frameCompose.ts`, `src/lib/frameCompose.ts`): a
+- Lean frame storage (`shared/frameCompose.ts`, `server/canvas/frames/frameCompose.ts`, `src/lib/frameCompose.ts`): a
   frame's stored HTML is its source. What the canvas supplies to every frame is not in it: the
   stylesheet of each component it uses (`<style data-doop-component-css>`), the head tags those
   brought (`data-doop-component-head`) and the token block. `composeFrameHtml(source, { tokens,
@@ -140,16 +140,16 @@ page: [INDEX.md](INDEX.md).
   font family the canvas can load, since only a font face or hosted-font link can then change one
   (`restylesNoFrame` in `shared/tokenCommands.ts`); any other restyle reads only frames whose text could change
   (`mayRestyle`), on the server as in an actor. A large local pass is worked out on a worker ahead of the write
-  (`server/tokenRestyle.ts`, the `restyleFrames` job), which writes each frame out from its references too. Frames that
+  (`server/canvas/components/tokenRestyle.ts`, the `restyleFrames` job), which writes each frame out from its references too. Frames that
   changed meanwhile are done again there, and the whole pass where a token, font or component did, three times at most:
   then nothing is written and the answer is a 503 (`CanvasBusyError`), which the editor sends again. The write takes
   each frame by its version and never reads one it did not change. Tests in `largeTokenRename.server.test.ts` and
   `largeCanvasOpen.server.test.ts`. Every rename of
   one write (a `set_tokens` batch, a `set_token_themes` list) is applied in the same pass, so a batch reads each frame
   once, the values it set included. On the server each frame of the pass is charged to the operation's restyle budget (`restyleWork` in
-  `server/workBudget.ts`, `DOOP_WORK_BUDGET_RESTYLE_MS`, 20 s): a pass that goes over refuses the whole token write,
+  `server/canvas/workBudget.ts`, `DOOP_WORK_BUDGET_RESTYLE_MS`, 20 s): a pass that goes over refuses the whole token write,
   nothing changed, long before the stall watchdog would kill the process. Composed on the way out: the renderer (`renderDocument` in
-  `server/screenshot.ts`, the one place every screenshot, `/i/` image, thumbnail, inspection and PDF
+  `server/render/screenshot.ts`, the one place every screenshot, `/i/` image, thumbnail, inspection and PDF
   export passes. A print shell or preview sheet is marked
   `wholeDocument`), MCP `get_frame` with `expand_components` and the version preview route (with the
   canvas's styles as they are now). Agents' compact form is the
@@ -170,8 +170,8 @@ page: [INDEX.md](INDEX.md).
   before the store, undo history, `api.updateFrame` or a canvas actor see it. Clients that page composed views get
   `views:invalidate` and read the frames they need. Older clients that do neither receive
   composed HTML in `init`, `page:frames`, frame updates and REST answers. A `tokens` or
-  `component` broadcast queues their restyles (`server/legacyFrames.ts`). Each room merges
-  repeated changes and sends bounded batches to `server/legacyRestyleWorker.ts` through Piscina.
+  `component` broadcast queues their restyles (`server/canvas/frames/legacyFrames.ts`). Each room merges
+  repeated changes and sends bounded batches to `server/canvas/frames/legacyRestyleWorker.ts` through Piscina.
   Only the first batch of a revision copies the component definitions and tokens. The worker
   reuses them until the next edit or the job ends, asking for them again if it restarts.
   The worker checks component instance markers and token names (including aliases and component
@@ -179,7 +179,7 @@ page: [INDEX.md](INDEX.md).
   streaming state and current viewers again before sending a `frame:updated` to anyone whose
   last key for that frame (`composeFrame(...).shared`) differs. A worker failure closes the
   legacy connections with 1011 so they rejoin for fresh documents. A render is stamped with what it was supplied
-  (`server/styleVersion.ts`, `stampRender`: the frame's `updatedAt`, plus the versions of the
+  (`server/canvas/frames/styleVersion.ts`, `stampRender`: the frame's `updatedAt`, plus the versions of the
   tokens its document names and the components it uses, taken when the render reads its HTML),
   so the in-memory `/i/` cache and thumbnails retire a render when one of those changes. Checking a
   stamp reads no frame HTML. [Public image links](fonts-and-assets.md) can also reuse the current
@@ -189,7 +189,7 @@ page: [INDEX.md](INDEX.md).
   `leanFrameStorage.test.ts`, `leanFrames.server.test.ts` (both settings, legacy and composing
   connections, renders), `legacyFrames.fast.test.ts`, `sharedStyles.browser.test.ts`, the source case in
   `canvasActors.server.test.ts`.
-- Full-canvas REST reads (`GET /api/canvases/:id`, `server/canvasJson.ts`) stream one JSON object
+- Full-canvas REST reads (`GET /api/canvases/:id`, `server/canvas/canvasJson.ts`) stream one JSON object
   for large answers and canvases with compact residents. A worker expands, composes for clients
   without `x-doop-composes-frames`, and encodes frames in order from a single snapshot. Source batches
   stand alone. For composed frames, the worker caches the snapshot's shared styles. If another
@@ -227,7 +227,7 @@ page: [INDEX.md](INDEX.md).
   `<title>` is not normalised. Tests: `attrAngles.fast.test.ts`, `serializerForms.test.ts` (fixture
   `tests/fixtures/parse5-8.0/canvas.json`, a canvas written with parse5 8.0.1), the hash cases in
   `storybookKit.fast.test.ts` and `doopCli.server.test.ts`.
-- No files inside frames (`shared/inlineData.ts` finds it, `server/inlineData.ts` words it, `LEAN_FRAMES` in `server/guide.ts`): an agent
+- No files inside frames (`shared/inlineData.ts` finds it, `server/canvas/frames/inlineData.ts` words it, `LEAN_FRAMES` in `server/agents/guide.ts`): an agent
   write that adds a base64 `data:` URI of any kind is refused and nothing is written, with what to
   do per kind (font, picture, SVG, media). So is one that adds a block of 4,096 or more base64
   characters that is not a data: URI (`EMBEDDED_MIN_LENGTH`: a packed script bundle, a compressed
@@ -246,7 +246,7 @@ page: [INDEX.md](INDEX.md).
   `LEAN_FRAMES` (MCP guide and resident prompt)
   covers the rest: big traced SVGs as uploaded `<img>`, libraries from a CDN, sample data, no icon
   sprite sheets, a poster instead of video. Fonts go in with `upload_font` (MCP: `source_url`,
-  `local_file` ticket or `data`; resident: `source_url`; `server/canvasFontUpload.ts`): the file
+  `local_file` ticket or `data`; resident: `source_url`; `server/assets/canvasFontUpload.ts`): the file
   joins the library the canvas designs with (its workspace's for members, the owner's own on a
   personal canvas, refused for anyone else) through `addFont`, and the agent names the family.
   A font ticket's URL ends in `/` so curl appends the file name (`PUT /u/:token/:name`, 10 MB cap).
@@ -254,13 +254,13 @@ page: [INDEX.md](INDEX.md).
 
 ## In memory and on the wire
 
-- With the default compact storage, `server/compactResident.ts` can keep verified, small,
+- With the default compact storage, `server/canvas/frames/compactResident.ts` can keep verified, small,
   lossless references and supply expanded HTML on demand. Each verified view keeps its
   length, empty state and design sync marker for canvas summaries and preview cards.
   A deferred component refresh measures them on its first successful render. Larger, mixed and recovered
   frames keep the compatible view. A supported client, a signed-out visitor on a share link included,
   can negotiate metadata in the room and page documents from `GET /api/canvases/:id/frame-views`
-  (`server/routes/frameViews.ts`, ahead of the session gate: `requireReader` answers a guest the same 401
+  (`server/canvas/routes/frameViews.ts`, ahead of the session gate: `requireReader` answers a guest the same 401
   for a private canvas and a missing one). The editor
   loads the active page in batches of up to 12 frames, prioritizing explicit reads and
   frames near the current view. When at least 24 mounted iframes are waiting for their first
@@ -271,8 +271,8 @@ page: [INDEX.md](INDEX.md).
   page changes, only explicit reads, selections and edits keep its documents loaded.
   The browser verifies worker output against the server digest and can request the server expansion.
   A frame with an exact map is sent as its source at no cost, with where its references stand (`spans`): the worker
-  that makes a map answers the digest of the HTML with it (`packWithDigest`, `server/viewDigest.ts`). What a page of
-  views does take the HTML of (`sentWhole`, `server/frameViews.ts`) is written out by a worker before the page is
+  that makes a map answers the digest of the HTML with it (`packWithDigest`, `server/canvas/frames/viewDigest.ts`). What a page of
+  views does take the HTML of (`sentWhole`, `server/canvas/frames/frameViews.ts`) is written out by a worker before the page is
   put together, and frames read straight from an actor are rendered by one (`frameViewReader`). Both prepare as many
   frames as one page holds (`firstPage`), and the page ends where that does. The
   editor then saves it without the instances an edit left alone (`shared/compactSave.ts`): the server writes
@@ -284,7 +284,7 @@ page: [INDEX.md](INDEX.md).
   Mobile asks for composed HTML. Streaming and fallback views are read-only. See
   `tests/support/frameViews.ts`.
 
-- Frame HTML in memory (`server/store.ts`, `server/frameHtml.ts`): `server/canvasLifecycle.ts` shares
+- Frame HTML in memory (`server/canvas/store.ts`, `server/canvas/frames/frameHtml.ts`): `server/canvas/canvasLifecycle.ts` shares
   concurrent reads, tracks page use and holds, and decides which pages can leave memory. The store
   keeps every frame of an open canvas, but frame HTML (most of the data) loads per page. A canvas's open reads `frames` without `html`;
   `store.loadPages(canvasId, pageIds, frameIds?)` reads the HTML of the frames on those pages (and of
@@ -293,7 +293,7 @@ page: [INDEX.md](INDEX.md).
   `store.loadForFrames` is a frame write's: its page plus every component main (a write that carries a main
   asks whether it lives in another frame). What a read takes into memory is the frame rendered: stored
   component references are expanded and checked for lossless storage on two shared workers
-  (`server/pageFrameWorker.ts`). Each load submits one frame at a time. Plain documents stay on the
+  (`server/canvas/frames/pageFrameWorker.ts`). Each load submits one frame at a time. Plain documents stay on the
   request thread. A concurrent frame write wins. After a component edit, the server rechecks the
   worker's lookups against both snapshots, including missing references, nested names and revision
   checks. Changed answers leave the frame for the next pass. Beyond 64 distinct lookups or 128
@@ -316,14 +316,14 @@ page: [INDEX.md](INDEX.md).
   their pages and the characters of frame HTML in memory; for actor canvases also how many are open and how many still have their components and tokens in the actor
   alone (`contentAsleep`). It walks the canvases in memory only, so its canvas counts are of canvases in memory. Entry points load and hold for their length, and the rest stays synchronous.
   REST handlers run after the session gate and hold their reads until the response closes. Each canvas
-  route declares its middleware from `server/middleware/canvasLoading.ts`. Use `loadCanvasContent` for
+  route declares its middleware from `server/http/middleware/canvasLoading.ts`. Use `loadCanvasContent` for
   metadata, components and tokens without frame HTML, and `loadCanvas` for all pages. Frame creation
   loads the target page and stacking loads the named frames' pages. An actor ticket loads the requested
   frame's page, no HTML for an actor read, or the whole canvas for a legacy client.
   Frame routes use `loadForFrames` except deletion and instance edits, which load the whole canvas.
   Comment routes load the pinned frame and any destination frame.
   Room `join` and `page:load` read one page for clients that support page loading.
-  MCP tools and the agent API (`server/toolLoads.ts` wraps `registerTool`) load by what the tool reads: one that
+  MCP tools and the agent API (`server/agents/toolLoads.ts` wraps `registerTool`) load by what the tool reads: one that
   reads a single frame loads that frame, one that writes a single frame loads it and the component mains
   (`store.frameScope`), neither its page. A tool is on one of the two lists there only when it reads no other frame's
   HTML. The compact `get_canvas` views need only the index (`store.loadPages(id, [])` for MCP and resident reads of
@@ -337,17 +337,17 @@ page: [INDEX.md](INDEX.md).
   frame's next save. Tests: `lazyFrameHtml.test.ts`,
   `lazyFrameHtml.server.test.ts` (a restart, then REST, the room, MCP and an idle drop), `pageLoading.server.test.ts`.
 - What a frame uses (`component_refs`, and `outline_at`, `html_length`, `colors`, `fonts`, `sync_marker` on `frames`;
-  `server/storedText.ts` works them out, `server/db/writes/frameOutline.ts` writes them): how many instances of each
+  `server/canvas/frames/storedText.ts` works them out, `server/db/writes/frameOutline.ts` writes them): how many instances of each
   component a frame's stored text places, and what else a list says of a frame. Written in the statement that writes the
   frame's HTML (`writeOutlined`), in a guarded property edit's transaction and in a conversion's. What a component is
   built from is its definition's to say, so a component change writes none of it. True while `outline_at` is the row's
   `updated_at`: a write that leaves them alone (an older release, a copied canvas or
-  page) makes them unknown until the frame's next save. `loadOutlines` (`server/frameOutlines.ts`) has them in memory for
+  page) makes them unknown until the frame's next save. `loadOutlines` (`server/canvas/frames/frameOutlines.ts`) has them in memory for
   the lists, and reads the HTML of the frames whose row does not say, and of no other. It writes nothing. An actor
   canvas's rows get them right after the frame's row, from its text as the actor stores it (`fileActorOutline`); a
   frame out of memory keeps them through a move, and has them worked out with its `asset_refs` after a change of its HTML
-  (`server/actorRefs.ts`). Tests: `componentRefs.test.ts`, `lazyFrameHtml.test.ts`, `canvasActors.server.test.ts`.
-- Canvases in memory (`server/store.ts`, `server/db/persist.ts` `readCanvas`): `store.open(canvasId)` is how an
+  (`server/canvas/actor/actorRefs.ts`). Tests: `componentRefs.test.ts`, `lazyFrameHtml.test.ts`, `canvasActors.server.test.ts`.
+- Canvases in memory (`server/canvas/store.ts`, `server/db/persist.ts` `readCanvas`): `store.open(canvasId)` is how an
   entry point reaches a canvas: it answers the canvas with its metadata, frames (without HTML), members, components,
   tokens and guidelines in memory, reading them from the database when they are not there (one read
   however many ask; undefined when there is no row), and every load (`loadPages`, `load`, `loadForFrames`,

@@ -17,35 +17,35 @@ vi.mock('../server/db/writes/actorFrameRows.ts', () => ({
   alignActorFrameRows: async () => {},
 }))
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
-vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
+vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 /* the open and a page read reach the actor through the generated client: the played actor */
 const current = vi.hoisted(() => ({ actor: undefined as unknown }))
-vi.mock('../server/actorClient.ts', () => ({
+vi.mock('../server/canvas/actor/actorClient.ts', () => ({
   actors: { CanvasActor: { get: () => current.actor, prepareWebsocket: vi.fn() } },
 }))
 
-const actions = await import('../server/actions.ts')
-const { logActivity } = await import('../server/actions/effects.ts')
-const { store } = await import('../server/store.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { logActivity } = await import('../server/canvas/actions/effects.ts')
+const { store } = await import('../server/canvas/store.ts')
 const persist = await import('../server/db/persist.ts')
 const { canvases } = await import('../server/db/schema.ts')
 const { RowBatch } = await import('../server/db/writes/rowBatch.ts')
-const { runCanvasWrite } = await import('../server/canvasWrites.ts')
-const host = await import('../server/actorHost.ts')
-import type { Commit, HostActor } from '../server/actorHost.ts'
-import type { CanvasWrite } from '../server/canvasWrites.ts'
-const writers = await import('../server/actorWriters.ts')
+const { runCanvasWrite } = await import('../server/canvas/canvasWrites.ts')
+const host = await import('../server/canvas/actor/actorHost.ts')
+import type { Commit, HostActor } from '../server/canvas/actor/actorHost.ts'
+import type { CanvasWrite } from '../server/canvas/canvasWrites.ts'
+const writers = await import('../server/canvas/actor/actorWriters.ts')
 const { openActorCanvas, readActorFrames, closeActorCanvas, isActorFrame, actorCanvasOf, setActorCanvas } =
-  await import('../server/actorFrames.ts')
-const { unloadHtml, htmlLoaded } = await import('../server/frameHtml.ts')
-const { runOperation, WorkBudgetError } = await import('../server/workBudget.ts')
-const { createComponentFromHtml, deleteComponent } = await import('../server/componentActions.ts')
-const propagation = await import('../server/propagation.ts')
-const { openTransaction, restOn } = await import('../server/journal.ts')
-const { MAX_PAGES } = await import('../server/store.ts')
+  await import('../server/canvas/actor/actorFrames.ts')
+const { unloadHtml, htmlLoaded } = await import('../server/canvas/frames/frameHtml.ts')
+const { runOperation, WorkBudgetError } = await import('../server/canvas/workBudget.ts')
+const { createComponentFromHtml, deleteComponent } = await import('../server/canvas/components/componentActions.ts')
+const propagation = await import('../server/canvas/frames/propagation.ts')
+const { openTransaction, restOn } = await import('../server/db/writes/journal.ts')
+const { MAX_PAGES } = await import('../server/canvas/store.ts')
 const { canvasPages } = await import('../shared/pages.ts')
 
-/* The one feeder of an actor canvas (server/actorHost.ts), against an actor played by the
+/* The one feeder of an actor canvas (server/canvas/actor/actorHost.ts), against an actor played by the
    test: every revision applied once and in order, a gap read again from the actor, a commit
    that stands whatever its caller does next, documents read to the end and never placeholders,
    a lost reply recovered, frames whose HTML is not loaded, re-rendering after a definition

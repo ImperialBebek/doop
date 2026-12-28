@@ -5,8 +5,8 @@ import {
   prepareContextHtmlForRendering,
   scrapeContextSitemap,
   scrapeContextWebsiteHtml,
-} from '../server/contextDev.ts'
-import { WebsiteCaptureUnavailableError } from '../server/websiteAccess.ts'
+} from '../server/imports/contextDev.ts'
+import { WebsiteCaptureUnavailableError } from '../server/imports/websiteAccess.ts'
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {

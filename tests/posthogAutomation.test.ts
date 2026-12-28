@@ -4,15 +4,27 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { desc, eq } from 'drizzle-orm'
 import { db } from '../server/db/index.ts'
 import { automationRuns, automations, tasks } from '../server/db/schema.ts'
-import { isBanned } from '../server/auth.ts'
-import { advanceRun, createAutomation, listRuns, updateAutomation, runAutomation, tick } from '../server/automations.ts'
-import { connect, disconnect } from '../server/posthog/connection.ts'
-import { evaluatePostHogWatch, insightsBrief, insightsSummary, watchReading } from '../server/posthog/automation.ts'
-import { pageInsights } from '../server/posthog/insights.ts'
-import { createImportedWebpageFrame } from '../server/webpageImport.ts'
-import { tasks as onBoard } from '../server/actions.ts'
-import { transaction } from '../server/journal.ts'
-import { store } from '../server/store.ts'
+import { isBanned } from '../server/accounts/auth.ts'
+import {
+  advanceRun,
+  createAutomation,
+  listRuns,
+  updateAutomation,
+  runAutomation,
+  tick,
+} from '../server/integrations/automations.ts'
+import { connect, disconnect } from '../server/integrations/posthog/connection.ts'
+import {
+  evaluatePostHogWatch,
+  insightsBrief,
+  insightsSummary,
+  watchReading,
+} from '../server/integrations/posthog/automation.ts'
+import { pageInsights } from '../server/integrations/posthog/insights.ts'
+import { createImportedWebpageFrame } from '../server/imports/webpageImport.ts'
+import { tasks as onBoard } from '../server/canvas/actions.ts'
+import { transaction } from '../server/db/writes/journal.ts'
+import { store } from '../server/canvas/store.ts'
 import * as persist from '../server/db/persist.ts'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
 import { exampleTrigger, incompleteReason, normalizeSteps, normalizeTrigger } from '../shared/automations.ts'
@@ -29,19 +41,19 @@ vi.mock('../server/db/index.ts', async () => {
   const schema = await import('../server/db/schema.ts')
   return { db: drizzle(await migratedPglite(), { schema }) }
 })
-vi.mock('../server/resident.ts', () => ({ onFeedback: vi.fn() }))
-vi.mock('../server/auth.ts', () => ({
+vi.mock('../server/agents/resident.ts', () => ({ onFeedback: vi.fn() }))
+vi.mock('../server/accounts/auth.ts', () => ({
   getUserName: vi.fn().mockResolvedValue('Owner'),
   isBanned: vi.fn().mockResolvedValue(false),
 }))
-vi.mock('../server/allowance.ts', () => ({
+vi.mock('../server/workspaces/allowance.ts', () => ({
   consumeResidentTask: vi.fn().mockResolvedValue({ ok: true, byoModel: true }),
   refundResidentTask: vi.fn(),
 }))
 /* the importer launches a browser; here the capture is simply unavailable,
    which the pull step must survive */
-vi.mock('../server/webpageImport.ts', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../server/webpageImport.ts')>()
+vi.mock('../server/imports/webpageImport.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../server/imports/webpageImport.ts')>()
   return { ...actual, createImportedWebpageFrame: vi.fn().mockRejectedValue(new Error('no browser here')) }
 })
 
@@ -499,7 +511,7 @@ describe('shapes', () => {
     expect(describePostHogWatch({ type: 'posthog', url: 'shop.example', metric: 'exit', threshold: 55, days: 7 })).toBe(
       'exit rate on shop.example passes 55%',
     )
-    const connection = (await import('../server/posthog/connection.ts')).getConnection(owner.id)
+    const connection = (await import('../server/integrations/posthog/connection.ts')).getConnection(owner.id)
     const insights = await pageInsights((await connection)!, { url: PAGE, days: 7 })
     expect(watchReading('bounce', insights)).toBe(50)
     expect(watchReading('exit', insights)).toBe(25)

@@ -5,7 +5,7 @@ import {
   setContent,
   setContentMissHandler,
   unloadContent,
-} from '../server/canvasContent.ts'
+} from '../server/canvas/canvasContent.ts'
 import type { ComponentDef } from '../shared/components.ts'
 import type { DesignToken } from '../shared/designTokens.ts'
 import type { Canvas } from '../shared/types.ts'

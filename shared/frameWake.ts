@@ -15,7 +15,7 @@ import { ParseBudgetError, type ParseBudget, type ParseLimits } from './parseBud
 import { DOOP_ATTR } from './doopAttrs.ts'
 
 /**
- * A frame read from storage: at rest → rendered (server/frameRest.ts has the whole
+ * A frame read from storage: at rest → rendered (server/canvas/frames/frameRest.ts has the whole
  * account of the two forms, and makes the references). Kept apart from the storing side
  * because it needs nothing of the server: the definitions it is handed and the engine. A
  * canvas actor can run it on the frames it holds.
@@ -23,7 +23,7 @@ import { DOOP_ATTR } from './doopAttrs.ts'
 
 /** The most HTML one answer of a canvas actor's `renderedFrames` carries (actors/actor.ts), in
  *  characters: under the 4M characters a read of a canvas actor is kept to
- *  (server/actorFrames.ts), with room for the frames' other fields. One frame larger than
+ *  (server/canvas/actor/actorFrames.ts), with room for the frames' other fields. One frame larger than
  *  this is still answered, alone. */
 export const RENDERED_ANSWER_CHARS = 3_500_000
 

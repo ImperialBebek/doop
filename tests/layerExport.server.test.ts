@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { findBrowserPath } from '../server/screenshot.ts'
+import { findBrowserPath } from '../server/render/screenshot.ts'
 import type { Canvas, Frame } from '../shared/types'
 import { Client, sharedServer, type Server } from './harness.ts'
 

@@ -32,7 +32,7 @@ export const session = pgTable('session', {
     .references(() => user.id, { onDelete: 'cascade' }),
   /* set when an admin is viewing as this user: the admin's own user id.
      It is the audit trail for impersonation and the flag every read-only
-     guard reads — see server/middleware/session.ts. */
+     guard reads — see server/http/middleware/session.ts. */
   impersonatedBy: text('impersonated_by'),
 })
 
@@ -150,7 +150,7 @@ export const oauthClient = pgTable(
   (t) => [index('oauth_client_user_idx').on(t.userId)],
 )
 
-/* Protected resources tokens can be bound to. Doop binds none (server/mcpOAuth.ts drops
+/* Protected resources tokens can be bound to. Doop binds none (server/accounts/mcpOAuth.ts drops
    the `resource` parameter), so these two stay empty; the plugin's schema names them. */
 
 export const oauthResource = pgTable('oauth_resource', {
@@ -244,7 +244,7 @@ export const oauthAccessToken = pgTable(
     revoked: timestamp('revoked'),
     confirmation: jsonb('confirmation'),
     scopes: text('scopes').array().notNull(),
-    /** Doop's own column, not the plugin's: when /mcp last accepted this token (server/mcpConnections.ts) */
+    /** Doop's own column, not the plugin's: when /mcp last accepted this token (server/accounts/mcpConnections.ts) */
     lastUsedAt: timestamp('last_used_at'),
   },
   (t) => [

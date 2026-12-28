@@ -1,7 +1,7 @@
-import { noteEditSettings } from '../../server/actorEditSettings.ts'
-import { noteActorCanvases, seedActorCanvas } from '../../server/actorFrames.ts'
-import { noteAppliedBaseline } from '../../server/actorWriters.ts'
-import { store } from '../../server/store.ts'
+import { noteEditSettings } from '../../server/canvas/actor/actorEditSettings.ts'
+import { noteActorCanvases, seedActorCanvas } from '../../server/canvas/actor/actorFrames.ts'
+import { noteAppliedBaseline } from '../../server/canvas/actor/actorWriters.ts'
+import { store } from '../../server/canvas/store.ts'
 
 /** Put a canvas a test built in memory into its actor, as a copied canvas is (`seedActorCanvas`:
  *  its frames, components, tokens and themes), memory as of the seed's revision, its browser-edit

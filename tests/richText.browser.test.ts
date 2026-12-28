@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Frame, Page } from 'puppeteer-core'
-import { findBrowserPath } from '../server/screenshot'
+import { findBrowserPath } from '../server/render/screenshot'
 import { fixtureUrl, frameBarrier, pagePerTest } from './browser'
 import type { TextFormatCommand } from '../src/lib/richText'
 import type { ElementInfo, StylePatch } from '../src/lib/frameBridge'

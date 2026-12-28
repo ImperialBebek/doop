@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { rateLimiter } from '../server/rateLimit.ts'
+import { rateLimiter } from '../server/http/rateLimit.ts'
 
 const WINDOW = 60_000
 

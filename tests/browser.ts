@@ -6,7 +6,7 @@ import { promisify } from 'node:util'
 import puppeteer, { type Browser, type ElementHandle, type Frame, type Page, type Permission } from 'puppeteer-core'
 import { preview, type ProxyOptions } from 'vite'
 import { afterAll, afterEach, beforeAll, expect, inject } from 'vitest'
-import { findBrowserPath, launchBrowser } from '../server/screenshot.ts'
+import { findBrowserPath, launchBrowser } from '../server/render/screenshot.ts'
 
 /**
  * Shared rig for the tests that drive a real Chromium: ONE browser and ONE

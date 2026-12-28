@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest'
 import { z } from 'zod'
 import { finite } from '../shared/schemaFields.ts'
-import { plainWording } from '../server/zodWording.ts'
+import { plainWording } from '../server/http/zodWording.ts'
 
 /* The words a REST 400 and a refused Doop Agent call have always named a wrong value with
-   (server/zodWording.ts): each row is a schema, a value it refuses and what was said. */
+   (server/http/zodWording.ts): each row is a schema, a value it refuses and what was said. */
 
 const said = (schema: z.ZodType, value: unknown) =>
   schema.safeParse(value, { error: plainWording }).error?.issues.map((issue) => issue.message)

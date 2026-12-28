@@ -13,7 +13,7 @@ import {
   customType,
 } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
-import { open, seal } from '../secretBox.ts'
+import { open, seal } from '../ops/secretBox.ts'
 import type { ActorKind, CanvasGuide, CanvasPageInfo, FrameApproval } from '../../shared/types.ts'
 import type { FrameStatus } from '../../shared/frameStatuses.ts'
 import type { AutomationRunState, AutomationTrigger, Schedule, Step } from '../../shared/automations.ts'
@@ -27,7 +27,7 @@ import type {
 } from '../../shared/components.ts'
 
 /** A credential kept on a user's behalf: sealed on write and opened on read
- *  (server/secretBox.ts), so call sites see plaintext and the row does not.
+ *  (server/ops/secretBox.ts), so call sites see plaintext and the row does not.
  *  Never filter on one: every write seals with a fresh IV, so equal secrets
  *  store as different strings. */
 const sealedText = customType<{ data: string; driverData: string }>({
@@ -100,8 +100,8 @@ export const canvases = pgTable(
      *  workspace's top level */
     folderId: text('folder_id'),
     /** 'actor': frames, components, their revisions and design tokens live in the canvas's
-     *  actor, and this database holds none of them (server/actorFrames.ts,
-     *  server/actorContent.ts); null: the frames, components, component_revisions and
+     *  actor, and this database holds none of them (server/canvas/actor/actorFrames.ts,
+     *  server/canvas/actor/actorContent.ts); null: the frames, components, component_revisions and
      *  design_tokens tables */
     frameStore: text('frame_store'),
     /** A fresh token on each access change until the actor confirms it closed its sockets. */
@@ -112,7 +112,7 @@ export const canvases = pgTable(
      *  thumbnail"); null = none picked */
     thumbnailFrameId: text('thumbnail_frame_id'),
     /** the frame dashboards preview: the picked thumbnail, else the first suitable frame
-     *  on the first nonempty page (server/store.ts `refreshPreview`); kept
+     *  on the first nonempty page (server/canvas/store.ts `refreshPreview`); kept
      *  here so a canvas lists its preview without its frames' HTML. '' = worked
      *  out, nothing to show; null = not worked out yet (the most recently edited
      *  frame stands in) */
@@ -121,7 +121,7 @@ export const canvases = pgTable(
     updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
   },
   /* the access lists find a person's, a workspace's and the link-opened canvases by these
-     (server/accessReads.ts); `updated_at` stays unindexed so a canvas's saves remain HOT updates */
+     (server/workspaces/accessReads.ts); `updated_at` stays unindexed so a canvas's saves remain HOT updates */
   (t) => [
     index('canvases_owner_idx').on(t.ownerId),
     index('canvases_workspace_idx').on(t.workspaceId),
@@ -145,7 +145,7 @@ export const actorTicketHolders = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.canvasId] }), index('actor_ticket_canvas_idx').on(t.canvasId)],
 )
 
-/** Per-user feature flags (server/featureFlags.ts): a row turns `flag` on for
+/** Per-user feature flags (server/accounts/featureFlags.ts): a row turns `flag` on for
  *  `user_id`; no row is off. Changed with `bun run flags`, read every 30s. */
 export const featureFlags = pgTable(
   'feature_flags',
@@ -159,7 +159,7 @@ export const featureFlags = pgTable(
 
 /** canvas-actors: a deleted canvas whose actor has not yet confirmed it
  *  dropped its frames and closed its sockets. Retried until it does, at
- *  boot too (server/actorFrames.ts `resumeActorCleanups`). */
+ *  boot too (server/canvas/actor/actorFrames.ts `resumeActorCleanups`). */
 export const actorCleanups = pgTable('actor_cleanups', {
   canvasId: text('canvas_id').primaryKey(),
   createdAt: bigint('created_at', { mode: 'number' }).notNull(),
@@ -278,7 +278,7 @@ export const canvasMembers = pgTable(
   (t) => [primaryKey({ columns: [t.canvasId, t.userId] })],
 )
 
-/** A folder in a workspace (shared/folders.ts, server/folders.ts). Who may
+/** A folder in a workspace (shared/folders.ts, server/workspaces/folders.ts). Who may
  *  open the canvases in it is set on its top-level folder: `access` for the
  *  workspace's other members plus folder_grants; a subfolder follows its
  *  top-level folder and stores no access of its own. */
@@ -388,7 +388,7 @@ export const frames = pgTable(
     /** degrees clockwise about the centre (shared/frameRotation.ts); null = 0 */
     rotation: doublePrecision('rotation'),
     approval: jsonb('approval').$type<FrameApproval>(),
-    /** What the frame's stored HTML says of it, written with it (server/storedText.ts): its length
+    /** What the frame's stored HTML says of it, written with it (server/canvas/frames/storedText.ts): its length
      *  (0 for a blank one), its own colors and fonts, the page it is synced from. True, with its
      *  `component_refs`, while `outline_at` is `updated_at`: a frame saved by a release without
      *  these moves only the second. Null: not known until the frame's next save. */
@@ -547,7 +547,7 @@ export const agentKeys = pgTable(
  *  server-side; API responses carry connection metadata only. Revocation =
  *  row deletion (plus uninstalling the app / revoking the PAT on GitHub).
  *  Frames imported through a connection carry a marker meta in their HTML
- *  (see server/github.ts), same provenance pattern as design-sync frames —
+ *  (see server/integrations/github.ts), same provenance pattern as design-sync frames —
  *  no frame column. */
 export const githubConnections = pgTable(
   'github_connections',
@@ -702,7 +702,7 @@ export const assets = pgTable(
     uploadedBy: text('uploaded_by').notNull(),
     createdAt: bigint('created_at', { mode: 'number' }).notNull(),
     /** what the picture shows, written once by a small vision model
-     *  (server/imageDescriptions.ts) so agents reading the canvas know;
+     *  (server/assets/imageDescriptions.ts) so agents reading the canvas know;
      *  null until described, and for good after three failed attempts */
     description: text('description'),
     describedAt: bigint('described_at', { mode: 'number' }),
@@ -902,7 +902,7 @@ export const componentRevisions = pgTable(
 /** What a workspace library has published: one snapshot per component of a
  *  library canvas. A canvas is a library while it has rows here, and serves the
  *  workspace it is in at that moment (read from the canvas, not stored). Small
- *  and read on frame writes, so mirrored in memory (server/componentLibrary.ts). */
+ *  and read on frame writes, so mirrored in memory (server/canvas/components/componentLibrary.ts). */
 export const libraryComponents = pgTable(
   'library_components',
   {
@@ -1096,7 +1096,7 @@ export const agentDefaults = pgTable('agent_defaults', {
 })
 
 /* The curated background library behind search_backgrounds
-   (server/backgrounds.ts). Bytes live in object storage under bg/<id>.webp
+   (server/assets/backgrounds.ts). Bytes live in object storage under bg/<id>.webp
    and bg/<id>-t.webp; this row is everything the search ranks on. */
 export const backgrounds = pgTable('backgrounds', {
   id: text('id').primaryKey(),

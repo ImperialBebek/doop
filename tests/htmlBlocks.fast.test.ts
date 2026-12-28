@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { declarationsOnly, styleIn } from '../server/authoredCss.ts'
-import { frameReuseNotes } from '../server/reuseNotes.ts'
+import { declarationsOnly, styleIn } from '../server/canvas/frames/authoredCss.ts'
+import { frameReuseNotes } from '../server/canvas/components/reuseNotes.ts'
 import { placeTokenBlock, tokenDependencyNames } from '../shared/designTokens.ts'
 import { withFontFaces } from '../shared/fonts.ts'
 import { stripSharedBlocks } from '../shared/frameCompose.ts'

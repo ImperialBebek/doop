@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ActorFrame, CanvasContent } from '../actors/actor.ts'
 import { blankComponent } from '../shared/framePipeline.ts'
 
-/* An actor canvas in memory (server/actorLoad.ts, through the store): opened, read and closed. Real
+/* An actor canvas in memory (server/canvas/actor/actorLoad.ts, through the store): opened, read and closed. Real
    rows; the actor and the server's socket to it are played. */
 vi.mock('../server/db/index.ts', async () => {
   const { migratedPglite } = await import('./support/pgliteSnapshot.ts')
@@ -36,7 +36,7 @@ const actor = vi.hoisted(() => ({
   destroy: vi.fn(),
   seed: vi.fn(),
 }))
-vi.mock('../server/actorClient.ts', () => ({
+vi.mock('../server/canvas/actor/actorClient.ts', () => ({
   actors: {
     CanvasActor: {
       get: (id: string) => ({
@@ -60,15 +60,15 @@ vi.stubEnv('DURABLE_ACTORS_CONTROL_PLANE_URL', 'http://actors.test')
 const { db } = await import('../server/db/index.ts')
 const t = await import('../server/db/schema.ts')
 const persist = await import('../server/db/persist.ts')
-const { featureFlags } = await import('../server/featureFlags.ts')
-const { store } = await import('../server/store.ts')
-const { transaction } = await import('../server/journal.ts')
-const { backendNamed, backendOf } = await import('../server/canvasBackend.ts')
-const { actorBackend } = await import('../server/actorBackend.ts')
-const { postgresBackend } = await import('../server/postgresBackend.ts')
-const { onActorMade, onActorOpened } = await import('../server/actorLoad.ts')
-const { noteActorCanvasOpened, seedNewActorCanvas } = await import('../server/actorCanvases.ts')
-const { htmlLoaded } = await import('../server/frameHtml.ts')
+const { featureFlags } = await import('../server/accounts/featureFlags.ts')
+const { store } = await import('../server/canvas/store.ts')
+const { transaction } = await import('../server/db/writes/journal.ts')
+const { backendNamed, backendOf } = await import('../server/canvas/canvasBackend.ts')
+const { actorBackend } = await import('../server/canvas/actor/actorBackend.ts')
+const { postgresBackend } = await import('../server/canvas/postgresBackend.ts')
+const { onActorMade, onActorOpened } = await import('../server/canvas/actor/actorLoad.ts')
+const { noteActorCanvasOpened, seedNewActorCanvas } = await import('../server/canvas/actor/actorCanvases.ts')
+const { htmlLoaded } = await import('../server/canvas/frames/frameHtml.ts')
 
 const earlier = { rev: 1, name: 'Button', template: '<button data-doop-part="root">Sell</button>', head: [], props: [] }
 const { history: _none, ...button } = {

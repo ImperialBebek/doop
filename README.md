@@ -377,7 +377,7 @@ the frame it's building.
   <img src=".github/assets/agent-live.png" alt="The Doop Agent streaming a design into a frame, live — working status, agent task panel and pulsing frame border" width="100%">
 </p>
 
-That welcome performance is **scripted** (`server/demo.ts`) — a pre-authored frame replayed through
+That welcome performance is **scripted** (`server/canvas/demo.ts`) — a pre-authored frame replayed through
 the same machinery real agents use, so it runs with no configuration at all. The Doop Agent proper
 needs a key.
 
@@ -396,7 +396,7 @@ can also pay for a free tier, on Anthropic by default, once `RESIDENT_TASK_LIMIT
 ANTHROPIC_API_KEY=sk-ant-...   # in .env, or the environment of your deployment
 ```
 
-Same key gates the **guideline distiller** ([`server/distill.ts`](server/distill.ts)), which proposes
+Same key gates the **guideline distiller** ([`server/canvas/distill.ts`](server/canvas/distill.ts)), which proposes
 durable style rules from your canvas.
 
 The free tier can run on **Azure OpenAI** instead — useful when your organisation's credits or
@@ -477,7 +477,7 @@ the operator or the desktop app provides them:
   precedence over connected accounts while the app is online. Setup: [`desktop/README.md`](desktop/README.md#local-claude-cli).
 
 The ChatGPT, OpenAI, Claude and Gemini kinds get their model menu from the provider's own
-catalog, asked with that account's credential when the picker opens (`server/modelCatalog.ts`,
+catalog, asked with that account's credential when the picker opens (`server/models/modelCatalog.ts`,
 `GET /api/model-account/models`): the Codex backend's catalog for a ChatGPT subscription (the
 same list the Codex CLI reads, asked as `CHATGPT_CODEX_CLIENT_VERSION`), OpenAI's and
 Anthropic's `/v1/models`, Gemini's `/v1beta/models`. A newly released model is on the menu
@@ -524,8 +524,8 @@ exchange.
 Runs are attributed to the human whose card, comment or feedback they picked up, so the person who
 asked for the work is the person whose account runs it. The translation between the agent's
 Anthropic-shaped loop and OpenAI's Responses API lives in
-[`server/openaiAgent.ts`](server/openaiAgent.ts); which credential a run gets is decided in
-[`server/agentModel.ts`](server/agentModel.ts).
+[`server/models/openaiAgent.ts`](server/models/openaiAgent.ts); which credential a run gets is decided in
+[`server/models/agentModel.ts`](server/models/agentModel.ts).
 
 **With no server key and no connected account** the Doop Agent is off, and it fails quietly by
 design — queued cards and `@mentions` simply wait for some agent to claim them. The startup banner
@@ -653,7 +653,7 @@ up as your address and take the role with it. A production instance without SMTP
 nobody and warns at boot; set the role directly in the database if that is your setup.
 Admins get `/admin`: every canvas and account on the instance, and "view as", which hands
 them a real but **read-only** 15-minute session as that user. Being an admin does not widen
-canvas access itself: the gate in [`server/access.ts`](server/access.ts) is shared with MCP,
+canvas access itself: the gate in [`server/workspaces/access.ts`](server/workspaces/access.ts) is shared with MCP,
 so a privileged read there would give every agent holding an admin's token the run of the
 instance. View-as sessions cannot write, cannot connect agents, and record who is behind
 them in `session.impersonated_by`.
@@ -982,7 +982,7 @@ Steering happens at three layers (the same architecture paper.design uses, plus 
    first, stream designs, review with screenshots, keep one `agent_name`.
 2. **`get_guide` tool** — the deep playbook (mandatory review checkpoints, streaming workflow,
    frame sizing, design-quality doctrine, multiplayer etiquette), loaded once per session and
-   re-loadable after context compaction. Source: `server/guide.ts`.
+   re-loadable after context compaction. Source: `server/agents/guide.ts`.
 3. **Result nudges** — `create_frame` / `set_frame_html` / final `append_frame_html` results tell
    the agent it hasn't _seen_ its design yet and to call `get_frame_screenshot` before moving on.
    Other results remind an agent to read canvas style guides it hasn't opened, to announce itself
@@ -995,8 +995,8 @@ tools; `tests/agentToolParity.test.ts` lists the MCP tools it does not have yet.
 
 ### MCP tools
 
-42 tools: 40 built in ([`server/mcp.ts`](server/mcp.ts)) plus the two Linear tools its extension
-registers ([`server/linear/extension.ts`](server/linear/extension.ts)). Every tool carries
+42 tools: 40 built in ([`server/agents/mcp.ts`](server/agents/mcp.ts)) plus the two Linear tools its extension
+registers ([`server/integrations/linear/extension.ts`](server/integrations/linear/extension.ts)). Every tool carries
 read-only / destructive / idempotent annotations; the server registers no MCP prompts.
 
 | Tool                     | What it does                                                                                                        |
@@ -1119,7 +1119,7 @@ inheriting the root's element anchor. `resolve_comment({ canvas_id, comment_id, 
 closes it, and resolving an `@mention` thread also records the exchange in canvas Memory. Both
 require the same canvas access as every other MCP tool. A reply whose text `@mentions` a resident
 role spends one resident task from the account's allowance — the same free-tier meter that a board
-card, an `@mention` comment, or task feedback consumes (`server/allowance.ts`); plain replies are
+card, an `@mention` comment, or task feedback consumes (`server/workspaces/allowance.ts`); plain replies are
 free. `resolve_comment` also costs nothing.
 
 ## Automations
@@ -1153,7 +1153,7 @@ deleted; completed run history is limited to 100 entries. Existing scheduled aut
 their schedules and now wait for agent completion between steps.
 
 Types live in [`shared/automations.ts`](shared/automations.ts), the runner in
-[`server/automations.ts`](server/automations.ts).
+[`server/integrations/automations.ts`](server/integrations/automations.ts).
 
 ## What's in the box
 
@@ -1198,21 +1198,26 @@ The realtime protocol is plain JSON over `/ws`, one room per canvas; its message
 
 ## Architecture
 
-The main entry points (the server has about 70 modules in all):
+Each area of the server has a folder, with its HTTP routes in a `routes/` folder inside:
 
 ```
 server/            Node 26 (runs the TypeScript directly) — one process on :4400
-  index.ts         Express REST API + ws rooms + presence + static serving (prod)
-  store.ts         In-memory canvas/frame state (hot path), write-through to the DB
-  db/              Drizzle schema + PGlite/Postgres connection + migrations
-  actions.ts       Shared mutations: broadcast + activity log + agent presence + streaming reveal
-  mcp.ts           MCP server (@modelcontextprotocol/sdk), stateless streamable HTTP at /mcp
-  guide.ts         The agent guide (get_guide) and the shared prototype/design doctrine
-  resident.ts      The built-in Doop Agent; agentModel.ts picks the credential a run uses
-  auth.ts          better-auth: email/password, SSO, Google/Microsoft/Apple, MCP OAuth
-  automations.ts   Scheduled and approval-triggered workflows
-  extensions.ts    Registry for the Linear and Slack integrations (server/linear, server/slack)
-  seed.ts          Demo canvas on first run
+  index.ts         Starts the server; app.ts mounts the routes, static serving (prod) included
+  canvas/          store.ts, in-memory canvas/frame state (hot path); actions.ts, the shared mutations:
+                   broadcast + activity log + agent presence + streaming reveal; frames/, components/, actor/
+  agents/          mcp.ts, the MCP server (@modelcontextprotocol/sdk), stateless streamable HTTP at /mcp;
+                   resident.ts, the built-in Doop Agent; guide.ts, the agent guide (get_guide)
+  models/          Model providers and connected accounts; agentModel.ts picks the credential a run uses
+  accounts/        auth.ts, better-auth: email/password, SSO, Google/Microsoft/Apple, MCP OAuth; agent keys
+  workspaces/      Members, folders, who may open a canvas, custom agents, skills, plans and billing
+  integrations/    GitHub, Slack, Linear, PostHog, Storybook and webhooks (extensions.ts lists the removable
+                   ones); automations.ts, scheduled and approval-triggered workflows
+  render/          Headless Chromium: screenshots, thumbnails, PDF and print export
+  imports/         Website import and design sync
+  assets/          Uploads, storage, images, icons and fonts
+  realtime/        ws rooms + presence
+  db/              Drizzle schema + PGlite/Postgres connection + migrations + the writes behind each commit
+  http/  ops/  lib/  Middleware; error reports, mail and watchdogs; small helpers
 shared/            Types and logic shared by server and client (ws protocol, prototypes, pages)
 src/               React + Vite + zustand client on :4300
   pages/           Route-level screens (Home, CanvasPage, Settings, Automations…)

@@ -6,7 +6,7 @@ page: [INDEX.md](INDEX.md).
 
 ## Fonts
 
-- Custom fonts (`shared/fonts.ts`, `server/fonts.ts`, `server/fontLibrary.ts`, `server/fontFile.ts`): font libraries, one
+- Custom fonts (`shared/fonts.ts`, `server/assets/fonts.ts`, `server/assets/fontLibrary.ts`, `server/assets/fontFile.ts`): font libraries, one
   per workspace (used on its canvases) and one per person (used on their personal canvases),
   managed in Settings → Fonts and Workspace → Fonts (`FontLibrary.tsx`, strings in the `fonts`
   catalog) over `/api/fonts`
@@ -22,7 +22,7 @@ page: [INDEX.md](INDEX.md).
   A frame stays self-contained: `withFontFaces` adds the `@font-face` rules for the library
   families its CSS names to one `<style data-doop-fonts>` block in its own HTML (only adds, never
   removes). `actions.createFrame` / `updateFrame` / every append chunk run it on every write
-  (`withCanvasFaces` in `server/canvasFaces.ts`; mid-stream a fragment from its first chunk, a
+  (`withCanvasFaces` in `server/canvas/frames/canvasFaces.ts`; mid-stream a fragment from its first chunk, a
   document once a complete `<head>` or `<body>` tag has arrived (`topSettled` in
   `shared/frameCompose.ts`), so the first section's screenshot already has its fonts and tokens),
   and `frame/useFrameSession.ts` runs it on save, so a family picked from the Design panel's "Custom
@@ -59,19 +59,19 @@ page: [INDEX.md](INDEX.md).
 
 ## Images and icons
 
-- For full browser saves, imports and Design Sync, `server/frameAssets.ts` moves base64
+- For full browser saves, imports and Design Sync, `server/canvas/frames/frameAssets.ts` moves base64
   images (up to 5 MB) and fonts (up to 10 MB) to absolute `/a/` URLs, preserving the document's
   own font descriptors. Each write moves up to 256 distinct files: with more, an import is refused
   and a person's own save keeps them all in the frame. A keyed digest of the
   canvas ID and file bytes lets pages on that canvas reuse the same asset. Extracted images skip
   model descriptions, including on restart (`describe_skipped = 'inline'`).
 
-- Image uploads (`server/assets.ts`) recognize PNG, JPEG, WebP, GIF, SVG and still AVIF by their bytes.
+- Image uploads (`server/assets/assets.ts`) recognize PNG, JPEG, WebP, GIF, SVG and still AVIF by their bytes.
   Doop stores AVIF unchanged and serves it as `image/avif`. As with other raster images, the description
   worker sends the model a JPEG preview and agents get the original image URL.
 
-- Uploaded assets from the bucket (`GET /a/<id>.<ext>` in `server/routes/assets.ts`, `signedGetUrl` in
-  `server/storage.ts`): the URL in frame HTML is always `/a/<id>.<ext>` on Doop's origin. By default the
+- Uploaded assets from the bucket (`GET /a/<id>.<ext>` in `server/assets/routes/assets.ts`, `signedGetUrl` in
+  `server/assets/storage.ts`): the URL in frame HTML is always `/a/<id>.<ext>` on Doop's origin. By default the
   server reads the asset's row, downloads the object and sends it (immutable, nosniff, open CORS). With
   `ASSET_REDIRECTS=true` and a bucket it answers with a 302 to a signed link on the bucket instead, with
   no database read and no bytes through the process: sandboxed frames share no browser cache, so a
@@ -84,11 +84,11 @@ page: [INDEX.md](INDEX.md).
   the redirect too, and lets a signed link through as it lets `/a/` through (`isSignedLinkUrl`), outside the
   size limits it puts on other sites' resources. Tests:
   `assetRedirect.test.ts`.
-- Frame images from the bucket (`GET /i/<frameId>.<ext>` in `server/routes/assets.ts`, `server/previews.ts`): a
+- Frame images from the bucket (`GET /i/<frameId>.<ext>` in `server/assets/routes/assets.ts`, `server/render/previews.ts`): a
   frame's image is cached in memory per version for five minutes. By default the cache holds the bytes
   and the server sends them. With `ASSET_REDIRECTS=true` and a bucket, a whole-frame render goes under
   `render/`, the cache keeps its key and `/i/` answers with a 302 to a signed link (one minute on both).
-  After a miss or restart, public links look for today's file (`server/renderStore.ts`), e.g.
+  After a miss or restart, public links look for today's file (`server/render/renderStore.ts`), e.g.
   `render/f1_42_2x_2026-12-14.png`. The name includes the frame ID, saved version, scale, JPEG
   quality when applicable, UTC date and format. The date changes at midnight even for a warm entry.
   One bucket HEAD checks that exact file without reading HTML or image bytes. Concurrent requests
@@ -108,7 +108,7 @@ page: [INDEX.md](INDEX.md).
   browser, a third of the bytes; a frame with no background is drawn on white), answered from the cache
   while the frame, the tokens it names and the components it uses are as they were, one render for a burst,
   and never taken off the per-IP render budget. The preview card's `image_url` (`previewOf`,
-  `server/chatgptApp.ts`) uses that URL. The card shares the finished screenshot, separately from
+  `server/agents/chatgptApp.ts`) uses that URL. The card shares the finished screenshot, separately from
   downloads. Both tools accept `finish_animations: false` for a fresh capture that leaves animations
   running and neither reads nor fills the cache. For that capture the card links to the frame
   without requesting a second image. An explicit `delay_ms` (CLI `--delay-ms`, 0–10000) replaces
@@ -117,8 +117,8 @@ page: [INDEX.md](INDEX.md).
   `?capture=` key. Stale or missing captures return 404 and never start a render.
   The Doop Agent's picture is cut to the top 4000px of a taller frame, an image of its own in the cache. Tests:
   `previews.test.ts`, `mcpScreenshotCache.test.ts`, `assetRedirect.test.ts`.
-- Icons and stock photos from Doop's origin (`server/hostedCopies.ts`, `server/iconProxy.ts`,
-  `server/photoProxy.ts`): `search_icons` hands out `/icons/iconify/<prefix>/<name>.svg` and `search_images`
+- Icons and stock photos from Doop's origin (`server/assets/hostedCopies.ts`, `server/assets/iconProxy.ts`,
+  `server/assets/photoProxy.ts`): `search_icons` hands out `/icons/iconify/<prefix>/<name>.svg` and `search_images`
   `/photos/pexels/<id>.jpeg?w=&h=` (the provider in the path, so another source can sit beside it), which the server fetches from Iconify or Pexels the first time
   anything loads them and keeps in the bucket (`iconify/` and `pexels/<sha256 of the source URL>.<ext>`)
   and a small in-memory LRU. Only each source's known options pass (Iconify `color`, `width`,
@@ -136,7 +136,7 @@ page: [INDEX.md](INDEX.md).
   at a time (`warmHostedIcons`), since viewers' browsers loading a canvas full of hotlinked icons
   drew a 429 from Iconify and left icons blank until a reload. Canvas actors do not rehost yet.
   Tests: `iconProxy.test.ts`, `photoProxy.test.ts`, `iconFrameWrites.test.ts`.
-- Image descriptions (`.context/specs/image-descriptions.md`, `server/imageDescriptions.ts`,
+- Image descriptions (`.context/specs/image-descriptions.md`, `server/assets/imageDescriptions.ts`,
   `shared/imageDescriptions.ts`): eligible uploads emit `asset.stored` and get an asynchronous
   description. Billing resolves uploader → eligible canvas owner → server; Off on either
   person stops analysis, and a server-only uploader bypasses both accounts. The stable uploader

@@ -1,14 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import { compactDocument, contextOfDefs, expandUses, fragmentIn, rootFragment } from '../server/componentEngine.ts'
-import { needsWaking, wakingHtml } from '../server/frameRest.ts'
+import {
+  compactDocument,
+  contextOfDefs,
+  expandUses,
+  fragmentIn,
+  rootFragment,
+} from '../server/canvas/components/componentEngine.ts'
+import { needsWaking, wakingHtml } from '../server/canvas/frames/frameRest.ts'
 import type { ComponentDef } from '../shared/components.ts'
-import { runOperation, usage } from '../server/workBudget.ts'
+import { runOperation, usage } from '../server/canvas/workBudget.ts'
 import { env } from '../server/env.ts'
 import { PARSE_BUDGET_MB, PARSE_BUDGET_MS } from '../shared/parseBudget.ts'
 
 /* The component engine lives in shared/ so a canvas actor can run it, and takes its parsers
    from its host. On the server every parse it makes must still be charged to the operation
-   it runs in (server/workBudget.ts), whichever of its entry points the parse comes through. */
+   it runs in (server/canvas/workBudget.ts), whichever of its entry points the parse comes through. */
 
 const parsedIn = (work: () => unknown): number =>
   runOperation('engine parse', undefined, () => {

@@ -1,7 +1,7 @@
 import { DOOP_ATTR } from '../shared/doopAttrs.ts'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { readFontFile } from '../server/fontFile.ts'
+import { readFontFile } from '../server/assets/fontFile.ts'
 import {
   describeLibrary,
   faceLabel,

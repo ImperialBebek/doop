@@ -27,7 +27,7 @@ everything else goes: [INDEX.md](INDEX.md#where-new-documentation-goes).
 - `@anthropic-ai/sdk` 1.19.0 and `@modelcontextprotocol/sdk` 1.32.2 - power the built-in Doop
   Agent and the MCP server that lets external agents (e.g. Claude Code) design on a canvas.
 - `mcp-remote` 0.18.3 - MCP proxy bundled in the Claude extension by `scripts/build-claude-extension.mjs`.
-- `stripe` 23.3.0 - workspace subscriptions, checkout and webhooks in `server/billing.ts`.
+- `stripe` 23.3.0 - workspace subscriptions, checkout and webhooks in `server/workspaces/billing.ts`.
 - `ws` 8.23.2 - WebSocket server for realtime multiplayer (cursors, presence, frame edits,
   activity feed) over one room per canvas.
 - `parse5` 8.1 - the HTML parser behind the component engine and element-id stamping (`shared/`); it writes `<` and
@@ -37,12 +37,12 @@ everything else goes: [INDEX.md](INDEX.md#where-new-documentation-goes).
 - `postcss` 8 + `postcss-safe-parser` + `postcss-selector-parser` - read a component's CSS (`shared/componentCss.ts`;
   [reference/components-and-tokens.md](reference/components-and-tokens.md)).
 - `puppeteer-core` 26.2.0 - drives the server-side headless Chromium (frame images, screenshots, exports, website
-  imports), local or remote over CDP (`server/renderBrowser.ts`; [reference/operations.md](reference/operations.md)).
-- `pdf-lib` 1.17.1 - joins the per-frame pages of the vector PDF export (`server/pdfExport.ts`).
+  imports), local or remote over CDP (`server/render/renderBrowser.ts`; [reference/operations.md](reference/operations.md)).
+- `pdf-lib` 1.17.1 - joins the per-frame pages of the vector PDF export (`server/render/pdfExport.ts`).
 - Ghostscript 10.05+ - CMYK PDF/X export (see [import-export](reference/import-export.md)).
 - `mupdf` 1.x (WebAssembly, AGPL) - reads PDFs in the browser for PDF import (`src/lib/pdfImport.ts`), a lazy chunk.
-- `posthog-js` 1.x - product analytics in the browser; the server captures through `server/analytics.ts`.
-- `@glassray/signals` 0.3.x - where agent work goes wrong (`server/glassray.ts`; off unless `GLASSRAY_API_KEY`).
+- `posthog-js` 1.x - product analytics in the browser; the server captures through `server/ops/analytics.ts`.
+- `@glassray/signals` 0.3.x - where agent work goes wrong (`server/agents/glassray.ts`; off unless `GLASSRAY_API_KEY`).
 
 ## 3. Data and Persistence
 
@@ -56,7 +56,7 @@ everything else goes: [INDEX.md](INDEX.md#where-new-documentation-goes).
   directories on first start ([reference/operations.md](reference/operations.md)).
 - `pg` 8.23.1 - Postgres driver for the real-database path.
 - `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner` 3.x - the asset bucket and the signed links `/a/` redirects to
-  (`server/storage.ts`).
+  (`server/assets/storage.ts`).
 - `durable-actors` 0.26.2 - a durable SQLite-backed actor per opted-in canvas (`actors/actor.ts`,
   actor schema in `actors/actor-db/`, generated client in `generated/actors/`; [reference/canvas-actors.md](reference/canvas-actors.md)).
 
@@ -67,12 +67,12 @@ One line each; the reference page has the detail.
 - New server code loads nothing per canvas at boot and keeps no process-wide copy of database data: Postgres (or a
   canvas's actor) holds the truth, memory only open canvases, lists go through SQL, caches are bounded in bytes. The
   older code is being moved over.
-- Every write runs inside an operation, one transaction over the in-memory state (`server/journal.ts`): its rows go to
+- Every write runs inside an operation, one transaction over the in-memory state (`server/db/writes/journal.ts`): its rows go to
   Postgres with the commit (`storeRow`) before anyone is answered, anything else that leaves the process waits for that
   (`afterCommit`), and a store write outside one throws in the test harness (`requireBoundary`).
   [reference/canvas-writes.md](reference/canvas-writes.md)
 - A canvas's frames, components and tokens are written through `runCanvasWrite(canvasId, command)`
-  (`server/canvasWrites.ts`), never by calling the store directly. [reference/canvas-writes.md](reference/canvas-writes.md)
+  (`server/canvas/canvasWrites.ts`), never by calling the store directly. [reference/canvas-writes.md](reference/canvas-writes.md)
 - Frame HTML loads per page: reading an unloaded frame's `html` throws `FrameHtmlNotLoadedError`, so entry points
   load and hold what they read (`store.loadPages`, `store.hold`). [reference/frame-storage.md](reference/frame-storage.md)
 - A canvas is reached from an entry point with `await store.open(id)` (a frame: `store.openFrame`); an idle canvas
@@ -83,18 +83,18 @@ One line each; the reference page has the detail.
   [reference/frame-storage.md](reference/frame-storage.md)
 - A tag goes into a frame's head or body through `placeInHead` / `bodySlots` (`shared/htmlSlots.ts`), never a search
   for `<head`, which also finds `<header>` and comments. [reference/frame-storage.md](reference/frame-storage.md)
-- Browser saves and imports move new base64 images and fonts to asset URLs (`server/frameAssets.ts`).
+- Browser saves and imports move new base64 images and fonts to asset URLs (`server/canvas/frames/frameAssets.ts`).
   What can't move stays in a person's own save and is refused from anyone else (`shared/inlineData.ts`).
   [reference/frame-storage.md](reference/frame-storage.md)
 - A canvas with `frame_store = 'actor'` keeps its frames in its actor, which writes it from its birth. Server code
-  does not check which kind it has: load and save through `server/canvasBackend.ts`, write through `runCanvasWrite`.
+  does not check which kind it has: load and save through `server/canvas/canvasBackend.ts`, write through `runCanvasWrite`.
   [reference/canvas-actors.md](reference/canvas-actors.md), [reference/actor-writes.md](reference/actor-writes.md)
 - UI strings go through `useT()` with English in `src/lib/i18n/en/` and typed `pt-BR`, `zh-CN` and `ru` catalogs.
   See [reference/app-shell.md](reference/app-shell.md).
 
 ## 5. Email
 
-- nodemailer 10.6.7 over SMTP (`server/mailer.ts`, `SMTP_*` and `EMAIL_FROM`) sends verification,
+- nodemailer 10.6.7 over SMTP (`server/ops/mailer.ts`, `SMTP_*` and `EMAIL_FROM`) sends verification,
   password resets, comment digests and workspace invitations.
 
 ## 6. Security and Secrets
@@ -104,10 +104,10 @@ One line each; the reference page has the detail.
   signs in with Apple natively against `APPLE_APP_BUNDLE_IDENTIFIER`). Configuration and secrets
   (`BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, provider client IDs/secrets) come from the
   environment (`.env`, documented in `.env.example`); never committed.
-- `better-call` 1.4.6 - pin to the exact version required by `better-auth` so `server/editorConnect.ts` signs
+- `better-call` 1.4.6 - pin to the exact version required by `better-auth` so `server/accounts/routes/editorConnect.ts` signs
   editor session cookies with the same library Better Auth uses to read them.
-- `jose` 6.3.1 - verifies Apple identity tokens and email-change links (`server/auth.ts`, `server/emailChange.ts`).
-- Credentials kept for users are sealed at rest with AES-256-GCM (`server/secretBox.ts`, `SECRETS_ENCRYPTION_KEYS`);
+- `jose` 6.3.1 - verifies Apple identity tokens and email-change links (`server/accounts/auth.ts`, `server/accounts/emailChange.ts`).
+- Credentials kept for users are sealed at rest with AES-256-GCM (`server/ops/secretBox.ts`, `SECRETS_ENCRYPTION_KEYS`);
   access, sign-in policy and MCP OAuth are in [reference/accounts-and-billing.md](reference/accounts-and-billing.md).
 
 ## 7. Build and Dependency Management

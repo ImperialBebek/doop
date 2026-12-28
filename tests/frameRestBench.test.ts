@@ -2,15 +2,16 @@ import { describe, expect, it, vi } from 'vitest'
 import { DOOP_ATTR } from '../shared/doopAttrs.ts'
 
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
-vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
+vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
-const propagation = await import('../server/propagation.ts')
-const { changeInstances, createComponentFromHtml, updateComponent } = await import('../server/componentActions.ts')
-const { forgetKeptReferences, restingHtml, wakingHtml } = await import('../server/frameRest.ts')
-const { forgetKeptTemplates } = await import('../server/componentEngine.ts')
-const { parse, runOperation, usage } = await import('../server/workBudget.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { store } = await import('../server/canvas/store.ts')
+const propagation = await import('../server/canvas/frames/propagation.ts')
+const { changeInstances, createComponentFromHtml, updateComponent } =
+  await import('../server/canvas/components/componentActions.ts')
+const { forgetKeptReferences, restingHtml, wakingHtml } = await import('../server/canvas/frames/frameRest.ts')
+const { forgetKeptTemplates } = await import('../server/canvas/components/componentEngine.ts')
+const { parse, runOperation, usage } = await import('../server/canvas/workBudget.ts')
 const { stubEnv, unstubAllEnvs } = await import('./envStub.ts')
 type Actor = import('../shared/types.ts').Actor
 

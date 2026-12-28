@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Actor, Frame } from '../shared/types.ts'
 import { activityOf, filedVersions } from './support/persistStandIn.ts'
-import type { PageCopy } from '../server/store.ts'
+import type { PageCopy } from '../server/canvas/store.ts'
 
 /* the component and token rows the server stores, kept to compare */
 const rows = vi.hoisted(() => [] as { canvasId: string; row: string }[])
@@ -26,30 +26,31 @@ vi.mock('../server/db/writes/actorFrameRows.ts', () => ({
     aligned: true,
   }),
 }))
-vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
+vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 /* a workspace is its id here, on a plan with a library */
-vi.mock('../server/workspaces.ts', async (original) => ({
-  ...(await original<typeof import('../server/workspaces.ts')>()),
+vi.mock('../server/workspaces/workspaces.ts', async (original) => ({
+  ...(await original<typeof import('../server/workspaces/workspaces.ts')>()),
   getWorkspace: (id: string) => ({ id, name: 'Team' }),
   isActive: () => true,
   mayPublishLibrary: () => true,
 }))
 
-const { actors } = await import('../server/actorClient.ts')
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
+const { actors } = await import('../server/canvas/actor/actorClient.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { store } = await import('../server/canvas/store.ts')
 const { runCanvasWrite, settleIdleStreams, wireCanvasWrites, WRITE_COMMANDS } =
-  await import('../server/canvasWrites.ts')
-const propagation = await import('../server/propagation.ts')
-const { createComponentFromHtml, publishToLibrary, updateComponent } = await import('../server/componentActions.ts')
+  await import('../server/canvas/canvasWrites.ts')
+const propagation = await import('../server/canvas/frames/propagation.ts')
+const { createComponentFromHtml, publishToLibrary, updateComponent } =
+  await import('../server/canvas/components/componentActions.ts')
 const { seedFromMemory } = await import('./support/actorSeed.ts')
-const { ActorCacheWriteError } = await import('../server/actorWriters.ts')
-const { isActorCanvas } = await import('../server/actorFrames.ts')
-const { runOperation } = await import('../server/workBudget.ts')
+const { ActorCacheWriteError } = await import('../server/canvas/actor/actorWriters.ts')
+const { isActorCanvas } = await import('../server/canvas/actor/actorFrames.ts')
+const { runOperation } = await import('../server/canvas/workBudget.ts')
 const { canvasPages } = await import('../shared/pages.ts')
-const { execTool, newRunState } = await import('../server/resident.ts')
+const { execTool, newRunState } = await import('../server/agents/resident.ts')
 
-/* The canvas write entry's actor host (server/actorHost.ts, step 5a-2): the same command on two
+/* The canvas write entry's actor host (server/canvas/actor/actorHost.ts, step 5a-2): the same command on two
    canvases holding the same frames, one written by the server (the local host) and one claimed
    for its actor (run there, committed, and fed back into memory by the one feeder). Both must
    answer the same, hold the same frames, and file the same versions, activity and room
@@ -342,7 +343,7 @@ describe.skipIf(!ACTORS)('the actor host of an actor canvas', { timeout: 120_000
 })
 
 /* Every command family of the entry on two canvases of one workspace, one written by the server
-   and one claimed for its actor (server/actorHostCommands.ts): the same answers (ids made the
+   and one claimed for its actor (server/canvas/actor/actorHostCommands.ts): the same answers (ids made the
    same by the ids the commands carry, frame ids and clocks set aside), frames, definitions,
    tokens and themes, rows, versions, activity and room messages. */
 describe.skipIf(!ACTORS)('every command family on the actor host', { timeout: 240_000 }, () => {

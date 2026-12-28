@@ -26,7 +26,7 @@ vi.mock('../server/db/index.ts', async () => {
 const { db } = await import('../server/db/index.ts')
 const t = await import('../server/db/schema.ts')
 const persist = await import('../server/db/persist.ts')
-const { storeRow, transaction, unattended } = await import('../server/journal.ts')
+const { storeRow, transaction, unattended } = await import('../server/db/writes/journal.ts')
 
 const canvas = { id: 'canvas-1', name: 'Pins', frames: [], createdAt: 1, updatedAt: 1 } as unknown as Canvas
 const task = { id: 'task-1', agentName: 'Ada', color: '#000', status: 'done', startedAt: 1 } as AgentTask

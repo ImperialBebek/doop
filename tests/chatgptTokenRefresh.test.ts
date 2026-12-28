@@ -11,9 +11,9 @@ vi.mock('../server/db/index.ts', async () => {
   return { db: drizzle(await migratedPglite(), { schema }) }
 })
 
-const { withFreshToken, getAccount, statusOf } = await import('../server/modelAccounts.ts')
-const { ModelAuthError, ModelConfigurationError } = await import('../server/openaiAgent.ts')
-type ModelAccount = import('../server/modelAccounts.ts').ModelAccount
+const { withFreshToken, getAccount, statusOf } = await import('../server/models/modelAccounts.ts')
+const { ModelAuthError, ModelConfigurationError } = await import('../server/models/openaiAgent.ts')
+type ModelAccount = import('../server/models/modelAccounts.ts').ModelAccount
 
 /* Alice's ChatGPT connection, its access token long expired */
 beforeEach(async () => {

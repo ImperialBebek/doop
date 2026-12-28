@@ -31,21 +31,21 @@ const FONTS = vi.hoisted((): CustomFont[] => [
     createdAt: 1,
   },
 ])
-vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => FONTS }))
+vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => FONTS }))
 
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
-const propagation = await import('../server/propagation.ts')
-const { runCanvasWrite } = await import('../server/canvasWrites.ts')
-const { createComponentFromHtml } = await import('../server/componentActions.ts')
-const { restingHtml } = await import('../server/frameRest.ts')
-const { dryRunSettingsFor } = await import('../server/actorDryRun.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { store } = await import('../server/canvas/store.ts')
+const propagation = await import('../server/canvas/frames/propagation.ts')
+const { runCanvasWrite } = await import('../server/canvas/canvasWrites.ts')
+const { createComponentFromHtml } = await import('../server/canvas/components/componentActions.ts')
+const { restingHtml } = await import('../server/canvas/frames/frameRest.ts')
+const { dryRunSettingsFor } = await import('../server/canvas/actor/actorDryRun.ts')
 const { normalizeFrameFields } = await import('../shared/frameFields.ts')
 const { checkTokenCommand, mayRestyle, restyledHtml, restylesNoFrame, runTokenCommand } =
   await import('../shared/tokenCommands.ts')
 const { InvalidCommandError, checkCommandObject } = await import('../shared/frameCommands.ts')
 const { checkDryRun } = await import('../actors/actorCommandStore.ts')
-const { canvasSupplies } = await import('../server/canvasFaces.ts')
+const { canvasSupplies } = await import('../server/canvas/frames/canvasFaces.ts')
 const { lostUsePlaceholder } = await import('../shared/componentEngine.ts')
 
 /* The design token commands of the canvas write entry, run twice from the same state: by the

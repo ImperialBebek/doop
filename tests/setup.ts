@@ -1,5 +1,5 @@
 /* The in-process tests import server modules, which start the Glassray SDK
-   (server/glassray.ts) at import. A key exported in a developer's shell would
+   (server/agents/glassray.ts) at import. A key exported in a developer's shell would
    make a test run send real signals, so blank it before anything is imported;
    with no key every signal() quietly does nothing. The spawned-server tests
    blank it again for their child process (tests/harness.ts). */

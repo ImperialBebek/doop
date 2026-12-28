@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
-import { analyticsConfig } from '../server/analytics.ts'
+import { analyticsConfig } from '../server/ops/analytics.ts'
 
 /* GET /api/analytics-config hands this to the iOS app, which sends nothing without a key */
 

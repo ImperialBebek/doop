@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { detectFramework, detectScreens, githubFrameMarker, matchSelection, wrapRepoHtml } from '../server/github.ts'
+import {
+  detectFramework,
+  detectScreens,
+  githubFrameMarker,
+  matchSelection,
+  wrapRepoHtml,
+} from '../server/integrations/github.ts'
 
 /**
  * The GitHub import source's pure core: screen enumeration from framework

@@ -5,7 +5,7 @@ import type { AgentTask, ElementComment, TaskFeedback } from '../shared/types.ts
    unit test only cares about which items get claimed, so both are stubbed. */
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
-const actions = await import('../server/actions.ts')
+const actions = await import('../server/canvas/actions.ts')
 const { DEFAULT_ROLE_ID, roleName } = await import('../shared/agents.ts')
 
 const AGENT = roleName(DEFAULT_ROLE_ID)

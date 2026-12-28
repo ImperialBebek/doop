@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { Canvas, Frame } from '../shared/types.ts'
 import { Client, startServer, type Server } from './harness.ts'
 
-/* A token write that rewrites large frames, which a worker does (server/tokenRestyle.ts), and what else happens to the
+/* A token write that rewrites large frames, which a worker does (server/canvas/components/tokenRestyle.ts), and what else happens to the
    canvas meanwhile. That the main thread does none of it is tested in largeCanvasOpen.server.test.ts. */
 
 let server: Server

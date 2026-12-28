@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getIssue, linearQuery, listIssues } from '../server/linear/client.ts'
+import { getIssue, linearQuery, listIssues } from '../server/integrations/linear/client.ts'
 import { z } from 'zod'
 
 afterEach(() => vi.unstubAllGlobals())

@@ -2,9 +2,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
-import { store } from '../server/store.ts'
-import * as actions from '../server/actions.ts'
-import { blankComponent } from '../server/components.ts'
+import { store } from '../server/canvas/store.ts'
+import * as actions from '../server/canvas/actions.ts'
+import { blankComponent } from '../server/canvas/components/components.ts'
 import type { Actor } from '../shared/types.ts'
 import { buildLayerTree, rootPartKey, type LayerNode } from '../src/lib/layers.ts'
 import { DOOP_ATTR } from '../shared/doopAttrs.ts'

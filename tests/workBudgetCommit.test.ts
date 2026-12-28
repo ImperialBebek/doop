@@ -6,7 +6,7 @@ import type { Actor, Canvas, Frame, FrameVersion, ServerMessage } from '../share
 /* The database, as far as this file needs one: what each persist call would leave in its
    table. A refused operation must leave it exactly as it was, and after any operation it
    must hold what memory holds. A frame's row holds it at rest, its component instances as
-   references (server/frameRest.ts), as the real persist layer writes it: what the row
+   references (server/canvas/frames/frameRest.ts), as the real persist layer writes it: what the row
    holds is what reading it back gives (`stored`), so a frame rendered again in memory
    because its component changed, with no row written, is still what the database holds. */
 const rest = vi.hoisted(() => ({ of: (_canvasId: string, html: string) => html }))
@@ -22,7 +22,7 @@ const db = vi.hoisted(() => ({
 }))
 
 /* access reads from the server's memory: there is no database here */
-vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
+vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts'))
 vi.mock('../server/db/persist.ts', async () =>
   (await import('./support/persistStandIn.ts')).persistStandIn({
     saveCanvas: (_rows, c) => void db.pages.set(c.id, JSON.stringify(c.pages ?? null)),
@@ -51,8 +51,8 @@ vi.mock('../server/db/persist.ts', async () =>
 )
 
 /* a workspace is its id here (a real one lives in the database), and every one has a library */
-vi.mock('../server/workspaces.ts', async (original) => ({
-  ...(await original<typeof import('../server/workspaces.ts')>()),
+vi.mock('../server/workspaces/workspaces.ts', async (original) => ({
+  ...(await original<typeof import('../server/workspaces/workspaces.ts')>()),
   getWorkspace: (id: string) => ({ id, name: 'Team' }),
   isActive: () => true,
   mayPublishLibrary: () => true,
@@ -78,12 +78,12 @@ vi.mock('parse5', async (original) => {
   }
 })
 
-import { store } from '../server/store.ts'
-import * as actions from '../server/actions.ts'
-import { settleIdleStreams } from '../server/canvasWrites.ts'
-import * as propagation from '../server/propagation.ts'
-import { blankComponent } from '../server/components.ts'
-import { publishedOn, publishLibrary } from '../server/componentLibrary.ts'
+import { store } from '../server/canvas/store.ts'
+import * as actions from '../server/canvas/actions.ts'
+import { settleIdleStreams } from '../server/canvas/canvasWrites.ts'
+import * as propagation from '../server/canvas/frames/propagation.ts'
+import { blankComponent } from '../server/canvas/components/components.ts'
+import { publishedOn, publishLibrary } from '../server/canvas/components/componentLibrary.ts'
 import {
   changeInstances,
   createComponentFromElement,
@@ -94,14 +94,14 @@ import {
   insertInstance,
   restoreComponent,
   updateComponent,
-} from '../server/componentActions.ts'
-import { runComponentTool, type ToolContext } from '../server/componentTools.ts'
-import { reviewWrittenFrame } from '../server/frameReview.ts'
-import { execTool, newRunState } from '../server/resident.ts'
-import { parse, runOperation, WorkBudgetError } from '../server/workBudget.ts'
+} from '../server/canvas/components/componentActions.ts'
+import { runComponentTool, type ToolContext } from '../server/agents/componentTools.ts'
+import { reviewWrittenFrame } from '../server/agents/frameReview.ts'
+import { execTool, newRunState } from '../server/agents/resident.ts'
+import { parse, runOperation, WorkBudgetError } from '../server/canvas/workBudget.ts'
 import { canvasPages } from '../shared/pages.ts'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
-import { restingHtml, wakingHtml } from '../server/frameRest.ts'
+import { restingHtml, wakingHtml } from '../server/canvas/frames/frameRest.ts'
 import { DOOP_ATTR } from '../shared/doopAttrs.ts'
 
 /** The modelled database's own parsing (a row made compact, a row read back) is not part of

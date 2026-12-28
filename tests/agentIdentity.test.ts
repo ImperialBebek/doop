@@ -5,9 +5,9 @@ import { isAgentsTask } from '../shared/agentIdentity'
 /* Tasks mirror into Postgres and broadcast; these tests read the log itself. */
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
-const { mcpAgentKey } = await import('../server/mcp.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { store } = await import('../server/canvas/store.ts')
+const { mcpAgentKey } = await import('../server/agents/mcp.ts')
 
 /**
  * Two outside agents may go by one name: two people's Claude Code on a shared

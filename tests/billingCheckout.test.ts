@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { createCheckout, ensureCustomer } from '../server/billing.ts'
+import { createCheckout, ensureCustomer } from '../server/workspaces/billing.ts'
 
 const create = vi.hoisted(() => vi.fn(async () => ({ url: 'https://checkout.example.test' })))
 const createCustomer = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => ({ id: 'cus_new' })))

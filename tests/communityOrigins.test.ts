@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { withoutImportIdentity } from '../server/communityOrigins.ts'
+import { withoutImportIdentity } from '../server/canvas/communityOrigins.ts'
 import { escapeAttr } from '../shared/componentEngine.ts'
 
 it('strips the marker from nested markup without rewriting text or scripts', () => {

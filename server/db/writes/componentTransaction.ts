@@ -3,13 +3,13 @@ import { and, eq, getTableColumns, gt, inArray, lte } from 'drizzle-orm'
 import { isDeleted, isHollow, type ComponentDef } from '../../../shared/components.ts'
 import { propertyRequest, type PropertyPatch, type PropertySnapshot } from '../../../shared/componentPropertyCommand.ts'
 import { DOOP_ATTR } from '../../../shared/doopAttrs.ts'
-import { cachedPropertySource } from '../../browserSource.ts'
-import { isActorCanvas } from '../../actorCanvasRegistry.ts'
-import type { PropertyInput } from '../../frameChange/editProperty.ts'
-import { jobOutput, type Lane } from '../../frameChange/run.ts'
-import { frameThread, WORKER_THRESHOLD } from '../../frameThread.ts'
-import type normalize from '../../propertySourceWorker.ts'
-import { chargeWorkerWork, WorkBudgetError } from '../../workBudget.ts'
+import { cachedPropertySource } from '../../canvas/frames/browserSource.ts'
+import { isActorCanvas } from '../../canvas/actor/actorCanvasRegistry.ts'
+import type { PropertyInput } from '../../canvas/frames/frameChange/editProperty.ts'
+import { jobOutput, type Lane } from '../../canvas/frames/frameChange/run.ts'
+import { frameThread, WORKER_THRESHOLD } from '../../canvas/frames/frameThread.ts'
+import type normalize from '../../canvas/frames/propertySourceWorker.ts'
+import { chargeWorkerWork, WorkBudgetError } from '../../canvas/workBudget.ts'
 import { componentRow } from '../contentRows.ts'
 import { db, type Db } from '../index.ts'
 import { canvases, components, frames, propertyEdits } from '../schema.ts'
@@ -119,7 +119,7 @@ async function commit<T>(
 // Give interactive recovery its own worker. Bound queued documents and
 // let the caller retry, never hold a row lock across a worker round trip.
 const verify = frameThread<Parameters<typeof normalize>[0], ReturnType<typeof normalize>>(
-  new URL('../../propertySourceWorker.ts', import.meta.url),
+  new URL('../../canvas/frames/propertySourceWorker.ts', import.meta.url),
 )
 const MAX_PENDING_VERIFICATIONS = 4
 let verifying = 0

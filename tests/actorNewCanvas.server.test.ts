@@ -2,12 +2,12 @@ import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Client, startServer, type Server } from './harness'
-import { actors } from '../server/actorClient.ts'
+import { actors } from '../server/canvas/actor/actorClient.ts'
 import type { Canvas, Frame } from '../shared/types'
 import { until } from './support/until'
 
 /* canvas-actors: a new canvas is born written by its actor (its actor seeded empty,
-   server/actorCanvases.ts), and after a restart the server notes that again before it reads or
+   server/canvas/actor/actorCanvases.ts), and after a restart the server notes that again before it reads or
    writes the canvas. End to end on a real server and a local actor runtime
    (`bun run test:actors`; skipped without one). */
 

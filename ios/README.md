@@ -399,7 +399,7 @@ What the project carries for review, and what still happens outside the repo:
 - Deployment target iOS 16.2 for the app and the extension (ActivityKit's floor).
 - Account deletion: Settings → Delete account calls better-auth's
   `POST /api/auth/delete-user` with the password; the server's `beforeDelete`
-  hook (`server/accountDeletion.ts`) deletes canvases only that user could reach,
+  hook (`server/accounts/accountDeletion.ts`) deletes canvases only that user could reach,
   removes them from shared canvases and workspaces, and drops their push tokens.
 - Settings links to `/privacy` and `/terms` on the configured server (the
   server proxies both from the marketing site) and to support@doop.design as

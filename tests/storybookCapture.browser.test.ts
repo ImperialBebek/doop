@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
-import { findBrowserPath } from '../server/screenshot.ts'
+import { findBrowserPath } from '../server/render/screenshot.ts'
 import { fixtureUrl, pagePerTest } from './browser.ts'
 import { acquireComponent, type StoryTab } from '../shared/storybookAcquire.ts'
 import { storybookPage, CAPTURE_ROOT_ATTR, type StoryCommand } from '../shared/storybookCapture.ts'

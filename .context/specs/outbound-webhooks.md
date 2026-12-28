@@ -16,13 +16,13 @@ per-workspace variant (a team Slack channel) can sit on the same registry later 
 
 ## Event seam
 
-`server/events.ts` (introduced with comment email) grew `comment.resolved`, `frame.created`,
+`server/canvas/events.ts` (introduced with comment email) grew `comment.resolved`, `frame.created`,
 `task.completed` and `task.failed`, emitted from `actions.resolveComment`, `actions.createFrame`,
 `actions.completeCard` and `actions.failCard`. Board cards are the only "agent task" that is an
 event: status tasks opening and closing are narration, not outcomes. Email and webhooks are both
 listeners; neither knows about the other.
 
-## Registry and delivery (`server/webhooks.ts`)
+## Registry and delivery (`server/integrations/webhooks.ts`)
 
 - Table `webhooks` (migration 0024): `id, user_id, url, secret, events jsonb, enabled,
   created_at, last_status, last_at, last_error, failures`. Hydrated into memory at boot like
@@ -50,7 +50,7 @@ listeners; neither knows about the other.
   residual lookup-then-connect window is accepted and documented.
 - Timeout 10 s per attempt; response bodies are cancelled, never read.
 
-## API (`server/webhookRoutes.ts`, `/api/webhooks`)
+## API (`server/integrations/routes/webhooks.ts`, `/api/webhooks`)
 
 `GET /` list · `POST /` `{url, events}` → info + `secret` · `PATCH /:id` `{url?, events?, enabled?}` ·
 `DELETE /:id` · `POST /:id/rotate` → `{secret}` · `POST /:id/test` → `{ok, status, error?}` (a

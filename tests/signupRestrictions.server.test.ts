@@ -37,7 +37,7 @@ describe('signup domain restrictions', () => {
 
   it('keeps a changed sign-in email inside the same domains', async () => {
     /* or a leaver could move their account off the company domain before
-       the mailbox is closed (server/emailChange.ts) */
+       the mailbox is closed (server/accounts/emailChange.ts) */
     const person = await (
       await new Client(server).signUp('mover@partner.test', 'Mover')
     ).verifyEmail('mover@partner.test')

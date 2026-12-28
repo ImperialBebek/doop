@@ -27,9 +27,9 @@ vi.mock('../server/db/index.ts', async (original) => ({
   },
 }))
 
-const actions = await import('../server/actions.ts')
-const { hydrateSkills } = await import('../server/skills.ts')
-const { requestedSkillsPrompt } = await import('../server/resident.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { hydrateSkills } = await import('../server/workspaces/skills.ts')
+const { requestedSkillsPrompt } = await import('../server/agents/resident.ts')
 
 const CANVAS = 'canvas-1'
 const ours = { workspaceId: 'ours', ownerId: 'alice' }

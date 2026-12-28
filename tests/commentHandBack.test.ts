@@ -11,9 +11,9 @@ vi.mock('../server/db/index.ts', async () => {
 })
 
 const persist = await import('../server/db/persist.ts')
-const actions = await import('../server/actions.ts')
-const { storeRow, transaction } = await import('../server/journal.ts')
-const { store } = await import('../server/store.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { storeRow, transaction } = await import('../server/db/writes/journal.ts')
+const { store } = await import('../server/canvas/store.ts')
 const { DEFAULT_ROLE_ID, roleName } = await import('../shared/agents.ts')
 
 const AGENT = roleName(DEFAULT_ROLE_ID)

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Page, HTTPRequest } from 'puppeteer-core'
-import { findBrowserPath } from '../server/screenshot.ts'
+import { findBrowserPath } from '../server/render/screenshot.ts'
 import { fixtureUrl, pagePerTest } from './browser.ts'
 
 type ReplayEvent = { type: number; data: { isAttachIframe?: boolean } }

@@ -10,7 +10,7 @@ import { useStore } from '../src/lib/store'
 import { noteTheirSave } from '../src/lib/theirSaves'
 
 /* What the editor does with a frame save the server had no time for: a 503 with `Retry-After`, and nothing written
-   (server/retryLater.ts). The server is played by the test, and answers each request when it is told to. */
+   (server/lib/retryLater.ts). The server is played by the test, and answers each request when it is told to. */
 
 const frame: Frame = {
   id: 'frame-1',

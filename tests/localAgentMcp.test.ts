@@ -5,19 +5,19 @@ import type { AddressInfo } from 'node:net'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 
-vi.mock('../server/auth.ts', () => ({ isBanned: async () => false }))
-vi.mock('../server/resident.ts', () => ({ onFeedback: () => {} }))
-vi.mock('../server/localAgentPreferences.ts', () => ({
+vi.mock('../server/accounts/auth.ts', () => ({ isBanned: async () => false }))
+vi.mock('../server/agents/resident.ts', () => ({ onFeedback: () => {} }))
+vi.mock('../server/models/localAgentPreferences.ts', () => ({
   getLocalAgentPreference: vi.fn(),
   saveLocalAgentPreference: vi.fn(),
 }))
-vi.mock('../server/access.ts', () => ({ canEditCanvas: (user: string) => user === 'alice' }))
-vi.mock('../server/store.ts', () => ({
+vi.mock('../server/workspaces/access.ts', () => ({ canEditCanvas: (user: string) => user === 'alice' }))
+vi.mock('../server/canvas/store.ts', () => ({
   store: { getCanvas: (id: string) => ({ id }), load: async (id: string) => ({ id }), canvases: new Map() },
 }))
 
-import { handleLocalAgentMcp } from '../server/localAgent.ts'
-import { localAgentRuns } from '../server/localAgentRuns.ts'
+import { handleLocalAgentMcp } from '../server/models/routes/localAgent.ts'
+import { localAgentRuns } from '../server/models/localAgentRuns.ts'
 
 let server: HttpServer
 let origin: string

@@ -6,16 +6,16 @@ import express from 'express'
 import type { Server } from 'node:http'
 import { db } from '../server/db/index.ts'
 import { slackInstallations, slackOAuthStates, slackSessions, tasks, canvases } from '../server/db/schema.ts'
-import { finishInstall, startInstall } from '../server/slack/oauth.ts'
-import { disconnectAgent, receiveRequest, tickSlack, type Inbound } from '../server/slack/jobs.ts'
-import { slackWebhookRouter, validSignature } from '../server/slack/webhook.ts'
-import { buildPrompt, plainText, titleFor } from '../server/slack/prompt.ts'
-import { store } from '../server/store.ts'
-import * as actions from '../server/actions.ts'
-import { onFeedback } from '../server/resident.ts'
-import { pickModel } from '../server/agentModel.ts'
-import { consumeResidentTask } from '../server/allowance.ts'
-import { isBanned } from '../server/auth.ts'
+import { finishInstall, startInstall } from '../server/integrations/slack/oauth.ts'
+import { disconnectAgent, receiveRequest, tickSlack, type Inbound } from '../server/integrations/slack/jobs.ts'
+import { slackWebhookRouter, validSignature } from '../server/integrations/slack/webhook.ts'
+import { buildPrompt, plainText, titleFor } from '../server/integrations/slack/prompt.ts'
+import { store } from '../server/canvas/store.ts'
+import * as actions from '../server/canvas/actions.ts'
+import { onFeedback } from '../server/agents/resident.ts'
+import { pickModel } from '../server/models/agentModel.ts'
+import { consumeResidentTask } from '../server/workspaces/allowance.ts'
+import { isBanned } from '../server/accounts/auth.ts'
 
 vi.mock('../server/db/index.ts', async () => {
   // Real Postgres semantics, without starting a model or hitting Slack.
@@ -24,10 +24,10 @@ vi.mock('../server/db/index.ts', async () => {
   const schema = await import('../server/db/schema.ts')
   return { db: drizzle(await migratedPglite(), { schema }) }
 })
-vi.mock('../server/resident.ts', () => ({ onFeedback: vi.fn() }))
-vi.mock('../server/auth.ts', () => ({ isBanned: vi.fn().mockResolvedValue(false) }))
-vi.mock('../server/agentModel.ts', () => ({ pickModel: vi.fn().mockResolvedValue({ userId: 'owner' }) }))
-vi.mock('../server/allowance.ts', () => ({
+vi.mock('../server/agents/resident.ts', () => ({ onFeedback: vi.fn() }))
+vi.mock('../server/accounts/auth.ts', () => ({ isBanned: vi.fn().mockResolvedValue(false) }))
+vi.mock('../server/models/agentModel.ts', () => ({ pickModel: vi.fn().mockResolvedValue({ userId: 'owner' }) }))
+vi.mock('../server/workspaces/allowance.ts', () => ({
   consumeResidentTask: vi.fn().mockResolvedValue({ ok: true, byoModel: true }),
   refundResidentTask: vi.fn(),
 }))

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { executeGuardedBatch } from '../server/guardedBatch.ts'
+import { executeGuardedBatch } from '../server/agents/guardedBatch.ts'
 
 describe('guarded tool batches', () => {
   it('runs website imports first and skips a speculative mutation after access is blocked', async () => {

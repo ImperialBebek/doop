@@ -1,9 +1,9 @@
-import { flushSignals } from './glassray.ts'
+import { flushSignals } from './agents/glassray.ts'
 import { env } from './env.ts'
 import type http from 'node:http'
 import type express from 'express'
 import type { WebSocketServer } from 'ws'
-import { store } from './store.ts'
+import { store } from './canvas/store.ts'
 import { closeDb } from './db/index.ts'
 import * as persist from './db/persist.ts'
 

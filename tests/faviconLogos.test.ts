@@ -5,9 +5,9 @@ import { dibIcon } from './icoFixture.ts'
 const fetchRemote = vi.fn<(url: string, maxBytes?: number) => Promise<Buffer>>()
 const createAsset =
   vi.fn<(buf: Buffer, meta: object) => Promise<{ id: string; ext: string; mime: string; size: number }>>()
-vi.mock('../server/assets.ts', () => ({ fetchRemote, createAsset }))
+vi.mock('../server/assets/assets.ts', () => ({ fetchRemote, createAsset }))
 
-const { brandName, faviconLogos, vectorFirst } = await import('../server/imageSearch.ts')
+const { brandName, faviconLogos, vectorFirst } = await import('../server/agents/imageSearch.ts')
 
 describe('faviconLogos', () => {
   beforeEach(() => {

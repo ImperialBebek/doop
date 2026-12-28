@@ -1,5 +1,5 @@
-import { reportError } from '../../errorReports.ts'
-import { RetryLaterError } from '../../retryLater.ts'
+import { reportError } from '../../ops/errorReports.ts'
+import { RetryLaterError } from '../../lib/retryLater.ts'
 
 /* the writes nobody awaits, while they run: what `settleWrites` waits for */
 const unawaitedWrites = new Set<Promise<unknown>>()

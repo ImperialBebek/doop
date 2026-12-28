@@ -3,13 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 /* the bucket, in memory: what one test stores the next must not find on disk */
 const bucket = new Map<string, Buffer>()
-vi.mock('../server/storage.ts', () => ({
+vi.mock('../server/assets/storage.ts', () => ({
   getObject: async (key: string) => bucket.get(key) ?? null,
   putObject: async (key: string, body: Buffer) => void bucket.set(key, body),
 }))
 
 const { env } = await import('../server/env')
-const { hostedPhoto, photoUrl, servePhoto, upstreamFor, withHostedPhotos } = await import('../server/photoProxy')
+const { hostedPhoto, photoUrl, servePhoto, upstreamFor, withHostedPhotos } = await import('../server/assets/photoProxy')
 
 /**
  * search_images' photos come from Doop's origin and are copied into the bucket the first time

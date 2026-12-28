@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { COMPONENTS, COMPOSE_CHECK, DESIGN_BRIEF, DOOP_GUIDE, FRAME_STYLES, SYSTEM_FIRST } from '../server/guide'
-import { RESIDENT_TOOLS, systemFor } from '../server/resident'
+import { COMPONENTS, COMPOSE_CHECK, DESIGN_BRIEF, DOOP_GUIDE, FRAME_STYLES, SYSTEM_FIRST } from '../server/agents/guide'
+import { RESIDENT_TOOLS, systemFor } from '../server/agents/resident'
 import { AGENT_ROLES } from '../shared/agents'
 
 /**
@@ -22,7 +22,7 @@ describe('tokens, components and frame CSS in the agent guidance', () => {
   })
 
   it('asks for the check at the moment HTML is written, over MCP and in the resident', async () => {
-    const { buildMcpServer } = await import('../server/mcp')
+    const { buildMcpServer } = await import('../server/agents/mcp')
     const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
     const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js')
     const server = buildMcpServer('Test Owner', 'test-owner-id')

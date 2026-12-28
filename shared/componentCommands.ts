@@ -63,15 +63,15 @@ import { slotsAsEdited } from './slotKeys.ts'
 import { pushAll } from './pushAll.ts'
 
 /**
- * The component commands of the canvas write entry (server/canvasWrites.ts: `create-component`,
+ * The component commands of the canvas write entry (server/canvas/canvasWrites.ts: `create-component`,
  * `create-components`, `update-component`, `delete-component`, `restore-component`,
  * `restore-component-version`, `insert-instance`, `change-instances`), over a store any host that keeps a canvas implements: what each command
  * checks, in which order, which definitions it saves and which frames it writes. Every frame it
  * writes is an ordinary frame write of the host (`writeFrame`, `createFrame`), so the pipeline,
  * sign-off and history behave as for any other edit.
  *
- * The server's local host runs these (server/componentActions.ts, over
- * server/componentCommandStore.ts, which adds the room, activity, the propagation queue and the
+ * The server's local host runs these (server/canvas/components/componentActions.ts, over
+ * server/canvas/components/componentCommandStore.ts, which adds the room, activity, the propagation queue and the
  * journal around them), and so does a canvas actor's dry run (`CanvasActor.dryRun`, over
  * actors/actorComponentStore.ts). What only one host does is the store's: telling the room
  * (`broadcast`), the activity line (`log`), queueing the frames that follow a changed main
@@ -184,7 +184,7 @@ export interface ComponentCommandStore extends FrameWriteStore {
 }
 
 /** What placing an instance in a frame and changing the ones in it take of the host: that frame alone, so a server
- *  can run them on a copy of it (server/frameChange/changeInstances.ts). */
+ *  can run them on a copy of it (server/canvas/frames/frameChange/changeInstances.ts). */
 export type InstanceCommandStore = FrameWriteStore &
   Pick<ComponentCommandStore, 'agent' | 'frame' | 'readHtml' | 'writeFrame' | 'optional'>
 
@@ -1315,7 +1315,7 @@ function validateProps(def: ComponentDef, props: Record<string, string> | undefi
 }
 
 /** Every instance of one component in this markup cut loose with its look, nested ones and
- *  ones without an id included: the background queue's detach turn (server/componentActions.ts
+ *  ones without an id included: the background queue's detach turn (server/canvas/components/componentActions.ts
  *  `detachInFrame`), and `detachComponents` of `change-instances` on any host. */
 function detachAllOf(html: string, def: ComponentDef): { html: string; count: number } {
   let next = html

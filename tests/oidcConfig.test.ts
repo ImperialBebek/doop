@@ -11,7 +11,7 @@ import {
   loadOidcConfig,
   loginProvidersConfig,
   oidcPublicConfig,
-} from '../server/auth.ts'
+} from '../server/accounts/auth.ts'
 
 /**
  * Pure config-parsing/validation, no server spawn needed - same pattern as

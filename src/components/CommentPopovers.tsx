@@ -381,7 +381,7 @@ export function CommentComposer({
   initialText = '',
   placeholder,
 }: {
-  /** `mentions`: the people picked from the @ list (server/canvasPeople.ts) */
+  /** `mentions`: the people picked from the @ list (server/canvas/canvasPeople.ts) */
   onSubmit: (text: string, mentions: string[]) => void
   onCancel: () => void
   initialText?: string

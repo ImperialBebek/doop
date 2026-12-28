@@ -1,10 +1,10 @@
 import type { Frame } from '../shared/types.ts'
-import type * as Screenshot from '../server/screenshot.ts'
+import type * as Screenshot from '../server/render/screenshot.ts'
 
-/* Holds server/screenshot.ts's measureContent at its start until the test lets it go,
+/* Holds server/render/screenshot.ts's measureContent at its start until the test lets it go,
    so a test can change a frame while a fit is measuring without racing a timer. A test file
    mocks the module with it:
-     vi.mock('../server/screenshot.ts', async (importOriginal) =>
+     vi.mock('../server/render/screenshot.ts', async (importOriginal) =>
        (await import('./measureGate.ts')).gatedScreenshot(await importOriginal()))
 */
 

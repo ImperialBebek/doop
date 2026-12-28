@@ -8,10 +8,10 @@ import {
   setSettingsActor,
   wireEditSettings,
   type FontLibrary,
-} from '../server/actorEditSettings'
-import { noteActorCanvasOpened } from '../server/actorCanvases'
+} from '../server/canvas/actor/actorEditSettings'
+import { noteActorCanvasOpened } from '../server/canvas/actor/actorCanvases'
 
-/* The settings this server hands a canvas actor for a browser's edit (server/actorEditSettings.ts),
+/* The settings this server hands a canvas actor for a browser's edit (server/canvas/actor/actorEditSettings.ts),
    with the actors played by the test as `configure` keeps them: sent when an actor canvas opens,
    again only when they change, above the version the actor holds, and never for a canvas not on
    an actor. */
@@ -46,7 +46,7 @@ beforeEach(() => {
   })
 })
 
-/** An actor canvas opens (server/actorCanvases.ts). */
+/** An actor canvas opens (server/canvas/actor/actorCanvases.ts). */
 function open(canvasId: string) {
   onActors.add(canvasId)
   return noteActorCanvasOpened(canvasId)

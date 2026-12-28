@@ -4,18 +4,18 @@ import { blankComponent } from '../shared/framePipeline.ts'
 import type { Canvas, Frame } from '../shared/types.ts'
 
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
-vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
+vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 let rows: Frame[] = []
-vi.mock('../server/actorFrames.ts', async (original) => ({
-  ...(await original<typeof import('../server/actorFrames.ts')>()),
+vi.mock('../server/canvas/actor/actorFrames.ts', async (original) => ({
+  ...(await original<typeof import('../server/canvas/actor/actorFrames.ts')>()),
   readActorViews: async (_canvasId: string, ids: string[]) => ({
     rows: rows.filter((row) => ids.includes(row.id)),
     revision: 1,
   }),
 }))
 
-const { store } = await import('../server/store.ts')
-const { firstPage, sentWhole } = await import('../server/frameViews.ts')
+const { store } = await import('../server/canvas/store.ts')
+const { firstPage, sentWhole } = await import('../server/canvas/frames/frameViews.ts')
 
 /* The frames of a canvas its actor writes, read for a page of views without opening the canvas. */
 

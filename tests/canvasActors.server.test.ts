@@ -14,9 +14,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import { ttf } from './fontFiles'
 import { Client, startServer, type Server } from './harness'
-import { actors } from '../server/actorClient.ts'
+import { actors } from '../server/canvas/actor/actorClient.ts'
 import type { ActorFrame, FramesEvent, FramesIndex } from '../actors/actor'
-import { findBrowserPath } from '../server/screenshot'
+import { findBrowserPath } from '../server/render/screenshot'
 import type { Canvas, Frame, FrameVersionInfo, ServerMessage } from '../shared/types'
 import { until } from './support/until'
 
@@ -631,7 +631,7 @@ describe.skipIf(!ACTORS)('canvas-actors', { timeout: 60_000 }, () => {
   })
 
   it('keeps component instances as references in the actor, and writes no frame when a main changes', async () => {
-    /* compact frame storage (server/frameRest.ts): the actor holds a frame as a row does */
+    /* compact frame storage (server/canvas/frames/frameRest.ts): the actor holds a frame as a row does */
     const made = await ada.post(`/api/canvases/${canvas.id}/components`, {
       name: 'Badge',
       html: '<span class="badge"><b data-doop-prop="label">Hi</b></span>',

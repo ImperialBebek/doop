@@ -1,5 +1,5 @@
 import { env } from '../env.ts'
-import { reportError } from '../errorReports.ts'
+import { reportError } from '../ops/errorReports.ts'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -29,7 +29,7 @@ export let db: Db
 let pgliteClient: PGlite | undefined
 let pool: Pool | undefined
 
-/** The connection pool on real Postgres, for its counters (server/memoryLog.ts); PGlite has none. */
+/** The connection pool on real Postgres, for its counters (server/ops/memoryLog.ts); PGlite has none. */
 export function dbPool(): Pool | undefined {
   return pool
 }

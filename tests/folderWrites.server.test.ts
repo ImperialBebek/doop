@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Client, sharedServer, type Server } from './harness.ts'
 
 /**
- * Folders and user groups live in Postgres alone (server/folders.ts): what a change answers is
+ * Folders and user groups live in Postgres alone (server/workspaces/folders.ts): what a change answers is
  * stored by then, one Postgres refuses changes nothing, and a list is read from the rows.
  */
 

@@ -3,15 +3,15 @@ import { afterEach, beforeEach, expect, it, vi, type MockInstance } from 'vitest
 import type { Actor, Frame, ServerMessage } from '../shared/types.ts'
 
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
-vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
+vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
-const { runCanvasWrite } = await import('../server/canvasWrites.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { store } = await import('../server/canvas/store.ts')
+const { runCanvasWrite } = await import('../server/canvas/canvasWrites.ts')
 const { changeInstances, ComponentError, createComponentFromHtml, insertInstance, instancesIn, updateComponent } =
-  await import('../server/componentActions.ts')
-const propagation = await import('../server/propagation.ts')
-const { RetryLaterError } = await import('../server/retryLater.ts')
+  await import('../server/canvas/components/componentActions.ts')
+const propagation = await import('../server/canvas/frames/propagation.ts')
+const { RetryLaterError } = await import('../server/lib/retryLater.ts')
 
 const user: Actor = { name: 'Ada', kind: 'user', color: '#2743ee' }
 const FILLER = 'plain text '.repeat(3500)

@@ -4,10 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
    only care about what the run counts as delivered, so both are stubbed. */
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
-const { deliveredWork, execTool, newRunState } = await import('../server/resident.ts')
-const { tokenWritesIn } = await import('../server/sharedToolHandlers.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { store } = await import('../server/canvas/store.ts')
+const { deliveredWork, execTool, newRunState } = await import('../server/agents/resident.ts')
+const { tokenWritesIn } = await import('../server/agents/sharedToolHandlers.ts')
 const { DEFAULT_ROLE_ID, roleName } = await import('../shared/agents.ts')
 
 const actor = () => actions.resolveActor({ name: roleName(DEFAULT_ROLE_ID), kind: 'agent' })

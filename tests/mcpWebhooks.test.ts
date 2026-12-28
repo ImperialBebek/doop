@@ -15,14 +15,14 @@ const hooks = vi.hoisted(() => ({
   testWebhook: vi.fn(async (_userId: string, _id: string, _canvasId?: string) => ({ ok: true, status: 200 })),
 }))
 /* access reads from the server's memory: there is no database here */
-vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
-vi.mock('../server/webhooks.ts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../server/webhooks.ts')>()),
+vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts'))
+vi.mock('../server/integrations/webhooks.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../server/integrations/webhooks.ts')>()),
   ...hooks,
 }))
 
-const { buildMcpServer } = await import('../server/mcp.ts')
-const { store } = await import('../server/store.ts')
+const { buildMcpServer } = await import('../server/agents/mcp.ts')
+const { store } = await import('../server/canvas/store.ts')
 
 const OWNER = 'hook-owner'
 const CANVAS: Canvas = {

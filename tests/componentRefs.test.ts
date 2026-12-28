@@ -4,7 +4,7 @@ import type { ComponentDef } from '../shared/components.ts'
 import { blankComponent } from '../shared/framePipeline.ts'
 
 /* Which components a frame uses is in `component_refs`, and what else lists say of it on its row
-   (server/storedText.ts), written with its HTML. A canvas out of memory answers from those without
+   (server/canvas/frames/storedText.ts), written with its HTML. A canvas out of memory answers from those without
    reading a frame, and the answer has to be the one its HTML gives. */
 vi.mock('../server/db/index.ts', async () => {
   const { migratedPglite } = await import('./support/pgliteSnapshot.ts')
@@ -16,17 +16,17 @@ vi.mock('../server/db/index.ts', async () => {
 const { db } = await import('../server/db/index.ts')
 const { componentRefs, frames } = await import('../server/db/schema.ts')
 const persist = await import('../server/db/persist.ts')
-const { store } = await import('../server/store.ts')
-const { htmlLoaded } = await import('../server/frameHtml.ts')
-const { loadOutlines } = await import('../server/frameOutlines.ts')
-const { placementsOf } = await import('../server/componentPlacements.ts')
-const { canvasOverview } = await import('../server/canvasOverview.ts')
-const { componentDetail, deletedComponentsInUse } = await import('../server/componentActions.ts')
-const { previewOf } = await import('../server/chatgptApp.ts')
-const { onOperation } = await import('../server/workBudget.ts')
-const { setActorCanvas } = await import('../server/actorCanvasRegistry.ts')
-const { frameStyle, noteUndescribed } = await import('../server/storedText.ts')
-const { styleIn } = await import('../server/authoredCss.ts')
+const { store } = await import('../server/canvas/store.ts')
+const { htmlLoaded } = await import('../server/canvas/frames/frameHtml.ts')
+const { loadOutlines } = await import('../server/canvas/frames/frameOutlines.ts')
+const { placementsOf } = await import('../server/canvas/components/componentPlacements.ts')
+const { canvasOverview } = await import('../server/agents/canvasOverview.ts')
+const { componentDetail, deletedComponentsInUse } = await import('../server/canvas/components/componentActions.ts')
+const { previewOf } = await import('../server/agents/chatgptApp.ts')
+const { onOperation } = await import('../server/canvas/workBudget.ts')
+const { setActorCanvas } = await import('../server/canvas/actor/actorCanvasRegistry.ts')
+const { frameStyle, noteUndescribed } = await import('../server/canvas/frames/storedText.ts')
+const { styleIn } = await import('../server/canvas/frames/authoredCss.ts')
 
 /* as server/wiring.ts has it */
 persist.restFramesThrough((canvasId) => (store.getCanvas(canvasId) ? store.getComponents(canvasId) : undefined))

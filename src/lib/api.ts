@@ -625,7 +625,7 @@ async function sendAgain<T>(
  *  meanwhile is answered as committed, never written twice, so a caller hears no failure for an edit that landed. */
 const sendUnderRequestId = <T>(send: () => Promise<T>) => sendAgain(send, RETRY.underRequestId, () => true)
 
-/** A write the server had no time for (`RetryLaterError`, server/retryLater.ts). The `Retry-After` is what says that
+/** A write the server had no time for (`RetryLaterError`, server/lib/retryLater.ts). The `Retry-After` is what says that
  *  nothing was written: a 503 without one may come from a proxy, after the write landed. */
 const sendWhileBusy = <T>(send: () => Promise<T>, stands?: () => boolean) =>
   sendAgain(send, RETRY.whileBusy, ({ retryAfterS }) => retryAfterS !== undefined, stands)

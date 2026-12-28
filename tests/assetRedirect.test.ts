@@ -2,11 +2,11 @@ import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-/* server/storage.ts reads BUCKET when it loads, so each case stubs the environment and imports it fresh */
+/* server/assets/storage.ts reads BUCKET when it loads, so each case stubs the environment and imports it fresh */
 async function storageWith(vars: Record<string, string>) {
   for (const [name, value] of Object.entries(vars)) vi.stubEnv(name, value)
   vi.resetModules()
-  return import('../server/storage.ts')
+  return import('../server/assets/storage.ts')
 }
 
 const BUCKET_ENV = {

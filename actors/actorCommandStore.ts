@@ -62,11 +62,11 @@ import { ActorWriteStore, type WriteSettings, type WriteStoreOptions } from './a
  * and beside it the frames' fields and the design tokens and themes the actor keeps. What
  * the actor does not keep comes with the command (`CommandSettings`): the canvas's pages,
  * which the server owns, and the fonts of the canvas's library (a workspace's or the
- * owner's, server/fonts.ts). Synchronous, as the pipeline is, through
+ * owner's, server/assets/fonts.ts). Synchronous, as the pipeline is, through
  * actors/actor-db/rows.ts; it opens no transaction, whoever runs the command does.
  */
 
-/** The canvas's token themes in `canvas_settings`, as the server sends them (server/actorContent.ts). */
+/** The canvas's token themes in `canvas_settings`, as the server sends them (server/canvas/actor/actorContent.ts). */
 export const THEMES_KEY = 'tokenThemes'
 
 export interface CommandSettings extends WriteSettings {
@@ -149,7 +149,7 @@ export class ActorCommandStore
    * publication): saved here, in this command's transaction. A name published by more than one
    * library is the issue the server found; one the attachment lists unresolved is unknown; one
    * it does not list (only an adopted component's template names it) is asked for again
-   * (`needs`), so the server resolves it in another round (server/libraryAttachment.ts).
+   * (`needs`), so the server resolves it in another round (server/canvas/components/libraryAttachment.ts).
    */
   missingComponent(ref: string, adoption: LibraryAdoption, issues: ComponentIssue[]): ComponentDef | undefined {
     const named = this.library?.named(ref) ?? 'unasked'

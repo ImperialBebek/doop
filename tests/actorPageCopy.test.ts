@@ -12,21 +12,21 @@ vi.mock('../server/db/writes/actorFrameRows.ts', () => ({
     aligned: true,
   }),
 }))
-vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
+vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 
-const { actors } = await import('../server/actorClient.ts')
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
-const { runCanvasWrite, wireCanvasWrites } = await import('../server/canvasWrites.ts')
-const { recover } = await import('../server/actorHost.ts')
+const { actors } = await import('../server/canvas/actor/actorClient.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { store } = await import('../server/canvas/store.ts')
+const { runCanvasWrite, wireCanvasWrites } = await import('../server/canvas/canvasWrites.ts')
+const { recover } = await import('../server/canvas/actor/actorHost.ts')
 const { seedFromMemory } = await import('./support/actorSeed.ts')
-const { PageCopyRefusedError } = await import('../server/actorHostCommands.ts')
-const { isActorCanvas } = await import('../server/actorFrames.ts')
-const { restingHtml } = await import('../server/frameRest.ts')
-const { runOperation } = await import('../server/workBudget.ts')
+const { PageCopyRefusedError } = await import('../server/canvas/actor/actorHostCommands.ts')
+const { isActorCanvas } = await import('../server/canvas/actor/actorFrames.ts')
+const { restingHtml } = await import('../server/canvas/frames/frameRest.ts')
+const { runOperation } = await import('../server/canvas/workBudget.ts')
 const { canvasPages } = await import('../shared/pages.ts')
 
-/* Copying a page of a canvas kept in an actor (server/actorHostCommands.ts `copy-page`):
+/* Copying a page of a canvas kept in an actor (server/canvas/actor/actorHostCommands.ts `copy-page`):
    the frames are copied by the actor in one commit, the page joins the server's list as that
    commit is applied. Held against the same copy on a canvas the server writes itself. Against
    the local actor runtime

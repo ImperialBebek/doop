@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Actor, Frame } from '../shared/types.ts'
-import { createImportedWebpageFrame, findImportedWebpageFrame } from '../server/webpageImport.ts'
+import { createImportedWebpageFrame, findImportedWebpageFrame } from '../server/imports/webpageImport.ts'
 
 describe('agent webpage import', () => {
   it('finds an existing snapshot by its normalized requested URL', () => {
@@ -33,8 +33,8 @@ describe('agent webpage import', () => {
       updatedAt: 1,
       updatedBy: actor.name,
     }
-    const importPage: typeof import('../server/importer.ts').importPage = vi.fn(async () => imported)
-    const createFrame: import('../server/canvasWrites.ts').CreateImportedFrame = vi.fn(async () => frame)
+    const importPage: typeof import('../server/imports/importer.ts').importPage = vi.fn(async () => imported)
+    const createFrame: import('../server/canvas/canvasWrites.ts').CreateImportedFrame = vi.fn(async () => frame)
 
     const result = await createImportedWebpageFrame(
       { canvasId: 'canvas-1', url: 'example.com', actor, includePreview: true },

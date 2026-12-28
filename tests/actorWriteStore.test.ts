@@ -7,19 +7,19 @@ import { ActorWriteStore, UnrenderableFrameError } from '../actors/actorWriteSto
 import { actorDatabase, sqliteUnavailable, watched } from './actorSqlite.ts'
 
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
-vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
+vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 /* the real module, with the one function a store reads a frame through counted */
 vi.mock('../shared/frameWake.ts', async (original) => {
   const real = await original<typeof import('../shared/frameWake.ts')>()
   return { ...real, readStored: vi.fn(real.readStored) }
 })
 
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
-const propagation = await import('../server/propagation.ts')
-const { blankComponent, prepareFrameHtml } = await import('../server/components.ts')
-const { storedHtml } = await import('../server/frameCompose.ts')
-const { restingHtml, wakingHtml } = await import('../server/frameRest.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { store } = await import('../server/canvas/store.ts')
+const propagation = await import('../server/canvas/frames/propagation.ts')
+const { blankComponent, prepareFrameHtml } = await import('../server/canvas/components/components.ts')
+const { storedHtml } = await import('../server/canvas/frames/frameCompose.ts')
+const { restingHtml, wakingHtml } = await import('../server/canvas/frames/frameRest.ts')
 const { prepareStoredWrite, rederiveFromMains } = await import('../shared/framePipeline.ts')
 const { readStored } = await import('../shared/frameWake.ts')
 /** How many frames a store rendered while `work` ran. */

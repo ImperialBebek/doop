@@ -9,8 +9,8 @@ import {
   responseError,
   runAzureTurn,
   runOpenAiTurn,
-} from '../server/openaiAgent.ts'
-import { parseAuthCode } from '../server/modelAccounts.ts'
+} from '../server/models/openaiAgent.ts'
+import { parseAuthCode } from '../server/models/modelAccounts.ts'
 
 /**
  * The Doop Agent loop is written against Anthropic's message shape. When a run
@@ -174,7 +174,7 @@ describe('model menu', () => {
   it('defaults to Sol when no override is set, whatever this shell exports', async () => {
     vi.stubEnv('DOOP_AGENT_OPENAI_MODEL', '')
     vi.resetModules()
-    const fresh = await import('../server/openaiAgent.ts')
+    const fresh = await import('../server/models/openaiAgent.ts')
     expect(fresh.DEFAULT_OPENAI_MODEL).toBe('gpt-6.2-sol')
   })
 

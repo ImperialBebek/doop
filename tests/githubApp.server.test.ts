@@ -21,7 +21,7 @@ import {
   verifyInstallState,
   verifyOauthState,
   type InstallationGrant,
-} from '../server/githubApp.ts'
+} from '../server/integrations/githubApp.ts'
 import { Client, startServer, type Server } from './harness.ts'
 
 /**

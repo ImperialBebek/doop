@@ -180,7 +180,7 @@ export function AccountSettings() {
   const [verifyNote, setVerifyNote] = useState<Notice | null>(null)
 
   /* changing the sign-in email takes the password and a verified address
-     (server/emailChange.ts), and a server whose links reach a mailbox (`me`);
+     (server/accounts/emailChange.ts), and a server whose links reach a mailbox (`me`);
      null until listAccounts answers */
   const me = useMe(user?.id)
   const [hasPassword, setHasPassword] = useState<boolean | null>(null)

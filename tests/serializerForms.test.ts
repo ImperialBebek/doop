@@ -7,18 +7,19 @@ import { comparableMarkup, sameMarkup } from '../shared/attrAngles.ts'
 import type { ComponentDef } from '../shared/components.ts'
 
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
-vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
+vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
-const propagation = await import('../server/propagation.ts')
-const { prepareFrameHtml } = await import('../server/components.ts')
-const { compactFrameHtml, createComponentFromHtml, editFrameHtml } = await import('../server/componentActions.ts')
-const { sourceHtml } = await import('../server/frameCompose.ts')
-const { forgetKeptReferences, restingHtml, wakingHtml } = await import('../server/frameRest.ts')
-const { forgetKeptTemplates } = await import('../server/componentEngine.ts')
-const { libraryChanges, publishLibrary } = await import('../server/componentLibrary.ts')
-const { transaction } = await import('../server/journal.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { store } = await import('../server/canvas/store.ts')
+const propagation = await import('../server/canvas/frames/propagation.ts')
+const { prepareFrameHtml } = await import('../server/canvas/components/components.ts')
+const { compactFrameHtml, createComponentFromHtml, editFrameHtml } =
+  await import('../server/canvas/components/componentActions.ts')
+const { sourceHtml } = await import('../server/canvas/frames/frameCompose.ts')
+const { forgetKeptReferences, restingHtml, wakingHtml } = await import('../server/canvas/frames/frameRest.ts')
+const { forgetKeptTemplates } = await import('../server/canvas/components/componentEngine.ts')
+const { libraryChanges, publishLibrary } = await import('../server/canvas/components/componentLibrary.ts')
+const { transaction } = await import('../server/db/writes/journal.ts')
 
 /**
  * Markup the server wrote before parse5 8.1, read and written by a server on 8.1.

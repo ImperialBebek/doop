@@ -44,7 +44,7 @@ import { DOOP_ATTR } from './doopAttrs.ts'
  *
  * It reads and writes the canvas through a `FrameWriteStore` and nothing else, so the
  * same pass runs wherever a canvas's components and frames are kept: on the server over
- * its in-memory store (server/components.ts, which adds the journal, the work budget and
+ * its in-memory store (server/canvas/components/components.ts, which adds the journal, the work budget and
  * library adoption around it), and in a canvas actor over its own SQLite
  * (actors/actorWriteStore.ts). What a write does besides (the canvas's font faces, its token
  * block, lean storage's stripping) is not this pass's: the caller runs those on what this
@@ -356,7 +356,7 @@ export function prepareFrameHtml(
   } catch (error) {
     /* out of budget part of the way: whoever runs the write undoes a main folded into its
        definition and a component taken up from the library (the server's write boundary,
-       server/journal.ts; an actor's transaction), so neither outlives the frame write that
+       server/db/writes/journal.ts; an actor's transaction), so neither outlives the frame write that
        is now not happening.
        Markup nested past the call stack: the write itself still has to land */
     if (!(error instanceof RangeError)) throw error

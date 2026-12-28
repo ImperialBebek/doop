@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { modelCatalogFor } from '../server/modelCatalog.ts'
-import { AGENT_MODELS } from '../server/openaiAgent.ts'
-import type { ModelAccount } from '../server/modelAccounts.ts'
+import { modelCatalogFor } from '../server/models/modelCatalog.ts'
+import { AGENT_MODELS } from '../server/models/openaiAgent.ts'
+import type { ModelAccount } from '../server/models/modelAccounts.ts'
 
 /**
  * A ChatGPT subscription's model menu comes from the Codex backend's own

@@ -2,14 +2,14 @@ import { eq } from 'drizzle-orm'
 import { DOOP_ATTR } from '../../../shared/doopAttrs.ts'
 import type { FrameMap } from '../../../shared/frameMap.ts'
 import type { Frame } from '../../../shared/types.ts'
-import { extractAssetIds } from '../../assets.ts'
-import type { FrameOutline } from '../../storedText.ts'
+import { extractAssetIds } from '../../assets/assets.ts'
+import type { FrameOutline } from '../../canvas/frames/storedText.ts'
 import type { frameRow } from '../contentRows.ts'
 import { db, type Db } from '../index.ts'
 import * as t from '../schema.ts'
 import { outlineColumns, outlineMovedTo, writeOutlined } from './frameOutline.ts'
 
-/* The rows every canvas's frames have, whichever backend keeps their HTML (server/canvasBackend.ts):
+/* The rows every canvas's frames have, whichever backend keeps their HTML (server/canvas/canvasBackend.ts):
    the frame's own, the components it uses and the assets it shows. */
 
 /** A frame's row, and the components it uses with it where its outline is known. `sameText`: the

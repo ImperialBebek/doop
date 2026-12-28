@@ -12,10 +12,10 @@ vi.mock('@glassray/signals', () => ({
   },
 }))
 
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
-const { execTool, newRunState, RESIDENT_TOOL_NAMES } = await import('../server/resident.ts')
-const { ToolFailures } = await import('../server/glassray.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { store } = await import('../server/canvas/store.ts')
+const { execTool, newRunState, RESIDENT_TOOL_NAMES } = await import('../server/agents/resident.ts')
+const { ToolFailures } = await import('../server/agents/glassray.ts')
 const { DEFAULT_ROLE_ID, roleName } = await import('../shared/agents.ts')
 
 const actor = () => actions.resolveActor({ name: roleName(DEFAULT_ROLE_ID), kind: 'agent' })
@@ -58,7 +58,7 @@ it('a failed call sends nothing by itself: the run sends each distinct failure o
 })
 
 it('keeps a failed provider response with the agent and out of signals', async ({ onTestFinished }) => {
-  const imageGen = await import('../server/imageGen.ts')
+  const imageGen = await import('../server/agents/imageGen.ts')
   const detail = 'Gemini did not generate an image: private prompt echoed by provider'
   const generate = vi.spyOn(imageGen, 'generateImage').mockRejectedValue(new Error(detail))
   onTestFinished(() => {

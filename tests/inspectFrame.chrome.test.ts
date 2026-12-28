@@ -1,12 +1,12 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { describe, expect, it, vi } from 'vitest'
-import { findBrowserPath, inspectFrame } from '../server/screenshot.ts'
-import { store } from '../server/store.ts'
+import { findBrowserPath, inspectFrame } from '../server/render/screenshot.ts'
+import { store } from '../server/canvas/store.ts'
 import type { Frame } from '../shared/types.ts'
 
 /* access reads from the server's memory: there is no database here */
-vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
+vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts'))
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 /** inspect_frame: the rendered frame as data, with the layout faults a reviewer would flag. */
@@ -98,8 +98,8 @@ describe.skipIf(!findBrowserPath())('inspectFrame', () => {
   }, 30_000)
 
   it('is an MCP tool', async () => {
-    const actions = await import('../server/actions.ts')
-    const { buildMcpServer } = await import('../server/mcp.ts')
+    const actions = await import('../server/canvas/actions.ts')
+    const { buildMcpServer } = await import('../server/agents/mcp.ts')
     const canvas = store.createCanvas('inspect', 'owner')
     const owner = actions.resolveActor({ name: 'Owner', kind: 'user' })
     const made = actions.createFrame(canvas.id, { name: 'Screen', html: FAULTY.html, width: 400, height: 300 }, owner)!

@@ -5,7 +5,7 @@ import { Client, sharedServer, type Server } from './harness.ts'
 
 /**
  * Input checked at the boundary, against the REAL server (see ./harness.ts): the frame routes
- * answer a body of the wrong type 400 and write nothing (server/frameSchemas.ts), and the room
+ * answer a body of the wrong type 400 and write nothing (server/canvas/frames/frameSchemas.ts), and the room
  * drops a message that does not match its schema instead of relaying it to every peer
  * (shared/roomSchemas.ts).
  */

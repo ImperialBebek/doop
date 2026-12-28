@@ -8,9 +8,9 @@ import {
   isBrowserFailure,
   remoteConnectFailure,
   type RendererTuning,
-} from '../server/renderBrowser.ts'
+} from '../server/render/renderBrowser.ts'
 import { fullFrameRenderScale, MAX_RENDER_PIXELS } from '../shared/exportScale.ts'
-import { renderedHeight } from '../server/renderLimits.ts'
+import { renderedHeight } from '../server/lib/renderLimits.ts'
 
 /* On 2026-11-05 prod's one shared Chromium stopped creating pages while its
    DevTools socket stayed open, and every render timed out for two hours.

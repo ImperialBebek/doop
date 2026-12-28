@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { heapJumpLog, readHeap, type HeapReading, type InFlight } from '../server/heapJumps.ts'
+import { heapJumpLog, readHeap, type HeapReading, type InFlight } from '../server/ops/heapJumps.ts'
 
 const MB = 2 ** 20
 

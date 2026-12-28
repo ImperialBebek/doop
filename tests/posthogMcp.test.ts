@@ -5,10 +5,10 @@ import { stubEnv, unstubAllEnvs } from './envStub.ts'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { gzipSync } from 'node:zlib'
-import { apiBaseFrom, listProjects } from '../server/posthog/client.ts'
-import { connect } from '../server/posthog/connection.ts'
-import { pageAddress } from '../server/posthog/insights.ts'
-import { buildMcpServer } from '../server/mcp.ts'
+import { apiBaseFrom, listProjects } from '../server/integrations/posthog/client.ts'
+import { connect } from '../server/integrations/posthog/connection.ts'
+import { pageAddress } from '../server/integrations/posthog/insights.ts'
+import { buildMcpServer } from '../server/agents/mcp.ts'
 
 vi.mock('../server/db/index.ts', async () => {
   const { migratedPglite } = await import('./support/pgliteSnapshot.ts')

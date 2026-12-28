@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { describe, expect, it } from 'vitest'
-import { loadMeter } from '../server/memoryLog.ts'
+import { loadMeter } from '../server/ops/memoryLog.ts'
 
 function blockFor(ms: number) {
   const end = Date.now() + ms

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { frameScreenshot } from '../server/previews.ts'
-import { withSettleMarker } from '../server/quickScreenshot.ts'
-import { findBrowserPath, openIsolatedPage } from '../server/screenshot.ts'
-import { store } from '../server/store.ts'
+import { frameScreenshot } from '../server/render/previews.ts'
+import { withSettleMarker } from '../server/render/quickScreenshot.ts'
+import { findBrowserPath, openIsolatedPage } from '../server/render/screenshot.ts'
+import { store } from '../server/canvas/store.ts'
 import type { Frame } from '../shared/types.ts'
 
 const canvasId = 'motion'

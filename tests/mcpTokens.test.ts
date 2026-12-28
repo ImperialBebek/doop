@@ -12,7 +12,7 @@ vi.mock('../server/db/index.ts', () => ({
     return rig.db
   },
 }))
-import { pruneExpiredMcpTokens } from '../server/mcpTokens.ts'
+import { pruneExpiredMcpTokens } from '../server/accounts/mcpTokens.ts'
 
 const DAY = 24 * 60 * 60 * 1000
 const NOW = new Date('2026-11-01T12:00:00Z')

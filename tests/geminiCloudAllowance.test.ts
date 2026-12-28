@@ -8,9 +8,11 @@ vi.mock('../server/db/index.ts', () => ({
     insert: mocks.insert,
   },
 }))
-vi.mock('../server/modelAccounts.ts', () => ({ getStatus: async () => ({ connected: false }) }))
-vi.mock('../server/localAgentPreferences.ts', () => ({ getLocalAgentPreference: async () => ({ enabled: false }) }))
-import { consumeResidentTask, getAllowance } from '../server/allowance.ts'
+vi.mock('../server/models/modelAccounts.ts', () => ({ getStatus: async () => ({ connected: false }) }))
+vi.mock('../server/models/localAgentPreferences.ts', () => ({
+  getLocalAgentPreference: async () => ({ enabled: false }),
+}))
+import { consumeResidentTask, getAllowance } from '../server/workspaces/allowance.ts'
 
 afterEach(() => {
   unstubAllEnvs()

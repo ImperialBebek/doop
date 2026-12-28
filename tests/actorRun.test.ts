@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { actors } from '../server/actorClient.ts'
+import { actors } from '../server/canvas/actor/actorClient.ts'
 import type { ActorFrame, DryRunCommand, DryRunSettings, RunResult } from '../actors/actor'
 
 /* A canvas command run for real in its actor (`CanvasActor.run`): committed whole or not at all; a repeated request id answered as

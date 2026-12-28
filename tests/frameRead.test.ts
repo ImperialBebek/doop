@@ -4,18 +4,19 @@ import { restingMap } from '../shared/frameLift.ts'
 import type { Actor, Frame } from '../shared/types.ts'
 
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
-vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
-/* reading a large frame on this thread throws in the operations named in server/writeOutGuard.ts */
+vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
+/* reading a large frame on this thread throws in the operations named in server/canvas/frames/writeOutGuard.ts */
 process.env.DOOP_WRITE_OUT_GUARD = 'throw'
 
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
-const { compactFrameHtml, createComponentFromHtml, instancesIn } = await import('../server/componentActions.ts')
-const { composedHtml } = await import('../server/frameCompose.ts')
-const { forgetView, htmlAtHand, withHtml } = await import('../server/frameHtml.ts')
-const { keepFrameMap, standingMap } = await import('../server/frameMaps.ts')
-const { inspectFrameInstances, readFrame } = await import('../server/frameRead.ts')
-const { runOperation } = await import('../server/workBudget.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { store } = await import('../server/canvas/store.ts')
+const { compactFrameHtml, createComponentFromHtml, instancesIn } =
+  await import('../server/canvas/components/componentActions.ts')
+const { composedHtml } = await import('../server/canvas/frames/frameCompose.ts')
+const { forgetView, htmlAtHand, withHtml } = await import('../server/canvas/frames/frameHtml.ts')
+const { keepFrameMap, standingMap } = await import('../server/canvas/frames/frameMaps.ts')
+const { inspectFrameInstances, readFrame } = await import('../server/canvas/frames/frameRead.ts')
+const { runOperation } = await import('../server/canvas/workBudget.ts')
 
 const user: Actor = { name: 'Ada', kind: 'user', color: '#2743ee' }
 let canvasId: string

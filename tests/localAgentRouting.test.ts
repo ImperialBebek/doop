@@ -9,12 +9,12 @@ const mocks = vi.hoisted(() => ({
 }))
 /* no default marked: the fallback order decides */
 vi.mock('../server/db/index.ts', () => ({ db: { select: () => ({ from: () => ({ where: async () => [] }) }) } }))
-vi.mock('../server/localAgentPreferences.ts', () => ({ getLocalAgentPreference: mocks.preference }))
-vi.mock('../server/cliAgentPreferences.ts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../server/cliAgentPreferences.ts')>()),
+vi.mock('../server/models/localAgentPreferences.ts', () => ({ getLocalAgentPreference: mocks.preference }))
+vi.mock('../server/models/cliAgentPreferences.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../server/models/cliAgentPreferences.ts')>()),
   getCliAgentPreferences: mocks.cli,
 }))
-vi.mock('../server/modelAccounts.ts', () => ({
+vi.mock('../server/models/modelAccounts.ts', () => ({
   getAccount: mocks.account,
   /* the routing reads every account; a test connects one (or none) */
   getAccounts: async (userId: string) => {
@@ -28,8 +28,8 @@ vi.mock('../server/modelAccounts.ts', () => ({
   accountWithPick: (account: { kind: string }, pick?: { provider: string; model?: string }) =>
     pick && pick.provider === account.kind && pick.model ? { ...account, model: pick.model } : account,
 }))
-vi.mock('../server/localAgentRuns.ts', () => ({ localAgentRuns: { online: mocks.online, start: mocks.start } }))
-import { pickModel } from '../server/agentModel.ts'
+vi.mock('../server/models/localAgentRuns.ts', () => ({ localAgentRuns: { online: mocks.online, start: mocks.start } }))
+import { pickModel } from '../server/models/agentModel.ts'
 
 const cliOff = { opencode: { enabled: false, model: 'default', models: [] } }
 mocks.cli.mockResolvedValue(cliOff)

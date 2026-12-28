@@ -6,7 +6,7 @@ import { promisify } from 'node:util'
 import type { AddressInfo } from 'node:net'
 import type { Canvas } from '../shared/types'
 import type { StorybookSourceView } from '../shared/storybookSource'
-import { findBrowserPath } from '../server/screenshot.ts'
+import { findBrowserPath } from '../server/render/screenshot.ts'
 import { Client, startServer, type Server } from './harness.ts'
 
 /*

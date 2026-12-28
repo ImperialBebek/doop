@@ -5,8 +5,8 @@ import {
   nextRepoFramePosition,
   resolveImport,
   treeExcerpt,
-} from '../server/githubRecon.ts'
-import { wrapGeneratedHtml } from '../server/github.ts'
+} from '../server/integrations/githubRecon.ts'
+import { wrapGeneratedHtml } from '../server/integrations/github.ts'
 
 /** The reconstruction pass's pure core: import resolution against a repo
  *  tree, and pulling the HTML document (+ declared height) out of a model

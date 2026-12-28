@@ -13,13 +13,13 @@ const mocks = vi.hoisted(() => ({
   redirectsOn: vi.fn(),
 }))
 
-vi.mock('../server/screenshot.ts', () => ({ renderFrame: mocks.renderFrame }))
+vi.mock('../server/render/screenshot.ts', () => ({ renderFrame: mocks.renderFrame }))
 /* what a render is supplied by its canvas is read off the store; here every frame names one token */
-vi.mock('../server/frameCompose.ts', () => ({
+vi.mock('../server/canvas/frames/frameCompose.ts', () => ({
   stampRender: (stamp: RenderStamp, source: Frame) =>
     stampDependencies(source.canvasId, stamp, [tokenDependency('--ink')]),
 }))
-vi.mock('../server/storage.ts', () => ({
+vi.mock('../server/assets/storage.ts', () => ({
   putObject: mocks.putObject,
   getObject: mocks.getObject,
   bucketObjectExists: mocks.bucketObjectExists,
@@ -27,9 +27,14 @@ vi.mock('../server/storage.ts', () => ({
   redirectsOn: mocks.redirectsOn,
 }))
 
-import { frameScreenshot, getImage } from '../server/previews.ts'
-import { store } from '../server/store.ts'
-import { bumpStyle, stampDependencies, tokenDependency, type RenderStamp } from '../server/styleVersion.ts'
+import { frameScreenshot, getImage } from '../server/render/previews.ts'
+import { store } from '../server/canvas/store.ts'
+import {
+  bumpStyle,
+  stampDependencies,
+  tokenDependency,
+  type RenderStamp,
+} from '../server/canvas/frames/styleVersion.ts'
 
 let seq = 0
 const frame = (over: Partial<Frame> = {}): Frame =>
@@ -323,7 +328,7 @@ describe('getImage, with browsers sent to the bucket for bytes', () => {
     const first = storedAt(await getImage(f, half))
     expect(first).toBe(`render/${f.id}_1_0p5x_q87p5_2026-12-14.jpg`)
     vi.resetModules()
-    const fresh = await import('../server/previews.ts')
+    const fresh = await import('../server/render/previews.ts')
     mocks.bucketObjectExists.mockResolvedValue(true)
     expect(storedAt(await fresh.getImage(f, half))).toBe(first)
     expect(mocks.bucketObjectExists).toHaveBeenLastCalledWith(first)
@@ -342,7 +347,7 @@ describe('getImage, with browsers sent to the bucket for bytes', () => {
     expect(mocks.bucketObjectExists).toHaveBeenCalledOnce()
 
     vi.resetModules()
-    const fresh = await import('../server/previews.ts')
+    const fresh = await import('../server/render/previews.ts')
     mocks.bucketObjectExists.mockImplementation(async (name) => name === original)
     expect(storedAt(await fresh.getImage(f, image))).toBe(original)
     expect(storedAt(await fresh.getImage({ ...f, updatedAt: 2 }, image))).not.toBe(original)

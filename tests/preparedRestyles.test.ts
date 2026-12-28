@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { htmlKey } from '../server/frameHtml.ts'
-import { PreparedRestyles } from '../server/tokenRestyle.ts'
+import { htmlKey } from '../server/canvas/frames/frameHtml.ts'
+import { PreparedRestyles } from '../server/canvas/components/tokenRestyle.ts'
 import type { Frame } from '../shared/types.ts'
 
 /* A token write that restyles twice (a theme renamed and another dropped, where frames are stored composed) takes

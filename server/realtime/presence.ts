@@ -1,4 +1,4 @@
-import * as actions from '../actions.ts'
+import * as actions from '../canvas/actions.ts'
 import { colorFor, type Actor, type Presence } from '../../shared/types.ts'
 import { agentKeyOf } from '../../shared/agentIdentity.ts'
 import { swallow } from '../db/writes/lifecycle.ts'

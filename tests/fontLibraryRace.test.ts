@@ -11,7 +11,7 @@ import { woff2 } from './fontFiles.ts'
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-vi.mock('../server/assets.ts', () => ({
+vi.mock('../server/assets/assets.ts', () => ({
   storeAsset: async (buf: Buffer, type: { mime: string; ext: string }) => ({
     id: `asset${Math.random().toString(36).slice(2, 10)}`,
     mime: type.mime,
@@ -38,11 +38,11 @@ vi.mock('../server/db/index.ts', () => {
 })
 
 const membership = { member: true }
-vi.mock('../server/workspaces.ts', () => ({ isWorkspaceMember: () => membership.member }))
+vi.mock('../server/workspaces/workspaces.ts', () => ({ isWorkspaceMember: () => membership.member }))
 
 describe('addFont', () => {
   it('keeps one entry per face when the same face is uploaded concurrently', async () => {
-    const { addFont, listFonts } = await import('../server/fonts.ts')
+    const { addFont, listFonts } = await import('../server/assets/fonts.ts')
     const user = { id: 'u1', name: 'U' }
     const face = () => woff2({ family: 'Race Mono', weight: 500 })
     await Promise.all([
@@ -56,7 +56,7 @@ describe('addFont', () => {
   })
 
   it('leaves no row behind when the workspace is deleted mid-upload, and refuses later uploads', async () => {
-    const { addFont, dropWorkspaceFonts, listFonts } = await import('../server/fonts.ts')
+    const { addFont, dropWorkspaceFonts, listFonts } = await import('../server/assets/fonts.ts')
     const scope = { workspaceId: 'ws1' }
     const user = { id: 'u1', name: 'U' }
     membership.member = true

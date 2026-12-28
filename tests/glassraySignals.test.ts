@@ -4,7 +4,7 @@ import { flush, type SignalInput, type SignalsOptions } from '@glassray/signals'
 import { z } from 'zod'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
-import { buildMcpServer } from '../server/mcp.ts'
+import { buildMcpServer } from '../server/agents/mcp.ts'
 
 // Keep the real wrapper, including its batching, span and signal filters.
 // Capture the exact request bodies in memory without a network connection.

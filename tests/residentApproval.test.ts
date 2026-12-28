@@ -3,16 +3,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 /* Approval writes persist and broadcast like any frame change; these tests only care
    about the approval the tool leaves behind, so both are stubbed, and so is the name lookup. */
 /* access reads from the server's memory: there is no database here */
-vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
+vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts'))
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
-vi.mock('../server/auth.ts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../server/auth.ts')>()),
+vi.mock('../server/accounts/auth.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../server/accounts/auth.ts')>()),
   getUserName: async (id: string) => (id === 'kevin' ? 'Kevin' : undefined),
 }))
 
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
-const { deliveredWork, execTool, newRunState } = await import('../server/resident.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { store } = await import('../server/canvas/store.ts')
+const { deliveredWork, execTool, newRunState } = await import('../server/agents/resident.ts')
 const { DEFAULT_ROLE_ID, roleName } = await import('../shared/agents.ts')
 
 const actor = () => actions.resolveActor({ name: roleName(DEFAULT_ROLE_ID), kind: 'agent' })

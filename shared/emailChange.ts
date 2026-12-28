@@ -1,4 +1,4 @@
-/* Changing the sign-in email (server/emailChange.ts): both of its links land
+/* Changing the sign-in email (server/accounts/emailChange.ts): both of its links land
    on Settings → Your account, which reads this parameter to say how far the
    change got, and `error` beside it when a link did not work. */
 

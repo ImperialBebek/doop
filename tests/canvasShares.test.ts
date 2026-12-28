@@ -4,8 +4,8 @@ import type { Request, Response } from 'express'
 
 vi.mock('../server/db/index.ts', () => ({ db: {} }))
 
-const { shareEmail } = await import('../server/canvasShares.ts')
-const userEvents = await import('../server/userEvents.ts')
+const { shareEmail } = await import('../server/workspaces/canvasShares.ts')
+const userEvents = await import('../server/http/userEvents.ts')
 
 describe('shareEmail', () => {
   it('names the inviter and the canvas and links straight to it', () => {

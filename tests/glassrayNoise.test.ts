@@ -10,7 +10,7 @@ vi.mock('@glassray/signals', () => ({
   },
 }))
 
-const glassray = await import('../server/glassray.ts')
+const glassray = await import('../server/agents/glassray.ts')
 
 beforeEach(() => {
   sent.length = 0

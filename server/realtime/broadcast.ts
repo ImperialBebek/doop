@@ -2,14 +2,22 @@ import { WebSocket } from 'ws'
 import { withWireComponents } from '../../shared/components.ts'
 import { canvasPages, framePageId } from '../../shared/pages.ts'
 import { setImmediate as nextTurn } from 'node:timers/promises'
-import { store } from '../store.ts'
-import * as actions from '../actions.ts'
-import { roomSendsHtml } from '../roomFrames.ts'
+import { store } from '../canvas/store.ts'
+import * as actions from '../canvas/actions.ts'
+import { roomSendsHtml } from '../canvas/frames/roomFrames.ts'
 import type { Actor, Canvas, Frame, Presence, ServerMessage, WireCanvas, WireFrame } from '../../shared/types.ts'
-import { carriesHtml, frameMeta, htmlKey, htmlLoaded, loadedHtmlLength, rendersOnRead, withHtml } from '../frameHtml.ts'
-import { MAX_PARSE_HERE } from '../frameMaps.ts'
-import { legacyFrame, legacyRestyles, type LegacyFrame } from '../legacyFrames.ts'
-import { writtenFrames, type WrittenFrames } from '../writeOut.ts'
+import {
+  carriesHtml,
+  frameMeta,
+  htmlKey,
+  htmlLoaded,
+  loadedHtmlLength,
+  rendersOnRead,
+  withHtml,
+} from '../canvas/frames/frameHtml.ts'
+import { MAX_PARSE_HERE } from '../canvas/frames/frameMaps.ts'
+import { legacyFrame, legacyRestyles, type LegacyFrame } from '../canvas/frames/legacyFrames.ts'
+import { writtenFrames, type WrittenFrames } from '../canvas/frames/writeOut.ts'
 import { type Conn, room } from './rooms.ts'
 import { send } from './delivery.ts'
 
@@ -203,7 +211,7 @@ const COMPOSE_AHEAD_MS = 30_000
  *  `pageId`, as `pagesWithHtml` has it, whose pages stay in memory meanwhile. Gathering and
  *  serializing them then does no work per frame. A page or canvas of large frames otherwise holds
  *  the event loop while each is written out and, for a connection that cannot compose, composed. They
- *  are written out on a worker (server/writeOut.ts) and composed one per turn of the event loop. Waiting
+ *  are written out on a worker (server/canvas/frames/writeOut.ts) and composed one per turn of the event loop. Waiting
  *  for the next turn (a resolved promise would not do: Node runs every queued microtask before it
  *  reads any I/O) lets the requests and socket messages that queued meanwhile run between frames.
  *

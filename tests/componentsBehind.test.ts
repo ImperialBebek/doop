@@ -13,7 +13,7 @@ vi.mock('../server/db/index.ts', async () => {
 })
 
 const persist = await import('../server/db/persist.ts')
-const { wakingHtml } = await import('../server/frameRest.ts')
+const { wakingHtml } = await import('../server/canvas/frames/frameRest.ts')
 
 const def = (id: string, rev: number, status?: 'deleted'): ComponentDef => ({
   id,
@@ -65,7 +65,7 @@ const kept = (rev: number, template: string) => ({
 describe('components with instances behind', () => {
   /* These were found by a query over every stored frame at boot (`componentsBehind`) and
      rewritten through the propagation queue. A frame is now brought up to its components
-     when it is read (server/frameRest.ts), so what is behind is decided there, per frame,
+     when it is read (server/canvas/frames/frameRest.ts), so what is behind is decided there, per frame,
      by the same rule: an instance marked older than its component's `renderRev`. */
   const awake = (body: string, defs: ComponentDef[]) => wakingHtml(frame('f', 'c', body).html, defs, 'test')
   const NOW = '<b class="now"></b>'

@@ -10,10 +10,10 @@ const mocks = vi.hoisted(() => ({
   workspaceMembers: vi.fn((_id: string): string[] => []),
 }))
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
-vi.mock('../server/resident.ts', () => ({ onFeedback: () => {} }))
-vi.mock('../server/mailer.ts', () => ({ mailerConfigured: true, sendMail: mocks.sendMail }))
-vi.mock('../server/notificationPrefs.ts', () => ({ mailableForComments: mocks.mailable }))
-vi.mock('../server/workspaces.ts', () => ({
+vi.mock('../server/agents/resident.ts', () => ({ onFeedback: () => {} }))
+vi.mock('../server/ops/mailer.ts', () => ({ mailerConfigured: true, sendMail: mocks.sendMail }))
+vi.mock('../server/accounts/notificationPrefs.ts', () => ({ mailableForComments: mocks.mailable }))
+vi.mock('../server/workspaces/workspaces.ts', () => ({
   getWorkspace: (id: string) => ({ id, approvals: 'editors' }),
   workspaceMemberIds: mocks.workspaceMembers,
   isWorkspaceMember: (id: string, userId: string) => mocks.workspaceMembers(id).includes(userId),
@@ -23,7 +23,7 @@ vi.mock('../server/workspaces.ts', () => ({
 
 /* what the access gate reads from the database: the workspace mock's members, and the canvas as
    the test holds it (the store's getCanvas, spied below) */
-vi.mock('../server/accessReads.ts', () => {
+vi.mock('../server/workspaces/accessReads.ts', () => {
   const person = (userId: string) => ({
     userId,
     workspaces: new Map(mocks.workspaceMembers('ws1').includes(userId) ? [['ws1', 'member' as const]] : []),
@@ -31,7 +31,7 @@ vi.mock('../server/accessReads.ts', () => {
     grants: new Map(),
   })
   const canvas = async (id: string) => {
-    const { store } = await import('../server/store.ts')
+    const { store } = await import('../server/canvas/store.ts')
     const held = store.getCanvas(id)
     if (!held) return undefined
     return {
@@ -54,10 +54,10 @@ vi.mock('../server/accessReads.ts', () => {
   }
 })
 
-const actions = await import('../server/actions.ts')
-const events = await import('../server/events.ts')
-const notify = await import('../server/commentNotifications.ts')
-const { store } = await import('../server/store.ts')
+const actions = await import('../server/canvas/actions.ts')
+const events = await import('../server/canvas/events.ts')
+const notify = await import('../server/canvas/commentNotifications.ts')
+const { store } = await import('../server/canvas/store.ts')
 
 const CANVAS: Canvas = {
   id: 'c1',

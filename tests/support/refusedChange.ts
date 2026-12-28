@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import { canvases } from '../../server/db/schema.ts'
 import { RowBatch } from '../../server/db/writes/rowBatch.ts'
-import { storeRow, transaction } from '../../server/journal.ts'
+import { storeRow, transaction } from '../../server/db/writes/journal.ts'
 
 /** Somebody's change of a canvas, with whatever `also` does, on its way to Postgres. That takes it once `take` is
  *  called, or not once `refuse` is; each resolves when the change is stored, or undone. */

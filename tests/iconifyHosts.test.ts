@@ -3,15 +3,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 /* the bucket, in memory: nothing here may reach the real one */
 const bucket = new Map<string, Buffer>()
-vi.mock('../server/storage.ts', () => ({
+vi.mock('../server/assets/storage.ts', () => ({
   getObject: async (key: string) => bucket.get(key) ?? null,
   putObject: async (key: string, body: Buffer) => void bucket.set(key, body),
 }))
 
 vi.stubEnv('ICONIFY_API_URL', 'https://icons.test/')
 vi.stubEnv('ICONIFY_API_KEY', 'sesame')
-const { searchIcons } = await import('../server/imageSearch')
-const { hostedIconSvg } = await import('../server/iconProxy')
+const { searchIcons } = await import('../server/agents/imageSearch')
+const { hostedIconSvg } = await import('../server/assets/iconProxy')
 const { env } = await import('../server/env')
 
 /**

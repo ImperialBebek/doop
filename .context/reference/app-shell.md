@@ -96,7 +96,7 @@ page: [INDEX.md](INDEX.md).
   (`listedCanvasesFor`; how in accounts-and-billing.md, "Where access is read"), its name, last change, frame
   count and preview from the server's copy, and adds `people` (owner, then members) for the tiles' avatar stacks
   and the agents and open tasks of each (`agentWorkOf`, agents.md). The other counts and lists of canvases read
-  the rows too (`server/canvasRows.ts`): the Community gallery (`GET /api/community`; its columns, `published_at`,
+  the rows too (`server/canvas/canvasRows.ts`): the Community gallery (`GET /api/community`; its columns, `published_at`,
   `description` and `category`, are written only by a listing change, `PUT`/`DELETE /api/canvases/:id/publish`
   through `persist.writeCanvasListing`, and by closing a workspace's sharing, never by a content save: stored before
   memory changes, refused with a 503 `access_not_saved` when Postgres does not take it, like an access change), Admin's canvas index, stats and per-account counts, a

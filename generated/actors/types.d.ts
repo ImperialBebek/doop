@@ -28,7 +28,7 @@ interface $CanvasActorContract {
          * The settings a browser's edit is run with (.context/plans/actor-owns-writes.md, step 5b):
          * what `run` takes from the server with each command, which a browser's socket message cannot
          * carry. The server sends them when it opens the canvas and whenever they change (the font
-         * library, the page list, a move to another workspace; server/actorEditSettings.ts). Until
+         * library, the page list, a move to another workspace; server/canvas/actor/actorEditSettings.ts). Until
          * they come a browser's edit is answered `unconfigured` and saved through the app API. The
          * higher `version` wins, so settings arriving out of order never replace newer ones; the
          * server derives its next version from the one held (`kept`, `editSettingsHeld`). `streams`
@@ -44,7 +44,7 @@ interface $CanvasActorContract {
         /** Delete everything the canvas keeps here (the canvas was deleted) and close every socket. */
         destroy(): Promise<void>
         /**
-         * A dry run of one of the canvas write entry's commands (server/canvasWrites.ts): what it
+         * A dry run of one of the canvas write entry's commands (server/canvas/canvasWrites.ts): what it
          * would commit here, worked out over this actor's own SQLite and then undone. The command
          * runs in a transaction that is rolled back, so nothing is written, and the definitions
          * held here are as they were (the write replaced them in a list of its own). No part of the
@@ -73,7 +73,7 @@ interface $CanvasActorContract {
          * holds it (`stream`), which is kept in place of the row first (`DryRunStreamAnswer`).
          * The library commands (`DryRunLibraryCommand`) run as shared/libraryCommands.ts runs
          * them, over actors/actorComponentStore.ts, with what they read of other canvases attached by
-         * the server (server/libraryAttachment.ts).
+         * the server (server/canvas/components/libraryAttachment.ts).
          *
          * A command whose writes name a component the canvas does not have is refused (`needs`),
          * unless it says its sender resolved what the workspace libraries publish (`libraryChecked`:
@@ -199,7 +199,7 @@ interface $CanvasActorContract {
          */
         run(command: DryRunCommand, settings: DryRunSettings, options: RunOptions): Promise<RunResult>
         /**
-         * Fill an empty actor (a new canvas, with nothing; a copied canvas, server/actorFrames.ts
+         * Fill an empty actor (a new canvas, with nothing; a copied canvas, server/canvas/actor/actorFrames.ts
          * `seedActorCanvas`): frames as stored, components with their earlier revisions, tokens and
          * canvas settings. A copy larger than one request comes in parts under one `seedId`, each part
          * one transaction; the last (`done`) commits the seed as revision 1. Until then the actor has
@@ -1016,7 +1016,7 @@ type DryRunRefusal =
           message: string
       }
     /** names the canvas does not have that a workspace library may publish: the server resolves
-     *  them (server/libraryAttachment.ts) and sends the command again with what they resolve to
+     *  them (server/canvas/components/libraryAttachment.ts) and sends the command again with what they resolve to
      *  attached (`library`), or with `libraryChecked` */
     | {
           kind: "needs"
@@ -1041,7 +1041,7 @@ type DryRunSettings = {
     /** the canvas's Components page (one of `pages`), where a new main goes, when it has one;
      *  a component command that needs one without it adds one (`DryRunComponentsAnswer.pages`) */
     componentsPage?: string
-    /** the streams open into the canvas's frames as the server holds them (server/actions.ts
+    /** the streams open into the canvas's frames as the server holds them (server/canvas/actions.ts
      *  `openStreams`, without their bases): kept in place of this actor's before the command
      *  runs, every other one dropped, so a command whose outcome depends on them (a token
      *  restyle defers a frame being streamed into; an HTML write closes its stream) runs from

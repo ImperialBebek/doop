@@ -9,10 +9,10 @@ import {
   renderFramePdfPage,
   selectPdfFrames,
   takePdfExportSlot,
-} from '../server/pdfExport.ts'
+} from '../server/render/pdfExport.ts'
 import { reloadEnv } from '../server/env.ts'
-import { findBrowserPath } from '../server/screenshot.ts'
-import { store } from '../server/store.ts'
+import { findBrowserPath } from '../server/render/screenshot.ts'
+import { store } from '../server/canvas/store.ts'
 import type { Canvas, Frame } from '../shared/types.ts'
 import { Client, sharedServer, type Server } from './harness.ts'
 

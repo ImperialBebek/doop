@@ -1,14 +1,14 @@
-import { contentReachOf, libraryFolders, openWorkspaceLibraries } from './componentLibrary.ts'
-import { store } from './store.ts'
-import * as actions from './actions.ts'
-import { onCanvasEvent } from './events.ts'
-import * as imageDescriptions from './imageDescriptions.ts'
-import * as commentNotifications from './commentNotifications.ts'
-import * as webhooks from './webhooks.ts'
+import { contentReachOf, libraryFolders, openWorkspaceLibraries } from './canvas/components/componentLibrary.ts'
+import { store } from './canvas/store.ts'
+import * as actions from './canvas/actions.ts'
+import { onCanvasEvent } from './canvas/events.ts'
+import * as imageDescriptions from './assets/imageDescriptions.ts'
+import * as commentNotifications from './canvas/commentNotifications.ts'
+import * as webhooks from './integrations/webhooks.ts'
 import * as persist from './db/persist.ts'
-import { readHtmlForRefsThrough } from './actorRefs.ts'
-import { wireCanvasWrites } from './canvasWrites.ts'
-import { composedHtml } from './frameCompose.ts'
+import { readHtmlForRefsThrough } from './canvas/actor/actorRefs.ts'
+import { wireCanvasWrites } from './canvas/canvasWrites.ts'
+import { composedHtml } from './canvas/frames/frameCompose.ts'
 import { openRooms } from './realtime/rooms.ts'
 import { broadcast } from './realtime/broadcast.ts'
 import { agentTouch } from './realtime/presence.ts'
@@ -32,7 +32,7 @@ export function wireServices(): void {
   store.setContentReach(contentReachOf, openWorkspaceLibraries)
   /* and which of them serve it goes by its workspace's folders */
   store.keepPerCanvas(libraryFolders)
-  /* frames rest as references into their canvas's components (server/frameRest.ts); a canvas
+  /* frames rest as references into their canvas's components (server/canvas/frames/frameRest.ts); a canvas
      on an actor keeps its frames' HTML there, rendered, and is stored as given */
   persist.restFramesThrough((canvasId) => {
     const canvas = store.getCanvas(canvasId)

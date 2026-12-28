@@ -4,7 +4,7 @@ import type { Canvas, Frame } from '../shared/types.ts'
 import { Client, startServer, type Server } from './harness.ts'
 
 /* Reading, saving and creating large frames, from every place that does. The harness makes it an error for one of these to
-   write out or parse a large frame on the main thread (DOOP_WRITE_OUT_GUARD, server/writeOutGuard.ts), where it
+   write out or parse a large frame on the main thread (DOOP_WRITE_OUT_GUARD, server/canvas/frames/writeOutGuard.ts), where it
    would hold up everyone else on the server. */
 
 let server: Server

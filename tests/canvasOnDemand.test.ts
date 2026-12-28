@@ -21,15 +21,15 @@ vi.mock('../server/db/index.ts', () => ({
   db: { transaction: (work: (tx: object) => Promise<void>) => work({}) },
 }))
 /* an actor canvas's components and tokens are read from its actor: here, it holds none */
-vi.mock('../server/actorContent.ts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../server/actorContent.ts')>()),
+vi.mock('../server/canvas/actor/actorContent.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../server/canvas/actor/actorContent.ts')>()),
   loadActorContent: async () => ({ components: [], tokens: [], themes: undefined }),
 }))
 
-const { CanvasNotLoadedError, store } = await import('../server/store.ts')
-const { transaction } = await import('../server/journal.ts')
-const { deleteCanvas } = await import('../server/actions/canvases.ts')
-const { AccessNotSaved } = await import('../server/accessReads.ts')
+const { CanvasNotLoadedError, store } = await import('../server/canvas/store.ts')
+const { transaction } = await import('../server/db/writes/journal.ts')
+const { deleteCanvas } = await import('../server/canvas/actions/canvases.ts')
+const { AccessNotSaved } = await import('../server/workspaces/accessReads.ts')
 
 it('throws on a lookup of a canvas nothing opened, and answers none for one with no row', async () => {
   expect(() => store.getCanvas('kept')).toThrow(CanvasNotLoadedError)

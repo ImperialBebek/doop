@@ -1,5 +1,5 @@
 import { and, eq, isNotNull, sql, type SQLWrapper } from 'drizzle-orm'
-import type { FrameOutline } from '../../storedText.ts'
+import type { FrameOutline } from '../../canvas/frames/storedText.ts'
 import { db } from '../index.ts'
 import { componentRefs, frames } from '../schema.ts'
 

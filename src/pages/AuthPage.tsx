@@ -117,7 +117,7 @@ function GoogleMark() {
    falls back to a generic message. account_not_linked is the one an
    operator is most likely to actually hit: an existing local account whose
    email the IdP claims, but that better-auth's own gate refused to link
-   (see linkVerifiedProviderEmail in server/auth.ts for why that should now be
+   (see linkVerifiedProviderEmail in server/accounts/auth.ts for why that should now be
    rare, not why it can still happen — a provider that never sends
    email_verified, for instance). */
 const SSO_ERROR_MESSAGES: Record<string, PlainMessageKey> = {
@@ -135,7 +135,7 @@ const SSO_ERROR_MESSAGES: Record<string, PlainMessageKey> = {
    catches failures of the *initiating* request (e.g. unknown providerId). */
 /* better-auth's OAuth callback relays an error thrown by our own user-create
    hook (SIGNUP_EMAIL_DOMAINS, see assertSignupDomainAllowed in
-   server/auth.ts) as ?error=<its code>&error_description=<its message>, and
+   server/accounts/auth.ts) as ?error=<its code>&error_description=<its message>, and
    the message is what is shown. */
 
 /** What to show for a provider failure: the server's own words when it sent
@@ -172,7 +172,7 @@ function ssoRedirects(provider: DesktopSignInProvider): ProviderRedirects {
   }
 }
 
-/** Matches GET /api/oidc-config: server/auth.ts loginProvidersConfig plus
+/** Matches GET /api/oidc-config: server/accounts/auth.ts loginProvidersConfig plus
  *  the instance's sign-in policy (shared/instanceSettings.ts loginPolicy). */
 interface OidcClientConfig extends LoginPolicy {
   enabled: boolean
@@ -196,7 +196,7 @@ const UNCONFIGURED: OidcClientConfig = {
 
 /* The client bundle is static and shared across self-hosted deploys — it
    can't know at build time whether the operator configured SSO, so it asks
-   the server. See server/auth.ts loginProvidersConfig. */
+   the server. See server/accounts/auth.ts loginProvidersConfig. */
 function useOidcConfig(): OidcClientConfig {
   const [config, setConfig] = useState<OidcClientConfig>(UNCONFIGURED)
   useEffect(() => {
@@ -236,7 +236,7 @@ function shouldAutoRedirect(config: OidcClientConfig, cardWanted: boolean): bool
    gone before anyone read it. A page load (the sign-in landing) resets it. */
 let browserSignInNotice: string | null = null
 
-/* An email-change link opened signed out (server/emailChange.ts): the link
+/* An email-change link opened signed out (server/accounts/emailChange.ts): the link
    held until this sign-in, or, when it did not work, why. */
 function emailChangeLine(t: Translate): { text: string; failed: boolean } | null {
   const landing = readEmailChangeLanding(location.search)

@@ -22,9 +22,9 @@ vi.mock('../server/db/index.ts', async () => {
 })
 
 const persist = await import('../server/db/persist.ts')
-const { bumpRevision } = await import('../server/components.ts')
+const { bumpRevision } = await import('../server/canvas/components/components.ts')
 const { renameInComponents } = await import('../shared/tokenCommands.ts')
-const { store } = await import('../server/store.ts')
+const { store } = await import('../server/canvas/store.ts')
 
 const def = (patch: Partial<ComponentDef> = {}): ComponentDef => ({
   id: 'cmp-1',

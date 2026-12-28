@@ -57,7 +57,7 @@ again.
 
 A token's value changes with no frame written: the room's `tokens` message restyles every mounted
 frame in a browser that composes, clients that do not are sent the frames it restyled, and render
-caches go by what each render was supplied (`server/styleVersion.ts`: a render of a frame naming the
+caches go by what each render was supplied (`server/canvas/frames/styleVersion.ts`: a render of a frame naming the
 token is retired, others are not). `restyleTokenFrames` still visits the
 frames after a token change (`actions.createTokens`, `setTokens`, `setTokenThemes`) and writes the
 ones whose source changes (a rename, a theme attribute, a font face that comes or goes), or, with
@@ -80,7 +80,7 @@ in every frame and in aliasing tokens.
   doc, the DESIGN.md a coding agent pulls into a repo.
 - Room: `{ type: 'tokens', tokens, themes, actor }` carries the whole list after a change;
   `canvas.tokens` and `canvas.tokenThemes` ride the `init` and `GET /api/canvases/:id`.
-- MCP (`server/mcp.ts`): `get_tokens` (types, `name_pattern` glob, `format` json / css /
+- MCP (`server/agents/mcp.ts`): `get_tokens` (types, `name_pattern` glob, `format` json / css /
   tailwind / markdown), `create_tokens`, `set_tokens` (`new_name`, `delete`, `themes`),
   `set_token_themes`. `get_canvas` lists `tokens` and `tokenThemes` and adds `tokensBrief` to its
   note. The resident agent has the same four tools and the brief as a `# Design tokens` system

@@ -13,7 +13,7 @@ import { type Diagnostic, lint, scratchRepo } from './lintHarness.ts'
 /** probe file -> its source -> how many imports the rule reports in it */
 const PROBES: [string, string, number][] = [
   /* shared/ imports only shared/ and packages */
-  ['shared/server.ts', "import { store } from '../server/store.ts'", 1],
+  ['shared/server.ts', "import { store } from '../server/canvas/store.ts'", 1],
   ['shared/srcTypes.ts', "import type { Frame } from '../src/lib/frames.ts'", 1],
   ['shared/typeImport.ts', "export type Frame = import('../src/lib/frames.ts').Frame", 1],
   ['shared/alias.ts', "import { cn } from '@/lib/utils'", 1],
@@ -28,7 +28,7 @@ const PROBES: [string, string, number][] = [
   /* src/ imports no server code, and only the canvas actor's types */
   ['src/lib/server.ts', "import { env } from '../../server/env.ts'", 1],
   ['src/lib/typeImport.ts', "export type Env = import('../../server/env.ts').Env", 1],
-  ['src/pages/dynamic.tsx', "export const load = () => import('../../server/mcp.ts')", 1],
+  ['src/pages/dynamic.tsx', "export const load = () => import('../../server/agents/mcp.ts')", 1],
   ['src/lib/actorValue.ts', "import { CanvasActor } from '../../actors/actor'", 1],
   ['src/lib/inlineType.ts', "import { type ActorFrame } from '../../actors/actor'", 1],
   ['src/lib/actorDb.ts', "import { frames } from '../../actors/actor-db/schema'", 1],
@@ -67,8 +67,8 @@ const PROBES: [string, string, number][] = [
   ['server/worker.cjs', "require('../src/lib/utils.js')", 1],
   ['server/srcDir.ts', "import { App } from '../src'", 1],
   /* every module extension TypeScript and Node take is checked */
-  ['shared/leak.mts', "import { store } from '../server/store.ts'", 1],
-  ['shared/leak.cts', "import { store } from '../server/store.ts'", 1],
+  ['shared/leak.mts', "import { store } from '../server/canvas/store.ts'", 1],
+  ['shared/leak.cts', "import { store } from '../server/canvas/store.ts'", 1],
   ['src/lib/leak.jsx', "import { env } from '../../server/env.ts'", 1],
   ['server/view.tsx', "import { cn } from '../src/lib/utils.ts'", 1],
   /* src/ and server/ may import the folders beside the five */

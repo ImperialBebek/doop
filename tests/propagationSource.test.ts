@@ -9,7 +9,12 @@ import {
   type FrameWriteStore,
 } from '../shared/framePipeline.ts'
 import { wakingHtml } from '../shared/frameWake.ts'
-import { inFrameSnapshot, renderSnapshot, renderSource, type RenderInput } from '../server/propagationRender.ts'
+import {
+  inFrameSnapshot,
+  renderSnapshot,
+  renderSource,
+  type RenderInput,
+} from '../server/canvas/frames/propagationRender.ts'
 
 /* A component change reaches a large frame through its source where it can (renderSource): what
    that shows is what the whole pass shows, and what a page opened now does. */

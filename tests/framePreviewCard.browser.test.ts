@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
-import { findBrowserPath } from '../server/screenshot.ts'
-import { framePreviewHtml, previewOf, type CanvasPreview } from '../server/chatgptApp.ts'
+import { findBrowserPath } from '../server/render/screenshot.ts'
+import { framePreviewHtml, previewOf, type CanvasPreview } from '../server/agents/chatgptApp.ts'
 import type { Frame } from '../shared/types.ts'
 import { pagePerTest } from './browser.ts'
 

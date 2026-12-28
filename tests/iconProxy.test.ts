@@ -5,14 +5,14 @@ import { until } from './support/until.ts'
 
 /* the bucket, in memory: what one test stores the next must not find on disk */
 const bucket = new Map<string, Buffer>()
-vi.mock('../server/storage.ts', () => ({
+vi.mock('../server/assets/storage.ts', () => ({
   getObject: async (key: string) => bucket.get(key) ?? null,
   putObject: async (key: string, body: Buffer) => void bucket.set(key, body),
 }))
 
 const { env } = await import('../server/env')
-const { searchIcons } = await import('../server/imageSearch')
-const { hostedIconSvg, serveIcon, upstreamFor, withHostedIcons } = await import('../server/iconProxy')
+const { searchIcons } = await import('../server/agents/imageSearch')
+const { hostedIconSvg, serveIcon, upstreamFor, withHostedIcons } = await import('../server/assets/iconProxy')
 
 /**
  * search_icons' icons come from Doop's origin: a frame hotlinking api.iconify.design rendered

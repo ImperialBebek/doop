@@ -8,7 +8,7 @@ demand (not auto-imported): open it before writing or debugging a server or brow
 
 - `bunx vitest run --changed origin/main` runs the tests that import what you changed, directly or through other files.
 - It misses most server and browser tests: they start the server or load the built app, which Vitest does not see as an
-  import (a change to `server/folders.ts` does not pick `folders.server.test.ts`). Search `tests/` for the module, route
+  import (a change to `server/workspaces/folders.ts` does not pick `folders.server.test.ts`). Search `tests/` for the module, route
   or component you changed and run those files too.
 - Run `bun install` first in a new checkout. It generates `server/optionalEnv.ts`, and without that file `--changed`
   selects most of the suite.

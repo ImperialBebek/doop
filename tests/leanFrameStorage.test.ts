@@ -5,17 +5,17 @@ import { stubEnv, unstubAllEnvs } from './envStub.ts'
 import { DOOP_ATTR } from '../shared/doopAttrs.ts'
 
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
-vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
+vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
-const propagation = await import('../server/propagation.ts')
-const { blankComponent } = await import('../server/components.ts')
-const { compactFrameHtml } = await import('../server/componentActions.ts')
-const { composedHtml, sourceHtml, stampRender } = await import('../server/frameCompose.ts')
-const { renderStamp, stampCurrent } = await import('../server/styleVersion.ts')
-const { transaction } = await import('../server/journal.ts')
-const { printShell } = await import('../server/pdfExport.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { store } = await import('../server/canvas/store.ts')
+const propagation = await import('../server/canvas/frames/propagation.ts')
+const { blankComponent } = await import('../server/canvas/components/components.ts')
+const { compactFrameHtml } = await import('../server/canvas/components/componentActions.ts')
+const { composedHtml, sourceHtml, stampRender } = await import('../server/canvas/frames/frameCompose.ts')
+const { renderStamp, stampCurrent } = await import('../server/canvas/frames/styleVersion.ts')
+const { transaction } = await import('../server/db/writes/journal.ts')
+const { printShell } = await import('../server/render/pdfExport.ts')
 
 /**
  * What a frame stores, and what a change to the canvas's shared styles writes.

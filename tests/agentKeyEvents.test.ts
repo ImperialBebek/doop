@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
-import { createAgentKey } from '../server/agentKeys.ts'
+import { createAgentKey } from '../server/accounts/agentKeys.ts'
 import { extensions } from '../server/extensions.ts'
-import { capture } from '../server/analytics.ts'
+import { capture } from '../server/ops/analytics.ts'
 
 vi.mock('../server/db/index.ts', async () => {
   const { migratedPglite } = await import('./support/pgliteSnapshot.ts')
@@ -9,7 +9,7 @@ vi.mock('../server/db/index.ts', async () => {
   const schema = await import('../server/db/schema.ts')
   return { db: drizzle(await migratedPglite(), { schema }) }
 })
-vi.mock('../server/analytics.ts', () => ({ capture: vi.fn() }))
+vi.mock('../server/ops/analytics.ts', () => ({ capture: vi.fn() }))
 
 it('only reports an issued key when configured, without any key material', async () => {
   const before = extensions.splice(0)

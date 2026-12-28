@@ -9,7 +9,7 @@
    list's own words, so the worst a missing route does is report its name as `:id`.
 
    The browser's request helper reports with this (src/lib/apiFailures.ts), and the server uses it
-   for a path no Express route matched (server/errorReports.ts). A new API path goes in the list:
+   for a path no Express route matched (server/ops/errorReports.ts). A new API path goes in the list:
    tests/routePattern.fast.test.ts reads the paths out of `src/` and the mounts out of `server/` and
    fails for one that is missing. */
 

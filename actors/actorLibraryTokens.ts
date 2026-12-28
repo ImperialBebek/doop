@@ -43,7 +43,7 @@ class CarryTokenStore extends ActorTokenStore {
 /**
  * The library's tokens that components a command took up name, created in the canvas actor's
  * SQLite where the canvas lacks them, as the server's carry creates them
- * (server/actions.ts `carryLibraryTokens`, the rule in shared/libraryCommands.ts): from the
+ * (server/canvas/actions.ts `carryLibraryTokens`, the rule in shared/libraryCommands.ts): from the
  * tokens the server attached (`LibraryAttachment.tokens`), aliases after what they read, through
  * the same create-tokens batch, frames restyled as any token write restyles them (answered:
  * with lean storage off a frame holds its token block, and takes the new tokens). Inside the

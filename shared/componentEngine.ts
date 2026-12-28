@@ -43,7 +43,7 @@ import { withoutSlotKeys } from './slotKeys.ts'
 import { pushAll } from './pushAll.ts'
 
 /* Every parse the engine makes goes through these two. The server puts its work budget in
-   front of them (server/componentEngine.ts, server/workBudget.ts) and a canvas actor its own
+   front of them (server/canvas/components/componentEngine.ts, server/canvas/workBudget.ts) and a canvas actor its own
    (actors/actor.ts, shared/parseBudget.ts); with no host they are parse5's own. */
 let parse: typeof parseDocument = parseDocument
 let parseFragment: typeof parseDocumentFragment = parseDocumentFragment
@@ -108,7 +108,7 @@ export interface EngineContext {
   /** a component as it was at a revision, when that revision is still kept */
   atRev(id: string, rev: number): Revision | undefined
   issues: ComponentIssue[]
-  /** Reading stored HTML back (server/frameRest.ts): what stands where a `<doop-use>`
+  /** Reading stored HTML back (server/canvas/frames/frameRest.ts): what stands where a `<doop-use>`
    *  cannot be rendered, in place of leaving it out. With it set, a reference is never
    *  dropped: a deleted component still renders (the frame was stored before the
    *  delete), and one that cannot render at all, or holds a component that cannot,
@@ -250,7 +250,7 @@ function setChildrenFromHtml(el: Element, markup: string) {
    reading one (its part keys, its bindings) looks at it without changing it. A page of
    thousands of instances of a few components then costs a few parses, not thousands,
    which is what makes expanding stored `<doop-use>` references on every page load
-   affordable (server/frameRest.ts). Bounded by count and by the markup held. */
+   affordable (server/canvas/frames/frameRest.ts). Bounded by count and by the markup held. */
 const MAX_KEPT_TEMPLATES = 1000
 const MAX_KEPT_TEMPLATE_CHARS = 16_000_000
 const keptTemplates = new Map<string, { root: Element | undefined; parts?: Map<string, PartInfo> }>()

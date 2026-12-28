@@ -7,13 +7,13 @@ before anything is stored, and a write that fails for good is only logged: the c
 Six packages turn that around. Postgres holds the truth, a change is stored before it is answered, and requests read
 it from Postgres.
 
-`accessWrite` (`server/accessReads.ts`) already works this way for who may open what. Every package follows it.
+`accessWrite` (`server/workspaces/accessReads.ts`) already works this way for who may open what. Every package follows it.
 
 ## Rules for every package
 
 1. **Store, then tell.** The row is written before the answer, the room broadcast and any event. When the write
    fails, nothing changed: REST answers 503 with "Couldn't save that change. Try again.", and an agent's tool call
-   returns the same words as its error. `mustSave` (`server/notSaved.ts`) does this; don't add a second way.
+   returns the same words as its error. `mustSave` (`server/db/writes/notSaved.ts`) does this; don't add a second way.
 2. **No copy of a table in memory.** A read asks Postgres. A cache needs a measured reason, a limit and a short life
    (`accessReads.ts` keeps a person's access for 10 s).
 3. **One change, one transaction.** Rows that belong together go in one `db.transaction`.
@@ -41,14 +41,14 @@ Two branches that are not merged change the same code (read on 2026-12-25):
   decisions, tasks, feedback, tokens, guidelines, library listings, activity and the canvas row. That is all of D and
   the first rule for B and C. The lists in memory stay, so B and C are then only about reading from Postgres. If that
   branch is not merged, B, C and D stand as written.
-- `kgoedecke/api-contract` rewrites the routes in `folderRoutes.ts` and `workspaces.ts`. E changes `folderRoutes.ts` as
-  little as it can; F waits for the branch.
+- `kgoedecke/api-contract` rewrites the routes in `workspaces/routes/folders.ts` and `workspaces/workspaces.ts`. E changes the
+  first as little as it can; F waits for the branch.
 
 ## Packages
 
 ### A. Billing, and the shared pattern (small) - done
 
-- **Problem:** `setSeatsBought` and `setCustomer` (`server/workspaces.ts`) change memory and send one write that nobody
+- **Problem:** `setSeatsBought` and `setCustomer` (`server/workspaces/workspaces.ts`) change memory and send one write that nobody
   awaits or retries. A lost seat count comes back wrong after a restart. A lost customer id makes the next checkout
   create a second Stripe customer. A refused seat change sends two writes with no order between them.
 - **Do:** await both writes, in order. The checkout, seats, sync and portal routes, `applySubscriptionNow` and the
@@ -57,8 +57,8 @@ Two branches that are not merged change the same code (read on 2026-12-25):
   name: Stripe refuses a key that comes back with other details, so the id alone would block a checkout after a rename.
 - **Also:** turn `AccessNotSaved` and its error handler into a general "not saved" error and helper that the other
   packages use. Access keeps its own code in the answer.
-- **Files:** `server/workspaces.ts` (billing part), `server/billing.ts`, `server/accessReads.ts`,
-  `server/middleware/errors.ts`, the MCP and resident tool error paths.
+- **Files:** `server/workspaces/workspaces.ts` (billing part), `server/workspaces/billing.ts`, `server/workspaces/accessReads.ts`,
+  `server/http/middleware/errors.ts`, the MCP and resident tool error paths.
 - **Tests:** `billing.server.test.ts`.
 
 ### B. Comments and design memory (medium)
@@ -67,8 +67,8 @@ Two branches that are not merged change the same code (read on 2026-12-25):
   Their saves are given up on after four tries.
 - **Do:** read and write them in Postgres and delete the lists, their loading and their eviction. `work.ts` (what the
   resident agent picks up next) becomes async here.
-- **Files:** `server/actions/commentLog.ts`, `comments.ts`, `annotations.ts`, `memory.ts`, `work.ts`,
-  `server/realtime/join.ts`, `server/mcp/tools/collaboration.ts`, the comment and decision parts of
+- **Files:** `server/canvas/actions/commentLog.ts`, `comments.ts`, `annotations.ts`, `memory.ts`, `work.ts`,
+  `server/realtime/join.ts`, `server/agents/mcp/tools/collaboration.ts`, the comment and decision parts of
   `server/db/persist.ts`.
 - **Tests:** `canvasCommentsRoute`, `commentsOnDemand`, `decisions.browser`.
 
@@ -79,8 +79,8 @@ Two branches that are not merged change the same code (read on 2026-12-25):
 - **Do:** as in B. Claiming a card or a reply is one `UPDATE … WHERE`. `resumeUntil` (`tasks.ts`) is keyed by the task
   object today and needs the task's id.
 - **Watch:** `set_status` runs often. Measure a tool call before and after.
-- **Files:** `server/actions/taskLog.ts`, `tasks.ts`, `cards.ts`, `feedback.ts`, `work.ts`, `server/resident.ts`,
-  `server/mcp/feedback.ts`, `server/routes/cards.ts`, `server/realtime/join.ts`, the task part of `persist.ts`.
+- **Files:** `server/canvas/actions/taskLog.ts`, `tasks.ts`, `cards.ts`, `feedback.ts`, `work.ts`, `server/agents/resident.ts`,
+  `server/agents/mcp/feedback.ts`, `server/canvas/routes/cards.ts`, `server/realtime/join.ts`, the task part of `persist.ts`.
 - **Tests:** `tasksOnDemand`.
 
 ### D. Tokens, style guides, library listings and the canvas row (medium)
@@ -90,7 +90,7 @@ Two branches that are not merged change the same code (read on 2026-12-25):
   frame it draws, in some 25 files. They are part of the open document, as its frames are.
 - **Watch:** a token rename rewrites frames too, inside a canvas write (`reference/canvas-writes.md`). A canvas kept in
   an actor stores its tokens there and does not change.
-- **Files:** `server/actions/tokens.ts`, `guidelines.ts`, `server/componentLibrary.ts`, `server/canvasWrites.ts`, `server/store.ts`, the matching
+- **Files:** `server/canvas/actions/tokens.ts`, `guidelines.ts`, `server/canvas/components/componentLibrary.ts`, `server/canvas/canvasWrites.ts`, `server/canvas/store.ts`, the matching
   parts of `persist.ts`.
 - **Tests:** `designTokens`, `guides`, `community`.
 
@@ -99,8 +99,8 @@ Two branches that are not merged change the same code (read on 2026-12-25):
 - **Problem:** `folders.ts` loads every folder, group and grant at start. Access is read from Postgres already, so there
   are two answers to the same question.
 - **Do:** replace the five maps with queries and delete `hydrateFolders`. Renames are stored before they answer.
-- **Files:** `server/folders.ts`, `server/folderRoutes.ts`, `server/canvasPlacement.ts`, `server/mcp/tools/folders.ts`,
-  `server/mcp/tools/canvases.ts`, `server/bootstrap.ts`.
+- **Files:** `server/workspaces/folders.ts`, `server/workspaces/routes/folders.ts`, `server/canvas/canvasPlacement.ts`, `server/agents/mcp/tools/folders.ts`,
+  `server/agents/mcp/tools/canvases.ts`, `server/bootstrap.ts`.
 - **Tests:** `folders`.
 
 ### F. Workspaces, members and invites (large)
@@ -109,7 +109,7 @@ Two branches that are not merged change the same code (read on 2026-12-25):
 - **Do:** as in E. The getters become async (`getWorkspace`, `hasRole`, `workspaceMemberIds`, `planFor`,
   `frameStatusesOf` and the rest), so about 20 files that call them change with it.
 - **Watch:** callers that ask in a loop get one query for the whole list.
-- **Files:** `server/workspaces.ts` and the callers of its getters.
+- **Files:** `server/workspaces/workspaces.ts` and the callers of its getters.
 - **Tests:** `workspaces`, `instanceSettings`.
 
 ## Order

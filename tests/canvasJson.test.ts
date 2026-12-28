@@ -1,7 +1,7 @@
 import { EventEmitter, once } from 'node:events'
 import type { Response } from 'express'
 import { expect, it, vi } from 'vitest'
-import { sendCanvas } from '../server/canvasJson.ts'
+import { sendCanvas } from '../server/canvas/canvasJson.ts'
 import { blankComponent } from '../shared/framePipeline.ts'
 import type { Canvas, Frame } from '../shared/types.ts'
 

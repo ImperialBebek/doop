@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
-import { PRUNE_DEADLINE_MS, pruneCssInDocument } from '../server/cssPrune.ts'
-import { findBrowserPath } from '../server/screenshot.ts'
+import { PRUNE_DEADLINE_MS, pruneCssInDocument } from '../server/imports/cssPrune.ts'
+import { findBrowserPath } from '../server/render/screenshot.ts'
 import { openBrowser, type TestBrowser } from './browser.ts'
 
 /* The pruner runs inside Chromium and leans on its CSS parser, so it is

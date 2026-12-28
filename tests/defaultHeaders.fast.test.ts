@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { withDefaultHeaders } from '../server/defaultHeaders.ts'
+import { withDefaultHeaders } from '../server/lib/defaultHeaders.ts'
 
 /* Every form of `HeadersInit` a caller can pass reaches the request, over the defaults. Spreading `init.headers` into
    an object literal, as GitHub's and Linear's request helpers did, kept only the plain-object form. */

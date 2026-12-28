@@ -21,7 +21,7 @@ vi.mock('../server/db/index.ts', () => ({
 }))
 /* `allCanvases` stands for the canvases with an unfinished task, the ones starts look at. None is in
    memory, and the timer reads their names from their rows instead of opening them */
-vi.mock('../server/store.ts', () => ({
+vi.mock('../server/canvas/store.ts', () => ({
   store: {
     canvasIfLoaded: () => undefined,
     open: async () => {
@@ -29,7 +29,7 @@ vi.mock('../server/store.ts', () => ({
     },
   },
 }))
-vi.mock('../server/accessReads.ts', () => ({
+vi.mock('../server/workspaces/accessReads.ts', () => ({
   readCanvasNames: async (ids: string[]) =>
     new Map(
       ids.flatMap((id) => {
@@ -38,11 +38,11 @@ vi.mock('../server/accessReads.ts', () => ({
       }),
     ),
 }))
-vi.mock('../server/actions.ts', () => ({
+vi.mock('../server/canvas/actions.ts', () => ({
   tasksOf: async (canvasId: string) => rig.getTasks(canvasId),
   canvasesWithOpenTasks: async () => new Set(rig.allCanvases().map((c) => c.id)),
 }))
-vi.mock('../server/access.ts', () => ({
+vi.mock('../server/workspaces/access.ts', () => ({
   hasDurableCanvasAccess: rig.allowed,
   canvasesHeld: async (userId: string, ids: string[]) =>
     new Set(
@@ -54,8 +54,12 @@ vi.mock('../server/access.ts', () => ({
       ),
     ),
 }))
-vi.mock('../server/apns.ts', () => ({ apnsConfigured: () => true, sendLiveActivityPush: vi.fn() }))
-import { deliverLiveActivities, liveActivitiesRouter, resetLiveActivityStarts } from '../server/liveActivities.ts'
+vi.mock('../server/integrations/apns.ts', () => ({ apnsConfigured: () => true, sendLiveActivityPush: vi.fn() }))
+import {
+  deliverLiveActivities,
+  liveActivitiesRouter,
+  resetLiveActivityStarts,
+} from '../server/integrations/liveActivities.ts'
 
 const pg = new PGlite()
 beforeAll(async () => {
@@ -184,7 +188,7 @@ it('does not start activities for canvases the user cannot access, and drops dea
 })
 
 it('bounds concurrency and stops at the run deadline, leaving the rest for the next tick', async () => {
-  const { forEachBounded } = await import('../server/liveActivities.ts')
+  const { forEachBounded } = await import('../server/integrations/liveActivities.ts')
   let inFlight = 0
   let peak = 0
   const seen: number[] = []

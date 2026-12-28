@@ -9,11 +9,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
  */
 
 /* access reads from the server's memory: there is no database here */
-vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
+vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts'))
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 const sources = vi.hoisted(() => new Map<string, Record<string, unknown>>())
-vi.mock('../server/storybook/sources.ts', () => {
+vi.mock('../server/integrations/storybook/sources.ts', () => {
   type Source = { id: string; canvasId: string; url: string; components: { title: string }[]; tokens: string[] }
   const all = () => [...sources.values()] as unknown as Source[]
   return {
@@ -56,23 +56,23 @@ vi.mock('../server/storybook/sources.ts', () => {
 
 const assetUpload = vi.hoisted(() => vi.fn(async () => ({ id: 'pic1', ext: 'png', mime: 'image/png', size: 3 })))
 const fonts = vi.hoisted(() => ({ added: [] as string[] }))
-vi.mock('../server/canvasFontUpload.ts', () => ({
+vi.mock('../server/assets/canvasFontUpload.ts', () => ({
   addCanvasFont: async (_canvasId: string, _user: unknown, buf: Buffer, fileName: string) => {
     fonts.added.push(`${fileName}:${buf.length}`)
     /* the file says its family is "Brand Sans", the stylesheet named it "Brand Sans Variable" */
     return { family: 'Brand Sans', weight: '400', style: 'normal' }
   },
 }))
-vi.mock('../server/assets.ts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../server/assets.ts')>()),
+vi.mock('../server/assets/assets.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../server/assets/assets.ts')>()),
   createAsset: assetUpload,
 }))
 
-import { buildMcpServer } from '../server/mcp.ts'
-import { detached } from '../server/journal.ts'
-import { store } from '../server/store.ts'
-import * as propagation from '../server/propagation.ts'
-import { findComponent } from '../server/componentActions.ts'
+import { buildMcpServer } from '../server/agents/mcp.ts'
+import { detached } from '../server/db/writes/journal.ts'
+import { store } from '../server/canvas/store.ts'
+import * as propagation from '../server/canvas/frames/propagation.ts'
+import { findComponent } from '../server/canvas/components/componentActions.ts'
 import type { ComponentCapture } from '../shared/storybookAcquire.ts'
 import { changeOnItsWay } from './support/refusedChange.ts'
 

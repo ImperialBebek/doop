@@ -5,7 +5,7 @@ import { Client, startServer, type Server } from './harness.ts'
 
 /* A canvas whose frames of components are more than the server keeps written out. Whoever is sent
    it whole, copies it, or renames a token in all of it, gets every frame, and no turn of the event loop writes out more than a
-   few of them: the harness makes that an error (DOOP_WRITE_OUT_GUARD, server/writeOutGuard.ts), so
+   few of them: the harness makes that an error (DOOP_WRITE_OUT_GUARD, server/canvas/frames/writeOutGuard.ts), so
    a pass that does fails the join, the page, the copy or the rename here. */
 
 const FRAMES = 54
@@ -36,7 +36,7 @@ beforeAll(async () => {
   const rest = Array.from({ length: FRAMES - 1 }, (_, at) => at + 1)
   frames = [first]
   while (rest.length) frames.push(...(await Promise.all(rest.splice(0, 6).map(make))))
-  /* more characters than server/frameHtml.ts keeps written out */
+  /* more characters than server/canvas/frames/frameHtml.ts keeps written out */
   expect(frames.reduce((length, { html }) => length + html.length, 0)).toBeGreaterThan(32 * 1024 * 1024)
   await server.settleWrites()
 }, 120_000)

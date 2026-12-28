@@ -8,10 +8,10 @@
     "actors/actor.ts",
     "actors/actor-db/migrations/migrations.d.ts", // Types for the SQL migration bundle
     // workers started as `new Worker(new URL('./x.mjs', import.meta.url))`
-    "server/stallWatcher.mjs",
+    "server/ops/stallWatcher.mjs",
     "addons/server/*Worker.mjs",
     // the Gemini cloud worker's own container (workers/gemini/Dockerfile)
-    "server/geminiCloudWorkerMain.ts",
+    "server/models/geminiCloudWorkerMain.ts",
     // bundled by esbuild into every frame's srcdoc (src/frame-runtime/vitePlugin.ts)
     "src/frame-runtime/main.ts",
     // bundled by scripts/build-*.mjs

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { build } from 'esbuild'
 import { expect, it } from 'vitest'
-import { findBrowserPath } from '../server/screenshot'
+import { findBrowserPath } from '../server/render/screenshot'
 import { wireComponent, type ComponentDef } from '../shared/components'
 import { wakingHtml } from '../shared/frameWake'
 import type { RenderBatch } from '../src/lib/frameRenderer'

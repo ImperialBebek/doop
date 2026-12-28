@@ -1,5 +1,5 @@
 import { setImmediate as nextTurn } from 'node:timers/promises'
-import { setResidentSource, unloadHtml } from '../server/frameHtml.ts'
+import { setResidentSource, unloadHtml } from '../server/canvas/frames/frameHtml.ts'
 import type { SourceHtml } from '../shared/frameHtml.ts'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { ComponentDef } from '../shared/components.ts'
@@ -11,7 +11,7 @@ import {
   legacyRestyles,
   type SentFrames,
   type SharedChange,
-} from '../server/legacyFrames.ts'
+} from '../server/canvas/frames/legacyFrames.ts'
 
 /**
  * What a shared-style change sends to connections that cannot compose: the frames whose

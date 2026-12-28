@@ -1,18 +1,18 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import * as actions from '../server/actions.ts'
-import { buildMcpServer } from '../server/mcp.ts'
-import { store } from '../server/store.ts'
+import * as actions from '../server/canvas/actions.ts'
+import { buildMcpServer } from '../server/agents/mcp.ts'
+import { store } from '../server/canvas/store.ts'
 import type { Canvas, Frame, TaskFeedback } from '../shared/types.ts'
 
 /* A tool annotated readOnlyHint: true must not write. Claiming human feedback
  * writes (deliveredAt, claimedBy, a broadcast), so reads only announce it and
  * the tools that change the canvas keep claiming. */
 /* access reads from the server's memory: there is no database here */
-vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
+vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts'))
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
-vi.mock('../server/resident.ts', () => ({ onFeedback: () => {} }))
+vi.mock('../server/agents/resident.ts', () => ({ onFeedback: () => {} }))
 
 const OWNER_ID = 'owner-1'
 

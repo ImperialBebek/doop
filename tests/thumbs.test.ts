@@ -9,20 +9,25 @@ const mocks = vi.hoisted(() => ({
   deleteObject: vi.fn(),
 }))
 
-vi.mock('../server/screenshot.ts', () => ({ renderFrame: mocks.renderFrame }))
+vi.mock('../server/render/screenshot.ts', () => ({ renderFrame: mocks.renderFrame }))
 /* what a render is supplied by its canvas is read off the store; here every frame names one token */
-vi.mock('../server/frameCompose.ts', () => ({
+vi.mock('../server/canvas/frames/frameCompose.ts', () => ({
   stampRender: (stamp: RenderStamp, source: Frame) =>
     stampDependencies(source.canvasId, stamp, [tokenDependency('--ink')]),
 }))
-vi.mock('../server/storage.ts', () => ({
+vi.mock('../server/assets/storage.ts', () => ({
   putObject: mocks.putObject,
   getObject: mocks.getObject,
   deleteObject: mocks.deleteObject,
 }))
 
-import * as thumbs from '../server/thumbs.ts'
-import { bumpStyle, stampDependencies, tokenDependency, type RenderStamp } from '../server/styleVersion.ts'
+import * as thumbs from '../server/render/thumbs.ts'
+import {
+  bumpStyle,
+  stampDependencies,
+  tokenDependency,
+  type RenderStamp,
+} from '../server/canvas/frames/styleVersion.ts'
 
 const frame = (id: string): Frame =>
   ({

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeCliAgentPreference } from '../server/cliAgentPreferences.ts'
+import { normalizeCliAgentPreference } from '../server/models/cliAgentPreferences.ts'
 import { cliAgentOf, isCliModel, localAgentKindOf } from '../shared/localAgent.ts'
 
 describe('CLI agent preferences', () => {

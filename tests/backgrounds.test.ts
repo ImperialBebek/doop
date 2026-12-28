@@ -9,8 +9,8 @@ import {
   browseBackgrounds,
   setCatalogForTests,
   type BackgroundEntry,
-} from '../server/backgrounds.ts'
-import { buildMcpServer } from '../server/mcp.ts'
+} from '../server/assets/backgrounds.ts'
+import { buildMcpServer } from '../server/agents/mcp.ts'
 
 const entry = (over: Partial<BackgroundEntry> & Pick<BackgroundEntry, 'id'>): BackgroundEntry => ({
   source: over.id,

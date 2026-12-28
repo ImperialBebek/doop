@@ -6,7 +6,7 @@ page: [INDEX.md](INDEX.md).
 
 ## Connections
 
-- Connections and the default (`server/agentDefaults.ts`, `server/modelAccounts.ts`): a person can
+- Connections and the default (`server/models/agentDefaults.ts`, `server/models/modelAccounts.ts`): a person can
   connect every provider at once, one `model_accounts` row per user and kind (composite key and an
   `enabled` flag, migration 0046), plus the Claude Plan on their desktop (`local_agent_preferences`,
   whose `enabled` is the Plan's on/off). Settings → Doop Agent (`ConnectionTable.tsx`) is grouped
@@ -19,7 +19,7 @@ page: [INDEX.md](INDEX.md).
   stores the marked provider (`PUT /api/agent-runners/default`, connected and on only).
   `resolveDefault` passes over a mark on a connection that is gone or off, then falls back to the
   Plan while on, then the account
-  connected first that is on. Account routes (`server/routes/modelAccounts.ts`) are per kind (`/api/model-account/:kind` takes
+  connected first that is on. Account routes (`server/models/routes/modelAccounts.ts`) are per kind (`/api/model-account/:kind` takes
   `PATCH` and `DELETE`; `GET /api/model-account/models?kind=`) and every one answers with
   the whole view (`accountsView`: every account on or off, the default, the menus). The meter
   counts any connection that is on and names the default; image generation uses the enabled
@@ -27,7 +27,7 @@ page: [INDEX.md](INDEX.md).
   custom provider that lists the model among its image models (the row then reads "Draws through <name>"), server keys only for
   someone who connected none that runs the agent (an image-only custom provider leaves them on for the models it does not list; switching every account off does not count; Seedream's ARK key pays for anyone, after their own gateway). Tests: `anthropicAccount.server.test.ts` (end to end), `defaultRouting.test.ts`,
   `agentRunners.test.ts`, `chatgptProviderSwitch.test.tsx`, `localClaudeConnection.test.tsx`.
-- ChatGPT sign-ins (`withFreshToken` in `server/modelAccounts.ts`): the access token is refreshed
+- ChatGPT sign-ins (`withFreshToken` in `server/models/modelAccounts.ts`): the access token is refreshed
   before a model turn that finds it within two minutes of expiry, one refresh per user at a time,
   from the stored row rather than the run's own copy of the account (refresh tokens are single-use;
   a spent one is refused a few minutes on). When OpenAI refuses the refresh (400/401, except errors
@@ -39,7 +39,7 @@ page: [INDEX.md](INDEX.md).
   that signs in again onto the same row. A card of yours failing makes the composer re-read its
   connections (`CardFailureNotices`). Tests: `chatgptTokenRefresh.test.ts`,
   `chatgptProviderSwitch.test.tsx`, `promptComposer.test.tsx`.
-- Which connection runs a task (`shared/agentRunner.ts`, `server/agentRunners.ts`):
+- Which connection runs a task (`shared/agentRunner.ts`, `server/models/agentRunners.ts`):
   `GET /api/agent-runners` lists every connection that is on, with its menus, plus `default`.
   The composer's `ModelPicker` offers each one and its models; the pick is this browser's
   (`src/lib/runnerPick.ts`, `doop:agent-runner`), rides on the card as `runner` (a `RunnerPick`:
@@ -52,7 +52,7 @@ page: [INDEX.md](INDEX.md).
   migration 0047, so a trimmed task history cannot move it). Tests: `agentRunner.fast.test.ts`,
   `runnerQueue.test.ts`, `modelPickerRunners.test.tsx`, the pick cases in
   `localAgentRouting.test.ts`.
-- Model menus (`server/modelCatalog.ts`, `GET /api/model-account/models`): the connected
+- Model menus (`server/models/modelCatalog.ts`, `GET /api/model-account/models`): the connected
   account's picker asks the provider's catalog with the user's own key when it opens (the
   composer's `ModelPicker`) or mounts (Settings, `useAgentModels`), merging the curated entries of
   `shared/modelMenu.ts` / `shared/localAgent.ts` on top as `recommended`; a provider without a
@@ -71,7 +71,7 @@ page: [INDEX.md](INDEX.md).
 - Reasoning effort on a user's OpenAI account (ChatGPT subscription or OpenAI key): the pick lives
   in `model_accounts.reasoning_effort` (`REASONING_EFFORTS` in `shared/modelMenu.ts`: low / medium /
   high / xhigh), set through `PATCH /api/model-account/:kind { effort }`, read by `effortFor` in
-  `server/openaiAgent.ts` for every turn, with `DOOP_AGENT_OPENAI_EFFORT` as the default until a
+  `server/models/openaiAgent.ts` for every turn, with `DOOP_AGENT_OPENAI_EFFORT` as the default until a
   user picks. The status reports the resolved `effort` for the OpenAI kinds only, which is what
   shows the `Segmented` switch in Settings and the radio group in the composer's `ModelPicker`.
 
@@ -93,7 +93,7 @@ page: [INDEX.md](INDEX.md).
 - DeepSeek and Kimi keys (`deepseek-key`, `kimi-key`) and the Kimi Code plan (`kimi-code`, a
   Kimi membership's key, sent with a `Doop/<version>` User-Agent as Kimi Code's terms require),
   plus a Mistral key (`mistral-key`, La Plateforme), run on the Chat Completions transport
-  (`server/chatCompletionsAgent.ts`) against fixed URLs
+  (`server/models/chatCompletionsAgent.ts`) against fixed URLs
   (`DEEPSEEK_CHAT_URL`, `KIMI_CHAT_URL`, `KIMI_CODE_CHAT_URL`, `MISTRAL_CHAT_URL`, an operator's override only). Both refuse a tool-calling conversation that drops an earlier turn's
   `reasoning_content`, so the transport keeps it as a `thinking` block in the run's history and
   sends it back where the config sets `echoReasoning`. Tests: the `reasoning_content` cases in
@@ -104,8 +104,8 @@ page: [INDEX.md](INDEX.md).
   refuse (400) the next request if a call comes back unsigned, so a call's `extra_content` stays
   on its `tool_use` block and goes back out on the same call, for every provider that sends one.
   Tests: the `Gemini thought signatures` case in `chatCompletionsAgent.test.ts`.
-- Custom providers (`shared/customProvider.ts`, `server/customProviders.ts`,
-  `server/customProviderFetch.ts`, routes in `server/routes/modelAccounts.ts`, `src/components/CustomProviderForm.tsx`): any OpenAI Chat
+- Custom providers (`shared/customProvider.ts`, `server/models/customProviders.ts`,
+  `server/models/customProviderFetch.ts`, routes in `server/models/routes/modelAccounts.ts`, `src/components/CustomProviderForm.tsx`): any OpenAI Chat
   Completions or Anthropic Messages endpoint, added in Settings → Doop Agent by name, API type, base
   URL, an optional key and the models it offers (each with "Sees images" and an optional max output
   tokens, which caps the turn's budget). One is a `model_accounts` row of kind `custom:<id>` (id
@@ -140,7 +140,7 @@ page: [INDEX.md](INDEX.md).
 
 ## Runners
 
-- Claude Code on the desktop (`shared/localAgent.ts`, `server/localAgent.ts`,
+- Claude Code on the desktop (`shared/localAgent.ts`, `server/models/routes/localAgent.ts`,
   `desktop/src-tauri/src/claude.rs`): the model menu is the CLI's aliases (`CLAUDE_MODEL_ALIASES`),
   which `claude --model` resolves to the newest model the installed CLI knows, plus a pinned
   `claude-*` id accepted by shape (`isClaudeModel`, mirrored by `valid_model` in the shell before the
@@ -173,23 +173,23 @@ page: [INDEX.md](INDEX.md).
   the plan.
   A run's outcome is read from Claude Code's closing `result` event (`run_result` in `claude.rs`):
   `is_error` decides success (an API error still says `subtype: "success"`), the text is `result`,
-  else `errors`, and `error_max_turns` is sent as `limitReached`. The resident (`server/resident.ts`)
+  else `errors`, and `error_max_turns` is sent as `limitReached`. The resident (`server/agents/resident.ts`)
   sets no turn limit on the person's own connection (the shell passes Claude Code no `--max-turns`;
   older shells clamp the job's `HARNESS_MAX_TURNS` to 80), only `RUN_TIME_LIMIT_MS`, the 30 minutes
-  the relay also gives a run (`expiry` in `server/localAgentRuns.ts` reports it as `limitReached`);
+  the relay also gives a run (`expiry` in `server/models/localAgentRuns.ts` reports it as `limitReached`);
   runs on Doop's key keep 60 / 80 turns. A run stopped at a limit is judged by its work as a capped
   API run is, and the resident puts any other failure's own
-  words on the card (`crashReason` in `server/runFailure.ts`): the CLI's text, or an error the model
+  words on the card (`crashReason` in `server/agents/runFailure.ts`): the CLI's text, or an error the model
   call itself threw on the person's own connection, never one of ours or a server-tier one. A
   failure the relay words itself (`fromDoop`: the desktop went away, a worker is down) is shown as it
   is. A shell from before `limitReached` is read by its fallback text (`shellResult`).
   The shell's page polls the relay every 3s under an id it draws per page load
   (`src/lib/localAgent.ts`), and one id per account answers: another is kept out only while the
   current one is online and running a job, so a reloaded page takes over an idle one at once and a
-  reload mid-run still ends that run as disconnected (`poll` in `server/localAgentRuns.ts`).
+  reload mid-run still ends that run as disconnected (`poll` in `server/models/localAgentRuns.ts`).
   Tests: `runFailure.test.ts`, `localAgentRuns.fast.test.ts`, `result_event_reads_is_error_and_errors` in `claude.rs`.
 - CLI agents on the desktop (`desktop/src-tauri/src/acp.rs`, `desktop/src-tauri/src/cli_agents.rs`,
-  `shared/localAgent.ts`, `server/cliAgentPreferences.ts`, `src/lib/cliAgents.ts`,
+  `shared/localAgent.ts`, `server/models/cliAgentPreferences.ts`, `src/lib/cliAgents.ts`,
   `src/components/CliAgentRow.tsx`): the desktop app also runs tasks on OpenCode (`opencode-local`), with whatever
   providers and logins that CLI is set up with; no credential of it reaches Doop. Unlike Claude Code it is driven
   over the Agent Client Protocol: `acp.rs` is a blocking client for newline-delimited JSON-RPC on the CLI's
@@ -211,7 +211,7 @@ page: [INDEX.md](INDEX.md).
   so a browser's menus match), `GET /api/local-agent/cli` and `PUT /api/local-agent/cli/:agent`, which changes
   only the settings sent (the desktop's model-list refresh sends the list alone, so it never undoes a switch made
   meanwhile). The relay is the
-  Plan's (`server/localAgentRuns.ts`): a job carries `agent` (absent is Claude Code, which older shells read), a
+  Plan's (`server/models/localAgentRuns.ts`): a job carries `agent` (absent is Claude Code, which older shells read), a
   desktop's poll names the agents it can run now and is handed only work for those, `online(userId, agent)` is per
   agent, and switching an agent off, the Plan included, stops its runs alone. The desktop names every agent
   connected on that computer (`readyCliAgents`) and the server keeps those the account has on, so one switched on
@@ -223,8 +223,8 @@ page: [INDEX.md](INDEX.md).
   `acp.rs` and `cli_agents.rs` (an ignored one drives a real OpenCode), `localAgentRuns.fast.test.ts`,
   `localAgentRouting.test.ts`, `localAgentPreferences.test.ts`, `agentRunners.test.ts`,
   `cliAgentPreferences.fast.test.ts`, `cliAgents.test.ts`, `cliAgentRow.test.tsx`.
-- Experimental Gemini cloud pilot: `server/geminiCloudRuns.ts` dispatches resident harness tasks
-  to per-user workers; `server/geminiCloudMcp.ts` exposes run-scoped canvas tools. The standalone
+- Experimental Gemini cloud pilot: `server/models/geminiCloudRuns.ts` dispatches resident harness tasks
+  to per-user workers; `server/models/routes/geminiCloudMcp.ts` exposes run-scoped canvas tools. The standalone
   worker runs official Gemini CLI headlessly, with Google credentials retained in its own volume.
   `workers/gemini/Dockerfile` builds the worker. Setup and limitations: `docs/gemini-cloud-pilot.md`.
   `DOOP_GEMINI_CLOUD_WORKERS` enables operator-managed routing and BYO metering; unset by default.

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Client, startServer, type Server } from './harness'
 import type express from 'express'
-import { emptyBodyByDefault, INTERNAL_ERROR } from '../server/http.ts'
+import { emptyBodyByDefault, INTERNAL_ERROR } from '../server/http/http.ts'
 
 /* The real server's HTTP edge on Express 5: what a request that fails, or one that Express 5 reads
    differently from Express 4, is answered. */

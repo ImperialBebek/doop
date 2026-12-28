@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
-import { findBrowserPath } from '../server/screenshot.ts'
+import { findBrowserPath } from '../server/render/screenshot.ts'
 import { fixtureUrl, pagePerTest } from './browser.ts'
 import { counterZoom, layoutZoomFor } from '../src/lib/layoutZoom.ts'
 

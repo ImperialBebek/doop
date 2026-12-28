@@ -22,14 +22,14 @@ import type { Frame } from './types.ts'
 
 /**
  * Streams into a frame (`append_frame_html`): the commands of the canvas write entry that
- * carry one (server/canvasWrites.ts: `append-frame-html`, one chunk; `settle-stream`, an idle
+ * carry one (server/canvas/canvasWrites.ts: `append-frame-html`, one chunk; `settle-stream`, an idle
  * stream's whole-document pass and its close; `close-stream`, a close without it), as one
  * host that keeps a canvas runs them, and the rules both hosts run them by.
  *
  * A stream's state (`StreamRecord`: who streams, whether it arrived escaped, when it last
  * received a chunk, the design it replaced, the end of what it sent, what its chunks had to
  * say about the uses they expanded, the token renames it still has to take) is kept by the
- * host beside the frame, through `StreamStore`: the server in memory (server/actions.ts),
+ * host beside the frame, through `StreamStore`: the server in memory (server/canvas/actions.ts),
  * a canvas actor in a row of its own (`streams`, actors/actor-db/schema.ts), since an actor
  * forgets what is not stored when it sleeps.
  *
@@ -348,7 +348,7 @@ export type StreamCommandOutcome =
   | { ok: false; inline: InlineData[]; completes: boolean }
 
 /** Run a stream command over a store, in the order the server's local host runs it
- *  (server/canvasWrites.ts). `now` is when it runs. Checked first (`checkStreamCommand`). */
+ *  (server/canvas/canvasWrites.ts). `now` is when it runs. Checked first (`checkStreamCommand`). */
 export function runStreamCommand(
   store: StreamCommandStore,
   command: StreamCommand,

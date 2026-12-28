@@ -3,8 +3,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from 'pdf-lib'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { printProfilePath } from '../server/cmykProfile.ts'
-import { buildMcpServer } from '../server/mcp.ts'
+import { printProfilePath } from '../server/render/cmykProfile.ts'
+import { buildMcpServer } from '../server/agents/mcp.ts'
 import {
   atPrintSize,
   DEFAULT_PRINT_OPTIONS,
@@ -12,15 +12,15 @@ import {
   pdfxPrologue,
   recolorContent,
   renderPrintPdf,
-} from '../server/printExport.ts'
-import { findBrowserPath } from '../server/screenshot.ts'
-import { store } from '../server/store.ts'
+} from '../server/render/printExport.ts'
+import { findBrowserPath } from '../server/render/screenshot.ts'
+import { store } from '../server/canvas/store.ts'
 import type { DesignToken } from '../shared/designTokens.ts'
 import type { Canvas, Frame } from '../shared/types.ts'
 
-vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
+vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts'))
 
-/** The print PDF export (server/printExport.ts): CMYK swatches at their exact inks, PDF/X, bleed. */
+/** The print PDF export (server/render/printExport.ts): CMYK swatches at their exact inks, PDF/X, bleed. */
 
 const OWNER_ID = 'print-owner'
 

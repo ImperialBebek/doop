@@ -34,7 +34,7 @@ import type { WriteStoreOptions } from './actorWriteStore.ts'
  * away; it opens no transaction, whoever runs the command does.
  *
  * The tokens and themes are kept here as the command changes them, by the same rules as
- * the server's store (server/store.ts `setTokens`, `renameToken`, `deleteToken`,
+ * the server's store (server/canvas/store.ts `setTokens`, `renameToken`, `deleteToken`,
  * `setTokenThemes`, `renameTokenTheme`), and written through to their rows; what the canvas
  * supplies to a restyled frame is read from them as they stand. tests/actorTokenCommands.test.ts
  * holds the two stores to the same tokens, themes and frames.
@@ -241,7 +241,7 @@ export class ActorTokenStore extends ActorCommandStore implements TokenStore {
     return token
   }
 
-  /** The theme list as the server's content flush leaves it (server/actorContent.ts): the
+  /** The theme list as the server's content flush leaves it (server/canvas/actor/actorContent.ts): the
    *  setting's row, and no row for none. */
   private writeThemes() {
     if (this.state.themes.length) writeCanvasSetting(this.db, THEMES_KEY, [...this.state.themes])

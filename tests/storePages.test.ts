@@ -18,8 +18,8 @@ vi.mock('../server/db/persist.ts', async () =>
     },
   }),
 )
-import { store } from '../server/store.ts'
-import { unloadHtml } from '../server/frameHtml.ts'
+import { store } from '../server/canvas/store.ts'
+import { unloadHtml } from '../server/canvas/frames/frameHtml.ts'
 import { canvasPages, pageFrames } from '../shared/pages.ts'
 import { MAX_GUIDES } from '../shared/guides.ts'
 

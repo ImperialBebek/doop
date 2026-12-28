@@ -24,7 +24,7 @@ vi.mock('../scripts/agent-eval/canvas.ts', () => ({ seedCanvas: vi.fn(), readCan
 vi.mock('../scripts/agent-eval/tasks.ts', () => ({ TASKS: [{ id: 'first' }, { id: 'second' }] }))
 vi.mock('../scripts/agent-eval/proxy.ts', () => ({ startProxy }))
 vi.mock('../scripts/agent-eval/look.ts', () => ({ lookIn: vi.fn() }))
-vi.mock('../server/screenshot.ts', () => ({ launchBrowser: launch }))
+vi.mock('../server/render/screenshot.ts', () => ({ launchBrowser: launch }))
 
 afterEach(() => {
   vi.unstubAllGlobals()

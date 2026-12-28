@@ -1,9 +1,9 @@
 import { eq } from 'drizzle-orm'
 import { storedLinkAccess } from '../../../shared/canvasRole.ts'
 import type { Canvas, Frame } from '../../../shared/types.ts'
-import { chunksBySize } from '../../chunks.ts'
-import { storedCopy, type StoredCopies } from '../../frameCopies.ts'
-import { readBatchChars } from '../../frameSnapshot.ts'
+import { chunksBySize } from '../../lib/chunks.ts'
+import { storedCopy, type StoredCopies } from '../../canvas/frames/frameCopies.ts'
+import { readBatchChars } from '../../canvas/frames/frameSnapshot.ts'
 import { frameRow } from '../contentRows.ts'
 import { db, type Db } from '../index.ts'
 import * as t from '../schema.ts'
@@ -61,7 +61,7 @@ export function insertColumns(c: Canvas) {
 }
 
 /** Hold a folder's row for the transaction, so it is not deleted under a canvas being filed in it
- *  (server/folders.ts `deleteFolder` takes the same row); one already gone fails the write. */
+ *  (server/workspaces/folders.ts `deleteFolder` takes the same row); one already gone fails the write. */
 export async function holdFolder(tx: Pick<Db, 'select'>, folderId: string): Promise<void> {
   const [folder] = await tx.select({ id: t.folders.id }).from(t.folders).where(eq(t.folders.id, folderId)).for('share')
   if (!folder) throw new Error(`folder ${folderId} is gone`)

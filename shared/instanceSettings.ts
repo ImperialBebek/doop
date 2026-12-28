@@ -1,6 +1,6 @@
 /**
  * Instance-wide sign-in policy, set by instance admins in Admin → Sign-in and
- * kept in one database row (server/instanceSettings.ts). Env keeps the
+ * kept in one database row (server/accounts/instanceSettings.ts). Env keeps the
  * secrets and the provider wiring (OIDC_*, GOOGLE_*, SMTP_*); this is the
  * policy on top of them, changeable without a redeploy.
  */

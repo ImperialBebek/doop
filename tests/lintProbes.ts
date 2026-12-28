@@ -231,8 +231,8 @@ export const PROCESS_ENV_PROBES: LintProbe[] = [
   ['server/db/nested/reads.ts', ENV_READS, ENV_READ_REPORTS],
   /* the three files that may */
   ['server/env.ts', ENV_READS, []],
-  ['server/geminiCloudWorker.ts', ENV_READS, []],
-  ['server/geminiCloudWorkerMain.ts', ENV_READS, []],
+  ['server/models/geminiCloudWorker.ts', ENV_READS, []],
+  ['server/models/geminiCloudWorkerMain.ts', ENV_READS, []],
   /* only those three, by path */
   ['server/nested/env.ts', ENV_READS, ENV_READ_REPORTS],
   /* and only the server's TypeScript */
@@ -449,7 +449,7 @@ export const ISOLATED_PROBES: LintProbe[] = [
     [outside(3, 'fromThePage', MARKED)],
   ],
   ['server/isolatedCalls.ts', ISOLATED_CALLS, ISOLATED_CALL_REPORTS],
-  ['server/storybook/isolatedCalls.ts', ISOLATED_CALLS, ISOLATED_CALL_REPORTS],
+  ['server/integrations/storybook/isolatedCalls.ts', ISOLATED_CALLS, ISOLATED_CALL_REPORTS],
   ['shared/isolatedCalls.ts', ISOLATED_CALLS, ISOLATED_CALL_REPORTS],
   ['cli/isolatedCalls.ts', ISOLATED_CALLS, ISOLATED_CALL_REPORTS],
   ['server/isolatedMarks.ts', ISOLATED_MARKS, ISOLATED_MARK_REPORTS],

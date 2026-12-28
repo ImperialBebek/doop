@@ -4,8 +4,8 @@ import type { PGlite, QueryOptions, Results } from '@electric-sql/pglite'
 import { eq } from 'drizzle-orm'
 import { db } from '../server/db/index.ts'
 import * as t from '../server/db/schema.ts'
-import { emitCanvasEvent, onCanvasEvent, type CanvasEvent } from '../server/events.ts'
-import { createAsset, imagesForFrames, sniffMime, storeAsset } from '../server/assets.ts'
+import { emitCanvasEvent, onCanvasEvent, type CanvasEvent } from '../server/canvas/events.ts'
+import { createAsset, imagesForFrames, sniffMime, storeAsset } from '../server/assets/assets.ts'
 import {
   DESCRIBE_LONG_EDGE_PX,
   DESCRIBE_TIMEOUT_MS,
@@ -19,10 +19,10 @@ import {
   pendingIds,
   onCanvasEvent as queueOnCanvasEvent,
   startImageDescriptions,
-} from '../server/imageDescriptions.ts'
-import { saveImageDescriptionMode } from '../server/imageDescriptionPrefs.ts'
-import { store } from '../server/store.ts'
-import type { AgentTurnRequest } from '../server/agentModel.ts'
+} from '../server/assets/imageDescriptions.ts'
+import { saveImageDescriptionMode } from '../server/assets/imageDescriptionPrefs.ts'
+import { store } from '../server/canvas/store.ts'
+import type { AgentTurnRequest } from '../server/models/agentModel.ts'
 
 /**
  * Image descriptions (.context/specs/image-descriptions.md): a stored image
@@ -46,13 +46,13 @@ vi.mock('../server/db/index.ts', async () => {
   return { db: drizzle(await migratedPglite(), { schema }) }
 })
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
-vi.mock('../server/storage.ts', () => ({
+vi.mock('../server/assets/storage.ts', () => ({
   storageMode: 'disk',
   putObject: async (key: string, buf: Buffer) => void mocks.objects.set(key, buf),
   getObject: async (key: string) => mocks.objects.get(key) ?? null,
 }))
-vi.mock('../server/modelAccounts.ts', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../server/modelAccounts.ts')>()
+vi.mock('../server/models/modelAccounts.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../server/models/modelAccounts.ts')>()
   return {
     ...original,
     getAccounts: async (userId: string) => {
@@ -61,8 +61,8 @@ vi.mock('../server/modelAccounts.ts', async (importOriginal) => {
     },
   }
 })
-vi.mock('../server/agentModel.ts', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../server/agentModel.ts')>()
+vi.mock('../server/models/agentModel.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../server/models/agentModel.ts')>()
   return { ...original, accountDescriber: mocks.own, serverDescriber: mocks.server }
 })
 vi.mock('../server/env.ts', async (importOriginal) => {
@@ -550,7 +550,7 @@ describe('uploader billing and consent', () => {
 
 describe('queue failure regressions', () => {
   it('retries a transient object-storage read failure through the queue', async () => {
-    const storage = await import('../server/storage.ts')
+    const storage = await import('../server/assets/storage.ts')
     const read = vi.spyOn(storage, 'getObject').mockRejectedValueOnce(new Error('temporary S3 failure'))
     try {
       const asset = await createAsset(png, { canvasId: canvas(), uploadedBy: 'alice' })
@@ -570,7 +570,7 @@ describe('queue failure regressions', () => {
   })
 
   it('bounds storage reads and never invokes the model when a timed-out read eventually resolves', async () => {
-    const storage = await import('../server/storage.ts')
+    const storage = await import('../server/assets/storage.ts')
     let finish!: (bytes: Buffer) => void
     const read = vi.spyOn(storage, 'getObject').mockImplementationOnce(
       () =>
@@ -611,8 +611,8 @@ describe('queue failure regressions', () => {
   })
 
   it('checks for canvas deletion again after loading the image', async () => {
-    const storage = await import('../server/storage.ts')
-    const { transaction } = await import('../server/journal.ts')
+    const storage = await import('../server/assets/storage.ts')
+    const { transaction } = await import('../server/db/writes/journal.ts')
     const canvasId = canvas()
     const asset = await createAsset(png, { canvasId, uploadedBy: 'alice' })
     const read = vi.spyOn(storage, 'getObject').mockImplementationOnce(async () => {
@@ -645,7 +645,7 @@ describe('multiple connected accounts', () => {
   })
 
   it('tries the preferred enabled provider first', async () => {
-    const { setStoredDefault } = await import('../server/agentDefaults.ts')
+    const { setStoredDefault } = await import('../server/models/agentDefaults.ts')
     await setStoredDefault('multi-default', 'gemini-key')
     mocks.account.mockResolvedValue([
       { ...connected('multi-default'), enabled: true },

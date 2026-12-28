@@ -23,11 +23,11 @@ import path from 'node:path'
 import { nanoid } from 'nanoid'
 import { and, desc, eq, getTableColumns, inArray, isNotNull, isNull, ne, notExists, notInArray, sql } from 'drizzle-orm'
 import { db, type Db } from './index.ts'
-import { pendingActorRevoke } from '../accessReads.ts'
-import { fileActorOutline } from '../actorBackend.ts'
-import { noteActorCanvases } from '../actorFrames.ts'
-import { backendNamed, backendOf } from '../canvasBackend.ts'
-import { committing, forgetOwed, inCanvasOrder } from '../commitQueue.ts'
+import { pendingActorRevoke } from '../workspaces/accessReads.ts'
+import { fileActorOutline } from '../canvas/actor/actorBackend.ts'
+import { noteActorCanvases } from '../canvas/actor/actorFrames.ts'
+import { backendNamed, backendOf } from '../canvas/canvasBackend.ts'
+import { committing, forgetOwed, inCanvasOrder } from './writes/commitQueue.ts'
 import * as t from './schema.ts'
 import { AGENT_ROLES, isJobWorker, roleByAgentName } from '../../shared/agents.ts'
 import { isCommunityCategory } from '../../shared/types.ts'
@@ -38,8 +38,8 @@ import { storable } from '../../shared/storableText.ts'
 import { parseRunnerPick } from '../../shared/agentRunner.ts'
 import { byStack } from '../../shared/frameStack.ts'
 import { normalizeFrameFields } from '../../shared/frameFields.ts'
-import type { StoredCopies } from '../frameCopies.ts'
-import { unloadHtml } from '../frameHtml.ts'
+import type { StoredCopies } from '../canvas/frames/frameCopies.ts'
+import { unloadHtml } from '../canvas/frames/frameHtml.ts'
 import type { FrameMap } from '../../shared/frameMap.ts'
 import type {
   ActivityItem,
@@ -64,7 +64,7 @@ import type {
  *
  * - A row (a canvas's own, a task, a comment, a token, a guideline, a line of activity) goes with
  *   the operation that changed it: a function that takes a `RowBatch` adds to what the commit
- *   stores before anyone is answered (`storeRow`, server/journal.ts).
+ *   stores before anyone is answered (`storeRow`, server/db/writes/journal.ts).
  * - Frames, their versions and components are written in the background, after the commit.
  *
  * Nothing on the live path (presence, cursors, reveal ticks) awaits the database.
@@ -91,11 +91,11 @@ export interface CanvasAccessChange {
 }
 
 /** Write a change of the canvas's access (its owner, share link, workspace or folder) now, and
- *  only the columns it names: awaited by the store before memory changes (server/accessReads.ts
+ *  only the columns it names: awaited by the store before memory changes (server/workspaces/accessReads.ts
  *  `accessWrite`). A canvas with no row fails, so the change is refused rather than lost.
  *
  *  The workspace the canvas ends up in is read under a share lock, so a change of its link-sharing
- *  policy (server/workspaces.ts) waits for this write or this one for it: a link is never opened in
+ *  policy (server/workspaces/workspaces.ts) waits for this write or this one for it: a link is never opened in
  *  a workspace that has stopped sharing (that fails), and a canvas moved into one loses its open
  *  link (`linkClosed`) and its gallery listing (`unlisted`) in the same write. */
 export async function writeCanvasAccess(
@@ -104,7 +104,7 @@ export async function writeCanvasAccess(
 ): Promise<{ linkClosed: boolean; unlisted: boolean; token: string | null }> {
   return db.transaction(async (tx) => {
     /* rows are locked workspace, folder, canvas: the order a workspace's sharing policy takes
-       its row and its canvases' in (server/workspaces.ts `setLinkSharing`), so the two never
+       its row and its canvases' in (server/workspaces/workspaces.ts `setLinkSharing`), so the two never
        wait on each other. Which workspace is read first, without a lock */
     const [filed] = await tx
       .select({ workspaceId: t.canvases.workspaceId })
@@ -120,7 +120,7 @@ export async function writeCanvasAccess(
           .for('share')
       : []
     /* a folder it is filed in is held too: one deleted meanwhile takes no canvas
-       (server/folders.ts `deleteFolder` takes the same row) */
+       (server/workspaces/folders.ts `deleteFolder` takes the same row) */
     if (change.folderId) await holdFolder(tx, change.folderId)
     const [row] = await tx
       .select({ workspaceId: t.canvases.workspaceId, linkAccess: t.canvases.linkAccess })
@@ -182,10 +182,10 @@ async function insertCanvasRow(row: ReturnType<typeof insertColumns>): Promise<v
 
 /** List a canvas in the Community gallery or describe it again (keeping its first listing date),
  *  or take it out (null), now: the listing columns only, awaited by the store before memory
- *  changes (server/accessReads.ts `accessWrite`). Returns when it was first listed. A canvas with
+ *  changes (server/workspaces/accessReads.ts `accessWrite`). Returns when it was first listed. A canvas with
  *  no row fails. A listing in a workspace that has stopped sharing beyond the team fails too: the
  *  workspace's policy is read under a share lock taken before the canvas's row lock, the order
- *  closing a workspace's sharing takes them in (server/workspaces.ts `setLinkSharing`), so the two
+ *  closing a workspace's sharing takes them in (server/workspaces/workspaces.ts `setLinkSharing`), so the two
  *  wait for each other rather than deadlock; a canvas moved meanwhile fails. */
 export async function writeCanvasListing(
   canvasId: string,
@@ -278,7 +278,7 @@ function storedMemberRole(role: CanvasRole): string | null {
 }
 
 /* An invite is written now, and the store awaits it before memory changes, like every access
-   change (server/accessReads.ts `accessWrite`). */
+   change (server/workspaces/accessReads.ts `accessWrite`). */
 
 export async function saveMember(
   canvasId: string,
@@ -504,7 +504,7 @@ export function saveProposal(rows: RowBatch, canvasId: string, p: MemoryProposal
 export function savePageCopy(c: Canvas, frames: Frame[], stored: StoredCopies): Promise<void> {
   /* in the canvas's order, since it writes the row: a commit on its way must not land over the
      copy's page list, nor the copy over a later one.
-     Never a canvas on an actor: its actor copies the frames (server/actorHostCommands.ts) */
+     Never a canvas on an actor: its actor copies the frames (server/canvas/actor/actorHostCommands.ts) */
   return inCanvasOrder([c.id], () =>
     db.transaction(async (tx) => {
       await tx.update(t.canvases).set(canvasColumns(c)).where(eq(t.canvases.id, c.id))
@@ -555,7 +555,7 @@ const frameMetaColumns = {
   approval: t.frames.approval,
 }
 
-/* Frame design history: one row per burst boundary (see server/actions/versions.ts), newest
+/* Frame design history: one row per burst boundary (see server/canvas/actions/versions.ts), newest
    kept to MAX_FRAME_VERSIONS per frame. Appends are fire-and-forget; reads happen only when
    someone opens the history. */
 const MAX_FRAME_VERSIONS = 50
@@ -673,7 +673,7 @@ export async function getFrameVersion(frameId: string, versionId: string): Promi
 }
 
 /** canvas-actors: a frame's `asset_refs` and `component_refs` worked out from this HTML
- *  (server/actorRefs.ts, for a frame filed while its HTML was out of memory). Read there as a
+ *  (server/canvas/actor/actorRefs.ts, for a frame filed while its HTML was out of memory). Read there as a
  *  property of this module, which knip cannot follow.
  *  @public */
 export async function writeAssetRefs(frame: Frame, html: string): Promise<void> {
@@ -865,7 +865,7 @@ export function saveFeedback(rows: RowBatch, fb: TaskFeedback) {
   )
 }
 
-/* Agent tasks and their feedback are read per canvas when it opens or is asked about (server/actions/taskLog.ts), never
+/* Agent tasks and their feedback are read per canvas when it opens or is asked about (server/canvas/actions/taskLog.ts), never
    at boot. What a restart left half done is settled in the table first (settleInterruptedWork). */
 
 function taskFromRow(row: typeof t.tasks.$inferSelect): AgentTask {
@@ -1527,7 +1527,7 @@ export function canvasWritesPending(canvas: Canvas): boolean {
 }
 
 /** A canvas's newest `LOG_CAP` decisions and proposals, newest first: read when the canvas opens
- *  (server/actions/memory.ts `memoryLogsGate`). */
+ *  (server/canvas/actions/memory.ts `memoryLogsGate`). */
 export async function readMemoryLogs(
   canvasId: string,
 ): Promise<{ decisions: DesignDecision[]; proposals: MemoryProposal[] }> {

@@ -12,7 +12,7 @@ import {
   guardPublicPageRequests,
   normalizePublicHttpUrl,
   parsePublicHttpUrl,
-} from '../server/publicUrl.ts'
+} from '../server/lib/publicUrl.ts'
 
 beforeEach(() => {
   dnsMocks.lookup.mockReset()

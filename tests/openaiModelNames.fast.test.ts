@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { mergeCatalog } from '../server/modelCatalog.ts'
-import { AGENT_MODELS, modelFor } from '../server/openaiAgent.ts'
+import { mergeCatalog } from '../server/models/modelCatalog.ts'
+import { AGENT_MODELS, modelFor } from '../server/models/openaiAgent.ts'
 import { openaiDisplayName, openaiGeneration, openaiModelName, type ModelOption } from '../shared/modelMenu.ts'
 
 /**

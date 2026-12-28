@@ -11,8 +11,8 @@ import {
   requireBoundary,
   transaction,
   WriteBoundaryError,
-} from '../server/journal.ts'
-import { runOperation, WorkBudgetError } from '../server/workBudget.ts'
+} from '../server/db/writes/journal.ts'
+import { runOperation, WorkBudgetError } from '../server/canvas/workBudget.ts'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
 
 afterEach(() => {

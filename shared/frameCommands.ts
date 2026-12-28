@@ -23,7 +23,7 @@ import type { Frame } from './types.ts'
 import { withWebFontLinks } from './webFonts.ts'
 
 /**
- * The frame HTML commands of the canvas write entry (server/canvasWrites.ts: `create-frame`,
+ * The frame HTML commands of the canvas write entry (server/canvas/canvasWrites.ts: `create-frame`,
  * `write-frame`, `edit-frame-html`), as one host that keeps a canvas runs them over a store:
  * what the command reads, the order it checks things in, and the frame it leaves. A canvas
  * actor runs them here (actors/actorCommandStore.ts), today only as dry runs
@@ -179,7 +179,7 @@ export interface NewFrameFields {
 /** The frame HTML commands, as a host that keeps the canvas takes them. `by` is the writer's
  *  name; `inline` the surface an agent's write came through, which refuses inline data;
  *  `keepInline` a document the server took from a person's editor, whose inline data stays
- *  (server/frameAssets.ts `keep`).
+ *  (server/canvas/frames/frameAssets.ts `keep`).
  *  `create-frame` carries the id the server minted for the frame. */
 export type FrameHtmlCommand =
   | {
@@ -273,7 +273,7 @@ export function checkCommandObject(command: unknown): asserts command is Record<
 }
 
 /** Run a frame HTML command over a store, in the order the server's local host runs it
- *  (server/canvasWrites.ts). `now` is when it runs. Nothing is rolled back here: whoever runs
+ *  (server/canvas/canvasWrites.ts). `now` is when it runs. Nothing is rolled back here: whoever runs
  *  it runs it in a transaction, which a refusal writes nothing to anyway. The command is
  *  checked first (`checkFrameHtmlCommand`). */
 export function runFrameCommand(
@@ -352,7 +352,7 @@ function writeFrame(
   }
   if (!before) return { ok: false, missing: true }
   /* an agent's whole document is refused for a <doop-use> it leaves open; a find-and-replace is
-     held to its balance before it runs (server/canvasWrites.ts `unbalancedEdit`) */
+     held to its balance before it runs (server/canvas/canvasWrites.ts `unbalancedEdit`) */
   return applyWrite(store, before, command.patch, command.by, now, { refuseUnclosed: !!command.inline })
 }
 
@@ -496,7 +496,7 @@ function formsOf(store: FrameCommandStore, stored: string): FrameForms {
   return frameForms(stored, { components: store.components(), tokens, themes }, contextFor(store))
 }
 
-/** What the surface counts as already in the frame (server/canvasWrites.ts `heldOf`). */
+/** What the surface counts as already in the frame (server/canvas/canvasWrites.ts `heldOf`). */
 function heldBy(store: FrameCommandStore, frameId: string, surface: Surface): string | string[] {
   const stored = store.readHtml(frameId) ?? ''
   return surface === 'mcp' ? heldText(formsOf(store, stored)) : stored

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readBatches, readInBatches } from '../server/actorFrames'
+import { readBatches, readInBatches } from '../server/canvas/actor/actorFrames'
 import type { ActorFrame } from '../actors/actor'
 
 /* canvas-actors: a canvas loads from its actor as an index, then its frames in

@@ -2,10 +2,10 @@ import { blankComponent } from '../shared/framePipeline.ts'
 import { randomUUID } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
-import { actors } from '../server/actorClient.ts'
+import { actors } from '../server/canvas/actor/actorClient.ts'
 import type { ActorFrame, ActorSeed, DryRunSettings, RunResult } from '../actors/actor'
-import { seedActorCanvas } from '../server/actorFrames'
-import { unloadHtml } from '../server/frameHtml'
+import { seedActorCanvas } from '../server/canvas/actor/actorFrames'
+import { unloadHtml } from '../server/canvas/frames/frameHtml'
 import type { Canvas } from '../shared/types'
 
 /* How a canvas's actor is filled: seeded once, whole or in parts. And the request ids that make a

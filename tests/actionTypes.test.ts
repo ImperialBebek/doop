@@ -11,7 +11,7 @@ import type {
   nextWork,
   planRepoCards,
   restoreFrameVersion,
-} from '../server/actions.ts'
+} from '../server/canvas/actions.ts'
 import type { AgentTask } from '../shared/types.ts'
 import type { ResolvedMentions } from '../shared/personMentions.ts'
 

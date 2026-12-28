@@ -144,7 +144,7 @@ export function parseDesktopAuthDeepLink(url: string): DesktopAuthLink | null {
 const PENDING_KEY = 'doop-desktop-signin'
 
 /** The browser side has this long to come back; the one-time token itself
- *  lives 2 minutes (server/auth.ts), this only bounds how long we listen. */
+ *  lives 2 minutes (server/accounts/auth.ts), this only bounds how long we listen. */
 export const PENDING_TTL_MS = 10 * 60 * 1000
 
 interface PendingSignIn {

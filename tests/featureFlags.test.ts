@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { CANVAS_ACTORS, featureFlags } from '../server/featureFlags.ts'
+import { CANVAS_ACTORS, featureFlags } from '../server/accounts/featureFlags.ts'
 
 const { read } = vi.hoisted(() => ({ read: vi.fn() }))
 vi.mock('../server/db/index.ts', () => ({

@@ -30,7 +30,7 @@ page: [INDEX.md](INDEX.md).
   the layer by selector. A frame off screen says so. The element panel's Design tab ends with the same
   Export section (`LayerExportSection.tsx`: the shared scale and format, "Export <layer>", Copy as
   PNG), as Figma ends a layer's properties. Agents export a layer with `export_layer` (MCP and the
-  resident, `server/layerExport.ts`), named by `element_id` (its `data-doop-id`) or a CSS
+  resident, `server/render/layerExport.ts`), named by `element_id` (its `data-doop-id`) or a CSS
   `selector`; it returns `/i/<frameId>.<ext>?scale=&element=` (or `&selector=`), which renders the
   frame whole and screenshots the first match's box clipped to the frame (`layer` in
   `renderFrame`; a missing, invalid or empty match is a 404). Tests: `layerExport.chrome.test.ts`, `layerExport.server.test.ts`,
@@ -56,14 +56,14 @@ page: [INDEX.md](INDEX.md).
   fallback. Tests: `exportScale.fast.test.ts`, the scale and SVG cases in `frameExport.test.ts`,
   `frameRaster.browser.test.ts` (the SVG opened as a page in a wide window), `exportOptions.test.tsx`
   and `mcpPdfExport.chrome.test.ts`.
-- `pdf-lib` 1.17.1 - joins the vector PDF export (`server/pdfExport.ts`): headless Chrome prints
+- `pdf-lib` 1.17.1 - joins the vector PDF export (`server/render/pdfExport.ts`): headless Chrome prints
   each frame onto a page of its own size (inside an iframe of the frame's size, as the canvas shows
   it, so content taller than the frame is clipped rather than paginated: bare, Chrome moved a block
   straddling the edge whole onto a dropped second sheet), pages in the order the frames are listed (a whole page
   in canvas reading order, `shared/frameOrder.ts`; the Export checklist sends its displayed
   order); render limits in `shared/pdfLimits.ts`, which also sizes the browser's download
   timeout; served by `GET /api/canvases/:id/export.pdf` and MCP `export_frame`.
-- Print PDF export (`server/printExport.ts`, `server/cmykProfile.ts`, `shared/cmyk.ts`,
+- Print PDF export (`server/render/printExport.ts`, `server/render/cmykProfile.ts`, `shared/cmyk.ts`,
   `shared/printSizes.ts`): the vector PDF made ready for a print shop. A print frame is drawn at its paper
   size plus 3 mm bleed (the template button in the Inspector's Layout header, whose print groups sit beside the phone, tablet, desktop and social sizes of `shared/frameSizes.ts`; `printFrameSize`: the paper rounded up to whole px plus a whole-px bleed, `bleedPx`, 12 px for 3 mm, so
   A4 is 818 × 1147), and the canvas draws its trim line (magenta) at the bleed and its safe line (cyan) at twice it,
@@ -84,7 +84,7 @@ page: [INDEX.md](INDEX.md).
   Viewers and commenters can download with saved inks. Only editors can change them.
   Closing cancels pending ink requests. Each write times out after ten seconds.
   Clearing the map returns those colors to profile conversion, including after a restart. Profiles
-  (`printProfiles` in `server/cmykProfile.ts`, `GET /api/print/profiles`): the default first (`PRINT_CMYK_PROFILE`, else
+  (`printProfiles` in `server/render/cmykProfile.ts`, `GET /api/print/profiles`): the default first (`PRINT_CMYK_PROFILE`, else
   Ghostscript's generic one), then every CMYK `.icc` in `PRINT_PROFILES_DIR` as a choice, never the default, named
   from its own `desc` tag (FOGRA39/51/52, eciCMYK, GRACoL, SWOP are recognised for the output intent's condition); the export picks one by
   id (`?profile=`, MCP `profile`). Preflight (images under 250 ppi measured in the
@@ -98,7 +98,7 @@ page: [INDEX.md](INDEX.md).
 
 ## Import
 
-- Website import (`server/cssPrune.ts`) drops unused rules from linked stylesheets. It keeps escaped
+- Website import (`server/imports/cssPrune.ts`) drops unused rules from linked stylesheets. It keeps escaped
   colons in class names such as `md:flex` and ignores states such as `:hover` when checking for a match,
   so styles can still apply after a resize or on hover. Tests: `cssPrune.browser.test.ts`.
 - Live app (`SyncKeysSection.tsx`): the Copy button shows “Copied!” or, if the clipboard is blocked or
@@ -155,7 +155,7 @@ page: [INDEX.md](INDEX.md).
   Import-picker card, a static-image fallback for scans and a progress indicator. Tests:
   `pdfImport.test.ts` (fixture `tests/fixtures/pdf/report.pdf`, a Chrome-printed page with five
   embedded subsets), the page count in `imagePaste.test.ts`.
-- Storybook import (`.context/specs/storybook-import.md`, an extension: `server/storybook/`,
+- Storybook import (`.context/specs/storybook-import.md`, an extension: `server/integrations/storybook/`,
   `src/integrations/storybook/`, shared `shared/storybook*.ts`, CLI `cli/doop-storybook.ts` built to
   `public/cli/doop-storybook.mjs` by `bun run build:storybook-cli`): a Storybook's stories into Doop
   components. `storybookPage` runs in the story's page (the server's renderer for a public

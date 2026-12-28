@@ -4,7 +4,7 @@ import { stubEnv, unstubAllEnvs } from './envStub.ts'
 /* MCP clients can re-initialize every few seconds. Count only the first connection per day. */
 
 stubEnv('POSTHOG_KEY', 'phc_test')
-const { captureDaily, captureDurable } = await import('../server/analytics.ts')
+const { captureDaily, captureDurable } = await import('../server/ops/analytics.ts')
 
 const fetchMock = vi.fn(() => Promise.resolve(new Response('{}')))
 vi.stubGlobal('fetch', fetchMock)

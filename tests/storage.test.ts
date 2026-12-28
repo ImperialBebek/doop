@@ -6,12 +6,12 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 /* Disk mode with an isolated data dir: DISK_DIR is computed from
  * process.cwd() at module load, so pin cwd to a temp dir before importing. */
 let tmp: string
-let storage: typeof import('../server/storage.ts')
+let storage: typeof import('../server/assets/storage.ts')
 
 beforeAll(async () => {
   tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'doop-storage-'))
   vi.spyOn(process, 'cwd').mockReturnValue(tmp)
-  storage = await import('../server/storage.ts')
+  storage = await import('../server/assets/storage.ts')
 })
 
 afterAll(async () => {

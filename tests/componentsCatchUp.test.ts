@@ -12,10 +12,10 @@ vi.mock('../server/db/frameHtmlRows.ts', () => ({
     new Map(ids.flatMap((id) => (rows.frames.has(id) ? [[id, rows.frames.get(id)!] as const] : []))),
 }))
 
-import * as actions from '../server/actions.ts'
-import * as propagation from '../server/propagation.ts'
-import { createComponentFromHtml } from '../server/componentActions.ts'
-import { store } from '../server/store.ts'
+import * as actions from '../server/canvas/actions.ts'
+import * as propagation from '../server/canvas/frames/propagation.ts'
+import { createComponentFromHtml } from '../server/canvas/components/componentActions.ts'
+import { store } from '../server/canvas/store.ts'
 import type { Actor } from '../shared/types.ts'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
 
@@ -28,7 +28,7 @@ store.setRoomOpen(() => true)
  * mid-drain dropped it) used to be found by a query over every stored frame at boot
  * and rewritten, a canvas at a time (`catchUpComponentsBehind`). Nothing is left for
  * that to do: a frame is brought up to its components when it is read
- * (server/frameRest.ts), whichever form it was stored in, and no frame is written
+ * (server/canvas/frames/frameRest.ts), whichever form it was stored in, and no frame is written
  * for it. What these cases keep from the old ones: such a frame ends up current, and
  * its sign-off stands. What went with the catch-up itself: its count of what it
  * queued, and its taking one canvas at a time (it loads no canvas now).

@@ -7,7 +7,7 @@ user groups hold the people, and a folder is shared with people and groups the w
 
 ## Model
 
-- **Folders** (`folders`, `shared/folders.ts`, `server/folders.ts`) belong to a workspace. `canvases.folder_id` files a
+- **Folders** (`folders`, `shared/folders.ts`, `server/workspaces/folders.ts`) belong to a workspace. `canvases.folder_id` files a
   canvas in one; null is the workspace's top level. Folders nest (`parent_id`, ten levels at most), but access is set
   on **top-level folders only**: a subfolder is for sorting and follows its top-level folder. So the check is one hop
   from the canvas to its top folder, and nobody has to work out why one subfolder is visible and its sibling is not.
@@ -20,11 +20,11 @@ user groups hold the people, and a folder is shared with people and groups the w
 - **User groups** (`user_groups`, `user_group_members`) are named sets of a workspace's members. Someone added to or
   removed from a group gains or loses what it was given. Deleting a group deletes its grants.
 - Folders, grants and groups live in Postgres alone. A change is stored before it is answered, and `canvasRole` reads
-  what reaches a person from there, kept for at most 10 s (`server/accessReads.ts`).
+  what reaches a person from there, kept for at most 10 s (`server/workspaces/accessReads.ts`).
 
 ## Who may do what on a canvas
 
-`canvasRole` (`server/access.ts`) is the highest of everything that applies; nothing takes access away.
+`canvasRole` (`server/workspaces/access.ts`) is the highest of everything that applies; nothing takes access away.
 
 - A personal canvas: its owner edits; invited members get their invite's role.
 - A workspace canvas: the workspace's owner and admins `approve` everywhere, private folders included. A member gets
@@ -80,7 +80,7 @@ Inspector's toggle and the frame menu's item are disabled without it.
 
 ## Lists and mail
 
-`canvasesFor` (`server/access.ts`) lists the canvases a person has for good, so Home, ⌘K search, MCP `list_canvases`
+`canvasesFor` (`server/workspaces/access.ts`) lists the canvases a person has for good, so Home, ⌘K search, MCP `list_canvases`
 and the resident agent's cross-canvas reads never show a private folder's canvases. Comment emails go to the owner,
 invited people and workspace members only while they have durable access, so a share link at any level never mails a
 private folder's comments to the rest of the workspace; someone who wrote in the thread through the link keeps hearing
@@ -102,7 +102,7 @@ workspace's Libraries pane lists each person the libraries they can open.
 - MCP: `list_folders`, `create_canvas { folder_id }`, `list_canvases` rows carry `folder_id` / `folder_name`.
   `create_folder { name, workspace_id | parent_id }`, `update_folder { folder_id, name }` and
   `delete_folder { folder_id }` (empty folders only) follow the folder routes' rules, and
-  `move_canvas { canvas_id, folder_id | null }` the canvas folder route's (`server/mcp/tools/folders.ts`).
+  `move_canvas { canvas_id, folder_id | null }` the canvas folder route's (`server/agents/mcp/tools/folders.ts`).
   `delete_canvas { canvas_id, name }` is the canvas delete route's (owner or a workspace admin) and also
   takes the canvas's exact name, so a wrong id deletes nothing. Sharing (access, grants, groups) and moving
   a folder under another stay out of MCP. All of these are MCP-only: a resident run is scoped to its canvas

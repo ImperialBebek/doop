@@ -3,8 +3,10 @@ import Anthropic from '@anthropic-ai/sdk'
 const mocks = vi.hoisted(() => ({ account: vi.fn(), stream: vi.fn(), key: vi.fn(), headers: vi.fn() }))
 /* no default marked: the fallback order decides */
 vi.mock('../server/db/index.ts', () => ({ db: { select: () => ({ from: () => ({ where: async () => [] }) }) } }))
-vi.mock('../server/localAgentPreferences.ts', () => ({ getLocalAgentPreference: async () => ({ enabled: false }) }))
-vi.mock('../server/modelAccounts.ts', () => ({
+vi.mock('../server/models/localAgentPreferences.ts', () => ({
+  getLocalAgentPreference: async () => ({ enabled: false }),
+}))
+vi.mock('../server/models/modelAccounts.ts', () => ({
   getAccount: mocks.account,
   /* the routing reads every account; a test connects one (or none) */
   getAccounts: async (userId: string) => {
@@ -30,7 +32,7 @@ vi.mock('@anthropic-ai/sdk', async (importOriginal) => {
     },
   }
 })
-import { pickModel, ModelAuthError, ModelConfigurationError } from '../server/agentModel'
+import { pickModel, ModelAuthError, ModelConfigurationError } from '../server/models/agentModel'
 const request = { system: [{ text: 'Design', cache: true }], tools: [], messages: [], maxTokens: 1024 }
 afterEach(() => vi.clearAllMocks())
 

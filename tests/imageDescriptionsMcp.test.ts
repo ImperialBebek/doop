@@ -3,11 +3,11 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { db } from '../server/db/index.ts'
 import * as t from '../server/db/schema.ts'
-import { buildMcpServer } from '../server/mcp.ts'
-import { execTool, newRunState } from '../server/resident.ts'
-import { isStandaloneImage } from '../server/assets.ts'
-import { resolveActor } from '../server/actions.ts'
-import { store } from '../server/store.ts'
+import { buildMcpServer } from '../server/agents/mcp.ts'
+import { execTool, newRunState } from '../server/agents/resident.ts'
+import { isStandaloneImage } from '../server/assets/assets.ts'
+import { resolveActor } from '../server/canvas/actions.ts'
+import { store } from '../server/canvas/store.ts'
 import type { Frame } from '../shared/types.ts'
 
 /**
@@ -16,7 +16,7 @@ import type { Frame } from '../shared/types.ts'
  */
 
 /* access reads from the server's memory: there is no database here */
-vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
+vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts'))
 vi.mock('../server/db/index.ts', async () => {
   const { migratedPglite } = await import('./support/pgliteSnapshot.ts')
   const { drizzle } = await import('drizzle-orm/pglite')

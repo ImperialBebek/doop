@@ -2,13 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
-import { broadcast, edit, emitEvent, wire } from '../server/actions/effects.ts'
-import { committing, forgetOwed, inCanvasOrder, resting } from '../server/commitQueue.ts'
+import { broadcast, edit, emitEvent, wire } from '../server/canvas/actions/effects.ts'
+import { committing, forgetOwed, inCanvasOrder, resting } from '../server/db/writes/commitQueue.ts'
 import * as t from '../server/db/schema.ts'
 import { statementLogger, waitForWrites, writeCounts } from '../server/db/writes/lifecycle.ts'
 import { RowBatch } from '../server/db/writes/rowBatch.ts'
-import { onCanvasEvent } from '../server/events.ts'
-import { carriesHtml, forgetView, setRenderedHtml, unloadHtml } from '../server/frameHtml.ts'
+import { onCanvasEvent } from '../server/canvas/events.ts'
+import { carriesHtml, forgetView, setRenderedHtml, unloadHtml } from '../server/canvas/frames/frameHtml.ts'
 import {
   afterCommit,
   atCommitOn,
@@ -22,9 +22,9 @@ import {
   storeRow,
   transaction,
   unattended,
-} from '../server/journal.ts'
-import { NotSaved } from '../server/notSaved.ts'
-import { WriteRefusedError } from '../server/writeRefusal.ts'
+} from '../server/db/writes/journal.ts'
+import { NotSaved } from '../server/db/writes/notSaved.ts'
+import { WriteRefusedError } from '../server/lib/writeRefusal.ts'
 import type { Actor, AgentTask, Frame } from '../shared/types.ts'
 
 /*

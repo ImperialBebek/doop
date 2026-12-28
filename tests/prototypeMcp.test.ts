@@ -1,13 +1,13 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { buildMcpServer } from '../server/mcp.ts'
-import { store } from '../server/store.ts'
+import { buildMcpServer } from '../server/agents/mcp.ts'
+import { store } from '../server/canvas/store.ts'
 import type { Canvas, Frame } from '../shared/types.ts'
 
 /* persistence is mocked: the tools' effect on the in-memory canvas is the contract */
 /* access reads from the server's memory: there is no database here */
-vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
+vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts'))
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 const frame = (id: string, pageId: string, html: string): Frame => ({

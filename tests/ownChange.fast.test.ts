@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { rememberFields } from '../server/ownChange.ts'
+import { rememberFields } from '../server/canvas/ownChange.ts'
 
-/* What an undo puts back of a record that others go on changing (server/ownChange.ts): its own change, and only that. */
+/* What an undo puts back of a record that others go on changing (server/canvas/ownChange.ts): its own change, and only that. */
 
 interface Page {
   id: string

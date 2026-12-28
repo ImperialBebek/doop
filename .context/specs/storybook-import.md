@@ -10,16 +10,16 @@ differences between renders, Tailwind's escaped classes, hover-only rules, `.dar
 
 ## Shape
 
-An extension (`server/storybook/`, `src/integrations/storybook/`), removable as a unit.
+An extension (`server/integrations/storybook/`, `src/integrations/storybook/`), removable as a unit.
 
 1. **Acquire**: render each story and capture it in the page (`shared/storybookCapture.ts`,
    `captureStoryInPage`, self-contained so it runs in any Chromium). The server does it for a public
-   Storybook in its renderer (`server/storybook/browser.ts`); the CLI
+   Storybook in its renderer (`server/integrations/storybook/browser.ts`); the CLI
    (`cli/doop-storybook.ts`, served as `/cli/doop-storybook.mjs`) does it on the developer's machine
    for `localhost` or a private Storybook and sends the captures over MCP with an agent key.
 2. **Build**: captures → component inputs and tokens (`shared/storybookKit.ts`, pure).
 3. **Write**: tokens, fonts, components on the canvas, the source remembered for sync
-   (`server/storybook/importer.ts`, `storybook_sources`).
+   (`server/integrations/storybook/importer.ts`, `storybook_sources`).
 
 ## Reading a Storybook
 

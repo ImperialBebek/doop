@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Client, startServer, type Server } from './harness.ts'
-import { describeSyncFlow, wrapSnapshotHtml } from '../server/ingest.ts'
+import { describeSyncFlow, wrapSnapshotHtml } from '../server/imports/ingest.ts'
 import type { Frame } from '../shared/types.ts'
 
 /**

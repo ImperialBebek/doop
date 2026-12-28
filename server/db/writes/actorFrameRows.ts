@@ -1,7 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm'
 import type { Frame } from '../../../shared/types.ts'
-import { openActorCanvas, readActorFrames } from '../../actorFrames.ts'
-import { htmlLoaded } from '../../frameHtml.ts'
+import { openActorCanvas, readActorFrames } from '../../canvas/actor/actorFrames.ts'
+import { htmlLoaded } from '../../canvas/frames/frameHtml.ts'
 import { frameRow } from '../contentRows.ts'
 import { db } from '../index.ts'
 import * as t from '../schema.ts'
@@ -9,7 +9,7 @@ import { syncAssetRefs } from './frameRow.ts'
 
 /**
  * What an actor canvas's load reads from its actor, and the frame rows here kept in line with it
- * (server/actorLoad.ts). The actor is the authority over which frames there are and what they hold: a
+ * (server/canvas/actor/actorLoad.ts). The actor is the authority over which frames there are and what they hold: a
  * browser can write to it directly, so the rows can be behind.
  */
 

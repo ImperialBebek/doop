@@ -4,7 +4,7 @@
 import { rmSync } from 'node:fs'
 import path from 'node:path'
 import puppeteer, { type Browser, type CDPSession, type Page } from 'puppeteer-core'
-import { findBrowserPath } from '../../server/screenshot.ts'
+import { findBrowserPath } from '../../server/render/screenshot.ts'
 import { WORK_DIR } from './builds.ts'
 
 export const WINDOW = { width: 1600, height: 1000 }

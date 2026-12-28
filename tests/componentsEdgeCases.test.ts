@@ -2,12 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
-import { store } from '../server/store.ts'
-import * as actions from '../server/actions.ts'
-import { settleIdleStreams } from '../server/canvasWrites.ts'
-import * as propagation from '../server/propagation.ts'
-import { blankComponent, contextFor } from '../server/components.ts'
-import { compactDocument } from '../server/componentEngine.ts'
+import { store } from '../server/canvas/store.ts'
+import * as actions from '../server/canvas/actions.ts'
+import { settleIdleStreams } from '../server/canvas/canvasWrites.ts'
+import * as propagation from '../server/canvas/frames/propagation.ts'
+import { blankComponent, contextFor } from '../server/canvas/components/components.ts'
+import { compactDocument } from '../server/canvas/components/componentEngine.ts'
 import {
   changeInstances,
   compactFrameHtml,
@@ -21,7 +21,7 @@ import {
   updateComponent,
   validProps,
   withCarriedFaces,
-} from '../server/componentActions.ts'
+} from '../server/canvas/components/componentActions.ts'
 import { MAX_COMPONENT_NAME } from '../shared/components.ts'
 import type { CustomFont } from '../shared/fonts.ts'
 import { renderedHtml } from './rendered.ts'

@@ -2,15 +2,15 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
+vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts'))
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
-import * as actions from '../server/actions.ts'
-import { changeInstances } from '../server/componentActions.ts'
-import { restingHtml, wakingHtml } from '../server/frameRest.ts'
-import { buildMcpServer } from '../server/mcp.ts'
-import { store } from '../server/store.ts'
-import * as propagation from '../server/propagation.ts'
+import * as actions from '../server/canvas/actions.ts'
+import { changeInstances } from '../server/canvas/components/componentActions.ts'
+import { restingHtml, wakingHtml } from '../server/canvas/frames/frameRest.ts'
+import { buildMcpServer } from '../server/agents/mcp.ts'
+import { store } from '../server/canvas/store.ts'
+import * as propagation from '../server/canvas/frames/propagation.ts'
 import { ComponentError, type InstanceChange } from '../shared/componentCommands.ts'
 import type { PartOverride } from '../shared/components.ts'
 import { renderedHtml } from './rendered.ts'

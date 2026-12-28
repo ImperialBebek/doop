@@ -1,16 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentTask } from '../shared/types.ts'
-import type { AgentTurnRequest } from '../server/agentModel.ts'
+import type { AgentTurnRequest } from '../server/models/agentModel.ts'
 
 const mocks = vi.hoisted(() => ({ pickModel: vi.fn() }))
 
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
-vi.mock('../server/agentModel.ts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../server/agentModel.ts')>()),
+vi.mock('../server/models/agentModel.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../server/models/agentModel.ts')>()),
   pickModel: mocks.pickModel,
 }))
 
-const actions = await import('../server/actions.ts')
+const actions = await import('../server/canvas/actions.ts')
 const { DEFAULT_ROLE_ID, roleName } = await import('../shared/agents.ts')
 
 const AGENT = roleName(DEFAULT_ROLE_ID)
@@ -93,7 +93,7 @@ describe('a run whose card is stopped', () => {
     )
     mocks.pickModel.mockResolvedValue({ provider: 'anthropic', label: 'Test', userId: 'ann', run })
 
-    const resident = await import('../server/resident.ts')
+    const resident = await import('../server/agents/resident.ts')
     resident.onFeedback(CANVAS)
     await running
     expect((await cardById('c1')).agentName).toBe(AGENT)
@@ -134,7 +134,7 @@ describe('a run whose card is stopped', () => {
       run: vi.fn(),
     })
 
-    const resident = await import('../server/resident.ts')
+    const resident = await import('../server/agents/resident.ts')
     resident.onFeedback(CANVAS)
     await running
     await actions.stopCard(CANVAS, 'c1', 'Bob')

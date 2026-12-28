@@ -3,8 +3,8 @@ import type { Actor } from '../shared/types.ts'
 
 /* An agent that has not been heard from for a while leaves the room, and what it was working on ends. */
 const reportError = vi.hoisted(() => vi.fn())
-vi.mock('../server/errorReports.ts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../server/errorReports.ts')>()),
+vi.mock('../server/ops/errorReports.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../server/ops/errorReports.ts')>()),
   reportError,
 }))
 vi.mock('../server/db/persist.ts', async () => {
@@ -15,11 +15,11 @@ vi.mock('../server/db/persist.ts', async () => {
   })
 })
 
-const actions = await import('../server/actions.ts')
+const actions = await import('../server/canvas/actions.ts')
 const { waitForWrites } = await import('../server/db/writes/lifecycle.ts')
 const { RowBatch } = await import('../server/db/writes/rowBatch.ts')
 const { agentTouch, expireAgentPresence } = await import('../server/realtime/presence.ts')
-const { store } = await import('../server/store.ts')
+const { store } = await import('../server/canvas/store.ts')
 
 const vega: Actor = { name: 'Vega', kind: 'agent', color: '#111111' }
 let canvasId: string

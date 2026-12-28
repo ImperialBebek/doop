@@ -8,7 +8,7 @@ import { ActorCommandStore } from './actorCommandStore.ts'
  * A canvas actor's SQLite as the stream commands read and write it (shared/streamCommands.ts):
  * the frame commands' store (actors/actorCommandStore.ts), whose `streams` rows keep each open
  * stream beside its frame, and the two passes of the write pipeline a stream's chunks and its
- * settling are prepared with, as the server runs them (server/actions.ts `streamHost`): a
+ * settling are prepared with, as the server runs them (server/canvas/actions.ts `streamHost`): a
  * chunk's uses expanded as it arrives, and the whole-document pass any write gets, finished
  * with what the canvas supplies. Synchronous; it opens no transaction, whoever runs the
  * command does.

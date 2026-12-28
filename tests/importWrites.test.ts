@@ -5,32 +5,32 @@ import type { Actor, ServerMessage } from '../shared/types'
    Frame rows are only counted, to show what an undone write never stored */
 const rows = vi.hoisted(() => ({ saved: [] as string[] }))
 /* access reads from the server's memory: there is no database here */
-vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
+vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts'))
 vi.mock('../server/db/persist.ts', async () =>
   (await import('./support/persistStandIn.ts')).persistStandIn({
     saveFrame: (frame) => void rows.saved.push(frame.html),
     saveFrameNow: async (frame) => void rows.saved.push(frame.html),
   }),
 )
-vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
+vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 /* no browser: a webpage capture is handed in */
 const captured = vi.hoisted(() => ({
   page: { title: 'Captured', width: 800, height: 600, html: '<html><body><p>captured</p></body></html>' },
 }))
-vi.mock('../server/importer.ts', async (original) => ({
-  ...(await original<typeof import('../server/importer.ts')>()),
+vi.mock('../server/imports/importer.ts', async (original) => ({
+  ...(await original<typeof import('../server/imports/importer.ts')>()),
   importPage: async () => captured.page,
 }))
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { store } = await import('../server/canvas/store.ts')
 const { isImportWriteFailure, landImportFrame, runCanvasWrite, runImportWrite } =
-  await import('../server/canvasWrites.ts')
-const { WorkBudgetError } = await import('../server/workBudget.ts')
-const { refundUnlessDone } = await import('../server/chargedWork.ts')
-const { createImportedWebpageFrame } = await import('../server/webpageImport.ts')
-const { openTransaction } = await import('../server/journal.ts')
+  await import('../server/canvas/canvasWrites.ts')
+const { WorkBudgetError } = await import('../server/canvas/workBudget.ts')
+const { refundUnlessDone } = await import('../server/workspaces/chargedWork.ts')
+const { createImportedWebpageFrame } = await import('../server/imports/webpageImport.ts')
+const { openTransaction } = await import('../server/db/writes/journal.ts')
 
-/* Imports and ingest write through the canvas write entry (server/canvasWrites.ts): inside a
+/* Imports and ingest write through the canvas write entry (server/canvas/canvasWrites.ts): inside a
    request or a tool call a refused write undoes everything that call wrote, and tells nobody;
    run in the background, each frame lands committed by itself. */
 

@@ -18,9 +18,9 @@ const frame = (html: string): Frame =>
 async function renderer(settings: Record<string, string>) {
   for (const [name, value] of Object.entries(settings)) stubEnv(name, value)
   vi.resetModules()
-  const { store } = await import('../server/store.ts')
+  const { store } = await import('../server/canvas/store.ts')
   store.init([{ id: 'quick-canvas', name: 'Quick', createdAt: 0, updatedAt: 0, frames: [] }])
-  return import('../server/screenshot.ts')
+  return import('../server/render/screenshot.ts')
 }
 
 const CLOUDFLARE = {

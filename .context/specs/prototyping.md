@@ -5,7 +5,7 @@ pressed, keyed, or after a delay), the player runs those interactions full scree
 wires them up visually. Code: `shared/prototype.ts` (model, parser, canonical writer, HTML
 scanner), `src/frame-runtime/proto.ts` (triggers inside the frame), `src/components/
 PrototypePlayer.tsx` (player), `src/components/InteractionsPanel.tsx`, `PrototypeOverlay.tsx` and `PrototypeAnchorPreview.tsx`
-(editor), `server/mcp.ts` (`get_prototype`, `set_prototype_start`).
+(editor), `server/agents/mcp.ts` (`get_prototype`, `set_prototype_start`).
 
 ## Data model
 
@@ -184,7 +184,7 @@ have room for Comment only in the strip; Prototype mode toggles from the Canvas 
 
 ## Agents
 
-`PROTOTYPES` in `server/guide.ts` documents the attributes, the overlay settings and
+`PROTOTYPES` in `server/agents/guide.ts` documents the attributes, the overlay settings and
 `swap-overlay`, and gives a dropdown recipe (the menu its own small frame, opened anchored below
 its trigger with close-outside on and no backdrop; its items swap, open or close overlays). It
 says plainly that menus, dropdowns and popovers are overlays, not in-frame scripts that show and
@@ -193,11 +193,11 @@ section and part of the resident agents' system prompt. `get_prototype` lists ea
 and every interaction (an overlay's non-default settings as `overlay`, in attribute form),
 flagging targets that are not on the canvas; `set_prototype_start` sets or
 clears a page's start and rejects unknown frames and frames on another page. Both are implemented
-once in `server/prototypeTools.ts` and exposed over MCP and to the resident agents, both of which
+once in `server/agents/prototypeTools.ts` and exposed over MCP and to the resident agents, both of which
 pass a null `frame_id` to clear (the resident still takes the empty string it used to).
 `tests/agentToolParity.test.ts` holds the resident tool set to the MCP server's: every MCP tool is
 a resident tool, an equivalent, covered by the run's context, or a listed gap, and a tool on both
-takes the same parameters, defined once (`server/agentToolShapes.ts`), unless the test lists why not.
+takes the same parameters, defined once (`server/agents/agentToolShapes.ts`), unless the test lists why not.
 
 ## Tests
 

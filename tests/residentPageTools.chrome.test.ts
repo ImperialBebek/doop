@@ -3,14 +3,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 /* Page and frame writes persist and broadcast like any canvas change; these
    tests only care about the canvas the tools leave behind, so both are stubbed. */
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
-vi.mock('../server/screenshot.ts', async (importOriginal) =>
+vi.mock('../server/render/screenshot.ts', async (importOriginal) =>
   (await import('./measureGate.ts')).gatedScreenshot(await importOriginal()),
 )
 
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
-const { deliveredWork, execTool, newRunState } = await import('../server/resident.ts')
-const { findBrowserPath } = await import('../server/screenshot.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { store } = await import('../server/canvas/store.ts')
+const { deliveredWork, execTool, newRunState } = await import('../server/agents/resident.ts')
+const { findBrowserPath } = await import('../server/render/screenshot.ts')
 const { holdNextMeasure } = await import('./measureGate.ts')
 const { canvasPages, framePageId, MAX_CANVAS_NAME } = await import('../shared/pages.ts')
 const { DEFAULT_ROLE_ID, roleName } = await import('../shared/agents.ts')

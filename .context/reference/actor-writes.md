@@ -31,7 +31,7 @@ page: [INDEX.md](INDEX.md).
 ## The server's side
 
 - For an actor canvas (`isActorCanvas`), `runCanvasWrite` sends commands to its actor once the canvas is seeded
-  (`server/actorHost.ts`, `server/actorWriters.ts`). `runOnActor` assigns ids and a seed, resolves `needs` and resends
+  (`server/canvas/actor/actorHost.ts`, `server/canvas/actor/actorWriters.ts`). `runOnActor` assigns ids and a seed, resolves `needs` and resends
   under the same request id. `run` and `renderedFrames` time out after 30 s. The server retries transient failures,
   including the runtime's `outcome_unknown` for a lost response body, under the same id. An actor refusal ends the request
   without a local write. Once the feeder applies the commit, the server reads the answer from memory as the local
@@ -73,7 +73,7 @@ page: [INDEX.md](INDEX.md).
   frames using them are rendered again, memory only (`rerenderFromActor`).
   The feeder prepares batches of at least 32,768 UTF-16 code units across the affected frames, or with a
   changed template that large, before entering its transaction. One reusable worker for actor canvases
-  (`server/actorRenderWorker.ts`) renders one frame at a time against the definitions the commit will install.
+  (`server/canvas/actor/actorRenderWorker.ts`) renders one frame at a time against the definitions the commit will install.
   The feeder checks the live definitions and each frame's identity, HTML and stream state before publishing
   the revision together. It renders newly loaded or changed frames from live state. Large actor propagation
   turns use this same worker. Reads on open and page load share two page workers with local canvases,
@@ -81,7 +81,7 @@ page: [INDEX.md](INDEX.md).
   has a separate worker. Workers exit after a minute idle.
   An actor canvas's follower takes nothing in. The store refuses any other write of an actor canvas's frames, components or tokens
   (`requireFeeder`, `ActorCacheWriteError`), and persistence keeps only its rows (nothing is saved to the actor). Every command of the entry runs on an actor canvas
-  (`server/actorHostCommands.ts`: each command as `run` takes it, how it is filed, the local host's answer read from
+  (`server/canvas/actor/actorHostCommands.ts`: each command as `run` takes it, how it is filed, the local host's answer read from
   memory after, a refusal answered or thrown as locally: `ComponentError`, `TokenThemesError`, the inline-data
   wording). Tokens: the answer's tokens and themes are taken whole (`store.adoptTokens`), a rename's rewritten frames
   filed as annotations (`adoptAnnotation`), and the room and feed told as `announceTokens` tells them. Components and
@@ -119,7 +119,7 @@ page: [INDEX.md](INDEX.md).
   changed link as its override and the shared template is untouched, which is the form the local host's copy has
   once its row is read. That round runs on the command's parse budget, so a page whose linked instances need more
   than one command may parse is refused whole. The plan is kept by its page (`plannedCopies` in
-  `server/actorHostCommands.ts`) and the feeder adds a planned page as the copy it is (`actions.adoptCopiedPage`:
+  `server/canvas/actor/actorHostCommands.ts`) and the feeder adds a planned page as the copy it is (`actions.adoptCopiedPage`:
   after its source, named against the list as it then is, its guides within the limit, one "duplicated page" line and
   no "created frame" lines), whichever way the commit arrives: the reply, its event, or a re-read after a lost reply
   (the plan is kept ten minutes for that). A page with no frames is the server's alone and is not sent. The page list
@@ -153,23 +153,23 @@ page: [INDEX.md](INDEX.md).
   last, kept with the commit and its event in `browser_edits` (apart from `write_requests`; 500, a day): an edit
   whose answer was lost (a timeout, a closed socket) is sent again under it on a fresh socket, then through the app
   API with `requestId`, which on an actor canvas hands it to the actor (`CanvasActor.browserEdit`,
-  `server/actorBrowserEdits.ts` `editThroughActor`, before the route's own version check; 10 s in all with one
+  `server/canvas/actor/actorBrowserEdits.ts` `editThroughActor`, before the route's own version check; 10 s in all with one
   retry, else a 503 with `Retry-After`, which the browser sends again after that wait under the same id, three
   tries in all, `sendUnderRequestId` in `src/lib/api.ts`; a 409 carries the frame only whole). A repeat under a kept id is answered `repeated`, so it is never written twice. The `committed-write` of a browser's edit carries
   each frame's fields (`after`), never a document; the follower hands it to `deliverBrowserCommit`, which makes it a
-  `Commit` through `browserCommit` (the one builder, `server/actorHost.ts`) and `deliver`s it at once: the feeder
+  `Commit` through `browserCommit` (the one builder, `server/canvas/actor/actorHost.ts`) and `deliver`s it at once: the feeder
   reads a document only where the HTML changed and the frame is in memory, and no content (`Commit.browser`: a browser's edit changes no definitions or tokens) (the through path passes the actor's
   answer and reads none; a repeat already applied reads nothing). A frame whose HTML is not in memory has its
   version filed with the edit: what the edit replaced (`replacedHtml(revision, ids)`, the actor's `replaced_html`
   with the fields a version records, 200 entries or 8M characters) is read in the lane before the commit is
-  applied (`replacedOf` in `server/actorHost.ts`, bounded by `feederLimits.replacedMs`, 5 s) and passed to
+  applied (`replacedOf` in `server/canvas/actor/actorHost.ts`, bounded by `feederLimits.replacedMs`, 5 s) and passed to
   `adoptUnloadedFrame` as what it replaced, or filed as it would have been when the frame's page was read in
   meanwhile (`fileReplacedVersion`); one not read in time or no longer kept files no version, said in one line.
   `destroy` empties `browser_edits` and `replaced_html` with the rest. What `run` takes
   with each command the actor takes from `configure(settings, { version })` (`HeldEditSettings`,
   persisted): this server's storage switches, parse budget, the canvas's fonts and pages
-  (`browserEditSettingsFor`, `server/actorDryRun.ts`; no streams, which are the actor's own), the higher version
-  winning (`kept`). `server/actorEditSettings.ts` sends them when an actor canvas opens (`noteActorCanvasOpened`: a
+  (`browserEditSettingsFor`, `server/canvas/actor/actorDryRun.ts`; no streams, which are the actor's own), the higher version
+  winning (`kept`). `server/canvas/actor/actorEditSettings.ts` sends them when an actor canvas opens (`noteActorCanvasOpened`: a
   font uploaded while it was out of memory was not sent), when a new canvas's seed is in, when a copy is made, when a saved canvas row moved its pages or workspace (`noteCanvasSaved`, a key
   compare) and when the font library an actor canvas designs with changes (`noteFontLibraryChanged`), only when
   they differ from what was last confirmed, each one above the version the actor holds, and a send that fails is
@@ -186,14 +186,14 @@ page: [INDEX.md](INDEX.md).
 
 - Every canvas with `frame_store = 'actor'` is written by its actor from its birth; nothing switches a canvas. A
   new canvas (`store.createCanvas`) is opened from the start (it has nothing to read), and once its row is committed
-  its actor is seeded with nothing in the background (`seedNewActorCanvas` in `server/actorCanvases.ts`, wired as
-  `onActorMade`, `server/actorLoad.ts`), its baseline the seed's revision (`noteAppliedBaseline`) and its browser-edit settings sent
+  its actor is seeded with nothing in the background (`seedNewActorCanvas` in `server/canvas/actor/actorCanvases.ts`, wired as
+  `onActorMade`, `server/canvas/actor/actorLoad.ts`), its baseline the seed's revision (`noteAppliedBaseline`) and its browser-edit settings sent
   once the seed is in. While the seed is on its way (`pendingSeed`) the canvas's writes wait for it
   (`runCanvasWrite`, before it sends a command), as do a ticket to its actor and its open (both through
   `actorCanvasReady`, which runs `onActorOpened`'s hooks; `store.loadPages` → `openActor` before
   the frames are read), and a room join reads frames' HTML from the room. A seed that fails is not tried again: the
   canvas is written all the same, and an actor never seeded runs commands on an empty canvas.
-- A copied canvas (`store.duplicateCanvas` → `persist.saveCanvasCopy` → `saveCopy` in `server/actorBackend.ts` →
+- A copied canvas (`store.duplicateCanvas` → `persist.saveCanvasCopy` → `saveCopy` in `server/canvas/actor/actorBackend.ts` →
   `seedActorCanvas`) has its fresh actor filled with the copy's frames, components with their revisions, tokens and themes
   (`CanvasActor.seed`) before the copy is answered, in parts of at most 4M characters under one seed id, each part
   one transaction, a large copy's from the text it is stored as ([frame-storage.md](frame-storage.md), Copied frames);
@@ -205,7 +205,7 @@ page: [INDEX.md](INDEX.md).
 - Once an actor canvas is open, the revision memory holds is noted (`noteAppliedBaseline`). An actor canvas's
   follower whose index is ahead of memory on a reconnect (`whenBehind`) gives a reply on its way the feeder's grace
   (`catchUpTo`, `gapMs`) before reading memory again. A frame filed while its HTML was out of memory has its
-  `asset_refs` and `component_refs` worked out from its HTML read back, or when its page is next read (`server/actorRefs.ts`); an
+  `asset_refs` and `component_refs` worked out from its HTML read back, or when its page is next read (`server/canvas/actor/actorRefs.ts`); an
   upgrade made reading an actor canvas's frame is memory's alone. Tests: `tests/actorCanvases.fast.test.ts`,
   `tests/actorRefs.test.ts`, `tests/canvasWrites.test.ts`, `tests/actorHostFeeder.test.ts`, and
   `tests/actorNewCanvas.server.test.ts` (end to end).
@@ -213,7 +213,7 @@ page: [INDEX.md](INDEX.md).
 ## Browsers read frames from the actor
 
 - Browsers read frames from the actor (
-  `src/lib/actorReads.ts`, `server/roomFrames.ts`): a browser's `join` says `actorReads`, and on a canvas
+  `src/lib/actorReads.ts`, `server/canvas/frames/roomFrames.ts`): a browser's `join` says `actorReads`, and on a canvas
   kept in an actor (`isActorCanvas` at the join; a canvas whose seed is still on its way, `pendingSeed`, keeps the
   room's HTML for that visit) a signed-in join that also composes and reads pages on demand is taken: `init`
   says `actorReads` and carries every frame's metadata, no HTML (`loadedPageIds: []`), and the room sends

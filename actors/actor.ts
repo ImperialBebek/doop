@@ -53,7 +53,7 @@ import { slimRun, withRunEffects, type Versioning } from './actorRuns.ts'
 
 /**
  * The frames of one canvas whose owner has the canvas-actors feature flag
- * (server/actorFrames.ts), and their only writer: every write of the canvas's frames,
+ * (server/canvas/actor/actorFrames.ts), and their only writer: every write of the canvas's frames,
  * components and tokens is a command the actor runs and commits here (`run`; a browser's
  * edit, `editAsCommand`). The Doop server stays the hub: it keeps the canvas in memory as
  * the actor commits it, and owns pages, history and activity. Browsers on the canvas send
@@ -266,7 +266,7 @@ export class CanvasActor extends Actor<
   }
 
   /**
-   * A dry run of one of the canvas write entry's commands (server/canvasWrites.ts): what it
+   * A dry run of one of the canvas write entry's commands (server/canvas/canvasWrites.ts): what it
    * would commit here, worked out over this actor's own SQLite and then undone. The command
    * runs in a transaction that is rolled back, so nothing is written, and the definitions
    * held here are as they were (the write replaced them in a list of its own). No part of the
@@ -295,7 +295,7 @@ export class CanvasActor extends Actor<
    * holds it (`stream`), which is kept in place of the row first (`DryRunStreamAnswer`).
    * The library commands (`DryRunLibraryCommand`) run as shared/libraryCommands.ts runs
    * them, over actors/actorComponentStore.ts, with what they read of other canvases attached by
-   * the server (server/libraryAttachment.ts).
+   * the server (server/canvas/components/libraryAttachment.ts).
    *
    * A command whose writes name a component the canvas does not have is refused (`needs`),
    * unless it says its sender resolved what the workspace libraries publish (`libraryChecked`:
@@ -552,7 +552,7 @@ export class CanvasActor extends Actor<
   }
 
   /**
-   * Fill an empty actor (a new canvas, with nothing; a copied canvas, server/actorFrames.ts
+   * Fill an empty actor (a new canvas, with nothing; a copied canvas, server/canvas/actor/actorFrames.ts
    * `seedActorCanvas`): frames as stored, components with their earlier revisions, tokens and
    * canvas settings. A copy larger than one request comes in parts under one `seedId`, each part
    * one transaction; the last (`done`) commits the seed as revision 1. Until then the actor has
@@ -605,7 +605,7 @@ export class CanvasActor extends Actor<
    * The settings a browser's edit is run with (.context/plans/actor-owns-writes.md, step 5b):
    * what `run` takes from the server with each command, which a browser's socket message cannot
    * carry. The server sends them when it opens the canvas and whenever they change (the font
-   * library, the page list, a move to another workspace; server/actorEditSettings.ts). Until
+   * library, the page list, a move to another workspace; server/canvas/actor/actorEditSettings.ts). Until
    * they come a browser's edit is answered `unconfigured` and saved through the app API. The
    * higher `version` wins, so settings arriving out of order never replace newer ones; the
    * server derives its next version from the one held (`kept`, `editSettingsHeld`). `streams`
@@ -1250,7 +1250,7 @@ export type DryRunSnapshotKey = { canvasId: string; id: string }
  * holds them as): the published snapshots, which never change, what each name the command needs
  * resolves to (or the issue it is), the publication each linked definition follows, which
  * snapshots their library has deleted since, the library tokens they name, and the definitions
- * of a canvas a copy comes from. Built by server/libraryAttachment.ts.
+ * of a canvas a copy comes from. Built by server/canvas/components/libraryAttachment.ts.
  */
 export type DryRunLibrary = {
   snapshots?: Json[]
@@ -1383,7 +1383,7 @@ export type ActorFont = {
 /** What a dry run needs that the actor does not keep: how the canvas stores its frames (the
  *  server's switches, actors/actorWriteStore.ts `WriteSettings`), the parse budget in place of
  *  the defaults (as `RenderOptions`), the fonts of the library the canvas designs with
- *  (server/fonts.ts `fontsForCanvas`) and its pages. server/actorDryRun.ts builds them. */
+ *  (server/assets/fonts.ts `fontsForCanvas`) and its pages. server/canvas/actor/actorDryRun.ts builds them. */
 export type DryRunSettings = {
   leanFrames: boolean
   compactFrames: boolean
@@ -1396,7 +1396,7 @@ export type DryRunSettings = {
   /** the canvas's Components page (one of `pages`), where a new main goes, when it has one;
    *  a component command that needs one without it adds one (`DryRunComponentsAnswer.pages`) */
   componentsPage?: string
-  /** the streams open into the canvas's frames as the server holds them (server/actions.ts
+  /** the streams open into the canvas's frames as the server holds them (server/canvas/actions.ts
    *  `openStreams`, without their bases): kept in place of this actor's before the command
    *  runs, every other one dropped, so a command whose outcome depends on them (a token
    *  restyle defers a frame being streamed into; an HTML write closes its stream) runs from
@@ -1411,10 +1411,10 @@ export type DryRunSettings = {
 /** Why a command would write nothing: no such frame or page (`missing`), a create of an id
  *  already held (`exists`), the frame moved past `ifUpdatedAt`
  *  (with the version it is at), the HTML adds inline data (what, for the server to word for
- *  the surface: server/inlineData.ts `describeInlineData`), or the edit's text is not there,
+ *  the surface: server/canvas/frames/inlineData.ts `describeInlineData`), or the edit's text is not there,
  *  is there more than once, or is only in what the canvas supplies. A metadata patch that
  *  changes nothing, names a page not in `DryRunSettings.pages` or turns by no finite angle
- *  (for the server to word with its page names: server/pageTools.ts `frameMetaError`); an
+ *  (for the server to word with its page names: server/canvas/pageTools.ts `frameMetaError`); an
  *  agent streaming into the frame; a selector that names no element there. */
 export type DryRunRefusal =
   | { kind: 'missing' }
@@ -1438,7 +1438,7 @@ export type DryRunRefusal =
   /** an agent's write refused for what it would leave behind (shared/writeRefusal.ts) */
   | { kind: 'refused'; message: string }
   /** names the canvas does not have that a workspace library may publish: the server resolves
-   *  them (server/libraryAttachment.ts) and sends the command again with what they resolve to
+   *  them (server/canvas/components/libraryAttachment.ts) and sends the command again with what they resolve to
    *  attached (`library`), or with `libraryChecked` */
   | { kind: 'needs'; names: string[] }
 

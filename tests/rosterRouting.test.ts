@@ -9,9 +9,11 @@ import { afterEach, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({ account: vi.fn() }))
 /* no default marked: the fallback order decides */
 vi.mock('../server/db/index.ts', () => ({ db: { select: () => ({ from: () => ({ where: async () => [] }) }) } }))
-vi.mock('../server/localAgentPreferences.ts', () => ({ getLocalAgentPreference: async () => ({ enabled: false }) }))
-vi.mock('../server/modelAccounts.ts', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../server/modelAccounts.ts')>()
+vi.mock('../server/models/localAgentPreferences.ts', () => ({
+  getLocalAgentPreference: async () => ({ enabled: false }),
+}))
+vi.mock('../server/models/modelAccounts.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../server/models/modelAccounts.ts')>()
   return {
     ...original,
     getAccount: mocks.account,
@@ -23,7 +25,7 @@ vi.mock('../server/modelAccounts.ts', async (importOriginal) => {
   }
 })
 
-import { pickModel } from '../server/agentModel'
+import { pickModel } from '../server/models/agentModel'
 
 const request = { system: [{ text: 'Design', cache: true }], tools: [], messages: [], maxTokens: 2048 }
 afterEach(() => {

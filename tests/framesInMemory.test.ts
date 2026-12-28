@@ -7,7 +7,7 @@ import { unpackMap } from '../shared/frameMap.ts'
 import { blankComponent } from '../shared/framePipeline.ts'
 import { wakingHtml } from '../shared/frameWake.ts'
 import type { Frame } from '../shared/types.ts'
-import { frameSnapshots } from '../server/frameSnapshot.ts'
+import { frameSnapshots } from '../server/canvas/frames/frameSnapshot.ts'
 import {
   carriesHtml,
   htmlKey,
@@ -17,15 +17,15 @@ import {
   loadedHtmlLength,
   residentOverview,
   unloadHtml,
-} from '../server/frameHtml.ts'
-import { mappedBrowserSource } from '../server/browserSource.ts'
-import { sentWhole } from '../server/frameViews.ts'
-import prepare from '../server/pageFrameWorker.ts'
-import { packWithDigest, viewDigest } from '../server/viewDigest.ts'
-import { currentFrameMap, frameMapOf, keepFrameMap, standingMap } from '../server/frameMaps.ts'
-import { onOperation } from '../server/workBudget.ts'
+} from '../server/canvas/frames/frameHtml.ts'
+import { mappedBrowserSource } from '../server/canvas/frames/browserSource.ts'
+import { sentWhole } from '../server/canvas/frames/frameViews.ts'
+import prepare from '../server/canvas/frames/pageFrameWorker.ts'
+import { packWithDigest, viewDigest } from '../server/canvas/frames/viewDigest.ts'
+import { currentFrameMap, frameMapOf, keepFrameMap, standingMap } from '../server/canvas/frames/frameMaps.ts'
+import { onOperation } from '../server/canvas/workBudget.ts'
 
-/* A large frame of components is held as its references (server/frameMaps.ts): its HTML is
+/* A large frame of components is held as its references (server/canvas/frames/frameMaps.ts): its HTML is
    written out when it is read, and what is asked of every frame needs no reading. */
 
 const def: ComponentDef = {
@@ -98,7 +98,7 @@ describe('a large frame in memory', () => {
     expect(carriesHtml(frame)).toBe(true)
     const document = frameSnapshots()(frame)
     expect(written).toEqual([])
-    /* as server/workerDocument.ts writes it out */
+    /* as server/canvas/frames/workerDocument.ts writes it out */
     if ('html' in document) throw new Error('sent with its HTML')
     expect(wakingHtml(document.source, document.defs, document.id)).toBe(html)
   })

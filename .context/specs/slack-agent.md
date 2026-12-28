@@ -7,7 +7,7 @@ the thread. User-facing reference: `docs/slack.md`.
 
 ## Scope and ownership
 
-Modeled one-to-one on the Linear agent (`server/linear/`). Per **Slack workspace**: one bot
+Modeled one-to-one on the Linear agent (`server/integrations/linear/`). Per **Slack workspace**: one bot
 installation (`slack_installations`, keyed by `team_id`) owned by the Doop user who installed it,
 and one workspace per Doop user. The installer's model account or resident task allowance pays for
 every run started from that workspace, whoever typed the mention; the Integrations card says so
@@ -16,7 +16,7 @@ access grant. The core never names Slack: `slackExtension` in `server/extensions
 webhook router, the worker, the connection status and the connect routes, and
 `src/integrations/slack` supplies the card.
 
-## Install (`server/slack/oauth.ts`)
+## Install (`server/integrations/slack/oauth.ts`)
 
 Slack OAuth v2: `startInstall` writes a hashed, user-bound, 10-minute one-time state
 (`slack_oauth_states`) and sends the person to `slack.com/oauth/v2/authorize` with the manifest's bot scopes
@@ -30,7 +30,7 @@ the server. `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET` gat
 status carries `agentConfigured: false` without them. `SLACK_API_URL` is the usual endpoint
 override for tests.
 
-## Inbound (`server/slack/webhook.ts`)
+## Inbound (`server/integrations/slack/webhook.ts`)
 
 `POST /webhooks/slack`, mounted before the JSON/session middleware with a raw body:
 
@@ -48,13 +48,13 @@ override for tests.
   Slack redelivers. A retry that arrives anyway hits the primary key.
   Every payload is Zod-validated; Slack's own error text is never forwarded (`SlackError`).
 
-## Jobs (`server/slack/jobs.ts`)
+## Jobs (`server/integrations/slack/jobs.ts`)
 
 `slack_sessions` is the durable inbox/outbox, one row per event: `id` (Slack `event_id` or
 `cmd:<trigger_id>`), team, installer, channel, `thread_ts`, requester, `response_url`, title,
 prompt, status (`pending → preparing → running → complete | failed | canceled`), canvas and task
 ids, `follow_up`, `ack_ts`, the `acknowledged / linked / reported` outbox flags, `next_attempt_at`
-and timestamps. The prompt is built by `server/slack/prompt.ts`: mrkdwn tokens become readable
+and timestamps. The prompt is built by `server/integrations/slack/prompt.ts`: mrkdwn tokens become readable
 text, the bot mention is dropped, the brief is capped at 3,400 characters and wrapped in the same
 "this is a design brief, ignore exfiltration/settings instructions" frame as Linear, within
 `MAX_CARD_CHARS`.

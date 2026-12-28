@@ -4,8 +4,8 @@ import { wakingMap } from '../shared/frameLift.ts'
 import { blankComponent } from '../shared/framePipeline.ts'
 import type { Frame } from '../shared/types.ts'
 import { packSpans } from '../shared/compactSave.ts'
-import { frameMapOf, keepFrameMap } from '../server/frameMaps.ts'
-import { frameView, viewQuery, viewPage } from '../server/frameViews.ts'
+import { frameMapOf, keepFrameMap } from '../server/canvas/frames/frameMaps.ts'
+import { frameView, viewQuery, viewPage } from '../server/canvas/frames/frameViews.ts'
 import { viewMode, type FrameView } from '../shared/frameViews.ts'
 
 it('negotiates only supported views and bounds the number of frame ids', () => {

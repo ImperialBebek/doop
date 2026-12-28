@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findBrowserPath } from '../server/screenshot'
+import { findBrowserPath } from '../server/render/screenshot'
 import type { Frame } from '../shared/types'
 import { frameBarrier } from './browser'
 import { drawingPage, holdReplies, holdSaves, layerFrame, page, saved, seedFrames, visibleDrawing } from './drawingPage'

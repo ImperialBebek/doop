@@ -20,7 +20,7 @@ function leaveDeletedAccount() {
 
 /** The last card of Settings → Your account: deleting the account through
  *  better-auth's `POST /api/auth/delete-user`, the same call the iOS app
- *  makes. The server's `beforeDelete` hook (`server/accountDeletion.ts`)
+ *  makes. The server's `beforeDelete` hook (`server/accounts/accountDeletion.ts`)
  *  removes canvases only this person could reach first. */
 export function DeleteAccountCard() {
   const t = useT()

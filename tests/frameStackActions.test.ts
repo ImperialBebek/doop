@@ -4,8 +4,8 @@ import type { Actor } from '../shared/types'
 /* persistence is not under test: the batch's all-or-nothing is */
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { store } = await import('../server/canvas/store.ts')
 
 const user: Actor = { name: 'kevin', kind: 'user', color: '#000' }
 let canvasId: string

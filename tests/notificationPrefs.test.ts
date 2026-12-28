@@ -7,12 +7,12 @@ const mocks = vi.hoisted(() => ({
   get: vi.fn(async (_id: string) => ({ commentEmails: true })),
   save: vi.fn(async (_id: string, _prefs: { commentEmails: boolean }) => {}),
 }))
-vi.mock('../server/mailer.ts', () => ({ mailerConfigured: true, sendMail: async () => {} }))
-vi.mock('../server/notificationPrefs.ts', () => ({
+vi.mock('../server/ops/mailer.ts', () => ({ mailerConfigured: true, sendMail: async () => {} }))
+vi.mock('../server/accounts/notificationPrefs.ts', () => ({
   getNotificationPrefs: mocks.get,
   saveNotificationPrefs: mocks.save,
 }))
-import { notificationsRouter } from '../server/notifications.ts'
+import { notificationsRouter } from '../server/accounts/routes/notifications.ts'
 
 let server: Server
 let origin: string

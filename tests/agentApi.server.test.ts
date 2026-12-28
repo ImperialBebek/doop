@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { withDefaultHeaders } from '../server/defaultHeaders.ts'
+import { withDefaultHeaders } from '../server/lib/defaultHeaders.ts'
 import { Client, sharedServer, type Server } from './harness.ts'
 
 /*
- * The agent API (/api/v1, server/agentApi.ts) against the real server: frames as raw HTML
+ * The agent API (/api/v1, server/agents/routes/agentApi.ts) against the real server: frames as raw HTML
  * bodies, behind an agent key, with the frame's version as the ETag a write is held against.
  */
 

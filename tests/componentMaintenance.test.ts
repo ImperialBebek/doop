@@ -1,7 +1,7 @@
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/pglite'
 import { expect, it } from 'vitest'
-import { actors } from '../server/actorClient.ts'
+import { actors } from '../server/canvas/actor/actorClient.ts'
 import { componentRow } from '../server/db/contentRows.ts'
 import type { Db } from '../server/db/index.ts'
 import * as schema from '../server/db/schema.ts'

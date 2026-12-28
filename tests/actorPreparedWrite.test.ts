@@ -1,20 +1,20 @@
 import { randomUUID } from 'node:crypto'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { actors } from '../server/actorClient.ts'
+import { actors } from '../server/canvas/actor/actorClient.ts'
 import type { ComponentDef } from '../shared/components.ts'
 import type { Actor } from '../shared/types.ts'
 import type { ActorFrame, ActorSeed, DryRunLibrary, DryRunLibraryFields, RenderOptions } from '../actors/actor'
 
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
-vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
+vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
-const propagation = await import('../server/propagation.ts')
-const { createComponentFromHtml } = await import('../server/componentActions.ts')
-const { prepareFrameHtml } = await import('../server/components.ts')
-const { storedHtml } = await import('../server/frameCompose.ts')
-const { restingHtml } = await import('../server/frameRest.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { store } = await import('../server/canvas/store.ts')
+const propagation = await import('../server/canvas/frames/propagation.ts')
+const { createComponentFromHtml } = await import('../server/canvas/components/componentActions.ts')
+const { prepareFrameHtml } = await import('../server/canvas/components/components.ts')
+const { storedHtml } = await import('../server/canvas/frames/frameCompose.ts')
+const { restingHtml } = await import('../server/canvas/frames/frameRest.ts')
 const { canvasPages } = await import('../shared/pages.ts')
 const { baseDigest } = await import('../shared/streamCommands.ts')
 
@@ -686,7 +686,7 @@ describe.skipIf(!ACTORS)('a frame write prepared inside the canvas actor', { tim
       pages: pages.map((page) => page.id),
       componentsPage: pages.find((page) => page.name === 'Components')!.id,
     }
-    /* what server/libraryAttachment.ts would attach: a published Chip, naming the library's --tint */
+    /* what server/canvas/components/libraryAttachment.ts would attach: a published Chip, naming the library's --tint */
     const chip = {
       canvasId: 'library-canvas',
       id: 'clibchip01',

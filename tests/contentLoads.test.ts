@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import type { LoadedContent } from '../server/canvasContent.ts'
+import type { LoadedContent } from '../server/canvas/canvasContent.ts'
 import type { ComponentDef } from '../shared/components.ts'
 import type { Canvas } from '../shared/types.ts'
 
@@ -13,7 +13,7 @@ const reads: string[] = []
 
 /* a canvas not in memory has no row here */
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
-vi.mock('../server/actorContent.ts', () => ({
+vi.mock('../server/canvas/actor/actorContent.ts', () => ({
   loadActorContent: (canvasId: string) => {
     reads.push(canvasId)
     const held = actorsHold.get(canvasId)
@@ -21,12 +21,12 @@ vi.mock('../server/actorContent.ts', () => ({
   },
 }))
 
-vi.mock('../server/auth.ts', () => ({}))
-vi.mock('../server/workspaces.ts', () => ({ linkSharingAllowed: () => true }))
-vi.mock('../server/componentThumbnails.ts', () => ({}))
-const { publishedCanvas } = await import('../server/community.ts')
-const { store } = await import('../server/store.ts')
-const { CanvasContentNotLoadedError } = await import('../server/canvasContent.ts')
+vi.mock('../server/accounts/auth.ts', () => ({}))
+vi.mock('../server/workspaces/workspaces.ts', () => ({ linkSharingAllowed: () => true }))
+vi.mock('../server/render/componentThumbnails.ts', () => ({}))
+const { publishedCanvas } = await import('../server/canvas/routes/community.ts')
+const { store } = await import('../server/canvas/store.ts')
+const { CanvasContentNotLoadedError } = await import('../server/canvas/canvasContent.ts')
 
 const def = (id: string) => ({ id, name: id, rev: 1, history: [] }) as unknown as ComponentDef
 const holds = (...ids: string[]): LoadedContent => ({ components: ids.map(def), tokens: [], themes: undefined })

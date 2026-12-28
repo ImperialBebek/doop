@@ -7,7 +7,7 @@ local to one client and deliberately never reverts another actor's work, so ther
 back from a redesign nobody asked for. This spec adds a server-side history per frame, with
 restore from the browser and from MCP.
 
-## What a version is (`server/actions.ts`)
+## What a version is (`server/canvas/actions.ts`)
 
 History is kept per **burst** of edits, not per write: a stream's chunks, an agent's tweak right
 after its redesign, a human typing in the Inspector (autosaved every 700 ms) are each one burst.

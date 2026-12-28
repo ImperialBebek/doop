@@ -4,16 +4,16 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 /* access reads from the server's memory: there is no database here */
-vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
+vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts'))
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
-import { buildMcpServer } from '../server/mcp.ts'
-import { execTool, newRunState, RESIDENT_TOOL_NAMES } from '../server/resident.ts'
-import { store } from '../server/store.ts'
-import * as actions from '../server/actions.ts'
-import { settleIdleStreams } from '../server/canvasWrites.ts'
-import * as propagation from '../server/propagation.ts'
-import { blankComponent } from '../server/components.ts'
+import { buildMcpServer } from '../server/agents/mcp.ts'
+import { execTool, newRunState, RESIDENT_TOOL_NAMES } from '../server/agents/resident.ts'
+import { store } from '../server/canvas/store.ts'
+import * as actions from '../server/canvas/actions.ts'
+import { settleIdleStreams } from '../server/canvas/canvasWrites.ts'
+import * as propagation from '../server/canvas/frames/propagation.ts'
+import { blankComponent } from '../server/canvas/components/components.ts'
 import {
   catalog,
   changeInstances,
@@ -27,7 +27,7 @@ import {
   restoreComponent,
   syncComponent,
   updateComponent,
-} from '../server/componentActions.ts'
+} from '../server/canvas/components/componentActions.ts'
 import { DEFAULT_ROLE_ID, roleName } from '../shared/agents.ts'
 import { renderedHtml } from './rendered.ts'
 import type { Actor } from '../shared/types.ts'

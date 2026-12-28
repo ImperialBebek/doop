@@ -1,19 +1,19 @@
 import { randomUUID } from 'node:crypto'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { actors } from '../server/actorClient.ts'
+import { actors } from '../server/canvas/actor/actorClient.ts'
 import type { ComponentDef } from '../shared/components.ts'
 import { RENDERED_ANSWER_CHARS, type WakeReport } from '../shared/frameWake.ts'
 import type { Actor } from '../shared/types.ts'
 import type { ActorComponent, ActorFrame, ActorRevision, ActorSeed } from '../actors/actor'
 
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
-vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
+vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
-const propagation = await import('../server/propagation.ts')
-const { createComponentFromHtml, updateComponent } = await import('../server/componentActions.ts')
-const { placeheldHtml, restingHtml, wakingHtml } = await import('../server/frameRest.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { store } = await import('../server/canvas/store.ts')
+const propagation = await import('../server/canvas/frames/propagation.ts')
+const { createComponentFromHtml, updateComponent } = await import('../server/canvas/components/componentActions.ts')
+const { placeheldHtml, restingHtml, wakingHtml } = await import('../server/canvas/frames/frameRest.ts')
 const { canvasPages } = await import('../shared/pages.ts')
 
 /* A canvas actor renders the frames it holds (`CanvasActor.renderedFrames`) with the engine

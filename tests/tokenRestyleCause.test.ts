@@ -4,7 +4,7 @@ import type { CustomFont } from '../shared/fonts.ts'
 import { restylesNoFrame, type RestyleCause } from '../shared/tokenCommands.ts'
 
 /* A token write that renames nothing changes a lean frame only through a font it names: the
-   restyle then reads no frame at all (server/actions.ts `restyleTokenFrames`). */
+   restyle then reads no frame at all (server/canvas/actions.ts `restyleTokenFrames`). */
 
 const token = (name: string, value: string, themes?: Record<string, string>): DesignToken =>
   ({ name, type: 'fontFamily', value, themes, order: 0, updatedAt: 0, updatedBy: 'test' }) as DesignToken

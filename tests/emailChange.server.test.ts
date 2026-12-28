@@ -2,7 +2,7 @@ import { SignJWT } from 'jose'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Client, mailTo, newestMail, startServer, type Server } from './harness.ts'
 
-/* Changing the sign-in email (server/emailChange.ts) against better-auth's
+/* Changing the sign-in email (server/accounts/emailChange.ts) against better-auth's
    real endpoints. No SMTP, so every mail is read back from the test outbox
    (GET /test/mail) and its link opened the way a mail client would. */
 

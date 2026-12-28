@@ -5,12 +5,12 @@ import type { AgentTask, Frame } from '../shared/types.ts'
    that every mutation that should be an event is one, after the room has
    been told, and that one bad listener never reaches the mutation. */
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
-vi.mock('../server/resident.ts', () => ({ onFeedback: () => {} }))
-vi.mock('../server/distill.ts', () => ({ onDecision: () => {} }))
+vi.mock('../server/agents/resident.ts', () => ({ onFeedback: () => {} }))
+vi.mock('../server/canvas/distill.ts', () => ({ onDecision: () => {} }))
 
-const actions = await import('../server/actions.ts')
-const events = await import('../server/events.ts')
-const { store } = await import('../server/store.ts')
+const actions = await import('../server/canvas/actions.ts')
+const events = await import('../server/canvas/events.ts')
+const { store } = await import('../server/canvas/store.ts')
 
 const CANVAS = 'c1'
 const FRAME: Frame = {
@@ -35,7 +35,7 @@ const card = (): AgentTask => ({
   queuedBy: 'alice',
 })
 
-let seen: { canvasId: string; event: import('../server/events.ts').CanvasEvent }[]
+let seen: { canvasId: string; event: import('../server/canvas/events.ts').CanvasEvent }[]
 let broadcasts: string[]
 
 beforeEach(async () => {

@@ -399,7 +399,7 @@ page: [INDEX.md](INDEX.md).
   selected; with one selected, or an element picked in it, only the links into and out of it, as
   Figma does); MCP has `get_prototype` and
   `set_prototype_start`. `tests/prototype.browser.test.ts` drives the player in Chromium.
-- MCP and the Doop Agent share the `get_prototype` reader (`server/prototypeIndex.ts`). It snapshots
+- MCP and the Doop Agent share the `get_prototype` reader (`server/canvas/prototypeIndex.ts`). It snapshots
   frame order, names, flow starts and documents in one turn. One worker expands compact instances
   and scans changed documents in batches. A 16 MiB cache holds up to 8,192 encoded scan results
   keyed by the loaded document, including negative results. A rerender or reload gets a new key.

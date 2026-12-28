@@ -1,8 +1,8 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { describe, expect, it, vi } from 'vitest'
-import { DOOP_GUIDE, GUIDE_TOPICS, guideFor } from '../server/guide.ts'
-import { buildMcpServer, INSTRUCTIONS } from '../server/mcp.ts'
+import { DOOP_GUIDE, GUIDE_TOPICS, guideFor } from '../server/agents/guide.ts'
+import { buildMcpServer, INSTRUCTIONS } from '../server/agents/mcp.ts'
 
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 

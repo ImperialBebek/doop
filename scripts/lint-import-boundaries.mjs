@@ -81,7 +81,7 @@ const FORBIDDEN = {
   server: {
     src: 'server/ does not import the browser app. Move what both sides need into shared/.',
     /* the server calls canvas actors through the generated client (generated/actors), typed with
-       the actor's own types (server/actorHost.ts and the other actor*.ts files); the actor's code
+       the actor's own types (server/canvas/actor/actorHost.ts and the other actor*.ts files); the actor's code
        never runs in the server process */
     actors: {
       types: true,

@@ -1,15 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import * as actions from '../server/actions.ts'
-import { AGENT_VERSION_MS } from '../server/actions.ts'
-import { store } from '../server/store.ts'
+import * as actions from '../server/canvas/actions.ts'
+import { AGENT_VERSION_MS } from '../server/canvas/actions.ts'
+import { store } from '../server/canvas/store.ts'
 import type { Canvas } from '../shared/types.ts'
 import { filedVersions } from './support/persistStandIn.ts'
 
 /* The burst rules live in the action layer; persistence is mocked so the
  * test can read which states were filed, in order. */
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
-vi.mock('../server/resident.ts', () => ({ onFeedback: () => {} }))
-vi.mock('../server/distill.ts', () => ({ onDecision: () => {} }))
+vi.mock('../server/agents/resident.ts', () => ({ onFeedback: () => {} }))
+vi.mock('../server/canvas/distill.ts', () => ({ onDecision: () => {} }))
 
 const CANVAS: Canvas = { id: 'c1', name: 'Bursts', ownerId: 'owner-1', createdAt: 0, updatedAt: 0, frames: [] }
 

@@ -21,7 +21,7 @@ import {
   toCreative,
   toCreatives,
   verifyState,
-} from '../server/meta.ts'
+} from '../server/integrations/meta.ts'
 
 /* ------------------------------------------------------------------ */
 /* Pure: schedule math                                                 */

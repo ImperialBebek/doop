@@ -74,7 +74,7 @@ vi.mock('drizzle-orm/node-postgres', async (importOriginal) => {
 })
 vi.mock('../server/db/upgradeLegacyJournal.ts', () => ({ upgradeLegacyJournal: step('journal upgraded') }))
 vi.mock('drizzle-orm/node-postgres/migrator', () => ({ migrate: step('migrated') }))
-vi.mock('../server/errorReports.ts', () => ({ reportError }))
+vi.mock('../server/ops/errorReports.ts', () => ({ reportError }))
 
 let db: NodePgDatabase
 

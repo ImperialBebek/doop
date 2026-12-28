@@ -12,7 +12,7 @@ an account.
 `canvases.link_access` text column. `none` is stored as `NULL`; unknown values read back as
 private, so older rows (`edit` or `NULL`) keep working with no migration.
 
-`canvasRole(userId, canvas)` in `server/access.ts` answers `'edit' | 'comment' | 'view' | null`:
+`canvasRole(userId, canvas)` in `server/workspaces/access.ts` answers `'edit' | 'comment' | 'view' | null`:
 ownerless legacy canvases are `edit` (so they can be claimed); the owner of a personal canvas edits,
 invited members get their invite's role, and workspace members get what the workspace and the
 canvas's folder give them ([folders-and-groups.md](folders-and-groups.md)); the link's level adds to
@@ -38,7 +38,7 @@ webhooks, automations and live activities stay out of reach of link visitors.
   and anything unknown needs `edit`. Joins below edit do not start the demo or the resident card kick. Changing the link
   sends each room connection `{ type: 'role', role }` and closes (4403) the ones left without
   access.
-- MCP (`server/mcp.ts`): `canvasFor` / `frameFor` take a required `need` role, mapped per tool
+- MCP (`server/agents/mcp.ts`): `canvasFor` / `frameFor` take a required `need` role, mapped per tool
   (reads `view`, comment threads `comment`, every other write `edit`, including `set_status`,
   `save_decision` and `get_feedback`). Feedback is claimed into results, and the set_status nudge
   appended, only for agents that can edit. A refusal on a readable canvas says which role the
@@ -50,7 +50,7 @@ A workspace's owner and admins can keep its canvases to the team: Workspace → 
 sharing, `PATCH /api/workspaces/:id { linkSharing: 'allowed' | 'off' }` (`workspaces.link_sharing`,
 migration `0065`, null for allowed; `WorkspaceSummary.linkSharing`). Off:
 
-- `sharedLinkLevel` in `server/access.ts` reads every link in the workspace as `none`, so
+- `sharedLinkLevel` in `server/workspaces/access.ts` reads every link in the workspace as `none`, so
   `canvasRole` and `guestCanvasRole` grant link visitors nothing, whatever is stored.
 - Switching it off (`workspaces.setLinkSharing` → `store.closePublicSharing`) makes each canvas in
   it private and takes it out of the Community gallery for good, then tells their rooms
@@ -66,7 +66,7 @@ Owners, invited members and workspace members are unaffected.
 
 ## Guests (signed out)
 
-`guestCanvasRole(canvas)` in `server/access.ts` is `view` for an owned canvas whose link is `view`,
+`guestCanvasRole(canvas)` in `server/workspaces/access.ts` is `view` for an owned canvas whose link is `view`,
 `comment` or `edit`, else `null`. Only the WebSocket room honours it (`joinAsGuest` in
 `server/index.ts`): REST and MCP still answer 401. A guest joins silent, like a view-as session (no
 presence, nothing it sends is relayed), and is sent the frames without the team's conversation:

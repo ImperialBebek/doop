@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createHash } from 'node:crypto'
 import { Client, startServer, type Server } from './harness.ts'
 
-/* The doop CLI's browser sign-in (server/cliConnect.ts) against the real server: the signed-in
+/* The doop CLI's browser sign-in (server/accounts/routes/cliConnect.ts) against the real server: the signed-in
    approval, and the one-time trade of the code and its verifier for an agent key. */
 
 let server: Server

@@ -11,7 +11,7 @@ import { useStore, type State } from './store'
  * browser reads frames' HTML from the actor itself, as it already sends its edits there
  * (src/lib/actorFrames.ts). The room (src/lib/ws.ts) still says which frames there are and
  * carries their fields, presence, comments, components and tokens; it sends no frame HTML to
- * this browser but a stream's (server/roomFrames.ts).
+ * this browser but a stream's (server/canvas/frames/roomFrames.ts).
  *
  * - A page is read when it is shown or waited on and its frames are not here (`readPage`):
  *   its frames' ids from the room's metadata, read in bounded answers (`remaining` asked again).

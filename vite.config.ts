@@ -24,7 +24,7 @@ const api = `http://localhost:${apiPort}`
      binds a mock into modules a later file would import as they are); lint holds it to that
      (scripts/lint-fast-tests.mjs).
    - *.chrome.test.ts (chrome-unit) starts Chromium through the server's renderer
-     (server/screenshot.ts), in the test's own process. Their own project, so a run (or a CI shard)
+     (server/render/screenshot.ts), in the test's own process. Their own project, so a run (or a CI shard)
      of the other unit projects needs no browser installed. */
 const notTests = ['**/node_modules/**', '**/.claude/**']
 const serverTests = '{tests,addons/tests}/**/*.server.test.{ts,tsx}'

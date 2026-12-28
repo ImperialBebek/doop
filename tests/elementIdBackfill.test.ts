@@ -27,11 +27,11 @@ vi.mock('../server/db/persist.ts', async () =>
     },
   }),
 )
-vi.mock('../server/distill.ts', () => ({ onDecision: () => {} }))
+vi.mock('../server/canvas/distill.ts', () => ({ onDecision: () => {} }))
 
-const actions = await import('../server/actions.ts')
-const { setActorCanvas } = await import('../server/actorCanvasRegistry.ts')
-const { store } = await import('../server/store.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { setActorCanvas } = await import('../server/canvas/actor/actorCanvasRegistry.ts')
+const { store } = await import('../server/canvas/store.ts')
 
 const frame = (id: string, html: string): Frame => ({
   id,

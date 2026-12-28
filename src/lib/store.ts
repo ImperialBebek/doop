@@ -1292,7 +1292,7 @@ export function canCommentOpenCanvas(s: Pick<State, 'canvas'>): boolean {
 }
 
 /** May the caller mark the open canvas's frames approved? Editors may, unless
- *  the workspace keeps approval to approvers (server/access.ts canApproveCanvas). */
+ *  the workspace keeps approval to approvers (server/workspaces/access.ts canApproveCanvas). */
 export function canApproveOpenCanvas(s: Pick<State, 'canvas'>): boolean {
   return canEditOpenCanvas(s) && s.canvas?.approver !== false
 }

@@ -425,7 +425,7 @@ export interface PrintPdfOptions {
   profile?: string
 }
 
-/** Frames of one canvas as one print-ready CMYK PDF/X (server/printExport.ts). */
+/** Frames of one canvas as one print-ready CMYK PDF/X (server/render/printExport.ts). */
 function framesPrintPdfUrl(canvasId: string, frames: readonly Frame[], options: PrintPdfOptions): string {
   const ids = frames.map((frame) => encodeURIComponent(frame.id)).join(',')
   const profile = options.profile ? `&profile=${encodeURIComponent(options.profile)}` : ''

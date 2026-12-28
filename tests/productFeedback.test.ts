@@ -9,10 +9,10 @@ const mocks = vi.hoisted(() => ({
   capture: vi.fn(),
   env: { FEEDBACK_EMAIL: 'team@doop.example.com' as string | undefined },
 }))
-vi.mock('../server/mailer.ts', () => ({ sendMail: mocks.sendMail }))
-vi.mock('../server/analytics.ts', () => ({ capture: mocks.capture }))
+vi.mock('../server/ops/mailer.ts', () => ({ sendMail: mocks.sendMail }))
+vi.mock('../server/ops/analytics.ts', () => ({ capture: mocks.capture }))
 vi.mock('../server/env.ts', () => ({ env: mocks.env }))
-import { productFeedbackEmail, productFeedbackRouter } from '../server/productFeedback.ts'
+import { productFeedbackEmail, productFeedbackRouter } from '../server/accounts/routes/productFeedback.ts'
 
 describe('parseProductFeedback', () => {
   it('trims the message and keeps the page', () => {

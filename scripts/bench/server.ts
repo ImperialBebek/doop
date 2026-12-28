@@ -29,7 +29,7 @@ export async function loop(env: Record<string, string>): Promise<Loop> {
   return (await res.json()) as Loop
 }
 
-/** Resolves once the server's component work queue (server/propagation.ts) is empty. */
+/** Resolves once the server's component work queue (server/canvas/frames/propagation.ts) is empty. */
 export async function propagationIdle(env: Record<string, string>): Promise<void> {
   const res = await fetch(`http://127.0.0.1:${env.BENCH_PROBE_PORT}/idle`)
   await res.arrayBuffer()

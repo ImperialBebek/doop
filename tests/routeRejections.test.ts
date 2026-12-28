@@ -1,14 +1,14 @@
 import express from 'express'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { AccessNotSaved } from '../server/accessReads.ts'
-import { emptyBodyByDefault, INTERNAL_ERROR, routeErrorAnswer } from '../server/http.ts'
-import { CanvasLoadConflict } from '../server/canvasLifecycle.ts'
-import { CanvasBusyError } from '../server/frameChange/change.ts'
-import { canvasRefusal, importRefusal, notSaved } from '../server/middleware/errors.ts'
-import * as ingest from '../server/ingest.ts'
-import { NotSaved } from '../server/notSaved.ts'
-import { mountIngestRoutes } from '../server/routes/sync.ts'
+import { AccessNotSaved } from '../server/workspaces/accessReads.ts'
+import { emptyBodyByDefault, INTERNAL_ERROR, routeErrorAnswer } from '../server/http/http.ts'
+import { CanvasLoadConflict } from '../server/canvas/canvasLifecycle.ts'
+import { CanvasBusyError } from '../server/canvas/frames/frameChange/change.ts'
+import { canvasRefusal, importRefusal, notSaved } from '../server/http/middleware/errors.ts'
+import * as ingest from '../server/imports/ingest.ts'
+import { NotSaved } from '../server/db/writes/notSaved.ts'
+import { mountIngestRoutes } from '../server/imports/routes/sync.ts'
 
 /* An async handler's rejection reaches the error handlers (Express 5 passes it to `next`; Express 4
    dropped it and the request was never answered), and the last one, routeErrorAnswer, answers it

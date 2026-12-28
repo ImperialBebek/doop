@@ -7,7 +7,7 @@ page: [INDEX.md](INDEX.md).
 ## Components
 
 - With the default compact storage, the inspector and
-  agent tools can submit typed edits on every canvas through `server/canvasWrites.ts`. Both owners check the
+  agent tools can submit typed edits on every canvas through `server/canvas/canvasWrites.ts`. Both owners check the
   observed frame, definition, instance and operation-specific baseline against compact HTML.
   A literal empty string and inheritance are distinct. Agents call `get_frame` with `inspect_instances`
   to read the current binding and submit the guarded field through `update_instances`. Retry an uncertain
@@ -18,18 +18,18 @@ page: [INDEX.md](INDEX.md).
 - Components (`.context/specs/components.md`): a main is an element marked `data-doop-component`; an
   instance is full markup marked `data-doop-instance`, so frame consumers need no changes. Every
   whole-document write passes `prepareFrameHtml` (`shared/framePipeline.ts`, which reads and writes the canvas through a
-  `FrameWriteStore`; `server/components.ts` is the server's store for it): `<doop-use>` expands, a changed main
+  `FrameWriteStore`; `server/canvas/components/components.ts` is the server's store for it): `<doop-use>` expands, a changed main
   becomes a revision, instances reconcile against the revision they were rendered from
   (`shared/componentEngine.ts`) and upgrade. A frame's row holds an instance as a reference, rendered
   from its component when the frame is read (Compact frame storage, in [frame-storage.md](frame-storage.md)), so a changed
-  main rewrites no frame: the queue (`server/propagation.ts`, `actions.queuePropagation`) refreshes compatible compact views lazily and
+  main rewrites no frame: the queue (`server/canvas/frames/propagation.ts`, `actions.queuePropagation`) refreshes compatible compact views lazily and
   renders other loaded frames again, one per tick, and loads or holds no canvas for it (a canvas that leaves memory
   meanwhile takes its frames with it, and its job ends). Large local frames are prepared on a worker
   and checked for intervening edits before commit ([canvas writes](canvas-writes.md)): rendered from the references
-  they are stored as, as a page is read (`renderSource` in `server/propagationRender.ts`), or by the whole pass over
+  they are stored as, as a page is read (`renderSource` in `server/canvas/frames/propagationRender.ts`), or by the whole pass over
   every instance where the change drops something a reference may assign (a slot or its name, a prop, an option) or
-  the frame has no map (`server/frameMaps.ts`). Tests: `propagationSource.test.ts`. The components pass runs
-  first on every write, then `withCanvasFaces` (`server/canvasFaces.ts`), so an expanded
+  the frame has no map (`server/canvas/frames/frameMaps.ts`). Tests: `propagationSource.test.ts`. The components pass runs
+  first on every write, then `withCanvasFaces` (`server/canvas/frames/canvasFaces.ts`), so an expanded
   `<doop-use>` naming a library family gets its face. A component's stylesheet and head tags are
   composed into a frame where it is rendered, not stored in it (Lean frame storage, in [frame-storage.md](frame-storage.md)), so a change to its rules alone writes no frame using it. A definition's `renderRev`
   (`components.render_rev`, migration `0063_component_render_rev`, null meaning `rev`; set by
@@ -38,10 +38,10 @@ page: [INDEX.md](INDEX.md).
   storage, propagation) means a mark older than `renderRev`, and `stateAtRev` finds the base for a stale
   save by the span of revisions (`renderRev`..`rev`) a kept state covers, so rules-only revisions
   using up the 20 kept never strand an instance. Agents read and write the short form
-  (`get_frame`, `edit_frame_html`); tools live once in `server/componentTools.ts` for MCP and the
+  (`get_frame`, `edit_frame_html`); tools live once in `server/agents/componentTools.ts` for MCP and the
   resident agent. `get_component_preview` and the resident's `screenshot_component` show the default
   instance, or compare selected prop values in one image (up to 12 combinations). Omitted props keep
-  their defaults. The image is the preview sheet (`server/componentPreview.ts`), 720px wide: a cell is at
+  their defaults. The image is the preview sheet (`server/render/componentPreview.ts`), 720px wide: a cell is at
   least 170px tall and grows to the component it holds, and its column is never narrower than the
   component's min-content width, so a slide-sized card or a 4000px banner shows whole while a fluid
   component still lays out (and wraps) at 720px. The sheet never scrolls: agents' images are rendered at its
@@ -49,7 +49,7 @@ page: [INDEX.md](INDEX.md).
   format and note chosen for that size (the resident's JPEG and 4000px cut included, with a note saying what
   the image leaves out). The panel, import picker and library mount previews only for nearby cards.
   After checking access, `/preview?thumbnail=1` returns a saved WebP or the live sheet on a miss.
-  `server/componentThumbnails.ts` saves the first requested preview of a revision in the background.
+  `server/render/componentThumbnails.ts` saves the first requested preview of a revision in the background.
   The private storage key under `render/` includes a digest of the canvas, component, revision and
   deterministic sheet HTML, so nested styles, fonts and token values can expire a parent preview.
   Bucket lifecycle expiry is safe. A later request recreates the image. Rendering and storage failures
@@ -103,7 +103,7 @@ page: [INDEX.md](INDEX.md).
   scripts, styles, textareas, titles and comments and in names like `<doop-user-chip>`. Tests:
   `componentDrops.test.ts`, the `<doop-use>` cases in `inlineData.test.ts`, the refusal case in
   `actorCommands.test.ts`. A component's CSS is read with postcss
-  (`shared/componentCss.ts`, behind the `server/componentCss.ts` entry): its tokenizer cuts the comments (a `/*` inside a string or an unquoted
+  (`shared/componentCss.ts`, behind the `server/canvas/components/componentCss.ts` entry): its tokenizer cuts the comments (a `/*` inside a string or an unquoted
   `url(…)` is text; typed in `shared/postcssTokenize.d.ts`), `postcss-safe-parser` reads the rules,
   `postcss-selector-parser` cuts selectors into compounds with their names unescaped (Tailwind's `\'`
   in `[class*='size-']` is part of a class name, not a string), and every text kept (selector, body,
@@ -177,13 +177,13 @@ page: [INDEX.md](INDEX.md).
   parts. Direct `text`, `html` and `slot` overrides and changes to an unkeyed root are refused by
   the tool and reported as `ignored_attribute` in markup. See `nestedPartOverrides.test.ts` and
   `actorComponentCommands.test.ts`.
-- Component system first (`SYSTEM_FIRST`, `COMPOSE_CHECK` in `server/guide.ts`): the guide opens
+- Component system first (`SYSTEM_FIRST`, `COMPOSE_CHECK` in `server/agents/guide.ts`): the guide opens
   with a must-do list (tokens, then a component system set up the way a designer sets up a Figma
   file, then screens composed from it; themes are tokens, never a copied frame), the brief creates
   the kit after the tokens, and `COMPONENTS` asks for components by judgment (primitives and the
   patterns a product reuses, from the first copy) instead of after a third copy. `create_frame`,
   `append_frame_html` and `set_frame_html` (and the resident's create, set and rewrite tools) end
-  their descriptions with the check. `create_components` (`server/componentTools.ts`, MCP and
+  their descriptions with the check. `create_components` (`server/agents/componentTools.ts`, MCP and
   resident) makes up to 12 components from markup in one call, in order so a later one nests an
   earlier one, each entry its own unit (a refused one is reported, the rest are made). A main made
   from markup (`create_component` html, `create_components`) sits in a frame that pads it by
@@ -197,7 +197,7 @@ page: [INDEX.md](INDEX.md).
   is said once per stream (`streamChunkNotes`), on the first chunk that shows a screen. Notes go
   right after a result's data, ahead of the generic nudges. Tests: `reuseNotes.test.ts`, the
   `create_components` cases in `componentTools.chrome.test.ts`, `tokenComponentGuidance.fast.test.ts`.
-- Reuse notes (`server/reuseNotes.ts`): a whole-frame write (MCP `create_frame`, `set_frame_html`, the
+- Reuse notes (`server/canvas/components/reuseNotes.ts`): a whole-frame write (MCP `create_frame`, `set_frame_html`, the
   `done` chunk of a stream; the resident's `create_frame`, `set_frame_html`, `commit_frame_rewrite`)
   gets `componentWriteNotes(frame, { review: true })`, which adds what the frame should have reused:
   a block written out three or more times (`REUSE`: `create_component` on one copy, then
@@ -209,7 +209,7 @@ page: [INDEX.md](INDEX.md).
   `get_canvas` and the resident kickoff say a canvas has no tokens yet (`NO_TOKENS_BRIEF`).
   `upload_asset` states its per-minute limit and its refusal says when to retry. Tests:
   `reuseNotes.test.ts`.
-- Adding to an established canvas (`server/existingStyle.ts`): on a canvas with two or more of the
+- Adding to an established canvas (`server/agents/existingStyle.ts`): on a canvas with two or more of the
   user's frames (demo frames and the Components page left out), `get_canvas` carries `existingStyle`
   and an unscoped resident run gets an "Existing style" block: with no tokens, the colors and fonts the
   frames share (by how many frames name each, in their own CSS, on the instances they place or in those components'
@@ -220,7 +220,7 @@ page: [INDEX.md](INDEX.md).
 - Community copies. Editors use **Browse Community** in Components to select one or more
   components from a listed canvas. The picker loads definitions on demand and shows nested
   components as **Included**. The gallery visibility check runs again for previews and copies.
-  `server/communityComponents.ts` reads only the definitions on the listing, including any
+  `server/canvas/components/communityComponents.ts` reads only the definitions on the listing, including any
   workspace components it already uses. It rewrites nested references to local IDs and scopes
   used token values to each copy. One atomic `create-components` command creates editable mains
   on the Components page. Each records the listing and original component ID in
@@ -229,7 +229,7 @@ page: [INDEX.md](INDEX.md).
   collecting dependencies. Community copies have no update link. Publishing and whole-canvas
   duplication still use the existing gallery flow.
 - Workspace component libraries (`.context/specs/workspace-component-library.md`,
-  `server/componentLibrary.ts`): a workspace canvas publishes snapshots of its components
+  `server/canvas/components/componentLibrary.ts`): a workspace canvas publishes snapshots of its components
   (`library_components`, migration `0053_library_components`, mirrored in memory) and every other
   canvas of the workspace can use them, unless it sits in a private folder (top-level `access`
   `none`): then only the canvases under that folder (`serves`), and the Libraries pane lists it to
@@ -303,7 +303,7 @@ page: [INDEX.md](INDEX.md).
   `elementPanel.browser.test.ts`.
 - Color tokens describe screen colors. Set CMYK ink percentages in the print export
   ([import-export.md](import-export.md)).
-- Where frame CSS goes (`FRAME_STYLES` in `server/guide.ts`): agents are asked to style an element
+- Where frame CSS goes (`FRAME_STYLES` in `server/agents/guide.ts`): agents are asked to style an element
   in its own `style` attribute, which is what the editor reads and writes, and to keep a `<style>`
   block for what an attribute cannot say (keyframes, font faces, `:root` custom properties, states,
   pseudo-elements, media and container queries, a component's variant rules, the reset). A property

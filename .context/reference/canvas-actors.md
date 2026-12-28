@@ -6,7 +6,7 @@ page: [INDEX.md](INDEX.md).
 
 ## Which canvases live in an actor
 
-- Canvas actors (`server/actorFrames.ts`) are optional. Enable them for an account with
+- Canvas actors (`server/canvas/actor/actorFrames.ts`) are optional. Enable them for an account with
   `bun run flags enable canvas-actors editor@example.com`. With a runtime configured, the server can also
   enable actors at signup while fewer than `CANVAS_ACTORS_SIGNUP_CAP` accounts have the flag. The default
   is zero. A failed enrollment leaves signup working. New canvases and copies for an enabled account use
@@ -23,9 +23,9 @@ page: [INDEX.md](INDEX.md).
 ## Backends
 
 - A canvas's design (frame HTML, components, tokens) is kept by its backend, `CanvasBackend` in
-  `server/canvasBackend.ts`: `postgresBackend` (`server/postgresBackend.ts`) or `actorBackend`
-  (`server/actorBackend.ts`, over the `server/actor*.ts` modules). Both are here to stay: Postgres is what
-  self-hosting runs on. `server/db/persist.ts` hands every save, copy and deletion to the backend, and `server/store.ts`
+  `server/canvas/canvasBackend.ts`: `postgresBackend` (`server/canvas/postgresBackend.ts`) or `actorBackend`
+  (`server/canvas/actor/actorBackend.ts`, over the rest of `server/canvas/actor/`). Both are here to stay: Postgres is what
+  self-hosting runs on. `server/db/persist.ts` hands every save, copy and deletion to the backend, and `server/canvas/store.ts`
   every load, and neither asks which one it is. persist.ts keeps what is the same for both: the canvas row, the queue of
   frame rows, versions, history. The store keeps the canvas in memory and decides when a page or a canvas is read and
   leaves. A backend imports neither; what both use is in `server/db/writes/`.
@@ -37,14 +37,14 @@ page: [INDEX.md](INDEX.md).
   `/healthz/store` groups its counts by `Canvas.frameStore`, the one place the store looks at it other than to
   find the backend.
 - There are two ways to find one, and they can differ. `backendOf(canvasId)` is the backend that takes the canvas's
-  writes now (`server/actorCanvasRegistry.ts`). `backendNamed(frameStore)` is the one the canvas or its row names, for
+  writes now (`server/canvas/actor/actorCanvasRegistry.ts`). `backendNamed(frameStore)` is the one the canvas or its row names, for
   a canvas the first cannot know: a copy being stored, or an account's canvas this process never read. A new actor
   canvas names its actor from the start and is Postgres's until the operation that makes it commits; `runCanvasWrite`
   refuses to write its design meanwhile. The store loads and closes by the name, as such a canvas is open on its actor
   before the commit. Tests: `tests/canvasBackend.test.ts`, `tests/actorLoad.test.ts`.
 - `readStreams` answers which frames an agent is still streaming into, by what the actor has stored: a restarted server
   has forgotten its streams. Postgres stores none.
-- Write commands do not go through the backend: `writerOf` in `server/canvasWrites.ts` says who runs one, this server
+- Write commands do not go through the backend: `writerOf` in `server/canvas/canvasWrites.ts` says who runs one, this server
   or the canvas's actor. A command is implemented once for each, and `tests/actorHost.test.ts` runs every command on
   both kinds of canvas and compares what they leave. Its last test fails for a new command it does not run yet.
 - Other server code does not check which kind of canvas it has (`isActorCanvas`, `frameStore === 'actor'`). When
@@ -56,7 +56,7 @@ page: [INDEX.md](INDEX.md).
 - The actor can also answer its frames rendered (`renderedFrames(ids)`):
   references written out and written-out instances brought up to their components, the HTML `store.wakeHtml`
   makes of the same stored frame and definitions, by the same engine (`shared/componentEngine.ts`,
-  `shared/frameWake.ts`; `server/componentEngine.ts` is the server's entry to it, which puts the work budget in
+  `shared/frameWake.ts`; `server/canvas/components/componentEngine.ts` is the server's entry to it, which puts the work budget in
   front of its parses; the engine has one host a process, and `setEngineParsers` throws on a second, different
   one). An answer carries at most 3.5M characters of rendered HTML (`RENDERED_ANSWER_CHARS`, counted in
   JavaScript; one larger frame comes alone) and names the frames left to ask for again (`remaining`): rows are
@@ -95,7 +95,7 @@ page: [INDEX.md](INDEX.md).
   pipeline (`shared/framePipeline.ts`, with `shared/componentCss.ts` and `shared/frameRest.ts`) takes everything
   it reads and writes through `FrameWriteStore` (the canvas's components, a frame's HTML by id, saving a
   definition with its revision, the two storage switches, id minting, and what to do about a component the
-  canvas does not have), the server's being `writeStoreFor` in `server/components.ts` (journal, work budget,
+  canvas does not have), the server's being `writeStoreFor` in `server/canvas/components/components.ts` (journal, work budget,
   library adoption) and the actor's `ActorWriteStore` (`actors/actorWriteStore.ts`), synchronous over `this.db`,
   made for one write, starting from the actor's kept definitions and meant for use inside the actor's
   transaction; it reads a frame the way the actor reads one for anybody (`readStored`, with `strict`), once a
@@ -114,7 +114,7 @@ page: [INDEX.md](INDEX.md).
   commands (`create-frame` with the id the server minted, `write-frame`, `edit-frame-html`), run by
   `runFrameCommand` (`shared/frameCommands.ts`) over `ActorCommandStore` (`actors/actorCommandStore.ts`: the
   write store plus frames' fields, its own tokens and themes, and what `settings` carries: the library fonts
-  and the canvas's page ids, the first being where a frame with no page is; `server/actorDryRun.ts`
+  and the canvas's page ids, the first being where a frame with no page is; `server/canvas/actor/actorDryRun.ts`
   `dryRunSettingsFor` builds them), and the design token commands (`create-tokens`, `set-tokens`,
   `set-token-themes`), run by `runTokenCommand` (`shared/tokenCommands.ts`) over `ActorTokenStore`
   (`actors/actorTokenStore.ts`: the tokens and themes the actor keeps, kept by the server store's rules and
@@ -136,13 +136,13 @@ page: [INDEX.md](INDEX.md).
   write (the boot backfill sends a frame's comments in writes of that size); in the actor its parses go through
   the engine's host parsers (`StampParsers`), so it is charged to the command's parse budget, while the server's
   stamps keep parsing off the work budget; a restored version is rendered on the command's budget too. Their
-  refusals are kinds the server words (`frameMetaError` in `server/pageTools.ts` for a metadata patch). The
+  refusals are kinds the server words (`frameMetaError` in `server/canvas/pageTools.ts` for a metadata patch). The
   component commands (`create-component` from markup or an element, `create-components`,
   `update-component`, `delete-component`, `restore-component`, `restore-component-version`,
   `insert-instance`, `change-instances`) run by
-  `runComponentCommand` (`shared/componentCommands.ts`, the write half of `server/componentActions.ts` moved
+  `runComponentCommand` (`shared/componentCommands.ts`, the write half of `server/canvas/components/componentActions.ts` moved
   there; the server's local host runs the same functions over `componentStoreFor` in
-  `server/componentCommandStore.ts`) over `ActorComponentStore` (`actors/actorComponentStore.ts`: every frame
+  `server/canvas/components/componentCommandStore.ts`) over `ActorComponentStore` (`actors/actorComponentStore.ts`: every frame
   written as a frame command writes one, `applyWrite` and `create-frame`; usage counted from the stored text,
   instance markers and references (`instanceCounts`, `referenceCounts`), a frame rendered only where it holds a
   component that nests this one (`componentsNesting`); a frame a deletion leaves using it stored again at rest;
@@ -160,7 +160,7 @@ page: [INDEX.md](INDEX.md).
   `refusal: needs` with the names, unless it says the server resolved them (`libraryChecked`) or attaches what they
   resolve to (`library`, a `LibraryAttachment`: the published snapshots and each name's closure, a name two
   libraries publish as its `library_ambiguous` issue, which snapshots their library deleted, the library tokens
-  they name; a name none publishes listed alone, as unknown). `server/libraryAttachment.ts` builds it from the
+  they name; a name none publishes listed alone, as unknown). `server/canvas/components/libraryAttachment.ts` builds it from the
   server's library state with the resolver its own writes use (`resolveInLibraries`; `libraryAttachmentFor`,
   `withLibraryAttached`: entitlement `libraryBlock` and ambiguity decided there, as today). A name the attachment
   does not list (one only an adopted template names) is answered `needs` again, and `runResolvingLibraries`
@@ -190,15 +190,15 @@ page: [INDEX.md](INDEX.md).
   a token restyle defers a frame being streamed into, and a whole-HTML write (`write-frame`,
   `edit-frame-html`, a component command's frame writes; `restore-version` before it writes) closes the frame's stream as the server's
   `finishStream` does (`FrameCommandStore.closeStream`). The server runs the same rules (`chunkWrite`, `chunkInlineData`,
-  `streamClosing`, `settlingWrite`, `deferRename`) over its in-memory streams (`memoryStreams` in `server/actions/playback.ts`,
-  `streamHost` in `server/actions/streams.ts`); a token restyle in either host defers a frame being streamed into. A command or
+  `streamClosing`, `settlingWrite`, `deferRename`) over its in-memory streams (`memoryStreams` in `server/canvas/actions/playback.ts`,
+  `streamHost` in `server/canvas/actions/streams.ts`); a token restyle in either host defers a frame being streamed into. A command or
   settings not of their shape (`checkDryRun` in
   `actors/actorCommandStore.ts`: `checkCommandObject` first, then `checkTokenCommand`, `checkLibraryCommand`, or
   `checkComponentCommand`, `checkStreamCommand`, `checkFrameMetaCommand` or `checkFrameHtmlCommand` with
   `checkLibraryFields`, and `checkCommandSettings`) and a parse budget
   overrun reject the call. `run` runs the same code and commits it ([actor-writes.md](actor-writes.md)); `dryRun`
   itself is called by tests only. Ids: the server mints a new frame's id, a component command's ids and an id
-  seed into the command (`withMintedIds` in `server/actorDryRun.ts`), and the actor draws element ids and part
+  seed into the command (`withMintedIds` in `server/canvas/actor/actorDryRun.ts`), and the actor draws element ids and part
   keys from that seed (`DryRunSettings.seed`), so a repeat of the command mints the same ids. Only what the
   command itself mints draws from it: reading a stored frame and working out its stored form (`wakingHtml`,
   `readStored`, `restingHtml`) never draw from an open stream (`withoutIdStream`); a restore's read of its
@@ -223,9 +223,9 @@ page: [INDEX.md](INDEX.md).
   into its actor whole ([actor-writes.md](actor-writes.md), New actor canvases). So
   `persist.saveComponent` / `deleteComponent` / `saveToken` / `deleteToken` keep no rows for it
   (`canvases.token_themes` is written with the canvas row but not read; the actor's `tokenThemes` setting is), a read of the canvas loads none of them, and `canvas.components` / `canvas.tokens` are accessors that throw
-  `CanvasContentNotLoadedError` until read (`server/canvasContent.ts`, as an unloaded frame's `html` does; not
+  `CanvasContentNotLoadedError` until read (`server/canvas/canvasContent.ts`, as an unloaded frame's `html` does; not
   enumerable, so a spread leaves them out).
-  `store.loadContent(canvasId)` reads an actor canvas's content (`loadActorContent` in `server/actorContent.ts`: the index, then components and
+  `store.loadContent(canvasId)` reads an actor canvas's content (`loadActorContent` in `server/canvas/actor/actorContent.ts`: the index, then components and
   revisions in reads of at most 4M characters), shared by concurrent calls and kept until the canvas leaves memory, and fails
   when the canvas's own actor does not answer. With it come the canvases reading it reaches into
   (`contentReachOf`: the canvases its linked components came from and its workspace's libraries, not the
@@ -244,7 +244,7 @@ page: [INDEX.md](INDEX.md).
   `libraryConsumers`: `GET …/library` for a library, the workspace's libraries page, update-everywhere, and
   the tools `publish_library` and `update_component` on a library, before their write). Every definition in
   memory of an actor canvas came from its actor, so `atRest` may refer to any of them.
-  `bun run flags move-back` (`server/canvasMoves.ts`) copies its frames, components, their revisions, tokens and
+  `bun run flags move-back` (`server/canvas/canvasMoves.ts`) copies its frames, components, their revisions, tokens and
   themes from its actor back into their Postgres tables and clears `frame_store`, in one transaction, with a log
   line of what it moved. Tests: `canvasContent.fast.test.ts` (the accessors), `contentLoads.test.ts`
   (a library that cannot be read, the reach worked out once) and the content cases of `canvasActors.server.test.ts`.
@@ -255,7 +255,7 @@ page: [INDEX.md](INDEX.md).
   about it is the same: the server holds it in memory like any
   canvas while it is open (metadata from its rows, no actor asked), pages, history and activity stay in Postgres, the
   room carries its frames. Its actor is read and followed only while a page of the canvas is loaded: the
-  first `store.loadPages` (`openActor` in `server/actorLoad.ts`, `openActorCanvas`) reads the actor as an index (`index`: ids,
+  first `store.loadPages` (`openActor` in `server/canvas/actor/actorLoad.ts`, `openActorCanvas`) reads the actor as an index (`index`: ids,
   versions, HTML sizes in bytes) and then, in reads of at most 4M characters (`frames`, three at once; one answer
   with every frame whole stopped coming back past tens of megabytes), the frames of the pages asked for plus
   any frame the rows lack or hold at another version, takes that as the authority over the rows (rows brought in

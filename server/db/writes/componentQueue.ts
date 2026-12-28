@@ -1,4 +1,4 @@
-import { reportError } from '../../errorReports.ts'
+import { reportError } from '../../ops/errorReports.ts'
 import { WRITE_RETRIES_MS, noteFailedWrite, pause } from './lifecycle.ts'
 
 /*

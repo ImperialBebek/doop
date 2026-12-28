@@ -5,24 +5,24 @@ import { filedVersions } from './support/persistStandIn.ts'
 import { changeOnItsWay } from './support/refusedChange.ts'
 
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
-vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
+vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 const current = vi.hoisted(() => ({ actor: undefined as unknown }))
-vi.mock('../server/actorClient.ts', () => ({
+vi.mock('../server/canvas/actor/actorClient.ts', () => ({
   actors: { CanvasActor: { get: () => current.actor, prepareWebsocket: vi.fn() } },
 }))
 
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
-const host = await import('../server/actorHost.ts')
-import type { HostActor } from '../server/actorHost.ts'
-import type { BrowserEditActor } from '../server/actorBrowserEdits.ts'
-const writers = await import('../server/actorWriters.ts')
-const { setActorCanvas } = await import('../server/actorFrames.ts')
-const browser = await import('../server/actorBrowserEdits.ts')
-const { unloadHtml } = await import('../server/frameHtml.ts')
-const { restOn, transaction } = await import('../server/journal.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { store } = await import('../server/canvas/store.ts')
+const host = await import('../server/canvas/actor/actorHost.ts')
+import type { HostActor } from '../server/canvas/actor/actorHost.ts'
+import type { BrowserEditActor } from '../server/canvas/actor/actorBrowserEdits.ts'
+const writers = await import('../server/canvas/actor/actorWriters.ts')
+const { setActorCanvas } = await import('../server/canvas/actor/actorFrames.ts')
+const browser = await import('../server/canvas/actor/actorBrowserEdits.ts')
+const { unloadHtml } = await import('../server/canvas/frames/frameHtml.ts')
+const { restOn, transaction } = await import('../server/db/writes/journal.ts')
 
-/* A browser's commit on an actor canvas, on the server's side (server/actorBrowserEdits.ts),
+/* A browser's commit on an actor canvas, on the server's side (server/canvas/actor/actorBrowserEdits.ts),
    against an actor played by the test: delivered to the feeder at once; a document read only
    where the HTML changed; the version of a frame out of memory filed with the edit, in the lane,
    once, or said in one line when what it replaced cannot be had; and the app API's way in for a

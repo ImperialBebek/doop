@@ -7,7 +7,7 @@ const SECRET_KEY = 'sk_test_doop_fake'
 const WEBHOOK_SECRET = 'whsec_test_doop'
 
 /**
- * Stripe's API on this machine, for a server started with its `env`: the calls server/billing.ts
+ * Stripe's API on this machine, for a server started with its `env`: the calls server/workspaces/billing.ts
  * makes, answered from the subscriptions a test puts in and the customers made here. A subscription it was not given is a 404, as Stripe answers one it does not know.
  */
 export interface StripeStandIn {

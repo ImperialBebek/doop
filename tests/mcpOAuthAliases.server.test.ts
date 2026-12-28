@@ -5,7 +5,7 @@ import { Client, sharedServer, type Server } from './harness.ts'
 /* Agents store what they learned when they first connected: the authorize, token and
    registration addresses of better-auth 1.6's MCP plugin (/api/auth/mcp/*), and how that
    endpoint let them ask (JSON, a `resource`, a secret in either place). better-auth 1.7 serves
-   the provider under /api/auth/oauth2/* and is stricter; server/mcpOAuth.ts keeps the old
+   the provider under /api/auth/oauth2/* and is stricter; server/accounts/mcpOAuth.ts keeps the old
    addresses and request shapes answering. The SSO callback's old address is covered in
    oidcAccountLinking.server.test.ts, against a provider. */
 

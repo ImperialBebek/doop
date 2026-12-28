@@ -3,8 +3,8 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
-import { connect, disconnect } from '../server/linear/connection.ts'
-import { buildMcpServer } from '../server/mcp.ts'
+import { connect, disconnect } from '../server/integrations/linear/connection.ts'
+import { buildMcpServer } from '../server/agents/mcp.ts'
 
 vi.mock('../server/db/index.ts', async () => {
   const { migratedPglite } = await import('./support/pgliteSnapshot.ts')

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parse } from 'parse5'
 import type { DefaultTreeAdapterTypes as Tree } from 'parse5'
-import { extractComponentCss, unmatchedSelectors, unreadCss } from '../server/componentCss.ts'
+import { extractComponentCss, unmatchedSelectors, unreadCss } from '../server/canvas/components/componentCss.ts'
 
 /*
  * Customer report (2026-11-19): a kit lifted from Storybook drew half styled. Tailwind escapes

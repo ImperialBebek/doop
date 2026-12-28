@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { ModelStreamInterruptedError, retryModelTurn } from '../server/modelTurnRetry.ts'
-import { readEventStream } from '../server/openaiAgent.ts'
+import { ModelStreamInterruptedError, retryModelTurn } from '../server/models/modelTurnRetry.ts'
+import { readEventStream } from '../server/models/openaiAgent.ts'
 
 afterEach(() => vi.useRealTimers())
 const socketError = () =>

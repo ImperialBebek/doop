@@ -4,13 +4,13 @@ import type { Actor, ServerMessage } from '../shared/types'
 
 /* persistence is not under test: what the entry does with an operation is */
 /* access reads from the server's memory: there is no database here */
-vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
+vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts'))
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
-vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
+vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 /* the wait for a canvas's frames, which a test may make fail */
 const idle = vi.hoisted(() => ({ fail: undefined as ((canvasId: string) => Error | undefined) | undefined }))
-vi.mock('../server/propagation.ts', async (original) => {
-  const real = await original<typeof import('../server/propagation.ts')>()
+vi.mock('../server/canvas/frames/propagation.ts', async (original) => {
+  const real = await original<typeof import('../server/canvas/frames/propagation.ts')>()
   return {
     ...real,
     whenCanvasIdle: (canvasId: string) => {
@@ -20,26 +20,27 @@ vi.mock('../server/propagation.ts', async (original) => {
   }
 })
 /* a workspace is its id here (a real one lives in the database), on a plan with a library */
-vi.mock('../server/workspaces.ts', async (original) => ({
-  ...(await original<typeof import('../server/workspaces.ts')>()),
+vi.mock('../server/workspaces/workspaces.ts', async (original) => ({
+  ...(await original<typeof import('../server/workspaces/workspaces.ts')>()),
   getWorkspace: (id: string) => ({ id, name: 'Team' }),
   isActive: () => true,
   mayPublishLibrary: () => true,
 }))
 
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
-const { runCanvasWrite, wireCanvasWrites } = await import('../server/canvasWrites.ts')
-const { createComponentFromHtml, publishToLibrary, updateComponent } = await import('../server/componentActions.ts')
-const { unpublishLibrary } = await import('../server/componentLibrary.ts')
-const { updateLibraryConsumers } = await import('../server/libraryUpdates.ts')
-const { openTransaction } = await import('../server/journal.ts')
-const { runOperation, WorkBudgetError } = await import('../server/workBudget.ts')
-const { withArgsCanvases } = await import('../server/toolLoads.ts')
-const { execTool, newRunState } = await import('../server/resident.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { store } = await import('../server/canvas/store.ts')
+const { runCanvasWrite, wireCanvasWrites } = await import('../server/canvas/canvasWrites.ts')
+const { createComponentFromHtml, publishToLibrary, updateComponent } =
+  await import('../server/canvas/components/componentActions.ts')
+const { unpublishLibrary } = await import('../server/canvas/components/componentLibrary.ts')
+const { updateLibraryConsumers } = await import('../server/canvas/components/libraryUpdates.ts')
+const { openTransaction } = await import('../server/db/writes/journal.ts')
+const { runOperation, WorkBudgetError } = await import('../server/canvas/workBudget.ts')
+const { withArgsCanvases } = await import('../server/agents/toolLoads.ts')
+const { execTool, newRunState } = await import('../server/agents/resident.ts')
 const { DEFAULT_ROLE_ID, roleName } = await import('../shared/agents.ts')
 
-/* The workspace library through the canvas write entry (server/canvasWrites.ts): taking a
+/* The workspace library through the canvas write entry (server/canvas/canvasWrites.ts): taking a
    published component up, pulling its updates, the tokens it brings, and "update everywhere",
    one write per canvas. Same contract as every command: a failure only ever a rejection, which
    undoes the operation awaiting it. */

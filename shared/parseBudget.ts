@@ -2,7 +2,7 @@ import { parse as parseDocument, parseFragment as parseDocumentFragment } from '
 
 /**
  * How much HTML one piece of work may hand the component engine's parser, and how long it
- * may spend in it. The server counts this per operation (server/workBudget.ts, whose
+ * may spend in it. The server counts this per operation (server/canvas/workBudget.ts, whose
  * limits are these unless its environment says otherwise); a canvas actor, which has no
  * operations, counts it per piece of work it runs with the budget made here (a frame it
  * renders, a write it prepares). Either way the engine is synchronous, parsing is what it

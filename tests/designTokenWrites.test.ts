@@ -6,13 +6,13 @@ import { DOOP_ATTR } from '../shared/doopAttrs.ts'
 /* Frame writes mirror into Postgres and broadcast; only the saved HTML and
    what the room is sent matter here. */
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
-vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => [] }))
+vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
-const { createComponentFromHtml, updateComponent } = await import('../server/componentActions.ts')
-const propagation = await import('../server/propagation.ts')
-const { previewDocument } = await import('../server/componentPreview.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { store } = await import('../server/canvas/store.ts')
+const { createComponentFromHtml, updateComponent } = await import('../server/canvas/components/componentActions.ts')
+const propagation = await import('../server/canvas/frames/propagation.ts')
+const { previewDocument } = await import('../server/render/componentPreview.ts')
 
 /**
  * Design tokens on frame writes: a write that names a token gets its value

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findBrowserPath } from '../server/screenshot'
+import { findBrowserPath } from '../server/render/screenshot'
 import { fixtureUrl, nextFrames, pagePerTest } from './browser'
 import { canvasFrame } from './canvasPageFixture'
 import { countRenders, renderCount, resetRenderCounts } from './renderCounts'

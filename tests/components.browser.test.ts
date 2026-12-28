@@ -4,7 +4,7 @@ import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { HTTPRequest, Page } from 'puppeteer-core'
-import { findBrowserPath } from '../server/screenshot'
+import { findBrowserPath } from '../server/render/screenshot'
 import { openBrowser, serveBuilt, type BuiltServer, type TestBrowser } from './browser'
 import { until as poll } from './support/until'
 import { Client, freePort, startServer, type Server } from './harness'
@@ -975,7 +975,7 @@ describe.skipIf(!findBrowserPath())('components in the editor', { timeout: 60_00
       await server.settleWrites()
       const { dataDir, port } = server
       await server.stop({ keepData: true })
-      const { actors } = await import('../server/actorClient.ts')
+      const { actors } = await import('../server/canvas/actor/actorClient.ts')
       const actor = actors.CanvasActor.get(id)
       await actor.run(
         {

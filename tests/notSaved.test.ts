@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { accessWrite, AccessNotSaved } from '../server/accessReads.ts'
+import { accessWrite, AccessNotSaved } from '../server/workspaces/accessReads.ts'
 import { waitForWrites } from '../server/db/writes/lifecycle.ts'
-import { mustSave, NotSaved } from '../server/notSaved.ts'
+import { mustSave, NotSaved } from '../server/db/writes/notSaved.ts'
 
-/* A change is stored before it is answered (server/notSaved.ts). What the 503 says is in
+/* A change is stored before it is answered (server/db/writes/notSaved.ts). What the 503 says is in
    routeRejections.test.ts, what an agent's tool call says in sharedToolHandlers.test.ts. */
 
 const refused = new Error('Failed query: insert into "comments" …')

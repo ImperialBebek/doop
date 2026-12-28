@@ -2,8 +2,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { startStallWatchdog, type StallWatchdog } from '../server/stallWatchdog.ts'
-import { runOperation } from '../server/workBudget.ts'
+import { startStallWatchdog, type StallWatchdog } from '../server/ops/stallWatchdog.ts'
+import { runOperation } from '../server/canvas/workBudget.ts'
 
 /* The watcher writes to a file here, and the test reads that file synchronously from
    inside the busy loop's operation: whatever it finds was written while this thread was

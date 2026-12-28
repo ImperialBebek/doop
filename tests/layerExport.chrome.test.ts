@@ -1,14 +1,14 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { layerExport, layerRefFromQuery, LayerNotFoundError } from '../server/layerExport.ts'
-import { buildMcpServer } from '../server/mcp.ts'
-import { findBrowserPath, renderFrame } from '../server/screenshot.ts'
-import { store } from '../server/store.ts'
+import { layerExport, layerRefFromQuery, LayerNotFoundError } from '../server/render/layerExport.ts'
+import { buildMcpServer } from '../server/agents/mcp.ts'
+import { findBrowserPath, renderFrame } from '../server/render/screenshot.ts'
+import { store } from '../server/canvas/store.ts'
 import type { Canvas, Frame } from '../shared/types.ts'
 
 /* access reads from the server's memory: there is no database here */
-vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
+vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts'))
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 /** export_layer and the `/i/` layer crop behind it. */

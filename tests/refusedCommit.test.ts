@@ -26,8 +26,8 @@ vi.mock('../server/env.ts', async (importOriginal) => {
   return { ...original, env: { ...original.env, RESIDENT_TASK_LIMIT: 2 } }
 })
 
-vi.mock('../server/allowance.ts', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../server/allowance.ts')>()
+vi.mock('../server/workspaces/allowance.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../server/workspaces/allowance.ts')>()
   const { consumeResidentTask, refundResidentTask } = original
   return {
     ...original,
@@ -39,12 +39,12 @@ vi.mock('../server/allowance.ts', async (importOriginal) => {
 const PNG = vi.hoisted(
   () => 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
 )
-vi.mock('../server/storage.ts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../server/storage.ts')>()),
+vi.mock('../server/assets/storage.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../server/assets/storage.ts')>()),
   putObject: async () => {},
 }))
-vi.mock('../server/imageGen.ts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../server/imageGen.ts')>()),
+vi.mock('../server/agents/imageGen.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../server/agents/imageGen.ts')>()),
   generateImage: async () => ({
     buf: Buffer.from(PNG, 'base64'),
     preview: { data: PNG, mime: 'image/jpeg' },
@@ -55,31 +55,31 @@ vi.mock('../server/imageGen.ts', async (importOriginal) => ({
 const { db } = await import('../server/db/index.ts')
 const t = await import('../server/db/schema.ts')
 const { user } = await import('../server/db/auth-schema.ts')
-const allowance = await import('../server/allowance.ts')
+const allowance = await import('../server/workspaces/allowance.ts')
 const { RowBatch } = await import('../server/db/writes/rowBatch.ts')
 const { writeCounts } = await import('../server/db/writes/lifecycle.ts')
 const persist = await import('../server/db/persist.ts')
-const { store } = await import('../server/store.ts')
-const actions = await import('../server/actions.ts')
-const { restOn, transaction } = await import('../server/journal.ts')
-const { requestOperation } = await import('../server/middleware/operation.ts')
-const { canvasRefusal, notSaved, undoRequest, workBudgetRefusal } = await import('../server/middleware/errors.ts')
-const { routeErrorAnswer } = await import('../server/http.ts')
-const { requireCanvas } = await import('../server/middleware/canvasAccess.ts')
-const { buildMcpServer } = await import('../server/mcp.ts')
-const { execTool } = await import('../server/resident/execTool.ts')
-const { newRunState } = await import('../server/resident/runState.ts')
-const { runningJobOn } = await import('../server/storybook/jobs.ts')
-const { storybookCanvasRouter } = await import('../server/storybook/routes.ts')
-const { upsertSource } = await import('../server/storybook/sources.ts')
-const { createWebhook } = await import('../server/webhooks.ts')
-const { mountCanvasAssetRoutes } = await import('../server/routes/assets.ts')
-const { mountCanvasRoutes } = await import('../server/routes/canvases.ts')
-const { mountCanvasMemberRoutes } = await import('../server/routes/canvasMembers.ts')
-const { mountCardRoutes } = await import('../server/routes/cards.ts')
-const { mountCommentRoutes } = await import('../server/routes/comments.ts')
-const { mountFrameEditRoutes } = await import('../server/routes/frames.ts')
-const { mountPageRoutes } = await import('../server/routes/pages.ts')
+const { store } = await import('../server/canvas/store.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { restOn, transaction } = await import('../server/db/writes/journal.ts')
+const { requestOperation } = await import('../server/http/middleware/operation.ts')
+const { canvasRefusal, notSaved, undoRequest, workBudgetRefusal } = await import('../server/http/middleware/errors.ts')
+const { routeErrorAnswer } = await import('../server/http/http.ts')
+const { requireCanvas } = await import('../server/http/middleware/canvasAccess.ts')
+const { buildMcpServer } = await import('../server/agents/mcp.ts')
+const { execTool } = await import('../server/agents/resident/execTool.ts')
+const { newRunState } = await import('../server/agents/resident/runState.ts')
+const { runningJobOn } = await import('../server/integrations/storybook/jobs.ts')
+const { storybookCanvasRouter } = await import('../server/integrations/storybook/routes.ts')
+const { upsertSource } = await import('../server/integrations/storybook/sources.ts')
+const { createWebhook } = await import('../server/integrations/webhooks.ts')
+const { mountCanvasAssetRoutes } = await import('../server/assets/routes/assets.ts')
+const { mountCanvasRoutes } = await import('../server/canvas/routes/canvases.ts')
+const { mountCanvasMemberRoutes } = await import('../server/workspaces/routes/canvasMembers.ts')
+const { mountCardRoutes } = await import('../server/canvas/routes/cards.ts')
+const { mountCommentRoutes } = await import('../server/canvas/routes/comments.ts')
+const { mountFrameEditRoutes } = await import('../server/canvas/routes/frames.ts')
+const { mountPageRoutes } = await import('../server/canvas/routes/pages.ts')
 const { canvasPages } = await import('../shared/pages.ts')
 
 let server: Server

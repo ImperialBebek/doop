@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Client, sharedServer, type Server } from './harness.ts'
 
-/* The editor extension's sign-in and canvas embed (server/editorConnect.ts)
+/* The editor extension's sign-in and canvas embed (server/accounts/routes/editorConnect.ts)
    against the real server: the signed-in approval, the one-time exchange of
    the code for an agent key, the key's embed ticket, and the session the
    ticket gives the canvas view. */

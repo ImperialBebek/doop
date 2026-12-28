@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
-import * as actions from '../server/actions.ts'
-import { healPartialHtml } from '../server/actions.ts'
-import { blankComponent } from '../server/components.ts'
-import { store } from '../server/store.ts'
+import * as actions from '../server/canvas/actions.ts'
+import { healPartialHtml } from '../server/canvas/actions.ts'
+import { blankComponent } from '../server/canvas/components/components.ts'
+import { store } from '../server/canvas/store.ts'
 import { indexOfAscii, lastIndexOfAscii } from '../shared/asciiSearch.ts'
 import { USE_TAG } from '../shared/components.ts'
 import type { Actor } from '../shared/types.ts'

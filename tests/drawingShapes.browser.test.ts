@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findBrowserPath } from '../server/screenshot'
+import { findBrowserPath } from '../server/render/screenshot'
 import { editingFrame, frameBarrier, nextFrames, screenshotPath, waitForFrameZoom } from './browser'
 import {
   drag,

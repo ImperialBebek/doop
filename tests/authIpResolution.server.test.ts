@@ -1,5 +1,5 @@
 import { afterAll, afterEach, describe, expect, it } from 'vitest'
-import { loadIpAddressConfig } from '../server/auth.ts'
+import { loadIpAddressConfig } from '../server/accounts/auth.ts'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
 import { startServer, type Server } from './harness.ts'
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { KeyInput } from 'puppeteer-core'
-import { findBrowserPath } from '../server/screenshot'
+import { findBrowserPath } from '../server/render/screenshot'
 import { drawingPage, holdReplies, layerFrame, page, saved, seedFrames, visibleDrawing } from './drawingPage'
 
 /* two loose rectangles and two stacked 22px apart */

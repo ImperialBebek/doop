@@ -20,8 +20,8 @@ const {
 const { handleFor, isAgentHandle, parseCustomAgentInput, parseCustomAgentPatch } =
   await import('../shared/customAgents.ts')
 const { normalizeSteps } = await import('../shared/automations.ts')
-const actions = await import('../server/actions.ts')
-const { systemFor } = await import('../server/resident.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { systemFor } = await import('../server/agents/resident.ts')
 
 const seo: CustomAgent = {
   id: 'seo',

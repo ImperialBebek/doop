@@ -11,10 +11,10 @@ import {
   parseCustomKey,
   parseCustomProviderConfig,
 } from '../shared/customProvider.ts'
-import { CustomProviderUrlError, customProviderFetch, reachableUrl } from '../server/customProviderFetch.ts'
-import { customTurn, withoutImages } from '../server/agentModel.ts'
-import { discoverCustomModels, takeProbeSlot, testCustomProvider } from '../server/customProviders.ts'
-import { IMAGE_OMITTED_NOTE } from '../server/chatCompletionsAgent.ts'
+import { CustomProviderUrlError, customProviderFetch, reachableUrl } from '../server/models/customProviderFetch.ts'
+import { customTurn, withoutImages } from '../server/models/agentModel.ts'
+import { discoverCustomModels, takeProbeSlot, testCustomProvider } from '../server/models/customProviders.ts'
+import { IMAGE_OMITTED_NOTE } from '../server/models/chatCompletionsAgent.ts'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
 
 /**

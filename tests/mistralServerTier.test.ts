@@ -17,14 +17,14 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../server/db/index.ts', () => ({
   db: { select: () => ({ from: () => ({ where: async () => mocks.stored() }) }) },
 }))
-vi.mock('../server/localAgentPreferences.ts', () => ({ getLocalAgentPreference: mocks.preference }))
-vi.mock('../server/modelAccounts.ts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../server/modelAccounts.ts')>()),
+vi.mock('../server/models/localAgentPreferences.ts', () => ({ getLocalAgentPreference: mocks.preference }))
+vi.mock('../server/models/modelAccounts.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../server/models/modelAccounts.ts')>()),
   getAccounts: mocks.accounts,
 }))
-vi.mock('../server/localAgentRuns.ts', () => ({ localAgentRuns: { online: mocks.online, start: vi.fn() } }))
+vi.mock('../server/models/localAgentRuns.ts', () => ({ localAgentRuns: { online: mocks.online, start: vi.fn() } }))
 vi.stubGlobal('fetch', mocks.fetch)
-import { pickModel, serverDescriber, serverTierInfo } from '../server/agentModel.ts'
+import { pickModel, serverDescriber, serverTierInfo } from '../server/models/agentModel.ts'
 
 const request = {
   system: [{ text: 'Design', cache: true }],

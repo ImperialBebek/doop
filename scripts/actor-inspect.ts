@@ -11,7 +11,7 @@
  *   bun run actors:inspect <canvasId> <frameId>   one frame's HTML as stored
  */
 
-import { actors } from '../server/actorClient.ts'
+import { actors } from '../server/canvas/actor/actorClient.ts'
 import type { ActorFrame, CanvasContent, FramesIndex } from '../actors/actor.ts'
 
 /** HTML characters asked for in one `frames` call: an answer much larger does not come back. */

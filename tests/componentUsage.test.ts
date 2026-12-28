@@ -1,5 +1,5 @@
-import { FrameHtmlNotLoadedError, setHtml, unloadHtml } from '../server/frameHtml.ts'
-import { transaction } from '../server/journal.ts'
+import { FrameHtmlNotLoadedError, setHtml, unloadHtml } from '../server/canvas/frames/frameHtml.ts'
+import { transaction } from '../server/db/writes/journal.ts'
 import { DependencyIndex } from '../shared/dependencyIndex.ts'
 import { componentsNesting } from '../shared/componentCommands.ts'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -7,14 +7,14 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 /* access reads from the server's memory: there is no database here */
-vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
+vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts'))
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 /* every engine parse of a document, by what was parsed: how a test knows which frames were read */
 const parsed = vi.hoisted(() => ({ documents: [] as string[] }))
 
-vi.mock('../server/workBudget.ts', async (original) => {
-  const real = await original<typeof import('../server/workBudget.ts')>()
+vi.mock('../server/canvas/workBudget.ts', async (original) => {
+  const real = await original<typeof import('../server/canvas/workBudget.ts')>()
   return {
     ...real,
     parse: ((html: string, options?: never) => {
@@ -24,14 +24,14 @@ vi.mock('../server/workBudget.ts', async (original) => {
   }
 })
 
-import { buildMcpServer } from '../server/mcp.ts'
-import { store } from '../server/store.ts'
-import * as actions from '../server/actions.ts'
-import * as propagation from '../server/propagation.ts'
-import { blankComponent } from '../server/components.ts'
-import { catalog, componentDetail, usageOf } from '../server/componentActions.ts'
-import { placementsOf } from '../server/componentPlacements.ts'
-import { onOperation } from '../server/workBudget.ts'
+import { buildMcpServer } from '../server/agents/mcp.ts'
+import { store } from '../server/canvas/store.ts'
+import * as actions from '../server/canvas/actions.ts'
+import * as propagation from '../server/canvas/frames/propagation.ts'
+import { blankComponent } from '../server/canvas/components/components.ts'
+import { catalog, componentDetail, usageOf } from '../server/canvas/components/componentActions.ts'
+import { placementsOf } from '../server/canvas/components/componentPlacements.ts'
+import { onOperation } from '../server/canvas/workBudget.ts'
 import type { Actor, Canvas } from '../shared/types.ts'
 import { DOOP_ATTR } from '../shared/doopAttrs.ts'
 

@@ -3,8 +3,8 @@ import { beforeEach, expect, it, vi } from 'vitest'
 /* Tasks mirror into Postgres and broadcast; these tests read the log itself. */
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { store } = await import('../server/canvas/store.ts')
 
 /* A run that stops says why in its status ("Hit a snag — waiting for a
    retry"), then clears its status when it ends. The clear closes whatever

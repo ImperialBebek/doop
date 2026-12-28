@@ -18,13 +18,13 @@ import {
   runAutomation,
   tickWorkflows,
   updateAutomation,
-} from '../server/automations.ts'
-import { store } from '../server/store.ts'
-import * as actions from '../server/actions.ts'
+} from '../server/integrations/automations.ts'
+import { store } from '../server/canvas/store.ts'
+import * as actions from '../server/canvas/actions.ts'
 import * as persist from '../server/db/persist.ts'
-import { consumeResidentTask } from '../server/allowance.ts'
-import { onFeedback } from '../server/resident.ts'
-import { isBanned } from '../server/auth.ts'
+import { consumeResidentTask } from '../server/workspaces/allowance.ts'
+import { onFeedback } from '../server/agents/resident.ts'
+import { isBanned } from '../server/accounts/auth.ts'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
 import type { Automation, Step } from '../shared/automations.ts'
 import type { Canvas, Frame } from '../shared/types.ts'
@@ -46,12 +46,12 @@ vi.mock('../server/db/index.ts', async () => {
     }),
   }
 })
-vi.mock('../server/resident.ts', () => ({ onFeedback: vi.fn() }))
-vi.mock('../server/auth.ts', () => ({
+vi.mock('../server/agents/resident.ts', () => ({ onFeedback: vi.fn() }))
+vi.mock('../server/accounts/auth.ts', () => ({
   getUserName: vi.fn().mockResolvedValue('Owner'),
   isBanned: vi.fn().mockResolvedValue(false),
 }))
-vi.mock('../server/allowance.ts', () => ({
+vi.mock('../server/workspaces/allowance.ts', () => ({
   consumeResidentTask: vi.fn().mockResolvedValue({ ok: true, byoModel: true }),
   refundResidentTask: vi.fn(),
 }))

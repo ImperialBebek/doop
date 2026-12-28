@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { recordAgentFeedback } from '../server/agentFeedback.ts'
+import { recordAgentFeedback } from '../server/agents/agentFeedback.ts'
 
 /* a report is stored before it is signalled, so this needs a database of its own */
 vi.mock('../server/db/index.ts', async () => {

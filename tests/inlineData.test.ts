@@ -4,13 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CustomFont } from '../shared/fonts'
 
 /* access reads from the server's memory: there is no database here */
-vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
+vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts'))
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 /* the library itself is tested in fontLibrary.server.test.ts: here, what reaches it */
 const added: { scope: unknown; user: { id: string }; fileName: string; size: number }[] = []
-vi.mock('../server/fonts.ts', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../server/fonts.ts')>()
+vi.mock('../server/assets/fonts.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../server/assets/fonts.ts')>()
   return {
     ...real,
     fontsForCanvas: () => [],
@@ -32,12 +32,12 @@ vi.mock('../server/fonts.ts', async (importOriginal) => {
   }
 })
 
-const { inlineDataRefusal } = await import('../server/inlineData.ts')
+const { inlineDataRefusal } = await import('../server/canvas/frames/inlineData.ts')
 const { newInlineData } = await import('../shared/inlineData.ts')
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
-const { buildMcpServer } = await import('../server/mcp.ts')
-const { execTool, newRunState } = await import('../server/resident.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { store } = await import('../server/canvas/store.ts')
+const { buildMcpServer } = await import('../server/agents/mcp.ts')
+const { execTool, newRunState } = await import('../server/agents/resident.ts')
 
 /**
  * Agent writes that add a base64 data: URI are refused with what to do
@@ -354,7 +354,7 @@ describe('over MCP', () => {
       expect(last.text).toContain('<doop-use component="Card"> is opened')
       expect(store.getFrame(frameId)!.html).toBe(streamed)
       /* the refusal counts as the agent at work: the idle sweep 15s on leaves the stream open */
-      await (await import('../server/canvasWrites.ts')).settleIdleStreams(Date.now() + 15_000)
+      await (await import('../server/canvas/canvasWrites.ts')).settleIdleStreams(Date.now() + 15_000)
       expect(actions.isFrameMidStream(frameId)).toBe(true)
 
       const again = await call('append_frame_html', {
@@ -629,7 +629,7 @@ describe('over MCP', () => {
   })
 
   it('streams past a component whose image expands into the frame', async () => {
-    ;(await import('../server/componentActions.ts')).createComponentFromHtml(
+    ;(await import('../server/canvas/components/componentActions.ts')).createComponentFromHtml(
       canvasId,
       { name: 'Badge', html: `<div><img src="${PNG}"></div>` },
       actions.resolveActor({ name: 'Kevin', kind: 'user' }),
@@ -656,7 +656,7 @@ describe('over MCP', () => {
 
   it('lets a component keep a picture its template already has', async () => {
     const badge = `<div><img src="${PNG}"></div>`
-    const def = (await import('../server/componentActions.ts')).createComponentFromHtml(
+    const def = (await import('../server/canvas/components/componentActions.ts')).createComponentFromHtml(
       canvasId,
       { name: 'Badge', html: badge },
       actions.resolveActor({ name: 'Kevin', kind: 'user' }),
@@ -670,7 +670,7 @@ describe('over MCP', () => {
   })
 
   it('checks the edited template once when find and replace both name a legacy image', async () => {
-    const def = (await import('../server/componentActions.ts')).createComponentFromHtml(
+    const def = (await import('../server/canvas/components/componentActions.ts')).createComponentFromHtml(
       canvasId,
       { name: 'Badge', html: `<div><img src="${PNG}"></div>` },
       actions.resolveActor({ name: 'Editor', kind: 'user' }),

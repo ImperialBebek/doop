@@ -23,18 +23,18 @@ const FONTS = vi.hoisted((): CustomFont[] => [
     createdAt: 1,
   },
 ])
-vi.mock('../server/fonts.ts', () => ({ fontsForCanvas: () => FONTS }))
+vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => FONTS }))
 
-const actions = await import('../server/actions.ts')
-const { store } = await import('../server/store.ts')
-const propagation = await import('../server/propagation.ts')
-const { FrameVersionConflict, runCanvasWrite } = await import('../server/canvasWrites.ts')
-const { createComponentFromHtml, serverFrameForms } = await import('../server/componentActions.ts')
-const { describeInlineData } = await import('../server/inlineData.ts')
-const { restingHtml } = await import('../server/frameRest.ts')
+const actions = await import('../server/canvas/actions.ts')
+const { store } = await import('../server/canvas/store.ts')
+const propagation = await import('../server/canvas/frames/propagation.ts')
+const { FrameVersionConflict, runCanvasWrite } = await import('../server/canvas/canvasWrites.ts')
+const { createComponentFromHtml, serverFrameForms } = await import('../server/canvas/components/componentActions.ts')
+const { describeInlineData } = await import('../server/canvas/frames/inlineData.ts')
+const { restingHtml } = await import('../server/canvas/frames/frameRest.ts')
 const { checkFrameHtmlCommand, InvalidCommandError, runFrameCommand } = await import('../shared/frameCommands.ts')
 const { canvasPages } = await import('../shared/pages.ts')
-const { dryRunOf, dryRunSettingsFor } = await import('../server/actorDryRun.ts')
+const { dryRunOf, dryRunSettingsFor } = await import('../server/canvas/actor/actorDryRun.ts')
 const { normalizeFrameFields } = await import('../shared/frameFields.ts')
 const { WriteRefusedError } = await import('../shared/writeRefusal.ts')
 

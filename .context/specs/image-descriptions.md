@@ -3,7 +3,7 @@
 An agent arriving on a canvas sees frame names, sizes and byte counts. A pasted screenshot
 needs a description so the agent knows what it shows and when to inspect the pixels.
 
-## Describing (`server/imageDescriptions.ts`)
+## Describing (`server/assets/imageDescriptions.ts`)
 
 - `storeAsset` emits `asset.stored` for PNG, JPEG, WebP and GIF assets with a canvas.
   Browser paste/drop, MCP uploads and generated images share this pipeline. SVG, fonts and

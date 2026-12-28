@@ -6,7 +6,7 @@ page: [INDEX.md](INDEX.md).
 
 ## Access and sign-in
 
-- Canvas access: `canvasRole` in `server/access.ts` is the highest of what applies: a personal
+- Canvas access: `canvasRole` in `server/workspaces/access.ts` is the highest of what applies: a personal
   canvas's owner edits; a workspace canvas gives its workspace's owner and admins everything and a
   member their folder's role (or edit on the top level), never its maker anything extra; an invite
   carries its own role (`canvas_members.role`); share-link visitors get the link's level (`none` /
@@ -25,7 +25,7 @@ page: [INDEX.md](INDEX.md).
   columns it changed (`persist.writeCanvasAccess`, awaited before it answers), never by a content save, so
   neither a frame edit nor another access change puts back a value changed in the database
   (`tests/accessFromDatabase.server.test.ts`).
-- Where access is read: every decision reads Postgres (`server/accessReads.ts`), so a change made in
+- Where access is read: every decision reads Postgres (`server/workspaces/accessReads.ts`), so a change made in
   the database applies without a restart. The person's side is their workspaces and roles, those
   workspaces' folders, and the folder grants that reach them or their groups; the canvas's side is its
   owner, share link, workspace (with its link-sharing and approval policies), folder and invites, in
@@ -62,14 +62,14 @@ page: [INDEX.md](INDEX.md).
   transaction: on PGlite it would wait for the transaction itself (automations read first).
 - Workspace membership: canvas access reads `workspace_members` from Postgres, so a row written there
   by hand opens or closes the workspace's canvases without a restart. The workspace pages, the plan
-  and the member count Stripe bills still go by the server's copy (`server/workspaces.ts`, loaded at boot)
+  and the member count Stripe bills still go by the server's copy (`server/workspaces/workspaces.ts`, loaded at boot)
   until the next restart; what billing itself decides reads Postgres (Plans, below). Every add goes through `addMember`: a workspace
   admin's invite (`POST /api/workspaces/:id/members`), the default workspace at signup, or an instance
   admin's Admin → Accounts → Add to workspace (`GET /api/admin/workspaces`,
   `POST /api/admin/workspaces/:id/members` with `{ userId, role }`), which works on a workspace the
   admin is not in and keeps the plan gate (402). Each one applies at once, refreshes the member's
   canvas list and syncs the seats (tests in `tests/admin.server.test.ts`).
-- Sign-in policy (`shared/instanceSettings.ts`, `server/instanceSettings.ts`): instance admins set,
+- Sign-in policy (`shared/instanceSettings.ts`, `server/accounts/instanceSettings.ts`): instance admins set,
   in Admin → Sign-in, whether visitors may sign up with email and password (off hides the form and
   the `/api/auth/*` mount refuses `sign-up/email` with `SIGNUP_DISABLED`; existing accounts still
   sign in, provider sign-ups are untouched), whether signed-out visitors go straight to the OIDC
@@ -82,16 +82,16 @@ page: [INDEX.md](INDEX.md).
   refused until an admin has signed in through SSO, so a provider nobody has proven cannot lock the
   instance out. Env keeps secrets and provider wiring only. Tests: `instanceSettings.server.test.ts`, the
   policy cases in `authForm.test.tsx`.
-- SSO on better-auth 1.7 (`server/auth.ts`): SSO is a generic OAuth
+- SSO on better-auth 1.7 (`server/accounts/auth.ts`): SSO is a generic OAuth
   provider with id `oidc`, which 1.7 signs in like a social one (`signIn.social({ provider: 'oidc' })`,
   callback `/api/auth/callback/oidc`). Identity providers were given the 1.6 callback,
   `/api/auth/oauth2/callback/oidc`, so that is still the redirect URI Doop sends
-  (`ssoRedirectUri`) and the path it answers on (`currentAuthPath` in `server/mcpOAuth.ts`), and
+  (`ssoRedirectUri`) and the path it answers on (`currentAuthPath` in `server/accounts/mcpOAuth.ts`), and
   an account is still found by the subject 1.6 stored (`accountSubject`). 1.7 verifies the ID
   token against the provider's JWKS (issuer, audience, expiry and the request's nonce). An error
   a hook throws in the provider callback reaches the sign-in page only if it carries a `code`
   (`SIGNUP_RESTRICTED`); one without is a bare 400. Tests: `oidcAccountLinking.server.test.ts`.
-- GitHub sign-in (`loadGithubConfig`, `fetchGithubIdentity` in `server/auth.ts`): on when
+- GitHub sign-in (`loadGithubConfig`, `fetchGithubIdentity` in `server/accounts/auth.ts`): on when
   `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` are both set (an OAuth app, not the `GITHUB_APP_*`
   importer), reported as `github` by `GET /api/oidc-config`. The iOS app offers GitHub for sign-in
   and registration when this flag is true and uses the desktop browser handoff
@@ -100,12 +100,12 @@ page: [INDEX.md](INDEX.md).
   is what lets a sign-in link to an existing unverified account like the other providers do. The
   public profile address is never used, and a failed read of either endpoint fails the sign-in. It
   always reads github.com's API, not `GITHUB_API_URL`. Tests: `oidcConfig.test.ts`.
-- MCP OAuth (`server/mcpOAuth.ts`: `@better-auth/oauth-provider` with the `jwt` plugin, which signs
+- MCP OAuth (`server/accounts/mcpOAuth.ts`: `@better-auth/oauth-provider` with the `jwt` plugin, which signs
   ID tokens; 1.7 dropped the `mcp()` plugin Doop used): endpoints under `/api/auth/oauth2/*`
   (authorize, token, register, userinfo, introspect, revoke, consent, continue; the provider's
-  other routes and `/api/auth/token` are refused, `UNUSED_AUTH_PATHS` in `server/routes/auth.ts`), which
+  other routes and `/api/auth/token` are refused, `UNUSED_AUTH_PATHS` in `server/accounts/routes/auth.ts`), which
   the root `/.well-known` documents name (less the provider's `end_session_endpoint`, which is refused). 1h access tokens, 30-day refresh tokens
-  (`MCP_REFRESH_TOKEN_TTL_S` in `server/mcpTokens.ts`). A refresh rotates: the refresh token it
+  (`MCP_REFRESH_TOKEN_TTL_S` in `server/accounts/mcpTokens.ts`). A refresh rotates: the refresh token it
   used is retired, and one used again after 30 s (`refreshTokenReuseInterval`, for a client that
   retries a refresh whose answer it lost) ends every token of that grant. Access tokens are
   opaque rows (`oauth_opaque_access_token`), never JWTs: `legacyOAuthRequest` drops the
@@ -141,7 +141,7 @@ page: [INDEX.md](INDEX.md).
   (`auth.api.oauth2Consent`). Signing out of the browser ends the access tokens issued under
   that session; a grant with `offline_access` (what `/mcp` asks clients for) keeps refreshing.
   Settings → Agent keys lists the clients a person approved that still hold a live token
-  (`server/mcpConnections.ts`, `GET /api/mcp-connections`: name from the client, first
+  (`server/accounts/mcpConnections.ts`, `GET /api/mcp-connections`: name from the client, first
   connected, last used, `last_used_at` touched at most once a minute by `/mcp`), and
   Disconnect (`DELETE /api/mcp-connections/:clientId`) deletes that person's token rows and consent
   for the client, so its next call is refused and reconnecting shows the consent page. A daily
@@ -158,18 +158,18 @@ page: [INDEX.md](INDEX.md).
   not a string matches nothing, and such a message (`Application failed to respond`) becomes a
   plain try-again rather than being shown. Tests: `authError.fast.test.ts`,
   `authForm.test.tsx` (the real form and auth client, against that exact edge body).
-- Credentials kept for users are encrypted at rest (`server/secretBox.ts`): `sealedText` columns
+- Credentials kept for users are encrypted at rest (`server/ops/secretBox.ts`): `sealedText` columns
   in `server/db/schema.ts` (model-account keys and tokens, integration and GitHub tokens,
   Linear/Slack installs, webhook secrets) are AES-256-GCM sealed on write and opened on read, so
   call sites see plaintext. Keys come from `SECRETS_ENCRYPTION_KEYS` (`id:base64`, first one
   active; dev and tests use a built-in key, unset in production stores plaintext and warns). After
-  boot `resealSecrets` (`server/secretBackfill.ts`) seals legacy plaintext and re-seals rows under
+  boot `resealSecrets` (`server/db/secretBackfill.ts`) seals legacy plaintext and re-seals rows under
   a rotated-out key. Never filter on a sealed column; each write uses a fresh IV. better-auth seals
   social sign-in tokens itself (`account.encryptOAuthTokens`). Sync-key secrets and APNs tokens
   stay plaintext (looked up by value); MCP OAuth tokens and client secrets are stored as hashes
   (MCP OAuth, above). Tests: `secretBox.test.ts`.
 
-- Folders and user groups (`shared/folders.ts`, `server/folders.ts`, `server/folderRoutes.ts`,
+- Folders and user groups (`shared/folders.ts`, `server/workspaces/folders.ts`, `server/workspaces/routes/folders.ts`,
   migration 0069): a workspace's canvases sit on its top level or in folders, which nest but take
   their access from their top-level folder: an `access` level for the workspace's other members
   (`none` hides it) plus grants to people and groups at view, comment, edit or approve. Groups are
@@ -187,9 +187,9 @@ page: [INDEX.md](INDEX.md).
   link only keeps a visitor who wrote in the thread on it). An owner's own powers (link access, the
   Community listing) need durable edit too (`ownsCanvas`); inviting and removing people is
   `canManageCanvas` (the owner so, or a workspace admin). A library in a private folder serves only
-  that folder (`serves` in `server/componentLibrary.ts`). Home shows folders
+  that folder (`serves` in `server/canvas/components/componentLibrary.ts`). Home shows folders
   in the rail and as tiles, with a folder view, its Share dialog and "Move to folder…"; MCP has
-  `list_folders`, `create_canvas { folder_id }`, and in `server/mcp/tools/folders.ts` `create_folder`,
+  `list_folders`, `create_canvas { folder_id }`, and in `server/agents/mcp/tools/folders.ts` `create_folder`,
   `update_folder`, `delete_folder`, `duplicate_canvas`, `move_canvas` and `delete_canvas` (which takes the canvas's name too). Spec: `.context/specs/folders-and-groups.md`.
   Tests: `folders.server.test.ts`, `folderWrites.server.test.ts`.
 - Workspace admins can change frame statuses in Settings. Each status belongs to draft, review, approved
@@ -204,7 +204,7 @@ page: [INDEX.md](INDEX.md).
 
 ## Account
 
-- Email change (`server/emailChange.ts`, `shared/emailChange.ts`): Settings → Your account → Email offers
+- Email change (`server/accounts/emailChange.ts`, `shared/emailChange.ts`): Settings → Your account → Email offers
   Change email… to an account with a password and a verified address (`src/components/ChangeEmail.tsx`).
   An SSO- or social-only account's address stays its provider's; an unverified one is verified first, as
   it could be a typo or a stranger's and so can neither approve a change nor hear of one. It is
@@ -232,7 +232,7 @@ page: [INDEX.md](INDEX.md).
   (`src/components/DeleteAccount.tsx`) and the iOS app has the same action; both call better-auth's
   `POST /api/auth/delete-user`, with the password when the account has one (`list-accounts` shows a
   `credential` provider), else on a fresh session. The `beforeDelete` hook
-  (`server/accountDeletion.ts`) deletes canvases only that user could reach and leaves the rest. Both sets are
+  (`server/accounts/accountDeletion.ts`) deletes canvases only that user could reach and leaves the rest. Both sets are
   Postgres's: the canvases they own that are in no workspace and have no one else invited
   (`persist.readCanvasesOnlyFor`), each deleted there first and only while it is still theirs alone
   (`persist.deleteCanvasRowOnlyFor`: one moved into a workspace or shared meanwhile stays; a row on an actor
@@ -240,7 +240,7 @@ page: [INDEX.md](INDEX.md).
   of theirs in one delete (`persist.deleteMemberships`); the server's copies follow (a canvas not in memory has none), and a deleted canvas's
   viewers are told (`actions.dropCanvas`). Tests: `accountDeletion.test.ts`, `accessFromDatabase.server.test.ts` (rows the
   server never loaded), `deleteAccount.test.tsx`.
-- Profile photos (`shared/avatar.ts`, `server/avatars.ts`): Settings → Your account → Photo uploads a
+- Profile photos (`shared/avatar.ts`, `server/accounts/avatars.ts`): Settings → Your account → Photo uploads a
   PNG/JPG/WebP/GIF under 2 MB as raw bytes to `POST /api/me/avatar`, which stores it as an ordinary
   immutable `/a/` asset and points better-auth's `user.image` at it; `DELETE /api/me/avatar` puts the
   initials back. `avatarUrl` is the one rule for what a face may load: only such `/a/` uploads, never
@@ -249,7 +249,7 @@ page: [INDEX.md](INDEX.md).
   load falls back to the initials); it rides `Presence` (set at `join`, re-announced to the person's
   rooms on a change), `/api/me`, the session, canvas `people`, the share list and workspace members.
   Tests: `avatar.server.test.ts`, `avatarFace.test.tsx`.
-- Onboarding questionnaire (`shared/onboarding.ts`, `server/onboarding.ts`,
+- Onboarding questionnaire (`shared/onboarding.ts`, `server/accounts/routes/onboarding.ts`,
   `src/components/OnboardingSurvey.tsx`, `src/hooks/use-onboarding.ts`): two skippable questions
   an account is asked once, in a modal over whichever page it lands on first (sign-up opens the
   first canvas, so `CanvasPage` mounts the hook as well as `Home`): who they are (`ONBOARDING_ROLES`: designer, engineer, vibe coder,
@@ -262,7 +262,7 @@ page: [INDEX.md](INDEX.md).
   holds the option lists and the labels Settings reads back. Settings → Your account → About you shows
   the answers as a line and reopens the same modal. Tests: `onboarding.test.ts` (parser, routing,
   the route), `onboardingSurvey.test.tsx` (the modal in happy-dom).
-- Feedback from people (`shared/productFeedback.ts`, `server/productFeedback.ts`, `src/lib/feedback.ts`,
+- Feedback from people (`shared/productFeedback.ts`, `server/accounts/routes/productFeedback.ts`, `src/lib/feedback.ts`,
   `src/components/FeedbackModal.tsx`): a signed-in person writes a short note (up to 2,000 characters)
   and `POST /api/product-feedback` emails it to `FEEDBACK_EMAIL` through `sendMail`, with the sender as
   Reply-To and the page they were on; nothing is stored, five notes an hour per account, PostHog gets
@@ -271,17 +271,17 @@ page: [INDEX.md](INDEX.md).
   `FeedbackHost` in `App`: the rail's Feedback row, the account menu, the canvas Help menu and the
   `feedback` action (main menu, ⌘K). Agents have their own channel (Agent feedback, in [agents.md](agents.md)). Tests:
   `productFeedback.test.ts`.
-- Outside a canvas room, `GET /api/me/events` (`server/userEvents.ts`, Server-Sent Events, one
+- Outside a canvas room, `GET /api/me/events` (`server/http/userEvents.ts`, Server-Sent Events, one
   stream per tab) pings a user's open pages with `{ type: 'canvases' }` when a canvas or workspace
   membership adds or removes them (the workspace pings come from `addMember`, `removeMember`,
   `acceptInvite` and `deleteWorkspace` themselves). Home (`src/hooks/use-user-events.ts`) refetches
   on each ping and every time the stream opens, dropping a response older than one already shown.
-  Inviting someone to a canvas also emails them once (`server/canvasShares.ts`, SMTP only). Tests:
+  Inviting someone to a canvas also emails them once (`server/workspaces/canvasShares.ts`, SMTP only). Tests:
   `canvasShares.test.ts`, `userEvents.server.test.ts`.
 
 ## Plans
 
-- Plans and the way to Pro (`shared/billing.ts`, `server/entitlements.ts`, `src/lib/upgrade.ts`,
+- Plans and the way to Pro (`shared/billing.ts`, `server/workspaces/entitlements.ts`, `src/lib/upgrade.ts`,
   `src/lib/planFeatures.ts`, `src/components/PlanCards.tsx`): the paid plan is sold as Pro (its id
   stays `team`: Stripe metadata, the workspaces table and `/api/me` carry it); plan copy lives in the
   `plans` catalog, the import/export lines in `tools`. Pro still lives in a workspace,
@@ -302,10 +302,10 @@ page: [INDEX.md](INDEX.md).
   `noteNameAfterCheckout`). Seats are a minimum (`workspaces.seats_bought`, migration 0060): the owner
   picks them at checkout (`SeatStepper`) or on the billing pane (`PUT /api/workspaces/:id/billing/seats`),
   and Stripe bills `billedSeats` = the larger of seats bought and members, so invites fill bought seats
-  first. Checkout (`createCheckout` in `server/billing.ts`) requires a billing address and offers a tax id
+  first. Checkout (`createCheckout` in `server/workspaces/billing.ts`) requires a billing address and offers a tax id
   field to business buyers, and saves both onto the Stripe customer for later invoices and the portal. "Team API keys for CLI and CI" is listed as Soon: not built. Tests: `planLimits.server.test.ts`,
   `upgradeModal.test.tsx`.
-- Billing fields (`server/workspaces.ts`): checkout, the portal, a sync, a seat change and the Stripe webhook decide
+- Billing fields (`server/workspaces/workspaces.ts`): checkout, the portal, a sync, a seat change and the Stripe webhook decide
   from the workspace's row in Postgres (`readBilling`), and every change goes through `changeBilling`: one
   transaction on the locked row, awaited before anything answers. The server's copy, which the workspace page and the
   plan checks read, takes the same change once it is stored, one write at a time per workspace. A write that fails

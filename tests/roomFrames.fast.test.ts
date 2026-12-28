@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
-import { roomSendsHtml, type RoomReader } from '../server/roomFrames'
+import { roomSendsHtml, type RoomReader } from '../server/canvas/frames/roomFrames'
 
-/* Which room messages carry a frame's HTML to which connection (server/roomFrames.ts): a browser
+/* Which room messages carry a frame's HTML to which connection (server/canvas/frames/roomFrames.ts): a browser
    that reads frames from the canvas's actor gets none but a stream's on a page it shows; every
    other connection as before. */
 

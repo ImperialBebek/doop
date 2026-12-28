@@ -9,8 +9,8 @@ import {
   lechatConfig,
   openrouterConfig,
   runChatCompletionsTurn,
-} from '../server/chatCompletionsAgent.ts'
-import { IMAGE_NOTE, ModelAuthError, ModelUnavailableError } from '../server/openaiAgent.ts'
+} from '../server/models/chatCompletionsAgent.ts'
+import { IMAGE_NOTE, ModelAuthError, ModelUnavailableError } from '../server/models/openaiAgent.ts'
 
 /**
  * The Chat Completions transport speaks the same Anthropic message shape the

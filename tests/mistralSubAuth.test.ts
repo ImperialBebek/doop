@@ -46,9 +46,9 @@ vi.mock('../server/db/index.ts', () => ({
   },
 }))
 
-let modelAccounts: typeof import('../server/modelAccounts.ts')
+let modelAccounts: typeof import('../server/models/modelAccounts.ts')
 beforeAll(async () => {
-  modelAccounts = await import('../server/modelAccounts.ts')
+  modelAccounts = await import('../server/models/modelAccounts.ts')
 })
 
 afterEach(() => {
@@ -388,7 +388,7 @@ it('rejects a missing pinned workspace without saving another tenant', async () 
 })
 
 it.each([429, 500, 503])('does not ask for a reconnect after an issuer %s', async (status) => {
-  const { ModelAuthError } = await import('../server/openaiAgent.ts')
+  const { ModelAuthError } = await import('../server/models/openaiAgent.ts')
   const account = {
     userId: `transient-${status}`,
     kind: 'mistral-sub' as const,

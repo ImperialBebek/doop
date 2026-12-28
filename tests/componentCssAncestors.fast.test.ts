@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parse } from 'parse5'
 import type { DefaultTreeAdapterTypes as Tree } from 'parse5'
-import { extractComponentCss, unmatchedSelectors } from '../server/componentCss.ts'
+import { extractComponentCss, unmatchedSelectors } from '../server/canvas/components/componentCss.ts'
 
 /*
  * A main's CSS is how it looks where it sits: a rule reaching it through an ancestor

@@ -1,5 +1,5 @@
 /**
- * Per-user feature flags (server/featureFlags.ts), by account email.
+ * Per-user feature flags (server/accounts/featureFlags.ts), by account email.
  *
  * Runs against the database this process is configured for: DATABASE_URL, or
  * the local PGlite under ./data when unset (stop `bun run dev` first: PGlite
@@ -23,7 +23,7 @@
  * actors, and it reads where each canvas lives only at boot.
  */
 
-import { actorCanvasesOf, moveCanvasToPostgres } from '../server/canvasMoves.ts'
+import { actorCanvasesOf, moveCanvasToPostgres } from '../server/canvas/canvasMoves.ts'
 import { initDb } from '../server/db/index.ts'
 import { env } from '../server/env.ts'
 import {
@@ -33,7 +33,7 @@ import {
   isFeatureFlag,
   usersByEmail,
   type FeatureFlag,
-} from '../server/featureFlags.ts'
+} from '../server/accounts/featureFlags.ts'
 
 /* the database pool would keep the process alive */
 await main(process.argv.slice(2))

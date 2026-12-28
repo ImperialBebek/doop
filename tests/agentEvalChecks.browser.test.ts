@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findBrowserPath } from '../server/screenshot.ts'
+import { findBrowserPath } from '../server/render/screenshot.ts'
 import type { CanvasState } from '../scripts/agent-eval/canvas.ts'
 import { lookIn } from '../scripts/agent-eval/look.ts'
 import { TASKS } from '../scripts/agent-eval/tasks.ts'

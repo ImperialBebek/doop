@@ -4,20 +4,20 @@ import { parse } from 'parse5'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /* access reads from the server's memory: there is no database here */
-vi.mock('../server/accessReads.ts', () => import('./memoryAccess.ts'))
+vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts'))
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
-import { buildMcpServer } from '../server/mcp.ts'
-import { execTool, newRunState } from '../server/resident.ts'
-import * as screenshot from '../server/screenshot.ts'
+import { buildMcpServer } from '../server/agents/mcp.ts'
+import { execTool, newRunState } from '../server/agents/resident.ts'
+import * as screenshot from '../server/render/screenshot.ts'
 import { DEFAULT_ROLE_ID, roleName } from '../shared/agents.ts'
-import { store } from '../server/store.ts'
+import { store } from '../server/canvas/store.ts'
 import { renderedHtml } from './rendered.ts'
-import * as propagation from '../server/propagation.ts'
-import { resolveActor, takeComponentIssues } from '../server/actions.ts'
-import { findComponent } from '../server/componentActions.ts'
-import { COPIES_STAY_PLAIN } from '../server/componentTools.ts'
-import { previewCombinations, previewDocument, previewFrame } from '../server/componentPreview.ts'
+import * as propagation from '../server/canvas/frames/propagation.ts'
+import { resolveActor, takeComponentIssues } from '../server/canvas/actions.ts'
+import { findComponent } from '../server/canvas/components/componentActions.ts'
+import { COPIES_STAY_PLAIN } from '../server/agents/componentTools.ts'
+import { previewCombinations, previewDocument, previewFrame } from '../server/render/componentPreview.ts'
 import { activeComponents } from '../shared/components.ts'
 import selectorParser from 'postcss-selector-parser'
 import { resolveElement } from '../shared/elementIds.ts'

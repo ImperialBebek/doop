@@ -2,7 +2,7 @@ import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import Anthropic from '@anthropic-ai/sdk'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { runAnthropicTurn } from '../server/agentModel.ts'
+import { runAnthropicTurn } from '../server/models/agentModel.ts'
 
 /**
  * The server tier's Anthropic turn must stream. GitHub recon asks for 32k
