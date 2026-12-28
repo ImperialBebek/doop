@@ -33,14 +33,9 @@ export async function hydrateInstanceSettings(): Promise<void> {
     : { ...DEFAULT_INSTANCE_SETTINGS }
 }
 
-/** The settings as they stand, with a default workspace that no longer
- *  exists read as none (a deleted workspace does not have to clean up here). */
+/** The settings as they stand. Their default workspace may be gone since: whoever uses it looks it up. */
 export function getInstanceSettings(): InstanceSettings {
-  const defaultWorkspaceId =
-    current.defaultWorkspaceId && workspaces.getWorkspace(current.defaultWorkspaceId)
-      ? current.defaultWorkspaceId
-      : null
-  return { ...current, defaultWorkspaceId }
+  return current
 }
 
 /** What the sign-in page is told. Auto-redirect is only ever reported on
@@ -59,7 +54,8 @@ export interface PatchContext {
   ssoConfigured: boolean
   /** has any instance admin signed in through the OIDC provider? */
   ssoAdminSignedIn: boolean
-  workspaceExists: (id: string) => boolean
+  /** is the default workspace it names there? */
+  workspaceExists: boolean
 }
 
 /**
@@ -73,7 +69,7 @@ export function refusalFor(patch: InstanceSettingsPatch, ctx: PatchContext): Ins
     if (!ctx.ssoConfigured) return 'sso_not_configured'
     if (!ctx.ssoAdminSignedIn) return 'sso_no_admin_signed_in'
   }
-  if (patch.defaultWorkspaceId && !ctx.workspaceExists(patch.defaultWorkspaceId)) return 'workspace_not_found'
+  if (patch.defaultWorkspaceId && !ctx.workspaceExists) return 'workspace_not_found'
   return null
 }
 
@@ -107,26 +103,26 @@ let chain: Promise<unknown> = Promise.resolve()
 /** Apply an admin's patch: checked, written, then live. The write is awaited
  *  so a refused or failed change never shows as applied, and only the
  *  fields in the patch are written, so a concurrent save of other fields is
- *  kept whichever lands last. */
+ *  kept whichever lands last. Answers why it was refused, or null. */
 export function updateInstanceSettings(
   patch: InstanceSettingsPatch,
   updatedBy: string,
   ssoConfigured: boolean,
-): Promise<{ settings: InstanceSettings } | { refusal: InstanceSettingsRefusal }> {
+): Promise<InstanceSettingsRefusal | null> {
   const run = chain.then(async () => {
     const refusal = refusalFor(patch, {
       ssoConfigured,
       ssoAdminSignedIn: patch.ssoAutoRedirect ? await ssoAdminSignedIn() : false,
-      workspaceExists: (id) => workspaces.getWorkspace(id) !== undefined,
+      workspaceExists: !!patch.defaultWorkspaceId && !!(await workspaces.getWorkspace(patch.defaultWorkspaceId)),
     })
-    if (refusal) return { refusal }
+    if (refusal) return refusal
     const change = { ...patch, updatedAt: Date.now(), updatedBy }
     await db
       .insert(t.instanceSettings)
       .values({ id: ROW_ID, ...current, ...change })
       .onConflictDoUpdate({ target: t.instanceSettings.id, set: change })
     current = { ...current, ...patch }
-    return { settings: getInstanceSettings() }
+    return null
   })
   chain = run.catch(() => {})
   return run

@@ -50,12 +50,10 @@ import type {
 /**
  * Shared workspaces: the org-level home for canvases. A member (server/workspaces/workspaceMembers.ts)
  * opens every canvas on its top level and what its folders let them (server/workspaces/folders.ts;
- * the gate is server/workspaces/access.ts). A workspace's name and settings are held in memory
- * and stored before they change there.
+ * the gate is server/workspaces/access.ts). Its name and settings are read from Postgres.
  *
  * Paid: with Stripe configured (server/workspaces/billing.ts) a workspace must be on a
- * live plan (server/workspaces/workspaceBilling.ts, read from Postgres and not kept
- * here) before it can GROW — create canvases, invite, take canvases in.
+ * live plan (server/workspaces/workspaceBilling.ts) before it can GROW — create canvases, invite, take canvases in.
  * Its existing canvases stay reachable whatever the subscription does; a lapsed
  * card never locks a team out of its work. Without Stripe every workspace is active.
  */
@@ -64,43 +62,35 @@ export interface WorkspaceRecord {
   id: string
   name: string
   ownerId: string
-  /** who may publish to the component library; stored null for 'everyone' */
+  /** who may publish to the component library */
   libraryPublish: LibraryPublishPolicy
-  /** whether its canvases may be shared by link or listed in the gallery;
-   *  stored null for 'allowed' */
+  /** whether its canvases may be shared by link or listed in the gallery */
   linkSharing: LinkSharingPolicy
   /** its frame statuses; null uses the defaults */
   frameStatuses: FrameStatus[] | null
-  /** who may mark frames approved; stored null for 'editors' */
+  /** who may mark frames approved */
   approvals: ApprovalPolicy
-  /** may its members keep personal canvases; stored null for 'allowed' */
+  /** may its members keep personal canvases */
   personalCanvases: PersonalCanvasPolicy
   createdAt: number
   updatedAt: number
 }
 
-const records = new Map<string, WorkspaceRecord>()
-
 const ORIGIN = env.BETTER_AUTH_URL
 
-export async function hydrateWorkspaces(): Promise<void> {
-  const rows = await db.select().from(t.workspaces)
-  records.clear()
-  for (const r of rows) {
-    records.set(r.id, {
-      id: r.id,
-      name: r.name,
-      ownerId: r.ownerId,
-      libraryPublish: r.libraryPublish === 'admins' ? 'admins' : 'everyone',
-      linkSharing: r.linkSharing === 'off' ? 'off' : 'allowed',
-      frameStatuses: storedStatuses(r.frameStatuses),
-      approvals: r.approvals === 'approvers' ? 'approvers' : 'editors',
-      personalCanvases: r.personalCanvases === 'off' ? 'off' : 'allowed',
-      createdAt: r.createdAt,
-      updatedAt: r.updatedAt,
-    })
-  }
-}
+/** A workspace's row, a setting that was never changed (null) read as its default. */
+const workspaceOf = (row: typeof t.workspaces.$inferSelect): WorkspaceRecord => ({
+  id: row.id,
+  name: row.name,
+  ownerId: row.ownerId,
+  libraryPublish: row.libraryPublish === 'admins' ? 'admins' : 'everyone',
+  linkSharing: row.linkSharing === 'off' ? 'off' : 'allowed',
+  frameStatuses: storedStatuses(row.frameStatuses),
+  approvals: row.approvals === 'approvers' ? 'approvers' : 'editors',
+  personalCanvases: row.personalCanvases === 'off' ? 'off' : 'allowed',
+  createdAt: row.createdAt,
+  updatedAt: row.updatedAt,
+})
 
 /** A stored list read back; one that no longer parses (hand-edited) is the defaults. */
 function storedStatuses(raw: unknown): FrameStatus[] | null {
@@ -111,8 +101,19 @@ function storedStatuses(raw: unknown): FrameStatus[] | null {
 
 /* ---- reads ---- */
 
-export function getWorkspace(id: string): WorkspaceRecord | undefined {
-  return records.get(id)
+export async function getWorkspace(id: string): Promise<WorkspaceRecord | undefined> {
+  const [row] = await db.select().from(t.workspaces).where(eq(t.workspaces.id, id))
+  return row && workspaceOf(row)
+}
+
+/** The names of these workspaces; one that is gone has none. One query. */
+export async function workspaceNames(ids: readonly string[]): Promise<Map<string, string>> {
+  if (!ids.length) return new Map()
+  const rows = await db
+    .select({ id: t.workspaces.id, name: t.workspaces.name })
+    .from(t.workspaces)
+    .where(inArray(t.workspaces.id, [...new Set(ids)]))
+  return new Map(rows.map((row) => [row.id, row.name]))
 }
 
 /** Where a canvas this person makes without naming a workspace goes: their
@@ -131,6 +132,12 @@ export async function personalCanvasHome(userId: string): Promise<{ workspaceId:
 /** A workspace as this role in it sees it, with its plan, its people and its canvases counted in Postgres. */
 async function summaryFor(ws: WorkspaceRecord, role: WorkspaceRole): Promise<WorkspaceSummary> {
   return (await summariesFor([{ ws, role }]))[0]!
+}
+
+/** The answer to a changed setting: the workspace as it is stored now. */
+async function changedSummary(id: string, role: WorkspaceRole) {
+  const ws = await getWorkspace(id)
+  return ws ? summaryFor(ws, role) : refuse(404, 'workspace not found')
 }
 
 async function summariesFor(list: { ws: WorkspaceRecord; role: WorkspaceRole }[]): Promise<WorkspaceSummary[]> {
@@ -171,7 +178,7 @@ async function summariesFor(list: { ws: WorkspaceRecord; role: WorkspaceRole }[]
  *  library, as far as the workspace's setting goes? Editing the library canvas
  *  is the caller's check. A workspace that is gone restricts nothing. */
 export async function mayPublishLibrary(workspaceId: string, userId: string | undefined): Promise<boolean> {
-  const ws = records.get(workspaceId)
+  const ws = await getWorkspace(workspaceId)
   if (!ws || ws.libraryPublish === 'everyone') return true
   const role = await memberRole(workspaceId, userId)
   return !!role && roleAtLeast(role, 'admin')
@@ -180,19 +187,9 @@ export async function mayPublishLibrary(workspaceId: string, userId: string | un
 /** May canvases in this workspace be shared beyond the team (a share link for
  *  anyone, a Community listing)? A personal canvas (no workspace) and a
  *  workspace that is gone restrict nothing. */
-export function linkSharingAllowed(workspaceId: string | undefined): boolean {
+export async function linkSharingAllowed(workspaceId: string | undefined): Promise<boolean> {
   if (!workspaceId) return true
-  return records.get(workspaceId)?.linkSharing !== 'off'
-}
-
-/** A workspace's frame statuses: the defaults when it has not changed them. A canvas goes by those held for it
- *  (server/canvas/actions/frameStatuses.ts). */
-export async function readFrameStatuses(workspaceId: string): Promise<FrameStatus[]> {
-  const [row] = await db
-    .select({ frameStatuses: t.workspaces.frameStatuses })
-    .from(t.workspaces)
-    .where(eq(t.workspaces.id, workspaceId))
-  return storedStatuses(row?.frameStatuses) ?? [...DEFAULT_FRAME_STATUSES]
+  return (await getWorkspace(workspaceId))?.linkSharing !== 'off'
 }
 
 /** Every workspace on the instance, for the admin's default-workspace pick. */
@@ -208,71 +205,50 @@ export async function listAll(): Promise<{ id: string; name: string; memberCount
 }
 
 async function listFor(userId: string): Promise<WorkspaceSummary[]> {
-  const list = [...(await workspaceRolesOf(userId))].flatMap(([id, role]) => {
-    const ws = records.get(id)
-    return ws ? [{ ws, role }] : []
-  })
-  return summariesFor(list.sort((a, b) => a.ws.createdAt - b.ws.createdAt))
+  const roles = await workspaceRolesOf(userId)
+  const rows = await db
+    .select()
+    .from(t.workspaces)
+    .where(inArray(t.workspaces.id, [...roles.keys()]))
+    .orderBy(asc(t.workspaces.createdAt))
+  return summariesFor(rows.map((row) => ({ ws: workspaceOf(row), role: roles.get(row.id)! })))
 }
 
 /* ---- writes ---- */
 
 async function createWorkspace(name: string, ownerId: string): Promise<WorkspaceRecord> {
   const now = Date.now()
-  const ws: WorkspaceRecord = {
-    id: nanoid(10),
-    name,
-    ownerId,
-    libraryPublish: 'everyone',
-    linkSharing: 'allowed',
-    frameStatuses: null,
-    approvals: 'editors',
-    personalCanvases: 'allowed',
-    createdAt: now,
-    updatedAt: now,
-  }
   /* its owner's membership is access: stored before it answers */
-  await accessWrite(
+  const row = await accessWrite(
     db.transaction(async (tx) => {
-      await tx
+      const [made] = await tx
         .insert(t.workspaces)
-        .values({ ...ws, libraryPublish: null, linkSharing: null, approvals: null, personalCanvases: null })
+        .values({ id: nanoid(10), name, ownerId, createdAt: now, updatedAt: now })
+        .returning()
       await tx
         .insert(t.workspaceMembers)
-        .values({ workspaceId: ws.id, userId: ownerId, role: 'owner', addedBy: ownerId, addedAt: now })
+        .values({ workspaceId: made!.id, userId: ownerId, role: 'owner', addedBy: ownerId, addedAt: now })
+      return made!
     }),
   )
-  records.set(ws.id, ws)
-  return ws
+  return workspaceOf(row)
 }
 
 type Settings = Pick<WorkspaceRecord, 'name' | 'libraryPublish' | 'personalCanvases' | 'frameStatuses'>
 
-const settingsWrites = new WeakMap<WorkspaceRecord, Promise<void>>()
-
-/** Store settings that decide nothing about who may open what (those go through `accessWrite`), and use them from
- *  then on. Rejects with `NotSaved`, nothing changed, when Postgres does not take them. One at a time per workspace:
- *  two answered in the opposite order would leave the older value in memory. */
-function storeSettings(ws: WorkspaceRecord, settings: Partial<Settings>): Promise<void> {
-  /* what was left out stays as it is */
-  const change = Object.fromEntries(Object.entries(settings).filter(([, value]) => value !== undefined))
-  const write = async () => {
-    const updatedAt = Date.now()
-    keep()
-    await mustSave(
-      'workspaces.write',
-      db
-        .update(t.workspaces)
-        .set({ ...change, updatedAt })
-        .where(eq(t.workspaces.id, ws.id)),
-    )
-    Object.assign(ws, change, { updatedAt })
-    /* what open canvases go by is read again (server/canvas/heldWorkspaces.ts) */
-    forgetPeopleAccess()
-  }
-  const next = (settingsWrites.get(ws) ?? Promise.resolve()).then(write, write)
-  settingsWrites.set(ws, next)
-  return next
+/** Store settings that decide nothing about who may open what (those go through `accessWrite`). What is left out
+ *  stays as it is. Rejects with `NotSaved`, nothing changed, when Postgres does not take them. */
+async function storeSettings(id: string, settings: Partial<Settings>): Promise<void> {
+  keep()
+  await mustSave(
+    'workspaces.write',
+    db
+      .update(t.workspaces)
+      .set({ ...settings, updatedAt: Date.now() })
+      .where(eq(t.workspaces.id, id)),
+  )
+  /* what open canvases go by is read again (server/canvas/heldWorkspaces.ts) */
+  forgetPeopleAccess()
 }
 
 /* Who hears that a workspace's frame statuses changed: its open canvases,
@@ -286,9 +262,9 @@ export function onFrameStatusesChanged(listener: (workspaceId: string) => void) 
 /** Set the workspace's frame statuses, or go back to the defaults (null).
  *  Frames whose status is gone from the list read as the first status of
  *  their category (shared/frameStatuses.ts), so nothing is rewritten. */
-async function setFrameStatuses(ws: WorkspaceRecord, frameStatuses: FrameStatus[] | null): Promise<void> {
-  await storeSettings(ws, { frameStatuses })
-  afterCommit(() => statusesChanged(ws.id))
+async function setFrameStatuses(id: string, frameStatuses: FrameStatus[] | null): Promise<void> {
+  await storeSettings(id, { frameStatuses })
+  afterCommit(() => statusesChanged(id))
   /* stored already: open canvases hear of it, whatever becomes of the rest of the request */
   await checkpoint()
 }
@@ -313,29 +289,21 @@ const sharedOrListedIn = (workspaceId: string) =>
 /** Allow or stop sharing the workspace's canvases beyond the team. Stopping
  *  makes every canvas in it private at once: its share link goes back to no
  *  access and it leaves the Community gallery, so allowing sharing again
- *  re-opens nothing by itself. Returns the canvases it closed. */
-async function setLinkSharing(id: string, policy: LinkSharingPolicy): Promise<string[]> {
-  const ws = records.get(id)
-  if (!ws) return []
+ *  re-opens nothing by itself. */
+async function setLinkSharing(id: string, linkSharing: LinkSharingPolicy): Promise<void> {
   /* access reads the policy from the database: it is stored before anything answers, and when
      sharing stops, so is every canvas of it the database holds shared or listed (one opened there
      by hand included), in the same transaction, so allowing sharing again re-opens nothing by itself.
      A listing waits for this policy (`persist.writeCanvasListing` reads it under a share lock) and no
      content save writes one, so nothing queued can list a canvas here again */
-  const updatedAt = Date.now()
   const stored = await accessWrite(
     db.transaction(async (tx) => {
-      await tx
-        .update(t.workspaces)
-        .set({ linkSharing: policy === 'off' ? 'off' : null, updatedAt })
-        .where(eq(t.workspaces.id, id))
-      if (policy === 'allowed') return []
+      await tx.update(t.workspaces).set({ linkSharing, updatedAt: Date.now() }).where(eq(t.workspaces.id, id))
+      if (linkSharing === 'allowed') return []
       return tx.update(t.canvases).set(PRIVATE).where(sharedOrListedIn(id)).returning({ id: t.canvases.id })
     }),
   )
-  ws.linkSharing = policy
-  ws.updatedAt = updatedAt
-  if (policy === 'allowed') return []
+  if (linkSharing === 'allowed') return
   /* the server's copies of every canvas of it follow, a row made private by hand included */
   const held = store.closePublicSharing(await workspaceCanvasIds(id))
   const closed = [...new Set([...stored.map((row) => row.id), ...held])]
@@ -345,33 +313,19 @@ async function setLinkSharing(id: string, policy: LinkSharingPolicy): Promise<st
   })
   /* stored already: its visitors go, whatever becomes of the rest of the request */
   await checkpoint()
-  return closed
 }
 
 /** Keep approval to approvers, or give it back to everyone who can edit. Open
  *  rooms in the workspace hear who may approve now. */
-async function setApprovals(id: string, policy: ApprovalPolicy): Promise<WorkspaceRecord | undefined> {
-  const ws = records.get(id)
-  if (!ws) return undefined
+async function setApprovals(id: string, approvals: ApprovalPolicy): Promise<void> {
   /* access reads the policy from the database: it is stored before anything answers */
-  const updatedAt = Date.now()
-  await accessWrite(
-    db
-      .update(t.workspaces)
-      .set({ approvals: policy === 'approvers' ? 'approvers' : null, updatedAt })
-      .where(eq(t.workspaces.id, id)),
-  )
-  ws.approvals = policy
-  ws.updatedAt = updatedAt
+  await accessWrite(db.update(t.workspaces).set({ approvals, updatedAt: Date.now() }).where(eq(t.workspaces.id, id)))
   folders.accessChanged(id)
-  return ws
 }
 
 /** Tear a workspace down: its canvases return to their owners' personal
  *  spaces (nothing is deleted), its subscription is canceled on Stripe. */
 async function deleteWorkspace(id: string): Promise<void> {
-  const ws = records.get(id)
-  if (!ws) return
   await workspaceBilling.endSubscriptions(id)
   /* stored before memory changes: its canvases go back to their owners' personal spaces */
   const { moved, former } = await accessWrite(
@@ -393,7 +347,6 @@ async function deleteWorkspace(id: string): Promise<void> {
       return { moved: canvases, former: people.map((person) => person.userId) }
     }),
   )
-  records.delete(id)
   /* The workspace query now finds nothing. A socket can outlive both eviction and restart. */
   revokeActorAccess(...moved.filter((row) => row.token))
   store.detachWorkspace(moved.map((row) => row.id))
@@ -413,20 +366,18 @@ async function deleteWorkspace(id: string): Promise<void> {
 
 /** A new account joins the instance's default workspace (Admin → Sign-in)
  *  as a member. Nothing to do without one, with one that cannot grow
- *  (billing), or for someone already in it. Called from sign-up and verification, which go on when
- *  the membership could not be stored: they are left out, as for an inactive workspace. */
-export async function joinDefaultWorkspace(userId: string, workspaceId: string | null): Promise<boolean> {
-  if (!workspaceId) return false
-  const ws = records.get(workspaceId)
-  if (!ws) return false
-  if (!(await workspaceActive(ws.id))) {
-    console.warn(`[workspaces] default workspace ${ws.name} is inactive — ${userId} not added`)
-    return false
+ *  (billing), or for someone already in it. Called from sign-up and verification, which go on
+ *  whatever fails here: they are left out, as for an inactive workspace. */
+export async function joinDefaultWorkspace(userId: string, workspaceId: string | null): Promise<void> {
+  if (!workspaceId) return
+  try {
+    const ws = await getWorkspace(workspaceId)
+    if (!ws) return
+    if (await workspaceActive(ws.id)) await addMember(ws.id, userId, 'member', ws.ownerId)
+    else console.warn(`[workspaces] default workspace ${ws.name} is inactive — ${userId} not added`)
+  } catch (error) {
+    console.error(`[workspaces] ${userId} could not join the default workspace ${workspaceId}`, error)
   }
-  return addMember(workspaceId, userId, 'member', ws.ownerId).catch((error: unknown) => {
-    console.error(`[workspaces] ${userId} could not join the default workspace ${ws.name}`, error)
-    return false
-  })
 }
 
 /* ---- invites for people without an account ---- */
@@ -481,20 +432,13 @@ export async function acceptInvites(userId: string, email: string): Promise<void
   const clean = email.trim().toLowerCase()
   const rows = await db.select().from(t.workspaceInvites).where(eq(t.workspaceInvites.email, clean))
   for (const invite of rows) {
-    const ws = records.get(invite.workspaceId)
-    if (!ws) {
-      /* the workspace is gone; nothing to wait for */
-      await db.delete(t.workspaceInvites).where(eq(t.workspaceInvites.id, invite.id))
-      continue
-    }
-    if (!(await workspaceActive(ws.id))) continue
-    await acceptInvite(userId, invite)
+    if (await workspaceActive(invite.workspaceId)) await acceptInvite(userId, invite)
   }
 }
 
 /** Reactivation catches up on invites whose people signed up meanwhile. */
-async function acceptPendingInvitesFor(ws: WorkspaceRecord): Promise<void> {
-  const rows = await db.select().from(t.workspaceInvites).where(eq(t.workspaceInvites.workspaceId, ws.id))
+async function acceptPendingInvitesFor(workspaceId: string): Promise<void> {
+  const rows = await db.select().from(t.workspaceInvites).where(eq(t.workspaceInvites.workspaceId, workspaceId))
   if (!rows.length) return
   const users = await db
     .select({ id: authSchema.user.id, email: authSchema.user.email, emailVerified: authSchema.user.emailVerified })
@@ -548,10 +492,9 @@ export const planRequired = (ws: WorkspaceRecord) =>
 export const workspace = (atLeast: WorkspaceRole = 'member') => ({
   admit: async (req: express.Request<{ id: string }>) => {
     const user = req.user!
-    const ws = records.get(req.params.id)
+    const [ws, role] = await Promise.all([getWorkspace(req.params.id), memberRole(req.params.id, user.id)])
     /* 404 for non-members: a workspace's existence is its members' business */
-    const role = ws && (await memberRole(ws.id, user.id))
-    if (!role) return refuse(404, 'workspace not found')
+    if (!ws || !role) return refuse(404, 'workspace not found')
     if (!roleAtLeast(role, atLeast))
       return refuse(403, `only workspace ${atLeast === 'owner' ? 'owners' : 'admins'} can do that`)
     return { workspace: ws, user, role }
@@ -571,17 +514,15 @@ on('GET /api/workspaces/:id', workspace(), ({ workspace: ws, role }) => detailFo
 
 on('PATCH /api/workspaces/:id', workspace('admin'), async ({ workspace: ws, role, body }) => {
   const { linkSharing, approvals, ...settings } = body
-  await storeSettings(ws, settings)
-  /* stored whenever asked for, even when the server's copy already says so: access reads the
-     database, which may say otherwise */
+  await storeSettings(ws.id, settings)
   if (linkSharing) await setLinkSharing(ws.id, linkSharing)
   if (approvals) await setApprovals(ws.id, approvals)
-  return summaryFor(ws, role)
+  return changedSummary(ws.id, role)
 })
 
 on('PUT /api/workspaces/:id/frame-statuses', workspace('admin'), async ({ workspace: ws, role, body }) => {
-  await setFrameStatuses(ws, body.statuses)
-  return summaryFor(ws, role)
+  await setFrameStatuses(ws.id, body.statuses)
+  return changedSummary(ws.id, role)
 })
 
 on('DELETE /api/workspaces/:id', workspace('owner'), async ({ workspace: ws }) => {
@@ -708,7 +649,7 @@ on('POST /api/workspaces/:id/billing/sync', workspace('admin'), async ({ workspa
     console.error('[billing] sync failed', err)
     return refuse(502, 'could not read the subscription from Stripe')
   }
-  if (applied && mayGrow(applied)) await acceptPendingInvitesFor(ws)
+  if (applied && mayGrow(applied)) await acceptPendingInvitesFor(ws.id)
   return summaryFor(ws, role)
 })
 
@@ -732,8 +673,7 @@ export async function handleStripeWebhook(req: express.Request, res: express.Res
     if (applied) {
       const { workspaceId } = about
       console.log(`[billing] ${event.type}: workspace ${workspaceId} → ${applied.status} (${applied.seats} seats)`)
-      const ws = records.get(workspaceId)
-      if (ws && mayGrow(applied)) await acceptPendingInvitesFor(ws)
+      if (mayGrow(applied)) await acceptPendingInvitesFor(workspaceId)
     }
     res.json({ received: true })
   } catch (err) {

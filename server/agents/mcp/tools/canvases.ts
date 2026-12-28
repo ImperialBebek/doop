@@ -41,16 +41,15 @@ export function registerCanvasTools(server: McpServer, ctx: ToolContext): void {
       const listed = await canvasesFor(ownerId ?? '')
       /* a canvas not in memory is counted from the table, never opened for a list */
       const unloaded = listed.filter((m) => !store.canvasIfLoaded(m.id)).map((m) => m.id)
-      const [stored, folderNames] = await Promise.all([
+      const [stored, folderNames, workspaceNames] = await Promise.all([
         unloaded.length ? persist.guidelineCounts(unloaded) : new Map<string, number>(),
         folders.folderNames(listed.flatMap((m) => m.folderId ?? [])),
+        workspaces.workspaceNames(listed.flatMap((m) => m.workspaceId ?? [])),
       ])
       return text(
         listed.map((m) => ({
           ...m,
-          ...(m.workspaceId
-            ? { workspace_id: m.workspaceId, workspace_name: workspaces.getWorkspace(m.workspaceId)?.name }
-            : {}),
+          ...(m.workspaceId ? { workspace_id: m.workspaceId, workspace_name: workspaceNames.get(m.workspaceId) } : {}),
           ...(m.folderId ? { folder_id: m.folderId, folder_name: folderNames.get(m.folderId) } : {}),
           guidelinesCount: store.canvasIfLoaded(m.id)?.guidelines?.length ?? stored.get(m.id) ?? 0,
         })),
@@ -73,7 +72,11 @@ export function registerCanvasTools(server: McpServer, ctx: ToolContext): void {
       const ids = [...(await workspaceRolesOf(ownerId ?? '')).keys()].filter(
         (id) => !workspace_id || id === workspace_id,
       )
-      const [theirs, ofThem] = await Promise.all([folderAccess(ownerId), folders.foldersIn(ids)])
+      const [theirs, ofThem, workspaceNames] = await Promise.all([
+        folderAccess(ownerId),
+        folders.foldersIn(ids),
+        workspaces.workspaceNames(ids),
+      ])
       return text(
         ids.flatMap((id) =>
           ofThem
@@ -86,7 +89,7 @@ export function registerCanvasTools(server: McpServer, ctx: ToolContext): void {
                   id: folder.id,
                   name: folder.name,
                   workspace_id: id,
-                  workspace_name: workspaces.getWorkspace(id)?.name,
+                  workspace_name: workspaceNames.get(id),
                   ...(folder.parentId ? { parent_id: folder.parentId } : {}),
                   role,
                   can_add_canvases: theirs.mayFileIn(id, folder.id),
@@ -149,7 +152,7 @@ export function registerCanvasTools(server: McpServer, ctx: ToolContext): void {
         )
       const workspaceId = workspace_id ?? folder?.workspaceId ?? home?.workspaceId
       if (workspaceId) {
-        const ws = workspaces.getWorkspace(workspaceId)
+        const ws = await workspaces.getWorkspace(workspaceId)
         if (!ws || !(await isWorkspaceMember(ws.id, ownerId))) return err(`no workspace with id ${workspaceId}`)
         if (!(await workspaceActive(ws.id)))
           return err(`workspace "${ws.name}" needs a Team plan before canvases can be added`)

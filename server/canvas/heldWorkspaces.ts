@@ -1,7 +1,7 @@
-import type { FrameStatus } from '../../shared/frameStatuses.ts'
+import { DEFAULT_FRAME_STATUSES, type FrameStatus } from '../../shared/frameStatuses.ts'
 import { readWorkspaceFolders, type WorkspaceFolders } from '../workspaces/accessReads.ts'
 import { workspaceActive } from '../workspaces/workspaceBilling.ts'
-import { readFrameStatuses } from '../workspaces/workspaces.ts'
+import { getWorkspace } from '../workspaces/workspaces.ts'
 import { store } from './store.ts'
 
 /**
@@ -30,14 +30,13 @@ export const heldWorkspace = (workspaceId: string): HeldWorkspace | undefined =>
 export function holdWorkspace(workspaceId: string): Promise<void> | undefined {
   if (held.get(workspaceId)?.current()) return undefined
   const nth = ++reads
-  return Promise.all([
-    readWorkspaceFolders(workspaceId),
-    workspaceActive(workspaceId),
-    readFrameStatuses(workspaceId),
-  ]).then(([read, active, frameStatuses]) => {
-    /* a slow read never replaces one that began after it */
-    if (nth > (held.get(workspaceId)?.nth ?? 0)) held.set(workspaceId, { ...read, active, frameStatuses, nth })
-  })
+  return Promise.all([readWorkspaceFolders(workspaceId), workspaceActive(workspaceId), getWorkspace(workspaceId)]).then(
+    ([read, active, workspace]) => {
+      const frameStatuses = workspace?.frameStatuses ?? [...DEFAULT_FRAME_STATUSES]
+      /* a slow read never replaces one that began after it */
+      if (nth > (held.get(workspaceId)?.nth ?? 0)) held.set(workspaceId, { ...read, active, frameStatuses, nth })
+    },
+  )
 }
 
 /** Wired by server/wiring.ts: a canvas's workspace is held from when the canvas is opened, and let go once no canvas of it

@@ -10,7 +10,7 @@ vi.mock('../server/workspaces/accessReads.ts', async (original) => ({
   readWorkspaceFolders: async () => ({ folders: new Map(), current: () => false }),
 }))
 vi.mock('../server/workspaces/workspaces.ts', () => ({
-  readFrameStatuses: () => new Promise<FrameStatus[]>((resolve) => reads.push(resolve)),
+  getWorkspace: async () => ({ frameStatuses: await new Promise<FrameStatus[]>((resolve) => reads.push(resolve)) }),
 }))
 
 const { heldWorkspace, holdWorkspace, workspacesInUse } = await import('../server/canvas/heldWorkspaces.ts')

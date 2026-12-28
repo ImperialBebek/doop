@@ -82,7 +82,7 @@ const linkSharingOff = () =>
 /** Listing a canvas in the community gallery is its owner's call alone, like link access. */
 const publisher = provided(canvas('edit', loadCanvas), async ({ canvas, user }) => {
   if (!(await ownsCanvas(user.id, canvas))) return refuse(403, 'only the owner can publish a canvas')
-  if (!workspaces.linkSharingAllowed(canvas.workspaceId)) return linkSharingOff()
+  if (!(await workspaces.linkSharingAllowed(canvas.workspaceId))) return linkSharingOff()
   return !publishableFrames(canvas).length && refuse(400, 'add a frame before publishing')
 })
 
@@ -287,7 +287,7 @@ export function mountCanvasRoutes(app: express.Express): void {
 
   on('PATCH /api/canvases/:id', canvasSettings, async ({ canvas, actor, body: { name, linkAccess } }) => {
     if (linkAccess) {
-      if (linkAccess !== 'none' && !workspaces.linkSharingAllowed(canvas.workspaceId)) return linkSharingOff()
+      if (linkAccess !== 'none' && !(await workspaces.linkSharingAllowed(canvas.workspaceId))) return linkSharingOff()
       await store.setLinkAccess(canvas.id, linkAccess)
     }
     if (name) actions.renameCanvas(canvas.id, name, actor)

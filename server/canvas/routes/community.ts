@@ -74,7 +74,7 @@ on('GET /api/community', signedIn, async () => {
   const listed = (await readPublishedCanvases()).flatMap((row) => {
     const held = store.canvasIfLoaded(row.id)
     const listing = held ? heldListing(held) : row
-    return listing?.frames.length && linkSharingAllowed(listing.workspaceId) ? [listing] : []
+    return listing?.frames.length ? [listing] : []
   })
   return Promise.all(listed.map(toItem))
 })
@@ -85,7 +85,8 @@ export async function publishedCanvas(id: string) {
      private imports and the rest of its workspace libraries. */
   await store.loadOthers([id], { tolerant: false })
   const source = store.canvasIfLoaded(id)
-  return source?.publishedAt !== undefined && linkSharingAllowed(source.workspaceId) ? source : undefined
+  const allowed = await linkSharingAllowed(source?.workspaceId)
+  return allowed && source?.publishedAt !== undefined ? source : undefined
 }
 
 /* As with a whole copy, the definition comes from this listing alone. The
@@ -115,7 +116,7 @@ on('POST /api/community/:id/copy', signedIn, async ({ user, params }) => {
       error: 'personal_canvases_off',
       message: 'your workspaces keep every canvas: move a copy in from one of them',
     })
-  const homeWorkspace = home ? getWorkspace(home.workspaceId) : undefined
+  const homeWorkspace = home ? await getWorkspace(home.workspaceId) : undefined
   if (homeWorkspace && !(await workspaceActive(homeWorkspace.id))) return planRequired(homeWorkspace)
   const copy = await store.duplicateCanvas(source.id, user.id, user.name, {
     name: source.name,

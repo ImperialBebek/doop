@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm'
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm'
 import { db } from '../db/index.ts'
 import * as t from '../db/schema.ts'
 import { toLinkAccess, type LinkAccess } from '../../shared/canvasRole.ts'
@@ -148,7 +148,8 @@ export interface PublishedRow {
   frames: { id: string; name: string; width: number; height: number }[]
 }
 
-/** Every canvas listed in the Community gallery, newest listing first. */
+/** Every canvas listed in the Community gallery, newest listing first. A workspace that keeps its canvases to the team
+ *  has none there. */
 export async function readPublishedCanvases(): Promise<PublishedRow[]> {
   const rows = await db
     .select({
@@ -163,7 +164,10 @@ export async function readPublishedCanvases(): Promise<PublishedRow[]> {
       copyCount: t.canvases.copyCount,
     })
     .from(t.canvases)
-    .where(isNotNull(t.canvases.publishedAt))
+    .leftJoin(t.workspaces, eq(t.workspaces.id, t.canvases.workspaceId))
+    .where(
+      and(isNotNull(t.canvases.publishedAt), or(isNull(t.workspaces.linkSharing), ne(t.workspaces.linkSharing, 'off'))),
+    )
     .orderBy(desc(t.canvases.publishedAt))
   const frames = rows.length
     ? await db

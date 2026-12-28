@@ -91,6 +91,16 @@ describe('workspace link sharing', () => {
     expect((await owner.patch(`/api/workspaces/${workspaceId}`, { linkSharing: 'nope' })).status).toBe(400)
   })
 
+  it('keeps a listing out of the gallery when the database says sharing is off', async () => {
+    const set = (policy: string) =>
+      server.sql(`update workspaces set link_sharing = ${policy} where id = '${workspaceId}'`)
+    await set(`'off'`)
+    expect(await communityIds()).not.toContain(canvasId)
+    expect((await visitor.post(`/api/community/${canvasId}/copy`)).status).toBe(404)
+    await set('null')
+    expect(await communityIds()).toContain(canvasId)
+  })
+
   it('switched off, makes every canvas private and drops link visitors from the room', async () => {
     const room = joinRoom(visitor, canvasId)
     const ownerRoom = joinRoom(owner, canvasId)

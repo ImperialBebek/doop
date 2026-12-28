@@ -16,7 +16,6 @@ change made in the database, only after a restart, and a table loaded at start g
 
 | What                                        | Where                                                                   | Package |
 | ------------------------------------------- | ----------------------------------------------------------------------- | ------- |
-| Workspaces: their names and settings        | `records` in `server/workspaces/workspaces.ts`                          | F       |
 | Custom agents, changes to the built-in ones | `server/workspaces/customAgents.ts`                                     | G       |
 | Skills                                      | `server/workspaces/skills.ts`                                           | G       |
 | Webhooks                                    | `hooks` in `server/integrations/webhooks.ts`                            | G       |
@@ -47,8 +46,8 @@ change made in the database, only after a restart, and a table loaded at start g
   go to Postgres with the operation that made them ([canvas-writes.md](../reference/canvas-writes.md)).
 - **E.** Folders and groups are read from Postgres.
 - **A2, first part.** So is a workspace's plan (`server/workspaces/workspaceBilling.ts`).
-- **F, first parts.** So are a workspace's members (`server/workspaces/workspaceMembers.ts`), and the frame statuses its
-  canvases go by (`server/canvas/heldWorkspaces.ts`).
+- **F, reading.** So are workspaces, their settings and their members (`server/workspaces/workspaces.ts`,
+  `workspaceMembers.ts`). An open canvas holds what it needs of its workspace (`server/canvas/heldWorkspaces.ts`).
 
 ## Rules for every package
 
@@ -106,15 +105,11 @@ change made in the database, only after a restart, and a table loaded at start g
   `server/agents/mcp/feedback.ts`, `server/canvas/routes/cards.ts`, `server/realtime/join.ts`, the task part of `persist.ts`.
 - **Tests:** `tasksOnDemand`.
 
-### F. Workspaces (medium)
+### F. Deleting a workspace (small)
 
-- **Problem:** access reads a workspace's sharing and approval settings from Postgres, everything else reads its name and
-  settings in memory, so there are two answers to the same question.
-- **Do:** queries in place of `records`, and `hydrateWorkspaces` goes. The getters become async (`getWorkspace`,
-  `linkSharingAllowed`), so the files that call them change with it.
-- **Watch:** callers that ask in a loop get one query for the whole list.
-- **Also:** deleting a workspace removes its fonts, agents, skills and folders outside its transaction.
-- **Tests:** `workspaces`, `instanceSettings`.
+- **Problem:** its fonts, agents, skills and folders are removed after its transaction, so a failure leaves some behind.
+- **Do:** foreign keys, so Postgres removes them with the workspace.
+- **Tests:** `workspaces`.
 
 ### G. The small lists (small, one pull request each)
 
@@ -133,12 +128,12 @@ change made in the database, only after a restart, and a table loaded at start g
 
 ## Order
 
-| Wave | Packages | Why then                                                           |
-| ---- | -------- | ------------------------------------------------------------------ |
-| 1    | A2       | it takes billing out of `workspaces.ts`, which F then changes      |
-| 2    | F, B     | the most read and the most changed; both touch `join.ts`           |
-| 3    | C, G     | C after B (both change `work.ts` and `join.ts`)                    |
-| 4    | H        | needs the held reads of A2, and members and workspaces read from F |
+| Wave | Packages | Why then                                                      |
+| ---- | -------- | ------------------------------------------------------------- |
+| 1    | A2       | it takes billing out of `workspaces.ts`, which F then changes |
+| 2    | F, B     | F is small; B is the most changed and touches `join.ts`       |
+| 3    | C, G     | C after B (both change `work.ts` and `join.ts`)               |
+| 4    | H        | holds what a canvas needs, as `heldWorkspaces.ts` does        |
 
 ## Queries in one place
 

@@ -37,7 +37,7 @@ async function policy() {
 }
 
 describe('the refusal rule', () => {
-  const ctx = { ssoConfigured: true, ssoAdminSignedIn: true, workspaceExists: (id: string) => id === 'ws1' }
+  const ctx = { ssoConfigured: true, ssoAdminSignedIn: true, workspaceExists: true }
   it('accepts a sound patch', () => {
     expect(refusalFor({ emailPasswordSignup: false, ssoAutoRedirect: true, defaultWorkspaceId: 'ws1' }, ctx)).toBeNull()
     expect(refusalFor({ defaultWorkspaceId: null }, ctx)).toBeNull()
@@ -49,7 +49,7 @@ describe('the refusal rule', () => {
     expect(refusalFor({ ssoAutoRedirect: false }, { ...ctx, ssoConfigured: false })).toBeNull()
   })
   it('refuses a workspace that does not exist', () => {
-    expect(refusalFor({ defaultWorkspaceId: 'gone' }, ctx)).toBe('workspace_not_found')
+    expect(refusalFor({ defaultWorkspaceId: 'gone' }, { ...ctx, workspaceExists: false })).toBe('workspace_not_found')
   })
 })
 
@@ -147,6 +147,17 @@ describe('the default workspace', () => {
       workspaces: { id: string; role: string }[]
     }
     expect(mine.find((ws) => ws.id === workspaceId)?.role).toBe('member')
+  })
+
+  it('lets people sign up when the workspace cannot be read', async () => {
+    const unlucky = new Client(server)
+    await server.sql('alter table workspaces rename to workspaces_away')
+    try {
+      await unlucky.signUp('unlucky@test.dev', 'Unlucky')
+    } finally {
+      await server.sql('alter table workspaces_away rename to workspaces')
+    }
+    expect((await (await unlucky.get('/api/workspaces')).json()).workspaces).toEqual([])
   })
 
   it('leaves accounts that signed up before it alone', async () => {

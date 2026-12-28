@@ -7,7 +7,6 @@ import * as webhooks from './integrations/webhooks.ts'
 import { hydrateFonts } from './assets/fonts.ts'
 import { initAuth, syncAdmins } from './accounts/auth.ts'
 import { hydrateInstanceSettings } from './accounts/instanceSettings.ts'
-import * as workspaces from './workspaces/workspaces.ts'
 import * as billing from './workspaces/billing.ts'
 import { initDb } from './db/index.ts'
 import * as persist from './db/persist.ts'
@@ -38,7 +37,6 @@ export async function bootstrap(): Promise<persist.Hydrated> {
   const firstRun = !(await persist.anyCanvas())
   const imported = firstRun && (await persist.importLegacyJson()) !== null
   if (imported) data = await persist.hydrate()
-  await workspaces.hydrateWorkspaces() // before the first request: names and settings are read from memory
   await hydrateInstanceSettings() // the sign-in policy, read on every signup
   await webhooks.hydrateWebhooks()
   await hydrateFonts() // before the first request: frame writes add the faces they use

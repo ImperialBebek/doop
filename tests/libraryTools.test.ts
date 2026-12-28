@@ -14,7 +14,6 @@ const policy = vi.hoisted(() => ({ adminsOnly: false, admin: '' }))
 vi.mock('../server/workspaces/workspaces.ts', async (original) => ({
   ...(await original<typeof import('../server/workspaces/workspaces.ts')>()),
   getWorkspace: (id: string) => ({ id, name: 'Team' }),
-  readFrameStatuses: async () => (await import('../shared/frameStatuses.ts')).DEFAULT_FRAME_STATUSES,
   mayPublishLibrary: async (_workspaceId: string, userId: string | undefined) =>
     !policy.adminsOnly || userId === policy.admin,
 }))

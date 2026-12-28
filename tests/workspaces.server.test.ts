@@ -243,6 +243,30 @@ describe('workspaces (self-hosted, billing off)', () => {
     expect(await memberCount()).toBe(before)
   })
 
+  it('goes by the name and settings the database holds', async () => {
+    const path = `/api/workspaces/${workspaceId}`
+    const byHand = (set: string) => server.sql(`update workspaces set ${set} where id = '${workspaceId}'`)
+    const { name } = await (await owner.get(path)).json()
+    const canvas = await (await owner.post('/api/canvases', { name: 'Shared', workspaceId })).json()
+    const share = async () => (await owner.patch(`/api/canvases/${canvas.id}`, { linkAccess: 'view' })).status
+
+    expect(await share()).toBe(200)
+    await byHand(`name = 'By hand', link_sharing = 'off', personal_canvases = 'off', approvals = 'approvers'`)
+    try {
+      const set = { name: 'By hand', linkSharing: 'off', personalCanvases: 'off', approvals: 'approvers' }
+      expect(await (await owner.get(path)).json()).toMatchObject(set)
+      const { workspaces } = await (await owner.get('/api/workspaces')).json()
+      expect(workspaces).toContainEqual(expect.objectContaining({ id: workspaceId, ...set }))
+      expect(await share()).toBe(403)
+      /* it keeps every canvas now */
+      expect((await owner.put(`/api/canvases/${canvas.id}/workspace`, { workspaceId: null })).status).toBe(403)
+    } finally {
+      await byHand(`name = '${name}', link_sharing = null, personal_canvases = null, approvals = null`)
+      await owner.delete(`/api/canvases/${canvas.id}`)
+    }
+    expect(await (await owner.get(path)).json()).toMatchObject({ name, linkSharing: 'allowed', approvals: 'editors' })
+  })
+
   it('says so and changes nothing when a setting is not stored', async () => {
     const path = `/api/workspaces/${workspaceId}`
     const statuses = DEFAULT_FRAME_STATUSES.map((status) => ({ ...status, name: `Our ${status.name}` }))
