@@ -383,7 +383,7 @@ page: [INDEX.md](INDEX.md).
   holds every route until its response closes, as do `requireCanvas` and `requireFrame`; MCP tools and the agent API
   hold through `withArgsCanvases` (a call that names only `frame_id` / `frame_ids` finds their canvas with
   `openFrame`), agent runs and jobs through `hold` / `withCanvas` (a resident sweep, an automation step, a Slack
-  follow-up or an import open their canvas first; a task change opens it itself). `list_canvases` counts the
+  follow-up or an import open their canvas first; a card's change opens it itself). `list_canvases` counts the
   style guides of a canvas not in memory from the table (`persist.guidelineCounts`) rather than opening it. A room
   `join` opens its canvas and holds it while it reads, and from then on the room keeps it (a canvas with anyone in
   its room is never dropped), so the room's other messages read it from memory. The public frame image (`/i/`) and

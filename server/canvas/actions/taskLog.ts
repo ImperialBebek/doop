@@ -35,7 +35,8 @@ function tasksGate(canvasId: string): Promise<void> | undefined {
     reading = persist
       .readTasks(canvasId)
       .then((read) => {
-        if (!tasksUsed.has(canvasId) && store.getCanvas(canvasId)) takeTasks(canvasId, read)
+        const cards = read.filter((task) => task.queuedBy)
+        if (!tasksUsed.has(canvasId) && store.getCanvas(canvasId)) takeTasks(canvasId, cards)
       })
       .finally(() => tasksReading.delete(canvasId))
     tasksReading.set(canvasId, reading)
@@ -160,8 +161,4 @@ export function hydrateLogs(data: { tasks: Map<string, AgentTask[]> }) {
 
 export function dropTaskLogs(canvasId: string) {
   dropKey(taskLog, canvasId)
-}
-
-export function prependTask(canvasId: string, task: AgentTask) {
-  prepend(taskLog, canvasId, task)
 }

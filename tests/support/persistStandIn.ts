@@ -1,3 +1,4 @@
+import { isAgentsTask } from '../../shared/agentIdentity.ts'
 import type {
   ActivityItem,
   AgentTask,
@@ -87,6 +88,18 @@ function saveTask(canvasId: string, saved: AgentTask) {
   const entry = storedTasks.find((stored) => stored.task.id === task.id)
   if (entry) entry.task = task
   else storedTasks.push({ canvasId, task })
+}
+
+/** An agent's open tasks as stored, newest first, its cards among them. */
+const openTasksOf = (canvasId: string, agent: Parameters<Persist['hasAnnouncedTask']>[1]) =>
+  tasksOf(canvasId).filter((task) => isAgentsTask(task, agent) && !task.endedAt)
+
+function changeWork(...[canvasId, of, decide]: Parameters<Persist['changeWork']>): AgentTask[] {
+  const work = of.id ? [taskOn(canvasId, of.id)].filter((task) => !!task) : openTasksOf(canvasId, of.agent!)
+  return decide(work.filter((task) => !task.queuedBy)).map((task) => {
+    saveTask(canvasId, task)
+    return taskOn(canvasId, task.id)!
+  })
 }
 
 /** Change the stored records that are so; a field set to null is one the record no longer has. */
@@ -190,6 +203,9 @@ const standIn: Persist = {
 
   /* tasks, feedback, comments and activity */
   saveTask: (_rows, canvasId, task) => saveTask(canvasId, task),
+  changeWork: async (...change) => changeWork(...change),
+  changeWorkWith: (_rows, canvasId, of, decide, changed) => changed(changeWork(canvasId, of, decide)),
+  hasAnnouncedTask: async (canvasId, agent) => openTasksOf(canvasId, agent).some((task) => !task.auto),
   readTasks: async (canvasId) => tasksOf(canvasId),
   readTask: async (canvasId, id) => taskOn(canvasId, id),
   taskCanvasId: async (id) => storedTasks.find((entry) => entry.task.id === id)?.canvasId,

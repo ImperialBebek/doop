@@ -17,7 +17,7 @@ interface TableChanges {
 }
 
 /** Writes of several steps, in their order, with the connection of the transaction they are in. */
-type Steps = (tx: Pick<Db, 'delete'>) => Promise<void>
+type Steps = (tx: Pick<Db, 'select' | 'insert' | 'delete' | 'execute'>) => Promise<void>
 
 /**
  * The rows an operation changed, as its commit stores them (server/db/writes/journal.ts): in one statement, so

@@ -1,4 +1,6 @@
+import { eq } from 'drizzle-orm'
 import { beforeEach, expect, it, vi } from 'vitest'
+import { STORYBOOK_WORKER } from '../shared/storybookSource.ts'
 import * as actions from '../server/canvas/actions.ts'
 import { store } from '../server/canvas/store.ts'
 import { db } from '../server/db/index.ts'
@@ -17,12 +19,15 @@ vi.mock('../server/db/index.ts', async () => {
 vi.mock('../server/agents/resident.ts', () => ({ onFeedback: () => {} }))
 
 const newCanvas = async () => (await transaction(async () => store.createCanvas('Tasks'))).id
-const worker = actions.resolveActor({ name: 'Storybook', kind: 'agent', owner: 'Ada' })
+const worker = actions.resolveActor({ name: STORYBOOK_WORKER, kind: 'agent', owner: 'Ada' })
 let canvasId: string
+/** the tasks the room heard of */
+let told: string[]
 
 beforeEach(async () => {
+  told = []
   actions.wire(
-    () => {},
+    (_canvasId, message) => void (message.type === 'task' && told.push(message.task.status)),
     () => {},
   )
   canvasId = await newCanvas()
@@ -47,6 +52,134 @@ it('stores when the run a status belongs to began', async () => {
   expect(footer).toMatchObject({ status: 'Drawing the footer', runStartedAt: header!.startedAt })
   expect(header).not.toHaveProperty('runStartedAt')
   expect(header).not.toHaveProperty('progress')
+})
+
+const claude = (key: string) => actions.resolveActor({ name: 'Claude', kind: 'agent', agentKey: `mcp:${key}` })
+const shown = async () => (await persist.readTasks(canvasId)).map(({ status, endedAt }) => [status, !!endedAt])
+
+it('ends the status before a new one, and only that agent’s', async () => {
+  await actions.setAgentStatus(canvasId, claude('ben'), 'Reading the brief')
+  await actions.setAgentStatus(canvasId, claude('ada'), 'Drawing the header')
+  await actions.setAgentStatus(canvasId, claude('ada'), 'Drawing the header')
+  await actions.setAgentStatus(canvasId, claude('ada'), 'Drawing the footer')
+  expect(new Map((await shown()) as [string, boolean][])).toEqual(
+    new Map([
+      ['Drawing the footer', false],
+      ['Drawing the header', true],
+      ['Reading the brief', false],
+    ]),
+  )
+  expect(await actions.hasAnnouncedTask(canvasId, claude('ada'))).toBe(true)
+  await actions.setAgentStatus(canvasId, claude('ada'), '')
+  expect(await actions.hasAnnouncedTask(canvasId, claude('ada'))).toBe(false)
+  expect(await actions.hasAnnouncedTask(canvasId, claude('ben'))).toBe(true)
+})
+
+it('leaves a card open when its agent says something else', async () => {
+  const card = (await actions.addQueuedCard(canvasId, 'A calmer hero', 'Ada', ['doop'], [], 'ada'))!
+  const doop = actions.resolveActor({ name: 'Doop', kind: 'agent' })
+  await actions.takeQueuedCardsFor(canvasId, 'Doop', 'ada')
+  await actions.setAgentStatus(canvasId, doop, 'Drawing the hero')
+  await actions.setAgentStatus(canvasId, doop, '')
+  expect((await persist.readTask(canvasId, card.id))!.endedAt).toBeUndefined()
+  expect(await actions.hasAnnouncedTask(canvasId, doop)).toBe(true)
+})
+
+const draw = (name: string, actor = claude('ada')) => actions.createFrame(canvasId, { name, html: '<p>Hi</p>' }, actor)!
+
+it('stores the task a frame starts with the frame, and nothing when that is undone', async () => {
+  await expect(
+    transaction(async () => {
+      draw('Hero')
+      throw new Error('undone')
+    }),
+  ).rejects.toThrow('undone')
+  expect(await shown()).toEqual([])
+
+  const [hero, pricing] = await transaction(async () => [draw('Hero'), draw('Pricing')])
+  const [task, ...others] = await persist.readTasks(canvasId)
+  expect(task).toMatchObject({ status: 'Designing “Hero”', auto: true, frameIds: [hero!.id, pricing!.id] })
+  expect(others).toEqual([])
+  expect(await actions.hasAnnouncedTask(canvasId, claude('ada'))).toBe(false)
+})
+
+it('stores no task when Postgres refuses the frame it goes with', async () => {
+  const refusal = Object.assign(new Error('out of range'), { severity: 'ERROR', code: '22003' })
+  vi.spyOn(db, 'transaction').mockRejectedValueOnce(refusal)
+  await expect(transaction(async () => draw('Hero'))).rejects.toThrow()
+  expect(await shown()).toEqual([])
+  expect(told).toEqual([])
+})
+
+/** Postgres takes the next transaction, but the connection is cut before it says so. */
+function loseNextAnswer() {
+  const run = db.transaction.bind(db)
+  vi.spyOn(db, 'transaction').mockImplementationOnce(async (work) => {
+    await run(work)
+    throw new Error('Connection terminated unexpectedly')
+  })
+}
+
+it('tells the room of a frame’s task also when the answer to its commit got lost', async () => {
+  loseNextAnswer()
+  await transaction(async () => draw('Hero'))
+  expect(await shown()).toEqual([['Designing “Hero”', false]])
+  expect(told).toEqual(['Designing “Hero”'])
+})
+
+it('starts one task, and tells the room, when the answer to it got lost', async () => {
+  loseNextAnswer()
+  const { id } = await actions.startProgressTask(canvasId, worker, 'Reading the stories', 4)
+  loseNextAnswer()
+  await actions.setAgentStatus(canvasId, claude('ada'), 'Drawing the header')
+  const [status, job, ...others] = await persist.readTasks(canvasId)
+  expect([status!.status, job!.id]).toEqual(['Drawing the header', id])
+  expect(others).toEqual([])
+  expect(told).toEqual(['Reading the stories', 'Drawing the header'])
+})
+
+it('starts and ends the task of a frame streamed in one operation', async () => {
+  await transaction(async () => {
+    const frame = actions.createFrame(canvasId, { name: 'Hero' }, claude('ada'))!
+    actions.appendFrameHtml(frame.id, '<p>Hi</p>', claude('ada'), { start: true, done: true })
+  })
+  expect(await shown()).toEqual([['Designing “Hero”', true]])
+})
+
+it('opens a status that a timeout ended again with the next frame', async () => {
+  await actions.setAgentStatus(canvasId, claude('ada'), 'Drawing the header')
+  await actions.endAgentTasks(canvasId, claude('ada'), Date.now())
+  expect(await shown()).toEqual([['Drawing the header', true]])
+  const frame = await transaction(async () => draw('Hero'))
+  const [task, ...others] = await persist.readTasks(canvasId)
+  expect(task).toMatchObject({ status: 'Drawing the header', frameIds: [frame.id] })
+  expect(task).not.toHaveProperty('endedAt')
+  expect(others).toEqual([])
+})
+
+it('ends a job that went silent as failed, and leaves out a step that comes later', async () => {
+  const { id } = await actions.startProgressTask(canvasId, worker, 'Reading the stories', 4)
+  await actions.endAgentTasks(canvasId, worker, Date.now())
+  await actions.advanceProgressTask(canvasId, id, { done: 2 })
+  const status = `${STORYBOOK_WORKER} was interrupted by a stalled job — start it again`
+  const stalled = { status, failureReason: status, failedAt: expect.any(Number), endedAt: expect.any(Number) }
+  expect(await persist.readTask(canvasId, id)).toMatchObject({ ...stalled, progress: { done: 0, total: 4 } })
+})
+
+it('keeps every frame of steps that arrive together', async () => {
+  const { id } = await actions.startProgressTask(canvasId, worker, 'Importing', 3)
+  await Promise.all(
+    ['a', 'b', 'c'].map((frameId, n) => actions.advanceProgressTask(canvasId, id, { frameId, done: n + 1 })),
+  )
+  const task = (await persist.readTask(canvasId, id))!
+  expect([...task.frameIds!].sort()).toEqual(['a', 'b', 'c'])
+  expect(task.progress).toEqual({ done: 3, total: 3 })
+})
+
+it('stores nothing for a canvas that is deleted', async () => {
+  await transaction(async () => actions.deleteCanvas(canvasId))
+  await actions.setAgentStatus(canvasId, claude('ada'), 'Drawing the header')
+  expect(await db.select().from(table).where(eq(table.canvasId, canvasId))).toEqual([])
 })
 
 it('reads a task on its own canvas only', async () => {

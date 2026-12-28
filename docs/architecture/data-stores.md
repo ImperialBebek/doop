@@ -128,8 +128,8 @@ The diagram shows logical relationships. Check the [schema](../../server/db/sche
 Boot loads no canvas: each loads its metadata when something opens it, and an idle one leaves memory again. An
 actor canvas's components and tokens are read from its actor the first time something needs them. The rest of a canvas stays in Postgres until something needs it. Activity lines are never held: they are read from Postgres when the Activity tab or Home's feed shows them.
 Frame HTML loads per page and is dropped after the page sits unused, a canvas's component revisions load when a write
-or a history read first needs them and go with its last page, and its agent tasks load when it opens
-(or something changes them), to be changed there, and go once it is idle; whoever looks at them reads Postgres. Its comments, the feedback on its tasks, Memory decisions and suggested rules are never held: they are read from Postgres each
+or a history read first needs them and go with its last page, and its cards load when it opens
+(or something changes them), to be changed there, and go once it is idle; whoever looks at tasks or cards reads Postgres. Its comments, the feedback on its tasks, Memory decisions and suggested rules are never held: they are read from Postgres each
 time.
 
 ## Frame HTML
@@ -185,7 +185,7 @@ comments, tasks and the rest.
 | Automation runs                     | Newest 100 finished runs per automation                                   |
 | MCP OAuth tokens                    | Expired ones deleted daily, the newest per user and client kept           |
 | OAuth states, Live Activity tokens  | Deleted when expired                                                      |
-| Tasks, comments, activity, feedback | Never pruned in Postgres; memory keeps the newest tasks of an open canvas |
+| Tasks, comments, activity, feedback | Never pruned in Postgres; memory keeps the newest cards of an open canvas |
 | Uploads                             | Never deleted                                                             |
 
 Deleting a canvas removes its rows, thumbnails and actor; its uploads stay. Deleting an account deletes the canvases

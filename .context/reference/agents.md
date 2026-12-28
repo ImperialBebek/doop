@@ -93,17 +93,25 @@ page: [INDEX.md](INDEX.md).
   `tasks_canvas_idx (canvas_id, started_at)` and `tasks_open_idx`), and `wake` the canvases with work waiting
   (`canvasesWithWaitingCards`, `canvasesWithWaitingFeedback`). A row holds all a page shows: how far an import is, stored at
   each step, and when the run a status belongs to began.
-- Changes of tasks are made in memory, and their rows are stored as the operation commits. A canvas's tasks are in memory
+- What an agent says it works on (`setAgentStatus`) and a job's progress (`startProgressTask`, …) are never in memory
+  (`server/canvas/actions/tasks.ts`): a change reads the agent's open tasks, decides in plain code what they become and
+  stores that at once (`persist.changeWork`), then tells the room. Changes of one agent's work go one after the other
+  (a Postgres advisory lock), since agents send calls side by side; the embedded Postgres of the tests runs one
+  transaction at a time and cannot show a mistake there. What a frame write does to them (`recordFrameWork`: the task it
+  starts, the frame it names) goes with that write's commit, and is undone with it (`changeWorkWith`). A job's or a
+  timer's change is tried again while Postgres does not take it; a step of an import is left out instead. Tests:
+  `storedTasks.test.ts`, `presenceExpiry.test.ts`, `taskFrames.test.ts`.
+- Changes of cards are made in memory, and their rows are stored as the operation commits. A canvas's cards are in memory
   only while it is open: its opening reads them (`store.loadContent`, through `store.keepPerCanvas(actions.logsKeeper)`
-  wired in `server/bootstrap.ts`; a frame render, `renderableFrame`, does not), and every change (`setAgentStatus`,
-  `addQueuedCard`, `failCard`, …) reads them first when they are not there, opening the canvas (`store.open`), so a job or
+  wired in `server/bootstrap.ts`; a frame render, `renderableFrame`, does not), and every change (`addQueuedCard`,
+  `takeQueuedCardsFor`, `failCard`, …) reads them first when they are not there, opening the canvas (`store.open`), so a job or
   timer that names a canvas left idle works too. The synchronous readers (`…Now`) stay inside `server/canvas/actions/`. A change
   made by a job or a timer is an operation of its own that nobody waits for (`onTasks`, through `unattended`).
   What memory gained before a read came back is kept, the same objects. `evictTasks` drops them once the canvas has
   no page in memory, nothing holds or uses it, nobody changed them for `CANVAS_IDLE_MS`, and no commit on the canvas is on
-  its way (`/healthz/store` counts the canvases with tasks in memory, `tasks`). Boot reads none, and first settles what the
+  its way (`/healthz/store` counts the canvases with cards in memory, `tasks`). Boot reads none, and first settles what the
   last process left half done in the table (`persist.settleInterruptedWork`): an open status row closes, a job it ran fails,
-  a claimed card pauses as failed, and feedback an agent had taken fails, all retryable. Tests seed a canvas's tasks with
+  a claimed card pauses as failed, and feedback an agent had taken fails, all retryable. Tests seed a canvas's cards with
   `hydrateLogs`. Tests: `storedTasks.test.ts`, `tasksOnDemand.server.test.ts`, `canvasOnDemandAgents.server.test.ts`
   (decisions read again as a dropped canvas opens), `workReplyPersist.test.ts`, `liveActivityDelivery.test.ts`,
   `approvalAutomations.test.ts` (a card stopped after the tasks were let go).
@@ -118,7 +126,7 @@ page: [INDEX.md](INDEX.md).
 
 - Outside agents lose their live status after a minute of silence. A frame edit by the same account and
   agent name on that canvas within ten minutes of last activity reopens the same task and restores its
-  status. Only a timeout qualifies, while the task stays in memory. Reads leave it closed and an explicit
+  status. Only a timeout qualifies, and none from before a restart. Reads leave it closed and an explicit
   clear cancels the return. Posting an inferred task's wording makes that task explicit.
   Frame actions call `recordFrameWork` in `server/canvas/actions/tasks.ts` once per write. It handles presence
   and task resumption before inferring a task for design work. Tests: `sharedToolHandlers.test.ts`,

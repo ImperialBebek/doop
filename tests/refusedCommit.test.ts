@@ -359,12 +359,9 @@ it.each(withPicture)(
 )
 
 it('starts no import from Storybook of which the task is refused, and leaves the canvas free for the next', async () => {
-  held = []
+  vi.spyOn(db, 'transaction').mockRejectedValueOnce(refused())
   const picks = { url: 'https://shop.test/', components: ['Button'] }
-  const starting = ask('POST', `/canvases/${canvas.id}/storybook/import`, picks)
-  await vi.waitUntil(() => held!.length === 1)
-  held[0]!(refused())
-  expect(await starting).toMatchObject(NOT_SAVED)
+  expect(await ask('POST', `/canvases/${canvas.id}/storybook/import`, picks)).toMatchObject(NOT_SAVED)
   expect(runningJobOn(canvas.id)).toBeUndefined()
   expect(await db.$count(t.storybookSources, eq(t.storybookSources.canvasId, canvas.id))).toBe(0)
 })
