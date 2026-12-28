@@ -123,6 +123,23 @@ describe('workspaces behind Stripe', () => {
     expect((await (await owner.get('/api/me')).json()).plan).toBe('free')
   })
 
+  it('goes by the plan the database holds, for the workspace, its owner and its canvases', async () => {
+    const standing = async () => {
+      const [page, me, create] = await Promise.all([
+        owner.get(`/api/workspaces/${workspaceId}`),
+        owner.get('/api/me'),
+        owner.post('/api/canvases', { name: 'By hand', workspaceId }),
+      ])
+      if (create.ok) await owner.delete(`/api/canvases/${(await create.json()).id}`)
+      return [(await page.json()).active, (await me.json()).plan, create.status]
+    }
+    expect(await standing()).toEqual([false, 'free', 402])
+    await server.sql(`update workspaces set status = 'active', plan = 'team' where id = '${workspaceId}'`)
+    expect(await standing()).toEqual([true, 'team', 200])
+    await server.sql(`update workspaces set status = 'inactive', plan = null where id = '${workspaceId}'`)
+    expect(await standing()).toEqual([false, 'free', 402])
+  })
+
   it('rejects an unsigned webhook', async () => {
     const res = await fetch(`${server.base}/stripe/webhook`, {
       method: 'POST',

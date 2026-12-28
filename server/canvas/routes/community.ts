@@ -2,13 +2,8 @@ import express from 'express'
 import { refuse, routesOn, signedIn } from '../../http/apiRoute.ts'
 import { store } from '../store.ts'
 import { getUserName } from '../../accounts/auth.ts'
-import {
-  getWorkspace,
-  isActive,
-  linkSharingAllowed,
-  personalCanvasHome,
-  planRequired,
-} from '../../workspaces/workspaces.ts'
+import { workspaceActive } from '../../workspaces/workspaceBilling.ts'
+import { getWorkspace, linkSharingAllowed, personalCanvasHome, planRequired } from '../../workspaces/workspaces.ts'
 import type { Canvas, CommunityItem } from '../../../shared/types.ts'
 import { componentThumbnail } from '../../render/componentThumbnails.ts'
 import { withoutImportIdentity } from '../communityOrigins.ts'
@@ -121,7 +116,7 @@ on('POST /api/community/:id/copy', signedIn, async ({ user, params }) => {
       message: 'your workspaces keep every canvas: move a copy in from one of them',
     })
   const homeWorkspace = home ? getWorkspace(home.workspaceId) : undefined
-  if (homeWorkspace && !isActive(homeWorkspace)) return planRequired(homeWorkspace)
+  if (homeWorkspace && !(await workspaceActive(homeWorkspace.id))) return planRequired(homeWorkspace)
   const copy = await store.duplicateCanvas(source.id, user.id, user.name, {
     name: source.name,
     community: true,

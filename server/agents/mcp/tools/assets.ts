@@ -64,7 +64,7 @@ export function registerAssetTools(server: McpServer, ctx: ToolContext): void {
         )
       }
       try {
-        const cap = uploadCap({ canvasId: canvas_id, userId: ownerId })
+        const cap = await uploadCap({ canvasId: canvas_id, userId: ownerId })
         const buf = data
           ? Buffer.from(data.replace(/^data:[^,]*;base64,/, ''), 'base64')
           : await assets.fetchRemote(source_url!, cap.bytes)

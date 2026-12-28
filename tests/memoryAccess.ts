@@ -45,8 +45,11 @@ async function person(userId: string): Promise<PersonAccess> {
   return { userId, workspaces: roles, folders: new Map(), grants: new Map() }
 }
 
+let generation = 0
+
 export async function readWorkspaceFolders(): Promise<WorkspaceFolders> {
-  return { folders: new Map(), current: () => true }
+  const began = generation
+  return { folders: new Map(), current: () => began === generation }
 }
 
 /* the canvas as the store holds it, undefined when it does not */
@@ -143,4 +146,6 @@ export async function accessWrite<T>(write: PromiseLike<T>): Promise<T> {
 
 export class AccessNotSaved extends Error {}
 
-export function forgetPeopleAccess(): void {}
+export function forgetPeopleAccess(): void {
+  generation++
+}

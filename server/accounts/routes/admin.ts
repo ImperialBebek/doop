@@ -7,6 +7,7 @@ import { db } from '../../db/index.ts'
 import * as authSchema from '../../db/authSchema.ts'
 import { listAgentFeedback } from '../../agents/agentFeedback.ts'
 import { agentFeedback } from '../../db/schema.ts'
+import { workspaceActive } from '../../workspaces/workspaceBilling.ts'
 import * as workspaces from '../../workspaces/workspaces.ts'
 import { loadOidcConfig, loginProvidersConfig } from '../auth.ts'
 import { getInstanceSettings, ssoAdminSignedIn, updateInstanceSettings } from '../instanceSettings.ts'
@@ -139,7 +140,7 @@ on('GET /api/admin/workspaces', signedIn, () => workspaces.listAll())
 on('POST /api/admin/workspaces/:id/members', signedIn, async ({ user: admin, params, body: { userId, role } }) => {
   const ws = workspaces.getWorkspace(params.id)
   if (!ws) return refuse(404, 'workspace not found')
-  if (!workspaces.isActive(ws)) return workspaces.planRequired(ws)
+  if (!(await workspaceActive(ws.id))) return workspaces.planRequired(ws)
   const [user] = userId
     ? await db
         .select({ id: authSchema.user.id, banned: authSchema.user.banned })

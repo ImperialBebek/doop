@@ -61,9 +61,9 @@ page: [INDEX.md](INDEX.md).
   `POST /test/recheck-access` runs it at once for tests. Nothing may read access inside a database
   transaction: on PGlite it would wait for the transaction itself (automations read first).
 - Workspace membership: canvas access reads `workspace_members` from Postgres, so a row written there
-  by hand opens or closes the workspace's canvases without a restart. The workspace pages, the plan
-  and the member count Stripe bills still go by the server's copy (`server/workspaces/workspaces.ts`, loaded at boot)
-  until the next restart; what billing itself decides reads Postgres (Plans, below). Every add goes through `addMember`: a workspace
+  by hand opens or closes the workspace's canvases without a restart. The plan and the member count Stripe
+  bills are read from Postgres too (Plans, below); the workspace pages still go by the server's copy
+  (`server/workspaces/workspaces.ts`, loaded at boot) until the next restart. Every add goes through `addMember`: a workspace
   admin's invite (`POST /api/workspaces/:id/members`), the default workspace at signup, or an instance
   admin's Admin → Accounts → Add to workspace (`GET /api/admin/workspaces`,
   `POST /api/admin/workspaces/:id/members` with `{ userId, role }`), which works on a workspace the
@@ -308,12 +308,13 @@ page: [INDEX.md](INDEX.md).
   first. Checkout (`createCheckout` in `server/workspaces/billing.ts`) requires a billing address and offers a tax id
   field to business buyers, and saves both onto the Stripe customer for later invoices and the portal. "Team API keys for CLI and CI" is listed as Soon: not built. Tests: `planLimits.server.test.ts`,
   `upgradeModal.test.tsx`.
-- Billing fields (`server/workspaces/workspaces.ts`): checkout, the portal, a sync, a seat change and the Stripe webhook decide
-  from the workspace's row in Postgres (`readBilling`), and every change goes through `changeBilling`: one
-  transaction on the locked row, awaited before anything answers. The server's copy, which the workspace page and the
-  plan checks read, takes the same change once it is stored, one write at a time per workspace. A write that fails
-  changes nothing and answers 503 `not_saved`; the webhook answers 500, so Stripe sends the event again.
-  - Checkout stores the Stripe customer and the seats before it opens. `ensureCustomer` sends an idempotency key made
+- Billing fields (`server/workspaces/workspaceBilling.ts`): everything that asks for a workspace's plan reads its row
+  in Postgres (`readBilling`, `workspaceActive`, `planFor`), so a plan changed there counts from the next request, and
+  every change goes through `changeBilling`: one transaction on the locked row, awaited before anything answers. A
+  write that fails changes nothing and answers 503 `not_saved`; the webhook answers 500, so Stripe sends the event
+  again. The plan a canvas's libraries go by is held with its workspace's folders
+  ([components-and-tokens.md](components-and-tokens.md)).
+  - Checkout stores the Stripe customer and the seats before it opens. `createCustomer` sends an idempotency key made
     from the workspace id, email and name, so asking again (a write that failed, two checkouts at once) gives the same
     customer, and a rename asks for a new one. Two open checkouts can both be paid; the one bought first is then
     cancelled (below).

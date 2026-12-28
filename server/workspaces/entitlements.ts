@@ -2,7 +2,7 @@ import { FREE_UPLOAD_BYTES, PRO_UPLOAD_BYTES } from '../../shared/billing.ts'
 import type { FontScope } from '../../shared/fonts.ts'
 import { billingEnabled } from './billing.ts'
 import { store } from '../canvas/store.ts'
-import { getWorkspace, isActive, planFor } from './workspaces.ts'
+import { planFor, workspaceActive } from './workspaceBilling.ts'
 
 /**
  * What the Pro plan adds beyond a shared workspace: bigger uploads and an
@@ -13,26 +13,25 @@ import { getWorkspace, isActive, planFor } from './workspaces.ts'
  */
 
 /** Whether a person is on Pro: a member of a live paid workspace. */
-function isProUser(userId: string | undefined): boolean {
+async function isProUser(userId: string | undefined): Promise<boolean> {
   if (!billingEnabled()) return true
-  return !!userId && planFor(userId) === 'team'
+  return !!userId && (await planFor(userId)) === 'team'
 }
 
-function isProWorkspace(workspaceId: string | null | undefined): boolean {
-  if (!workspaceId) return false
-  const workspace = getWorkspace(workspaceId)
-  return !!workspace && isActive(workspace)
+async function isProWorkspace(workspaceId: string | null | undefined): Promise<boolean> {
+  return !!workspaceId && (await workspaceActive(workspaceId))
 }
 
 /** The largest image a person may upload to a canvas. */
-function uploadLimit(input: { canvasId?: string; userId?: string }): number {
-  if (isProUser(input.userId)) return PRO_UPLOAD_BYTES
+async function uploadLimit(input: { canvasId?: string; userId?: string }): Promise<number> {
+  /* taken before the first wait: an idle canvas may leave memory during it */
   const canvas = input.canvasId ? store.getCanvas(input.canvasId) : undefined
-  return isProWorkspace(canvas?.workspaceId) ? PRO_UPLOAD_BYTES : FREE_UPLOAD_BYTES
+  if (await isProUser(input.userId)) return PRO_UPLOAD_BYTES
+  return (await isProWorkspace(canvas?.workspaceId)) ? PRO_UPLOAD_BYTES : FREE_UPLOAD_BYTES
 }
 
 /** Whether a font library may grow past the Free plan's families. */
-export function unlimitedFonts(scope: FontScope, userId: string): boolean {
+export async function unlimitedFonts(scope: FontScope, userId: string): Promise<boolean> {
   if (!billingEnabled()) return true
   return 'workspaceId' in scope ? isProWorkspace(scope.workspaceId) : isProUser(userId)
 }
@@ -46,8 +45,8 @@ function proNote(limit: number): string {
 
 /** The cap createAsset applies to one person's upload, and its refusals:
  *  `message` for a file of known size, `exceeded` for a stream cut short. */
-export function uploadCap(input: { canvasId?: string; userId?: string }) {
-  const bytes = uploadLimit(input)
+export async function uploadCap(input: { canvasId?: string; userId?: string }) {
+  const bytes = await uploadLimit(input)
   return {
     bytes,
     message: (size: number) => `file is ${(size / MB).toFixed(1)} MB — the limit is ${bytes / MB} MB${proNote(bytes)}`,

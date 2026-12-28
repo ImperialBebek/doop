@@ -27,12 +27,12 @@ import { stubEnv, unstubAllEnvs } from './envStub.ts'
 vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts'))
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
-/* a workspace is its id here, on a plan with a library unless a test lapses it */
+/* a workspace is its id here, on a plan with a library unless a test lapses it (`onPlan`) */
 const plan = vi.hoisted(() => ({ active: true }))
+vi.mock('../server/workspaces/workspaceBilling.ts', () => ({ workspaceActive: async () => plan.active }))
 vi.mock('../server/workspaces/workspaces.ts', async (original) => ({
   ...(await original<typeof import('../server/workspaces/workspaces.ts')>()),
   getWorkspace: (id: string) => ({ id, name: 'Team' }),
-  isActive: () => plan.active,
   mayPublishLibrary: () => true,
 }))
 
@@ -42,7 +42,8 @@ const propagation = await import('../server/canvas/frames/propagation.ts')
 const { runCanvasWrite, wireCanvasWrites } = await import('../server/canvas/canvasWrites.ts')
 const { createComponentFromHtml, deleteComponent, publishToLibrary, updateComponent } =
   await import('../server/canvas/components/componentActions.ts')
-const { unpublishLibrary } = await import('../server/canvas/components/componentLibrary.ts')
+const { libraryWorkspaces, unpublishLibrary } = await import('../server/canvas/components/componentLibrary.ts')
+const { forgetPeopleAccess } = await import('../server/workspaces/accessReads.ts')
 const { libraryAttachmentFor, libraryDryRunCommand, runResolvingLibraries, withLibraryAttached } =
   await import('../server/canvas/components/libraryAttachment.ts')
 const { restingHtml } = await import('../server/canvas/frames/frameRest.ts')
@@ -89,6 +90,13 @@ async function workspaceCanvas(name: string) {
   const canvas = store.createCanvas(name, OWNER)
   await store.setWorkspace(canvas.id, workspaceId)
   return canvas.id
+}
+
+/** The workspace's plan starts or lapses, and its canvas is opened again. */
+async function onPlan(active: boolean) {
+  plan.active = active
+  forgetPeopleAccess()
+  await libraryWorkspaces.load(consumerId)
 }
 
 const defs = (canvasId: string) => store.getComponents(canvasId)
@@ -365,10 +373,10 @@ describe('the server’s attachment for what an actor needs', () => {
     expect(entry?.issue?.message).toContain('Marketing kit')
   })
 
-  it('resolves nothing for a canvas whose plan has no libraries, or outside a workspace', () => {
-    plan.active = false
+  it('resolves nothing for a canvas whose plan has no libraries, or outside a workspace', async () => {
+    await onPlan(false)
     expect(libraryAttachmentFor(consumerId, ['Card'])).toEqual({ names: [{ ref: 'Card' }] })
-    plan.active = true
+    await onPlan(true)
     const personal = store.createCanvas('Mine', OWNER).id
     expect(libraryAttachmentFor(personal, ['Card'])).toEqual({ names: [{ ref: 'Card' }] })
   })
@@ -478,7 +486,7 @@ describe.skipIf(!!sqliteUnavailable)('a write taking components up, by the serve
     }
     expect(await compare()).toContain('library_ambiguous')
     /* the workspace's plan lapsed: the server resolves nothing, and the name is unknown */
-    plan.active = false
+    await onPlan(false)
     expect(await compare()).toEqual(['unknown_component'])
   })
 

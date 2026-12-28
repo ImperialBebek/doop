@@ -252,7 +252,7 @@ export function mountPublicAssetRoutes(app: express.Express): void {
       /* the ticket's canvas, kept in memory while the file comes in */
       if (store.canvasIfLoaded(ticket.canvasId) ?? (await store.open(ticket.canvasId)))
         holdForResponse(res, ticket.canvasId, NO_PAGES)
-      const imageCap = uploadCap({ canvasId: ticket.canvasId, userId: ticket.ownerId })
+      const imageCap = await uploadCap({ canvasId: ticket.canvasId, userId: ticket.ownerId })
       const cap = font ? MAX_FONT_BYTES : imageCap.bytes
       const tooBig = font ? `file exceeds the ${cap / 1024 / 1024} MB limit` : imageCap.exceeded
       if (Number(req.headers['content-length'] || 0) > cap) {
@@ -311,7 +311,7 @@ export function mountCanvasAssetRoutes(app: express.Express): void {
   routesOn(app)('POST /api/canvases/:id/assets', canvas('edit', loadCanvas), async ({ canvas, user, file, req }) => {
     try {
       const meta = { canvasId: canvas.id, ownerId: user.id, uploadedBy: user.name }
-      const limit = uploadCap({ canvasId: canvas.id, userId: user.id })
+      const limit = await uploadCap({ canvasId: canvas.id, userId: user.id })
       const stylesheet = req.is('text/css')
       if (stylesheet && (!file.length || file.length > Math.min(5_000_000, limit.bytes)))
         return refuse(400, 'Capture stylesheet must be between 1 byte and 5 MB')

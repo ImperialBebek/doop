@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { store } from '../../../canvas/store.ts'
 import { TOOL_SHAPES } from '../../agentToolShapes.ts'
 import { canvasesFor, folderAccess, folderRoleFor, mayFileIn } from '../../../workspaces/access.ts'
+import { workspaceActive } from '../../../workspaces/workspaceBilling.ts'
 import * as workspaces from '../../../workspaces/workspaces.ts'
 import * as folders from '../../../workspaces/folders.ts'
 import * as persist from '../../../db/persist.ts'
@@ -147,7 +148,7 @@ export function registerCanvasTools(server: McpServer, ctx: ToolContext): void {
       if (workspaceId) {
         const ws = workspaces.getWorkspace(workspaceId)
         if (!ws || !workspaces.isWorkspaceMember(ws.id, ownerId)) return err(`no workspace with id ${workspaceId}`)
-        if (!workspaces.isActive(ws))
+        if (!(await workspaceActive(ws.id)))
           return err(`workspace "${ws.name}" needs a Team plan before canvases can be added`)
       }
       if (folder && !(await mayFileIn(ownerId, folder.workspaceId, folder.id)))

@@ -142,7 +142,7 @@ export function mountCanvasRoutes(app: express.Express): void {
   on('POST /api/canvases', signedIn, async ({ user, body }) => {
     const folder = body.folderId ? await folders.getFolder(body.folderId) : undefined
     if (body.folderId && !folder) return refuse(404, 'folder not found')
-    const place = newCanvasHome(user.id, body.workspaceId ?? folder?.workspaceId)
+    const place = await newCanvasHome(user.id, body.workspaceId ?? folder?.workspaceId)
     if ('status' in place) return notThere(place)
     const { workspaceId } = place
     if (folder && (folder.workspaceId !== workspaceId || !(await mayFileIn(user.id, folder.workspaceId, folder.id))))

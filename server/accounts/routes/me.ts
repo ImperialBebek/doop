@@ -10,7 +10,7 @@ import { onboardingRouter } from './onboarding.ts'
 import { productFeedbackEnabled, productFeedbackRouter } from './productFeedback.ts'
 import { refreshPresenceImage } from '../../realtime/presence.ts'
 import * as userEvents from '../../http/userEvents.ts'
-import * as workspaces from '../../workspaces/workspaces.ts'
+import { planFor } from '../../workspaces/workspaceBilling.ts'
 
 export function mountMeRoutes(app: express.Express): void {
   const on = routesOn(app)
@@ -26,7 +26,7 @@ export function mountMeRoutes(app: express.Express): void {
     email: user.email,
     image: avatarUrl(user.image),
     admin: isAdmin(user),
-    plan: workspaces.planFor(user.id),
+    plan: await planFor(user.id),
     billing: billing.billingEnabled(),
     feedback: productFeedbackEnabled(),
     emailChange: emailChangeAvailable(),

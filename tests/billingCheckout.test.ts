@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { createCheckout, ensureCustomer } from '../server/workspaces/billing.ts'
+import { createCheckout, createCustomer as customerFor } from '../server/workspaces/billing.ts'
 
 const create = vi.hoisted(() => vi.fn(async () => ({ url: 'https://checkout.example.test' })))
 const createCustomer = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => ({ id: 'cus_new' })))
@@ -19,8 +19,7 @@ vi.mock('stripe', () => ({
 }))
 
 it('collects invoice details and saves the address and name on the workspace customer', async () => {
-  const workspace = { id: 'ws', name: 'Team', stripeCustomerId: 'cus_team', stripeSubscriptionId: null }
-  await createCheckout(workspace, 'month', 3)
+  await createCheckout('ws', 'cus_team', 'month', 3)
   expect(create).toHaveBeenCalledWith(
     expect.objectContaining({
       customer: 'cus_team',
@@ -31,10 +30,10 @@ it('collects invoice details and saves the address and name on the workspace cus
   )
 })
 
-it('asks Stripe for the same customer until a detail changes, and only without one on file', async () => {
-  const workspace = { id: 'ws', name: 'Équipe 设计', stripeCustomerId: null, stripeSubscriptionId: null }
+it('asks Stripe for the same customer until a detail changes', async () => {
+  const workspace = { id: 'ws', name: 'Équipe 设计' }
   const keyFor = async (ws: typeof workspace, email: string) => {
-    expect(await ensureCustomer(ws, email)).toBe('cus_new')
+    expect(await customerFor(ws, email)).toBe('cus_new')
     const [details, options] = createCustomer.mock.lastCall as [unknown, { idempotencyKey: string }]
     expect(details).toEqual({ email, name: ws.name, metadata: { workspaceId: ws.id } })
     return options.idempotencyKey
@@ -49,8 +48,4 @@ it('asks Stripe for the same customer until a detail changes, and only without o
     await keyFor(workspace, 'new-address@test.dev'),
   ]
   expect(new Set([key, ...others]).size).toBe(4)
-
-  createCustomer.mockClear()
-  expect(await ensureCustomer({ ...workspace, stripeCustomerId: 'cus_held' }, 'owner@test.dev')).toBe('cus_held')
-  expect(createCustomer).not.toHaveBeenCalled()
 })

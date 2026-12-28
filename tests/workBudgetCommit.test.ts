@@ -54,7 +54,6 @@ vi.mock('../server/db/persist.ts', async () =>
 vi.mock('../server/workspaces/workspaces.ts', async (original) => ({
   ...(await original<typeof import('../server/workspaces/workspaces.ts')>()),
   getWorkspace: (id: string) => ({ id, name: 'Team' }),
-  isActive: () => true,
   mayPublishLibrary: () => true,
 }))
 

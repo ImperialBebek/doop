@@ -16,7 +16,6 @@ vi.mock('../server/workspaces/workspaces.ts', async (original) => ({
   getWorkspace: (id: string) => ({ id, name: 'Team' }),
   /* the account these tests connect as is in every workspace here */
   isWorkspaceMember: (_id: string, userId: string | undefined) => userId === OWNER,
-  isActive: () => true,
   mayPublishLibrary: (_workspaceId: string, userId: string | undefined) =>
     !policy.adminsOnly || userId === policy.admin,
 }))

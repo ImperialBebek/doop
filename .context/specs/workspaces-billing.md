@@ -31,7 +31,7 @@ self-serve. Display prices live in shared code; charged prices are Stripe price 
 
 ## Entitlement
 
-`isActive(ws)` = billing disabled OR status in {active, trialing, past_due}. Only three operations
+`workspaceActive(id)` = billing disabled OR status in {active, trialing, past_due}. Only three operations
 require an active workspace: create a canvas in it, invite/add a member, move a canvas in. Every
 one answers `402 {error:'workspace_plan_required', workspaceId}`, which every client surface
 turns into `UpgradeModal` for that workspace. Reads and edits of existing workspace canvases are
