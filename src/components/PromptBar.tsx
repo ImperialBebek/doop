@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
 import { pickedSelectors, useStore, type ComposerSend } from '../lib/store'
-import { api, type Allowance } from '../lib/api'
+import type { Allowance } from '../../shared/api/agentSettings'
+import { api } from '../lib/api'
 import { posthog } from '../lib/posthog'
 import { formatMegabytes } from '../lib/planFeatures'
 import { PRO_UPLOAD_BYTES } from '../../shared/billing'

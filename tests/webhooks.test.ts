@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
 import { MAX_AGENT_WEBHOOKS_PER_CANVAS } from '../shared/webhooks.ts'
+import { InputError } from '../server/http/inputError.ts'
 import type { Canvas, ElementComment, Frame } from '../shared/types.ts'
 
 /* The registry writes through to the database and reads it once at boot; a
@@ -157,7 +158,7 @@ describe('registry', () => {
   })
 
   it('rejects bad input as a user error', async () => {
-    await expect(register('alice', [])).rejects.toBeInstanceOf(webhooks.WebhookInputError)
+    await expect(register('alice', [])).rejects.toBeInstanceOf(InputError)
     await expect(register('alice', ['no.such.event'])).rejects.toThrow(/at least one event/)
     await expect(register('alice', ['comment.created'], 'http://localhost/')).rejects.toThrow(/private/)
   })

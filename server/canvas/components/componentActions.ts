@@ -8,6 +8,7 @@ import {
   type ComponentDef,
   type LibraryComponent,
 } from '../../../shared/components.ts'
+import type { LibraryConsumerUpdate, LibraryStatus } from '../../../shared/api/components.ts'
 import * as commands from '../../../shared/componentCommands.ts'
 import * as libraryCommands from '../../../shared/libraryCommands.ts'
 import {
@@ -49,7 +50,6 @@ import {
   snapshotClosure,
   unpublishLibrary as dropLibrary,
   workspaceCanvases,
-  type LibraryChangeEntry,
 } from './componentLibrary.ts'
 import * as propagation from '../frames/propagation.ts'
 import { WorkBudgetError } from '../workBudget.ts'
@@ -758,14 +758,6 @@ function pullFromLibrary(canvasId: string, def: ComponentDef, actor: Actor, quie
   )
 }
 
-export interface LibraryStatus {
-  /** whether this canvas has published anything */
-  library: boolean
-  changes: LibraryChangeEntry[]
-  published_at?: number
-  published_by?: string
-}
-
 /** A canvas as a library: what it has published and what publishing now would change. */
 export function libraryStatus(canvas: Canvas): LibraryStatus {
   const snapshots = publishedOn(canvas.id)
@@ -892,34 +884,6 @@ export interface LibraryUpdateOptions {
   /** who is acting: where a workspace keeps publishing to its owner and admins,
    *  sending a library's changes to every canvas is theirs too */
   publisherId: string | undefined
-}
-
-export interface LibraryConsumerUpdate {
-  canvas_id: string
-  canvas_name: string
-  /** the linked components brought up to the publication */
-  updated: string[]
-  /** frames that show the update: rendered again from their components, and written only
-   *  where what they store changed too */
-  frames_changed: number
-  /** always 0: a frame following its components keeps its sign-off (2026-11-12). Kept so
-   *  readers of the report do not break */
-  approvals_withdrawn: number
-}
-
-export interface LibrarySkippedConsumer {
-  /** absent for a canvas the account cannot open */
-  canvas_id?: string
-  canvas_name?: string
-  /** `not_reached`: the update stopped at an earlier canvas, and left this one as it was */
-  reason: 'no_edit_access' | 'failed' | 'not_reached'
-  message: string
-}
-
-export interface LibraryUpdateReport {
-  library: { canvas_id: string; canvas_name: string }
-  canvases: LibraryConsumerUpdate[]
-  skipped: LibrarySkippedConsumer[]
 }
 
 /** Pull the library's publication into one loaded canvas. A refusal part of the way

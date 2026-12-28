@@ -4,6 +4,7 @@ import { AuthCard, AuthCardText, AuthScreen } from '../components/ui/screen'
 import { Button } from '../components/ui/button'
 import { Callout } from '../components/ui/callout'
 import { CodeBlock } from '../components/ui/code-block'
+import { call, errorMessage } from '../lib/api'
 import { useT } from '../lib/i18n'
 
 type Phase =
@@ -29,19 +30,12 @@ export function CliConnect({ email }: { email: string }) {
     if (!request) return
     setPhase({ kind: 'sending' })
     try {
-      const res = await fetch('/api/cli/connect', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(request),
-      })
-      const body = (await res.json().catch(() => ({}))) as { url?: string; code?: string; error?: string }
-      if (res.ok && body.url) {
-        setPhase({ kind: 'sent', link: body.url })
-        location.assign(body.url)
-      } else if (res.ok && body.code) setPhase({ kind: 'code', code: body.code })
-      else setPhase({ kind: 'failed', error: body.error ?? t('auth.cliConnectFailed') })
-    } catch {
-      setPhase({ kind: 'failed', error: t('auth.cliConnectFailed') })
+      const made = await call('POST /api/cli/connect', { body: request })
+      if ('code' in made) return setPhase({ kind: 'code', code: made.code })
+      setPhase({ kind: 'sent', link: made.url })
+      location.assign(made.url)
+    } catch (error) {
+      setPhase({ kind: 'failed', error: errorMessage(error, t('auth.cliConnectFailed')) })
     }
   }
 

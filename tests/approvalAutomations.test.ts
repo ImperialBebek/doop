@@ -136,14 +136,12 @@ function linear(): Step {
     description: 'Check the new sizes.',
   }
 }
-async function workflow(steps: Step[] = [slack()]): Promise<Automation> {
-  const result = await createAutomation(owner.id, {
+function workflow(steps: Step[] = [slack()]): Promise<Automation> {
+  return createAutomation(owner.id, {
     name: 'Approved campaign',
     trigger: { type: 'approval', canvasId: canvas.id },
     steps,
   })
-  expect(typeof result).not.toBe('string')
-  return result as Automation
 }
 function approve(frame = source) {
   return actions.setFrameApproval(frame.id, true, owner)!
@@ -248,9 +246,9 @@ it('does not replay older approvals on setup or re-enable; Run now can process e
 })
 
 it('enforces canvas access both at setup and at execution', async () => {
-  expect(
-    await createAutomation('stranger', { trigger: { type: 'approval', canvasId: canvas.id }, steps: [slack()] }),
-  ).toBe('the approval canvas is not yours')
+  await expect(
+    createAutomation('stranger', { trigger: { type: 'approval', canvasId: canvas.id }, steps: [slack()] }),
+  ).rejects.toThrow('the approval canvas is not yours')
   const a = await workflow([agent(), slack()])
   approve()
   await tickWorkflows()

@@ -1,42 +1,38 @@
 import { describe, expect, it } from 'vitest'
-import {
-  parseSkillInput,
-  parseSkillPatch,
-  partialHandleAt,
-  skillHandlesIn,
-  skillsBlock,
-  type Skill,
-} from '../shared/skills.ts'
+import { skillRoutes } from '../shared/api/skills.ts'
+import { partialHandleAt, skillHandlesIn, skillsBlock, type Skill } from '../shared/skills.ts'
+
+const newSkill = skillRoutes['POST /api/skills'].body
+const changes = skillRoutes['PATCH /api/skills/:handle'].body
 
 const body = 'Check every heading against the brand voice guide.'
 
-describe('parseSkillInput', () => {
+describe('a new skill', () => {
   it('accepts a skill and tidies it', () => {
-    expect(parseSkillInput({ handle: ' /Brand-Check ', description: '  Brand  voice ', body: `  ${body}\n` })).toEqual({
-      ok: true,
-      value: { handle: 'brand-check', description: 'Brand voice', body },
+    expect(newSkill.parse({ handle: ' /Brand-Check ', description: '  Brand  voice ', body: `  ${body}\n` })).toEqual({
+      handle: 'brand-check',
+      description: 'Brand voice',
+      body,
     })
   })
 
   it('refuses a handle, description or body out of bounds', () => {
     const ok = { handle: 'brand-check', description: 'Brand voice', body }
     for (const handle of ['b', '1brand', 'brand_check', 'a'.repeat(33), ''])
-      expect(parseSkillInput({ ...ok, handle }).ok, handle).toBe(false)
+      expect(newSkill.safeParse({ ...ok, handle }).success, handle).toBe(false)
     for (const description of ['', 'x'.repeat(121), 'a\u0007b'])
-      expect(parseSkillInput({ ...ok, description }).ok, description).toBe(false)
-    for (const text of ['too short', 'x'.repeat(8001)]) expect(parseSkillInput({ ...ok, body: text }).ok).toBe(false)
-    expect(parseSkillInput({ ...ok, handle: 'a'.repeat(32) }).ok).toBe(true)
-    expect(parseSkillInput({ ...ok, body: 'x'.repeat(8000) }).ok).toBe(true)
+      expect(newSkill.safeParse({ ...ok, description }).success, description).toBe(false)
+    for (const text of ['too short', 'x'.repeat(8001)])
+      expect(newSkill.safeParse({ ...ok, body: text }).success).toBe(false)
+    expect(newSkill.safeParse({ ...ok, handle: 'a'.repeat(32) }).success).toBe(true)
+    expect(newSkill.safeParse({ ...ok, body: 'x'.repeat(8000) }).success).toBe(true)
   })
 })
 
-describe('parseSkillPatch', () => {
+describe('a change to a skill', () => {
   it('changes the description and body only, never the handle', () => {
-    expect(parseSkillPatch({ handle: 'other', description: 'New line' })).toEqual({
-      ok: true,
-      value: { description: 'New line' },
-    })
-    expect(parseSkillPatch({ body: 'short' }).ok).toBe(false)
+    expect(changes.safeParse({ handle: 'other', description: 'New line' }).data).toEqual({ description: 'New line' })
+    expect(changes.safeParse({ body: 'short' }).success).toBe(false)
   })
 })
 

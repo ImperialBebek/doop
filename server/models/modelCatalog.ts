@@ -1,12 +1,14 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { z } from 'zod'
 import { env } from '../env.ts'
-import type { BuiltinAccountKind, ModelAccount } from './modelAccounts.ts'
+import type { ModelAccount } from './modelAccounts.ts'
+import type { ModelCatalog } from '../../shared/api/modelAccounts.ts'
 import {
   ACCOUNT_KIND_LABELS,
   openaiDisplayName,
   openaiGeneration,
   openaiModelName,
+  type AccountKindName,
   type ModelOption,
 } from '../../shared/modelMenu.ts'
 
@@ -31,14 +33,6 @@ import {
  * OpenRouter stays on its curated roster: its catalog mixes text-only
  * models, and the run-time vision check only knows the roster's flags.
  */
-
-export interface ModelCatalog {
-  models: ModelOption[]
-  /** true when `models` came from the provider; false means the curated fallback */
-  live: boolean
-  /** why the provider's list could not be loaded, for the picker's caption */
-  error?: string
-}
 
 /* the output budget resident.ts asks for per turn; a model capped lower would 400 */
 const TURN_OUTPUT_TOKENS = 16_000
@@ -202,7 +196,7 @@ const keyed =
 
 type Loader = (account: ModelAccount, signal: AbortSignal) => Promise<ModelOption[]>
 
-const LOADERS: Partial<Record<BuiltinAccountKind, Loader>> = {
+const LOADERS: Partial<Record<AccountKindName, Loader>> = {
   chatgpt: chatgptModels,
   'anthropic-key': keyed(anthropicModels),
   'openai-key': keyed(openaiModels),
@@ -212,7 +206,7 @@ const LOADERS: Partial<Record<BuiltinAccountKind, Loader>> = {
 /* How new a model's generation is, for the providers whose ids say it. */
 type Generation = (id: string) => readonly number[]
 
-const GENERATIONS: Partial<Record<BuiltinAccountKind, Generation>> = {
+const GENERATIONS: Partial<Record<AccountKindName, Generation>> = {
   chatgpt: openaiGeneration,
   'openai-key': openaiGeneration,
 }
@@ -250,7 +244,7 @@ export async function modelCatalogFor(account: ModelAccount, curated: ModelOptio
   /* a custom provider's menu is the list its person wrote, which is as live
      as it gets: Settings fetches the endpoint's own list while editing */
   if (account.custom) return { models: curated, live: true }
-  const kind = account.kind as BuiltinAccountKind
+  const kind = account.kind as AccountKindName
   const load = LOADERS[kind]
   const label = ACCOUNT_KIND_LABELS[kind]
   if (!load) return { models: curated, live: false }

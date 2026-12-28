@@ -30,7 +30,7 @@ import { initAppMenu } from './appMenu'
 import { pressedKey } from './keys'
 import { type Chord, matchesChord } from './actions/chords'
 import { NEW_CANVAS_SHORTCUT } from './actions/registry'
-import { api } from './api'
+import { api, ApiError, call } from './api'
 import { posthog } from './posthog'
 
 export type CanvasTab = { id: string; name: string }
@@ -352,23 +352,23 @@ async function completeDesktopConnect(urls: readonly string[]) {
   /* a second "Open doop" during a slow exchange must not spend the
      single-use state twice and replace the success with an error */
   connectsInFlight.add(link.provider)
-  let response: Response
+  let landed: { to: string } | undefined
   try {
-    response = await fetch(`/api/integrations/${link.provider}/complete`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query: link.query }),
+    landed = await call('POST /api/integrations/:provider/complete', {
+      provider: link.provider,
+      body: { query: link.query },
     })
   } catch (err) {
-    console.error(err)
-    connectsInFlight.delete(link.provider)
-    return
+    if (!(err instanceof ApiError)) {
+      console.error(err)
+      connectsInFlight.delete(link.provider)
+      return
+    }
   }
   forgetPendingConnect(link.provider)
-  const answer: unknown = response.ok ? await response.json().catch(() => null) : null
-  const to = safeRelativeTarget((answer as { to?: string } | null)?.to)
   location.assign(
-    to ?? `/integrations?${link.provider}Error=${encodeURIComponent('Could not finish connecting. Try again.')}`,
+    safeRelativeTarget(landed?.to) ??
+      `/integrations?${link.provider}Error=${encodeURIComponent('Could not finish connecting. Try again.')}`,
   )
 }
 

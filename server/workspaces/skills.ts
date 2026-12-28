@@ -3,7 +3,9 @@ import { eq } from 'drizzle-orm'
 import { db } from '../db/index.ts'
 import * as t from '../db/schema.ts'
 import type { AgentScope } from '../../shared/customAgents.ts'
-import { MAX_SKILLS, type Skill, type SkillInput, type SkillPatch } from '../../shared/skills.ts'
+import { MAX_SKILLS, type Skill } from '../../shared/skills.ts'
+import type { SkillInput, SkillPatch } from '../../shared/api/skills.ts'
+import { InputError } from '../http/inputError.ts'
 
 /**
  * Skills (shared/skills.ts), stored per scope the way custom agents are
@@ -19,8 +21,6 @@ import { MAX_SKILLS, type Skill, type SkillInput, type SkillPatch } from '../../
 type SkillRow = typeof t.skills.$inferSelect
 
 const rows = new Map<string, SkillRow>()
-
-export class SkillInputError extends Error {}
 
 export async function hydrateSkills(): Promise<void> {
   const all = await db.select().from(t.skills)
@@ -84,12 +84,11 @@ export async function createSkill(
   const key = scopeKey(scope, userId)
   return inScopeOrder(key, async () => {
     /* checked in the queue: the person may have left the workspace meanwhile */
-    if (!allowed()) throw new SkillInputError('this workspace no longer exists or you left it')
+    if (!allowed()) throw new InputError('this workspace no longer exists or you left it')
     const existing = rowsIn(key)
     if (existing.length >= MAX_SKILLS)
-      throw new SkillInputError(`a team has room for ${MAX_SKILLS} skills — remove one first`)
-    if (existing.some((r) => r.handle === input.handle))
-      throw new SkillInputError(`/${input.handle} is already taken here`)
+      throw new InputError(`a team has room for ${MAX_SKILLS} skills — remove one first`)
+    if (existing.some((r) => r.handle === input.handle)) throw new InputError(`/${input.handle} is already taken here`)
     const now = Date.now()
     const row: SkillRow = { id: nanoid(10), scope: key, ...input, createdBy: userId, createdAt: now, updatedAt: now }
     await db.insert(t.skills).values(row)

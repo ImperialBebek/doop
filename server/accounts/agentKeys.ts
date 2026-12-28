@@ -6,6 +6,7 @@ import { capture } from '../ops/analytics.ts'
 import { agentConnectionEvent } from '../extensions.ts'
 import { agentKeys } from '../db/schema.ts'
 import { session as authSession } from '../db/auth-schema.ts'
+import type { AgentKeyInfo } from '../../shared/api/agentSettings.ts'
 
 /**
  * Agent keys: account-scoped bearer credentials for the /mcp endpoint.
@@ -25,15 +26,6 @@ const PREFIX = 'dpk_'
 
 /** Keys per account. A ceiling against unbounded growth, not a plan limit. */
 const MAX_KEYS = 25
-
-export interface AgentKeyInfo {
-  id: string
-  name: string
-  /** the secret's first characters — enough to recognise, never to use */
-  start: string
-  createdAt: number
-  lastUsedAt: number | null
-}
 
 const publicColumns = {
   id: agentKeys.id,

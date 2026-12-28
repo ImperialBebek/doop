@@ -4,7 +4,8 @@ import * as ingest from '../ingest.ts'
 import { isImportWriteFailure } from '../../canvas/canvasWrites.ts'
 import { RetryLaterError } from '../../lib/retryLater.ts'
 import { WriteRefusedError } from '../../lib/writeRefusal.ts'
-import { requireCanvas, requireDurableCanvas } from '../../http/middleware/canvasAccess.ts'
+import { refuse, routesOn } from '../../http/apiRoute.ts'
+import { canvas, durableCanvas } from '../../http/middleware/gates.ts'
 import { undoRequestWrites } from '../../http/middleware/errors.ts'
 import { loadCanvas } from '../../http/middleware/canvasLoading.ts'
 
@@ -36,32 +37,21 @@ export function mountIngestRoutes(app: express.Express): void {
 }
 
 export function mountSyncRoutes(app: express.Express): void {
-  app.get('/api/canvases/:id/sync-keys', loadCanvas, async (req, res) => {
-    const c = await requireDurableCanvas(req, res, req.params.id)
-    if (!c) return
-    const keys = await ingest.listSyncKeys(c.id)
-    res.json(keys.map((k) => ({ ...k, frames: ingest.syncedFrameCount(c, k.id) })))
+  const on = routesOn(app)
+
+  on('GET /api/canvases/:id/sync-keys', durableCanvas, async ({ canvas }) => {
+    const keys = await ingest.listSyncKeys(canvas.id)
+    return keys.map((key) => ({ ...key, frames: ingest.syncedFrameCount(canvas, key.id) }))
   })
 
-  app.post('/api/canvases/:id/sync-keys', loadCanvas, async (req, res) => {
-    const c = await requireDurableCanvas(req, res, req.params.id)
-    if (!c) return
-    const key = await ingest.createSyncKey(c.id, String(req.body?.name ?? ''), req.user!.id)
-    res.json({ ...key, frames: 0 })
-  })
+  on('POST /api/canvases/:id/sync-keys', durableCanvas, async ({ canvas, user, body }) => ({
+    ...(await ingest.createSyncKey(canvas.id, body.name, user.id)),
+    frames: 0,
+  }))
 
-  /* the flow map is design insight, not a credential — anyone who can see the
-     frames can see how they connect */
-  app.get('/api/canvases/:id/sync-flow', loadCanvas, async (req, res) => {
-    const c = await requireCanvas(req, res, req.params.id, 'view')
-    if (!c) return
-    res.json(await ingest.getSyncFlow(c))
-  })
+  on('DELETE /api/canvases/:id/sync-keys/:keyId', durableCanvas, async ({ canvas, params }) =>
+    (await ingest.deleteSyncKey(canvas.id, params.keyId)) ? { ok: true } : refuse(404, 'sync key not found'),
+  )
 
-  app.delete('/api/canvases/:id/sync-keys/:keyId', loadCanvas, async (req, res) => {
-    if (!(await requireDurableCanvas(req, res, req.params.id))) return
-    if (!(await ingest.deleteSyncKey(req.params.id, req.params.keyId)))
-      return res.status(404).json({ error: 'sync key not found' })
-    res.json({ ok: true })
-  })
+  on('GET /api/canvases/:id/sync-flow', canvas('view', loadCanvas), ({ canvas }) => ingest.getSyncFlow(canvas))
 }

@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
-import { api, errorMessage, type CanvasLibrary } from './api'
+import type { CanvasLibrary } from '../../shared/api/components'
+import { api, errorMessage } from './api'
 import { useT } from './i18n'
 import { safeRelativeTarget } from './safeTarget'
 import { useStore } from './store'

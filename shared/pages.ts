@@ -4,6 +4,10 @@ export function canvasPages(canvas: Pick<Canvas, 'id' | 'pages'>): CanvasPageInf
   return canvas.pages?.length ? canvas.pages : [{ id: `${canvas.id}:page1`, name: 'Page 1' }]
 }
 
+export function hasPage(canvas: Pick<Canvas, 'id' | 'pages'>, pageId: string): boolean {
+  return canvasPages(canvas).some((page) => page.id === pageId)
+}
+
 export function framePageId(canvas: Pick<Canvas, 'id' | 'pages'>, frame: Pick<Frame, 'pageId'>): string {
   return frame.pageId ?? canvasPages(canvas)[0]!.id
 }

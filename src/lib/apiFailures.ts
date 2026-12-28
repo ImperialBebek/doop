@@ -1,4 +1,4 @@
-import { routePattern } from '../../shared/routePattern'
+import { OTHER_ROUTES, routePatterns } from '../../shared/pathPattern'
 
 /* API calls the server failed (a 5xx) or that never got an answer, reported to analytics. The
    request helper throws an `ApiError` that callers catch and show as a notice, so without this a
@@ -15,7 +15,7 @@ export const API_FAILURE_EVENT = 'api_request_failed'
 
 export interface ApiFailure {
   method: string
-  /** the path with ids taken out: `/api/canvases/:id/pages/:id/duplicate` */
+  /** its path, with `:id` for each value in it */
   route: string
   /** the HTTP status; 0 when the request got no answer */
   status: number
@@ -37,19 +37,22 @@ export function onApiFailure(next: Sink | null): void {
   lastReported.clear()
 }
 
+/** The route of a URL that is fetched as it is, not called by its key in shared/api. */
+export const routeOf = routePatterns(OTHER_ROUTES)
+
 /** A response that is not ok: reported when the server failed, not when it refused. */
-export function reportFailedResponse(method: string | undefined, url: string, res: Response): void {
+export function reportFailedResponse(method: string | undefined, route: string, res: Response): void {
   if (res.status < 500) return
   if (res.status === 503 && res.headers.get('Retry-After') !== null) return
-  report({ method: methodOf(method), route: routePattern(url), status: res.status, kind: 'http' })
+  report({ method: methodOf(method), route, status: res.status, kind: 'http' })
 }
 
 /** A request that got no answer. A request its own caller called off, or one made while the
  *  browser knows it is offline, is not a failure of the server's. */
-export function reportNetworkFailure(method: string | undefined, url: string, error: unknown): void {
+export function reportNetworkFailure(method: string | undefined, route: string, error: unknown): void {
   if (error instanceof DOMException && error.name === 'AbortError') return
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return
-  report({ method: methodOf(method), route: routePattern(url), status: 0, kind: 'network' })
+  report({ method: methodOf(method), route, status: 0, kind: 'network' })
 }
 
 function methodOf(method: string | undefined): string {

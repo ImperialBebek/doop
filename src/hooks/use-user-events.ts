@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { UserEvent } from '../../shared/userEvents'
+import { urlOf } from '../lib/apiUrl'
 
 /**
  * Listens to the signed-in user's push channel (`GET /api/me/events`) while
@@ -16,7 +17,7 @@ export function useUserEvents(onEvent: (event: UserEvent) => void): void {
 
   useEffect(() => {
     if (typeof EventSource === 'undefined') return
-    const source = new EventSource('/api/me/events')
+    const source = new EventSource(urlOf('GET /api/me/events', {}))
     source.onopen = () => handler.current({ type: 'canvases' })
     source.onmessage = (ev: MessageEvent<string>) => {
       try {

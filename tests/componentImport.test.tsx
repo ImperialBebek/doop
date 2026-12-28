@@ -2,7 +2,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { ComponentLibrary } from '../src/lib/api'
+import type { ComponentLibrary } from '../shared/api/components.ts'
 
 const mocks = vi.hoisted(() => ({
   capture: vi.fn(),
@@ -41,7 +41,7 @@ let root: Root
 let container: HTMLDivElement
 const button = (label: string) =>
   Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.trim() === label)
-const entry = (id: string, name: string) => ({ id, name, signature: `${id}:1`, instances: 0 })
+const entry = (id: string, name: string) => ({ id, name, signature: `${id}:1`, usage: '', instances: 0 })
 
 const landing: ComponentLibrary = {
   id: 'landing',

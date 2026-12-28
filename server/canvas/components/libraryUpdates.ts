@@ -1,3 +1,4 @@
+import type { LibrarySkippedConsumer, LibraryUpdateReport } from '../../../shared/api/components.ts'
 import type { Actor, Canvas } from '../../../shared/types.ts'
 import * as actions from '../actions.ts'
 import { runCanvasWrite } from '../canvasWrites.ts'
@@ -6,9 +7,7 @@ import {
   libraryConsumers,
   requireLibraryPlan,
   requireLibraryPublisher,
-  type LibrarySkippedConsumer,
   type LibraryUpdateOptions,
-  type LibraryUpdateReport,
 } from './componentActions.ts'
 import { isLibrary, LibraryAdoptError } from './componentLibrary.ts'
 import { detached, stand, transaction } from '../../db/writes/journal.ts'

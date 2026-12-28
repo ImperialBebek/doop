@@ -62,6 +62,7 @@ beforeEach(() => {
     if (expected !== undefined && db.get(id)?.updatedAt !== expected)
       throw Object.assign(new Error('version mismatch'), { status: 409 })
     db.delete(id)
+    return { ok: true }
   })
 })
 
@@ -330,6 +331,7 @@ describe('paste to replace', () => {
     vi.mocked(api.deleteFrame).mockImplementation(async (id) => {
       if (refuse) throw new Error('offline')
       db.delete(id)
+      return { ok: true }
     })
     replaceFramesWithClip('c', [db.get('a')!])
     useStore.getState().upsertFrame({ ...db.get('a')!, html: '<p>edited</p>', updatedAt: 5 })
@@ -347,6 +349,7 @@ describe('paste to replace', () => {
     vi.mocked(api.deleteFrame).mockImplementation(async (id) => {
       if (id === 'a') throw new Error('frame changed')
       db.delete(id)
+      return { ok: true }
     })
     replaceFramesWithClip('c', [db.get('a')!])
     await vi.waitFor(() => expect(api.deleteFrame).toHaveBeenCalledWith('a', 0))

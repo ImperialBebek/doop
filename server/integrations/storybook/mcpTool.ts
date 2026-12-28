@@ -8,7 +8,7 @@ import type { StoryCapture } from '../../../shared/storybookCapture.ts'
 import { readStorybook } from './importer.ts'
 import { jobById, jobView, runningJobOn, startStorybookJob, waitForJob, type StorybookJob } from './jobs.ts'
 import { publicView, sourceByUrl, sourcesOf } from './sources.ts'
-import { parsePicks } from './routes.ts'
+import { storybookPicks } from '../../../shared/api/storybook.ts'
 
 /**
  * Storybook over MCP: list a Storybook's components, import them (or what the CLI captured on the
@@ -190,7 +190,7 @@ export function registerStorybookMcpTools(server: McpServer, helpers: McpToolHel
       if (!url) return err('pass the Storybook url')
       try {
         const base = storybookBase(url).href
-        const picks = parsePicks(
+        const { data: picks } = storybookPicks.safeParse(
           (components ?? []).map((pick) =>
             typeof pick === 'string' ? pick : { title: pick.title, storyId: pick.story_id, select: pick.select },
           ),

@@ -12,7 +12,7 @@ vi.mock('../src/lib/api', () => ({
   },
 }))
 import { CustomProviderForm } from '../src/components/CustomProviderForm'
-import type { ModelAccountStatus } from '../src/lib/api'
+import type { ModelAccountStatus } from '../shared/api/modelAccounts'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 /* The custom provider form sends what the server validates, and on an edit

@@ -1,8 +1,8 @@
 import { extensions } from '../../extensions.ts'
 import { rateLimiter } from '../../http/rateLimit.ts'
 import { env } from '../../env.ts'
-import { PRO_UPLOAD_BYTES } from '../../../shared/billing.ts'
-import express from 'express'
+import { refuse, routesOn } from '../../http/apiRoute.ts'
+import type express from 'express'
 import { fromNodeHeaders } from 'better-auth/node'
 import { NO_PAGES, store } from '../../canvas/store.ts'
 import { cachedCapture, getImage } from '../../render/previews.ts'
@@ -25,8 +25,9 @@ import {
   parseExportScale,
 } from '../../../shared/exportScale.ts'
 import { holdForResponse, loadCanvas } from '../../http/middleware/canvasLoading.ts'
-import { requireCanvas } from '../../http/middleware/canvasAccess.ts'
+import { canvas } from '../../http/middleware/gates.ts'
 import { sendRenderFailure } from '../../http/middleware/errors.ts'
+import { messageOf } from '../../http/http.ts'
 
 export function mountFrameImageRoutes(app: express.Express): void {
   /* ------------------------------------------------------------------ */
@@ -197,7 +198,7 @@ export function mountPublicAssetRoutes(app: express.Express): void {
       res.send(found.buf)
     } catch (e) {
       reportError(e, { where: 'assets.read', req })
-      res.status(500).json({ error: e instanceof Error ? e.message : 'asset fetch failed' })
+      res.status(500).json({ error: messageOf(e, 'asset fetch failed') })
     }
   })
 
@@ -217,7 +218,7 @@ export function mountPublicAssetRoutes(app: express.Express): void {
       res.send(buf)
     } catch (e) {
       reportError(e, { where: 'backgrounds.read', req })
-      res.status(500).json({ error: e instanceof Error ? e.message : 'background fetch failed' })
+      res.status(500).json({ error: messageOf(e, 'background fetch failed') })
     }
   })
 
@@ -297,7 +298,7 @@ export function mountPublicAssetRoutes(app: express.Express): void {
         note: 'Permanent public URL — reference it in frame HTML.',
       })
     } catch (e) {
-      res.status(400).json({ error: e instanceof Error ? e.message : 'upload failed' })
+      res.status(400).json({ error: messageOf(e, 'upload failed') })
     } finally {
       endTicketUpload(token, success)
     }
@@ -307,30 +308,22 @@ export function mountPublicAssetRoutes(app: express.Express): void {
 export function mountCanvasAssetRoutes(app: express.Express): void {
   /* Pasted images use the same type detection and plan limits as MCP uploads.
      A capture stylesheet is stored with a fixed CSS media type and a 5 MB cap. */
-  app.post(
-    '/api/canvases/:id/assets',
-    loadCanvas,
-    express.raw({ type: () => true, limit: PRO_UPLOAD_BYTES + 1024 }),
-    async (req, res) => {
-      const c = await requireCanvas(req, res, req.params.id, 'edit')
-      if (!c) return
-      try {
-        const bytes = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0)
-        const meta = { canvasId: c.id, ownerId: req.user!.id, uploadedBy: req.user!.name }
-        const limit = uploadCap({ canvasId: c.id, userId: req.user!.id })
-        const stylesheet = req.is('text/css')
-        if (stylesheet && (!bytes.length || bytes.length > Math.min(5_000_000, limit.bytes)))
-          return res.status(400).json({ error: 'Capture stylesheet must be between 1 byte and 5 MB' })
-        keep()
-        const asset = stylesheet
-          ? await storeAsset(bytes, { mime: 'text/css', ext: 'css' }, meta)
-          : await createAsset(bytes, meta, limit)
-        /* absolute like the MCP flow: frame HTML renders inside sandboxed
-           srcdoc iframes where root-relative URLs don't resolve */
-        res.json({ url: `${env.BETTER_AUTH_URL}/a/${asset.id}.${asset.ext}`, mime: asset.mime, size: asset.size })
-      } catch (e) {
-        res.status(400).json({ error: e instanceof Error ? e.message : 'upload failed' })
-      }
-    },
-  )
+  routesOn(app)('POST /api/canvases/:id/assets', canvas('edit', loadCanvas), async ({ canvas, user, file, req }) => {
+    try {
+      const meta = { canvasId: canvas.id, ownerId: user.id, uploadedBy: user.name }
+      const limit = uploadCap({ canvasId: canvas.id, userId: user.id })
+      const stylesheet = req.is('text/css')
+      if (stylesheet && (!file.length || file.length > Math.min(5_000_000, limit.bytes)))
+        return refuse(400, 'Capture stylesheet must be between 1 byte and 5 MB')
+      keep()
+      const asset = stylesheet
+        ? await storeAsset(file, { mime: 'text/css', ext: 'css' }, meta)
+        : await createAsset(file, meta, limit)
+      /* absolute like the MCP flow: frame HTML renders inside sandboxed
+         srcdoc iframes where root-relative URLs don't resolve */
+      return { url: `${env.BETTER_AUTH_URL}/a/${asset.id}.${asset.ext}`, mime: asset.mime, size: asset.size }
+    } catch (error) {
+      return refuse(400, messageOf(error, 'upload failed'))
+    }
+  })
 }

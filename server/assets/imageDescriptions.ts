@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm'
 import sharp from 'sharp'
 import { Router } from 'express'
-import { z } from 'zod'
+import { routesOn, signedIn } from '../http/apiRoute.ts'
 import { db } from '../db/index.ts'
 import * as t from '../db/schema.ts'
 import { env } from '../env.ts'
@@ -12,7 +12,7 @@ import { getAccounts, lechatMenu, runsAgent } from '../models/modelAccounts.ts'
 import { getStoredDefault } from '../models/agentDefaults.ts'
 import { getImageDescriptionMode, saveImageDescriptionMode } from './imageDescriptionPrefs.ts'
 import { NO_PAGES, store } from '../canvas/store.ts'
-import { isImageDescriptionMode, type DescriberReason, type DescriberStatus } from '../../shared/imageDescriptions.ts'
+import type { DescriberReason, DescriberStatus, ImageDescriptionPreference } from '../../shared/imageDescriptions.ts'
 import type { ServerMessage } from '../../shared/types.ts'
 
 /**
@@ -482,32 +482,18 @@ export function startImageDescriptions(b: Broadcast): Promise<void> {
 /* ---------------------------------------------------------------- */
 
 export const imageDescriptionsRouter = Router()
+const on = routesOn(imageDescriptionsRouter, '/api/image-descriptions')
 
-async function preference(userId: string) {
+async function preference(userId: string): Promise<ImageDescriptionPreference> {
   const mode = await getImageDescriptionMode(userId)
   const describer = await describerFor(userId)
   const paidBy = !describer.model ? null : describer.payerId === userId ? 'account' : 'server'
   return { mode, describer: describer.status, paidBy }
 }
 
-imageDescriptionsRouter.get('/', (req, res, next) => {
-  preference(req.user!.id)
-    .then((body) => res.json(body))
-    .catch(next)
-})
+on('GET /api/image-descriptions', signedIn, ({ user }) => preference(user.id))
 
-const modeSchema = z.object({ mode: z.string().refine(isImageDescriptionMode, 'Unknown mode') })
-
-imageDescriptionsRouter.put('/', (req, res, next) => {
-  const parsed = modeSchema.safeParse(req.body)
-  if (!parsed.success || !isImageDescriptionMode(parsed.data.mode)) {
-    res.status(400).json({ error: 'Invalid image description mode' })
-    return
-  }
-  const mode = parsed.data.mode
-  const userId = req.user!.id
-  saveImageDescriptionMode(userId, mode)
-    .then(() => preference(userId))
-    .then((body) => res.json(body))
-    .catch(next)
+on('PUT /api/image-descriptions', signedIn, async ({ user, body }) => {
+  await saveImageDescriptionMode(user.id, body.mode)
+  return preference(user.id)
 })

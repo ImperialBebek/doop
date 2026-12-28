@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { api, errorMessage, type McpConnectionInfo } from '../lib/api'
+import type { McpConnectionInfo } from '../../shared/api/agentSettings'
+import { api, errorMessage } from '../lib/api'
 import { posthog } from '../lib/posthog'
 import { timeAgo } from '../lib/time'
 import { t as translate, useT } from '../lib/i18n'

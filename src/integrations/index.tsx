@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from 'react'
 import type { Frame } from '../../shared/types'
 import type { FrameExportFormat } from '../lib/frameExport'
-import type { IntegrationsStatus } from '../lib/api'
+import type { IntegrationsStatus } from '../../shared/api/integrations'
 import type { ImportSource } from '../components/ImportSources'
 import { optionalIntegrations } from './optionalIntegrations'
 import type { PlainMessageKey, Translate } from '../lib/i18n'

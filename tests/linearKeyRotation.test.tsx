@@ -3,12 +3,12 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { linearIntegration } from '../src/integrations/linear'
-import type { IntegrationsStatus } from '../src/lib/api'
+import type { IntegrationsStatus } from '../shared/api/integrations'
 
-const mocks = vi.hoisted(() => ({ req: vi.fn() }))
+const mocks = vi.hoisted(() => ({ call: vi.fn() }))
 vi.mock('../src/lib/api', async (original) => ({
   ...(await original<typeof import('../src/lib/api')>()),
-  req: mocks.req,
+  call: mocks.call,
 }))
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -60,19 +60,18 @@ it('lets a connected user cancel replacement without changing the connection', a
   await enterKey()
   await act(async () => button('Cancel').click())
   expect(input()).toBeNull()
-  expect(mocks.req).not.toHaveBeenCalled()
+  expect(mocks.call).not.toHaveBeenCalled()
   expect(disconnect).not.toHaveBeenCalled()
 })
 
 it('saves a replacement without disconnecting and clears the key field', async () => {
-  mocks.req.mockResolvedValue(status)
+  mocks.call.mockResolvedValue(status)
   await enterKey()
   await act(async () =>
     document.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
   )
-  expect(mocks.req).toHaveBeenCalledExactlyOnceWith('/api/integrations/linear/token', {
-    method: 'POST',
-    body: JSON.stringify({ token: 'lin_api_replacement' }),
+  expect(mocks.call).toHaveBeenCalledExactlyOnceWith('POST /api/integrations/linear/token', {
+    body: { token: 'lin_api_replacement' },
   })
   expect(setStatus).toHaveBeenCalledWith(status)
   expect(disconnect).not.toHaveBeenCalled()
@@ -80,7 +79,7 @@ it('saves a replacement without disconnecting and clears the key field', async (
 })
 
 it('keeps the connection and replacement form available after validation fails', async () => {
-  mocks.req.mockRejectedValue(new Error('invalid key'))
+  mocks.call.mockRejectedValue(new Error('invalid key'))
   await enterKey()
   await act(async () =>
     document.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
@@ -96,7 +95,7 @@ it('clears an unfinished replacement when closing the modal', async () => {
   await act(async () => button('Close').click())
   expect(document.querySelector('[role="dialog"]')).toBeNull()
   await enterKey()
-  expect(mocks.req).not.toHaveBeenCalled()
+  expect(mocks.call).not.toHaveBeenCalled()
   await act(async () => button('Close').click())
   await act(async () => button('Manage').click())
   await act(async () => button('Replace key').click())
@@ -126,5 +125,5 @@ it('keeps setup details inside the modal until Connect is clicked', async () => 
   expect(dialog.textContent).toContain('Settings → Security & access')
   expect(button('Install Doop agent')).toBeDefined()
   expect(input()).not.toBeNull()
-  expect(mocks.req).not.toHaveBeenCalled()
+  expect(mocks.call).not.toHaveBeenCalled()
 })

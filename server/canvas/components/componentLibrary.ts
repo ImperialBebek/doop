@@ -6,6 +6,7 @@ import {
   type LibraryChange,
   type LibraryComponent,
 } from '../../../shared/components.ts'
+import type { LibraryChangeEntry } from '../../../shared/api/components.ts'
 import { sameMarkup, sameMarkupList } from '../../../shared/attrAngles.ts'
 import type { Canvas } from '../../../shared/types.ts'
 import { libraryLandingPageId } from '../../../shared/pages.ts'
@@ -297,12 +298,6 @@ function publication(canvas: Canvas): ComponentDef[] {
     inUse.map((def) => def.id),
   ).filter((def) => isDeleted(def) && ownDesign(def))
   return [...inUse, ...frozen]
-}
-
-export interface LibraryChangeEntry {
-  id: string
-  name: string
-  change: LibraryChange
 }
 
 /** What publishing this canvas now would do, component by component. */

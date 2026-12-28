@@ -64,7 +64,7 @@ When only a type is needed, use `import type`.
 `tests/importBoundariesLint.fast.test.ts`) resolves every import and keeps the layers apart:
 
 - `shared/` imports only `shared/` and packages: it runs in the browser, on the server and in the actor.
-- `src/` imports nothing from `server/` or `generated/`, and only `import type` from `actors/`.
+- `src/` imports nothing from `server/` or `generated/`, and only `import type` from `actors/` and `shared/api/`.
 - `actors/` (the canvas actor) imports only itself, `shared/`
   and packages.
 - For `shared/` and `actors/` that is an allow-list: any other relative or `@/` import into the repository is

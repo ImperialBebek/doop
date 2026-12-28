@@ -5,6 +5,7 @@ import { githubConnections } from '../db/schema.ts'
 import { sanitizeSnapshotHtml } from '../imports/ingest.ts'
 import * as githubApp from './githubApp.ts'
 import { env } from '../env.ts'
+import type { RepoManifest, RepoScreen } from '../../shared/api/github.ts'
 import type { Frame } from '../../shared/types.ts'
 import { branchCandidates, parseRepoRef } from '../../shared/githubRepo.ts'
 import { placeInHead } from '../../shared/htmlSlots.ts'
@@ -41,9 +42,7 @@ export interface GithubConnection {
 }
 
 /** What API responses expose — everything but the token. */
-export type GithubConnectionInfo = Omit<GithubConnection, 'token'> & { via: 'app' | 'token' }
-
-export function connectionInfo(conn: GithubConnection): GithubConnectionInfo {
+export function connectionInfo(conn: GithubConnection): RepoManifest['connection'] {
   const { token: _token, ...info } = conn
   return { ...info, via: conn.installationId ? 'app' : 'token' }
 }
@@ -208,28 +207,7 @@ export async function deleteConnection(canvasId: string, id: string): Promise<bo
 /* ------------------------------------------------------------------ */
 /* Screen detection — pure functions over the repo's file listing      */
 
-export type ScreenKind = 'page' | 'story' | 'component' | 'static'
-type PixelSource = 'static' | 'placeholder'
-
-export interface RepoScreen {
-  kind: ScreenKind
-  /** rooted route for pages ("/pricing"), repo path for stories/static */
-  route: string
-  sourcePath: string
-  title: string
-  /** route has parameter segments — no concrete URL to capture */
-  dynamic: boolean
-  /** which lane can supply this screen's pixels */
-  source: PixelSource
-}
-
-export interface RepoManifest {
-  connection: GithubConnectionInfo
-  framework: string | null
-  screens: RepoScreen[]
-  /** the git tree listing or the screen list was cut short */
-  truncated: boolean
-}
+type ScreenKind = RepoScreen['kind']
 
 const MAX_SCREENS = 300
 const PAGE_EXT = 'tsx|jsx|ts|js|mdx|md|vue|svelte|astro'

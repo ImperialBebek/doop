@@ -114,7 +114,8 @@ page: [INDEX.md](INDEX.md).
   job does its work over, as after any `RetryLaterError`. The write comes last in its operation: the journal undoes
   memory, not a stored row. Shutdown and `settleWrites` wait for it.
   Billing and the names of folders and groups use it, and access writes through `accessWrite`, whose
-  `AccessNotSaved` keeps the code `access_not_saved` ([accounts-and-billing.md](accounts-and-billing.md)).
+  `AccessNotSaved` keeps the code `access_not_saved`; a route defined with a `failure` text answers that one as a 500
+  in those words ([accounts-and-billing.md](accounts-and-billing.md)).
   Tests: `notSaved.test.ts`, `routeRejections.test.ts`, `sharedToolHandlers.test.ts`.
 - Canvas writes (`server/canvas/canvasWrites.ts`): a frame's
   HTML and metadata are written through one entry, `runCanvasWrite(canvasId, command)`. It is a typed
@@ -167,9 +168,9 @@ page: [INDEX.md](INDEX.md).
   `runImportWrite` is a savepoint of the request or tool call it runs in, else an operation of
   its own. `landImportFrame` (a website's pages, Meta) makes each frame its own unit and
   answers a refused one as that frame's failure, so pages already landed stay; only a spent work
-  budget inside a request or tool call rejects. The REST import routes have no catch of their
-  own: any failure goes to `importRefusal`, which undoes the request and answers the JSON 400
-  they always did (422 for a work budget). Where one function both fetches and writes (MCP
+  budget inside a request or tool call rejects. The REST import routes answer any failure with
+  `refuseImport`, which undoes the request and is the JSON 400 they always gave (422 for a work
+  budget). Where one function both fetches and writes (MCP
   `import_webpage`, the PostHog pull,
   `/ingest`), a write's rejection is marked (`isImportWriteFailure`) so the import's own catch
   passes it on. The GitHub review round fetches inside its catch and writes outside it. Comment anchoring stamps through

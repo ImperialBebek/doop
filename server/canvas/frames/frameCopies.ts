@@ -44,7 +44,7 @@ function isSmallCopy(frames: readonly Frame[]): boolean {
 
 /** Copied frames as the request that made them is answered: a few small ones whole, more than that by
  *  their fields alone. The browser reads the page when it shows it. */
-export function answeredCopies(frames: readonly Frame[]): readonly WireFrame[] {
+export function answeredCopies(frames: Frame[]): WireFrame[] {
   return frames.every(htmlLoaded) && isSmallCopy(frames) ? frames : frames.map(frameMeta)
 }
 

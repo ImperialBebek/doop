@@ -9,7 +9,7 @@ import {
   resolvePersonMentions,
   type Mentionable,
 } from '../../shared/personMentions'
-import type { CanvasPerson } from '../lib/api'
+import type { CanvasPerson } from '../../shared/api/members'
 import { useMentionPeople } from '../hooks/use-mention-people'
 import { useRoster } from '../hooks/use-roster'
 import { useT } from '../lib/i18n'

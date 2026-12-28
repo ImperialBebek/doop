@@ -11,6 +11,7 @@ import { sourceHtml } from '../canvas/frames/frameCompose.ts'
 import { frameAssets } from '../canvas/frames/frameAssets.ts'
 import * as actions from '../canvas/actions.ts'
 import { runImportWrite } from '../canvas/canvasWrites.ts'
+import type { SyncFlow } from '../../shared/api/sync.ts'
 import type { Frame } from '../../shared/types.ts'
 import { MAX_FRAME_HTML_BYTES } from '../lib/limits.ts'
 import { placeInHead } from '../../shared/htmlSlots.ts'
@@ -386,7 +387,7 @@ export async function handleIngest(req: express.Request, res: express.Response) 
  *  (deduped by label), and where users actually navigate, most-traveled
  *  first. One shared formatter so MCP agents and the resident team read the
  *  same picture. Returns [] when the canvas has no flow data. */
-export function describeSyncFlow(flow: { links: SyncFlowLink[]; edges: SyncFlowEdge[] }, frames: Frame[]): string[] {
+export function describeSyncFlow(flow: SyncFlow, frames: Frame[]): string[] {
   const nameOf = (id: string) => {
     const f = frames.find((x) => x.id === id)
     return f ? `"${f.name}" (${f.id})` : id
@@ -412,29 +413,10 @@ export function syncedFrameCount(canvas: { frames: Frame[] }, keyId: string): nu
   return canvas.frames.filter((f) => syncFrameMarker(f)?.startsWith(`${keyId}/`)).length
 }
 
-export interface SyncFlowLink {
-  fromFrameId: string
-  toFrameId: string
-  x: number
-  y: number
-  width: number
-  height: number
-  label: string | null
-}
-
-export interface SyncFlowEdge {
-  fromFrameId: string
-  toFrameId: string
-  count: number
-  lastAt: number
-}
-
 /** The canvas's flow map: declared link hotspots and traversal counts, with
  *  pages resolved to the frames that carry their marker. Links to pages no
  *  one has visited yet have no frame to point at and are dropped. */
-export async function getSyncFlow(canvas: {
-  frames: Frame[]
-}): Promise<{ links: SyncFlowLink[]; edges: SyncFlowEdge[] }> {
+export async function getSyncFlow(canvas: { frames: Frame[] }): Promise<SyncFlow> {
   const frameByMarker = new Map<string, string>()
   for (const f of canvas.frames) {
     const marker = syncFrameMarker(f)
@@ -447,14 +429,14 @@ export async function getSyncFlow(canvas: {
     db.select().from(syncLinks).where(inArray(syncLinks.keyId, keyIds)),
     db.select().from(syncEdges).where(inArray(syncEdges.keyId, keyIds)),
   ])
-  const links: SyncFlowLink[] = []
+  const links: SyncFlow['links'] = []
   for (const row of linkRows) {
     const fromFrameId = frameByMarker.get(`${row.keyId}${row.page}`)
     const toFrameId = frameByMarker.get(`${row.keyId}${row.toPage}`)
     if (!fromFrameId || !toFrameId) continue
     links.push({ fromFrameId, toFrameId, x: row.x, y: row.y, width: row.width, height: row.height, label: row.label })
   }
-  const edges: SyncFlowEdge[] = []
+  const edges: SyncFlow['edges'] = []
   for (const row of edgeRows) {
     const fromFrameId = frameByMarker.get(`${row.keyId}${row.fromPage}`)
     const toFrameId = frameByMarker.get(`${row.keyId}${row.toPage}`)

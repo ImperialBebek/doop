@@ -154,4 +154,19 @@ describe('workspace link sharing', () => {
     await json(await owner.patch(`/api/canvases/${canvasId}`, { linkAccess: 'view' }))
     expect((await visitor.get(`/api/canvases/${canvasId}`)).status).toBe(200)
   })
+
+  it('switched off, drops link visitors also when the rest of the request is not stored', async () => {
+    const room = joinRoom(visitor, canvasId)
+    const ownerRoom = joinRoom(owner, canvasId)
+    await Promise.all([room.joined, ownerRoom.joined])
+    /* two settings, stored one after the other: Postgres takes the first and refuses the second */
+    await server.sql(`alter table workspaces add constraint refuse_approvals check (approvals is null) not valid`)
+    const both = { linkSharing: 'off', approvals: 'approvers' }
+    const res = await owner.patch(`/api/workspaces/${workspaceId}`, both)
+    await server.sql(`alter table workspaces drop constraint refuse_approvals`)
+    expect(res.status).toBe(500)
+    expect(await room.closed()).toBe(4403)
+    await expect.poll(() => ownerRoom.types).toContain('canvas:sharing-closed')
+    ownerRoom.close()
+  })
 })

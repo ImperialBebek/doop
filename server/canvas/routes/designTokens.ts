@@ -1,133 +1,82 @@
 import type express from 'express'
-import { store } from '../store.ts'
+import { tokensCss, tokensMarkdown, tokensTailwind, type TokenEdit } from '../../../shared/designTokens.ts'
+import type { Actor, Canvas } from '../../../shared/types.ts'
 import * as actions from '../actions.ts'
-import { captureFeature, captureTokenResults } from '../../ops/featureEvents.ts'
-import {
-  tokensCss,
-  tokensMarkdown,
-  tokensTailwind,
-  type TokenEdit,
-  type TokenResult,
-} from '../../../shared/designTokens.ts'
+import { Refusal, SENT, refuse, routesOn } from '../../http/apiRoute.ts'
+import { runCanvasWrite } from '../canvasWrites.ts'
 import * as persist from '../../db/persist.ts'
-import { runCanvasWrite, type CanvasWriteResults } from '../canvasWrites.ts'
-import { userActor, requireCanvas } from '../../http/middleware/canvasAccess.ts'
+import { captureFeature, captureTokenResults } from '../../ops/featureEvents.ts'
 import { loadCanvas, loadCanvasContent } from '../../http/middleware/canvasLoading.ts'
+import { canvas } from '../../http/middleware/gates.ts'
+import { store } from '../store.ts'
+import { messageOf } from '../../http/http.ts'
+
+const viewer = canvas('view', loadCanvas)
+const editor = canvas('edit', loadCanvas)
+
+/** One token changed, renamed or deleted by name: what the write left, or why it was refused. */
+async function editToken(
+  { canvas, actor, user }: { canvas: Canvas; actor: Actor; user: { id: string } },
+  edit: TokenEdit,
+) {
+  const written = await runCanvasWrite(canvas.id, { type: 'set-tokens', edits: [edit], actor })
+  if (!written) return refuse(404, 'not found')
+  captureTokenResults(user.id, canvas.id, 'ui', written.results)
+  const result = written.results[0]!
+  return result.result === 'error' ? refuse(400, result.message) : { result, tokens: written.tokens }
+}
 
 export function mountDesignRoutes(app: express.Express): void {
-  /* upsert a named design doc; empty markdown deletes it (same permission
-     model as rename: any signed-in user with access) */
-  /* doc history, newest first — '' markdown rows mark deletions */
-  app.get('/api/canvases/:id/guidelines/:name/history', loadCanvas, async (req, res) => {
-    if (!(await requireCanvas(req, res, req.params.id, 'view'))) return
-    const rows = await persist.listGuidelineVersions(req.params.id, req.params.name.toLowerCase())
-    res.json(rows.map((v) => ({ markdown: v.markdown, savedAt: v.savedAt, savedBy: v.savedBy })))
+  const on = routesOn(app)
+
+  on('GET /api/canvases/:id/guidelines/:name/history', viewer, async ({ canvas, params }) => {
+    const rows = await persist.listGuidelineVersions(canvas.id, params.name.toLowerCase())
+    return rows.map(({ markdown, savedAt, savedBy }) => ({ markdown, savedAt, savedBy }))
   })
 
-  /* design tokens (shared/designTokens.ts): the canvas's CSS custom properties.
-     `?format=css|tailwind|md` exports them for a codebase; the default is JSON. */
-  app.get('/api/canvases/:id/tokens', loadCanvas, async (req, res) => {
-    if (!(await requireCanvas(req, res, req.params.id, 'view'))) return
-    const tokens = store.getTokens(req.params.id)
-    const themes = store.getTokenThemes(req.params.id)
-    switch (req.query.format) {
-      case 'css':
-        return res.type('text/css').send(tokensCss(tokens, themes))
-      case 'tailwind':
-        return res.type('text/css').send(tokensTailwind(tokens, themes))
-      case 'md':
-        return res.type('text/markdown').send(tokensMarkdown(tokens, themes))
-      default:
-        return res.json(tokens)
-    }
+  on('GET /api/canvases/:id/tokens', viewer, ({ canvas, query, res }) => {
+    const tokens = store.getTokens(canvas.id)
+    const themes = store.getTokenThemes(canvas.id)
+    if (!query.format) return tokens
+    const text = { css: tokensCss, tailwind: tokensTailwind, md: tokensMarkdown }[query.format](tokens, themes)
+    res.type(query.format === 'md' ? 'text/markdown' : 'text/css').send(text)
+    return SENT
   })
 
-  /* the token themes (light, dark, …), in display order; a theme that leaves takes its values along */
-  app.put('/api/canvases/:id/token-themes', loadCanvas, async (req, res) => {
-    if (!(await requireCanvas(req, res, req.params.id, 'edit'))) return
-    let set: CanvasWriteResults['set-token-themes']
+  on('PUT /api/canvases/:id/token-themes', editor, async ({ canvas, body, actor, user }) => {
     try {
-      set = await runCanvasWrite(req.params.id, {
-        type: 'set-token-themes',
-        themes: req.body?.themes,
-        renames: req.body?.renames,
-        actor: userActor(req),
-      })
+      const { themes, renames } = body
+      const set = await runCanvasWrite(canvas.id, { type: 'set-token-themes', themes, renames, actor })
+      if (!set) return refuse(404, 'not found')
+      captureFeature(user.id, 'token_themes_set', 'ui', { canvas_id: canvas.id, theme_count: set.themes.length })
+      return { themes: set.themes, tokens: set.tokens }
     } catch (e) {
       /* only a refusal of the list itself; anything else is the request's failure (a work
          budget's 422, the error handlers), with its writes undone */
-      if (e instanceof actions.TokenThemesError) return res.status(400).json({ error: e.message })
+      if (e instanceof actions.TokenThemesError) return refuse(400, e.message)
       throw e
     }
-    if (!set) return res.status(404).json({ error: 'not found' })
-    captureFeature(req.user!.id, 'token_themes_set', 'ui', {
-      canvas_id: req.params.id,
-      theme_count: set.themes.length,
-    })
-    res.json({ themes: set.themes, tokens: set.tokens })
   })
 
-  app.post('/api/canvases/:id/tokens', loadCanvas, async (req, res) => {
-    if (!(await requireCanvas(req, res, req.params.id, 'edit'))) return
-    const inputs = Array.isArray(req.body?.tokens) ? req.body.tokens : [req.body]
-    if (inputs.length > 200) return res.status(400).json({ error: 'at most 200 tokens per request' })
-    const written = await runCanvasWrite(req.params.id, {
-      type: 'create-tokens',
-      tokens: inputs,
-      actor: userActor(req),
-    })
-    if (!written) return res.status(404).json({ error: 'not found' })
-    captureTokenResults(req.user!.id, req.params.id, 'ui', written.results)
-    res.json({ results: written.results, tokens: written.tokens })
+  on('POST /api/canvases/:id/tokens', editor, async ({ canvas, body, actor, user }) => {
+    const written = await runCanvasWrite(canvas.id, { type: 'create-tokens', tokens: body.tokens, actor })
+    if (!written) return refuse(404, 'not found')
+    captureTokenResults(user.id, canvas.id, 'ui', written.results)
+    return { results: written.results, tokens: written.tokens }
   })
 
-  /** One token by name changed, renamed (newName) or deleted, answered with what the write left. */
-  function tokenEditRoute(
-    edit: (req: express.Request<{ id: string; name: string }>) => TokenEdit,
-    answer: (result: TokenResult | undefined) => Record<string, unknown>,
-  ): express.RequestHandler<{ id: string; name: string }> {
-    return async (req, res) => {
-      if (!(await requireCanvas(req, res, req.params.id, 'edit'))) return
-      const written = await runCanvasWrite(req.params.id, {
-        type: 'set-tokens',
-        edits: [edit(req)],
-        actor: userActor(req),
-      })
-      if (!written) return res.status(404).json({ error: 'not found' })
-      captureTokenResults(req.user!.id, req.params.id, 'ui', written.results)
-      const [result] = written.results
-      if (result?.result === 'error') return res.status(400).json({ error: result.message })
-      res.json({ ...answer(result), tokens: written.tokens })
-    }
-  }
-
-  /* change, rename (newName) or delete (delete: true) one token by name */
-  app.put(
-    '/api/canvases/:id/tokens/:name',
-    loadCanvas,
-    tokenEditRoute(
-      (req) => ({ ...(typeof req.body === 'object' && req.body !== null ? req.body : {}), name: req.params.name }),
-      (result) => ({ result }),
-    ),
+  on('PUT /api/canvases/:id/tokens/:name', editor, (request) =>
+    editToken(request, { ...request.body, name: request.params.name }),
   )
 
-  app.delete(
-    '/api/canvases/:id/tokens/:name',
-    loadCanvas,
-    tokenEditRoute(
-      (req) => ({ name: req.params.name, delete: true }),
-      () => ({ ok: true }),
-    ),
-  )
+  on('DELETE /api/canvases/:id/tokens/:name', editor, async (request) => {
+    const edited = await editToken(request, { name: request.params.name, delete: true })
+    return edited instanceof Refusal ? edited : { ok: true, tokens: edited.tokens }
+  })
 
-  /* the styleguide: the canvas's tokens and its guidelines as one markdown
-     document — what a coding agent pulls into a repo as its DESIGN.md */
-  app.get('/api/canvases/:id/styleguide.md', loadCanvas, async (req, res) => {
-    const canvas = await requireCanvas(req, res, req.params.id, 'view')
-    if (!canvas) return
-    const tokens = store.getTokens(req.params.id)
-    const themes = store.getTokenThemes(req.params.id)
-    const docs = store.getGuidelines(req.params.id)
+  on('GET /api/canvases/:id/styleguide.md', viewer, ({ canvas, res }) => {
+    const tokens = store.getTokens(canvas.id)
+    const themes = store.getTokenThemes(canvas.id)
     const parts = [
       `# ${canvas.name} — styleguide`,
       ...(tokens.length
@@ -137,62 +86,37 @@ export function mountDesignRoutes(app: express.Express): void {
             '```css\n' + tokensCss(tokens, themes) + '\n```',
           ]
         : []),
-      ...docs.map((d) => `## ${actions.guidelineTitle(d)}\n\n${d.markdown}`),
+      ...store.getGuidelines(canvas.id).map((d) => `## ${actions.guidelineTitle(d)}\n\n${d.markdown}`),
     ]
     res.type('text/markdown').send(parts.join('\n\n') + '\n')
+    return SENT
   })
 
-  app.put('/api/canvases/:id/guidelines/:name', loadCanvas, async (req, res) => {
-    if (!(await requireCanvas(req, res, req.params.id, 'edit'))) return
-    const actor = userActor(req)
-    const { markdown, x, y, title } = req.body ?? {}
-    /* no markdown = metadata patch (position/title): content and history untouched */
+  on('PUT /api/canvases/:id/guidelines/:name', editor, ({ canvas, params, body, actor }) => {
+    const { markdown, title, x, y } = body
     if (markdown === undefined) {
-      const patch = {
-        ...(x !== undefined || y !== undefined ? { x: Number(x), y: Number(y) } : {}),
-        ...(typeof title === 'string' ? { title } : {}),
-      }
-      if (!actions.patchGuideline(req.params.id, req.params.name, patch, actor))
-        return res.status(404).json({ error: 'not found' })
-      return res.json({ ok: true })
+      const patched = actions.patchGuideline(canvas.id, params.name, { title, x, y }, actor)
+      return patched ? { ok: true } : refuse(404, 'not found')
     }
     try {
-      const pos = typeof x === 'number' && typeof y === 'number' ? { x, y } : undefined
-      const doc = actions.setGuideline(
-        req.params.id,
-        req.params.name,
-        String(markdown ?? ''),
-        actor,
-        pos,
-        typeof title === 'string' ? title : undefined,
-      )
-      if (doc === undefined) return res.status(404).json({ error: 'not found' })
-      res.json(doc ? { ok: true, doc } : { ok: true, deleted: true })
+      const pos = x !== undefined && y !== undefined ? { x, y } : undefined
+      const doc = actions.setGuideline(canvas.id, params.name, markdown, actor, pos, title)
+      if (doc === undefined) return refuse(404, 'not found')
+      return doc ? { ok: true, doc } : { ok: true, deleted: true }
     } catch (e) {
-      res.status(400).json({ error: e instanceof Error ? e.message : 'invalid doc' })
+      return refuse(400, messageOf(e, 'invalid doc'))
     }
   })
 
-  app.put('/api/canvases/:id/decision-capture', loadCanvasContent, async (req, res) => {
-    if (!(await requireCanvas(req, res, req.params.id, 'edit'))) return
-    const enabled = req.body?.enabled
-    if (typeof enabled !== 'boolean') return res.status(400).json({ error: 'enabled must be a boolean' })
-    if (!actions.setDecisionCapture(req.params.id, enabled)) return res.status(404).json({ error: 'canvas not found' })
-    res.json({ enabled })
-  })
+  on('PUT /api/canvases/:id/decision-capture', canvas('edit', loadCanvasContent), ({ canvas, body: { enabled } }) =>
+    actions.setDecisionCapture(canvas.id, enabled) ? { enabled } : refuse(404, 'canvas not found'),
+  )
 
-  app.delete('/api/canvases/:id/decisions/:decisionId', loadCanvasContent, async (req, res) => {
-    if (!(await requireCanvas(req, res, req.params.id, 'edit'))) return
-    if (!actions.deleteDecision(req.params.id, req.params.decisionId, userActor(req)))
-      return res.status(404).json({ error: 'decision not found' })
-    res.json({ ok: true })
-  })
+  on('DELETE /api/canvases/:id/decisions/:decisionId', canvas('edit', loadCanvasContent), ({ canvas, params, actor }) =>
+    actions.deleteDecision(canvas.id, params.decisionId, actor) ? { ok: true } : refuse(404, 'decision not found'),
+  )
 
-  app.post('/api/canvases/:id/proposals/:pid', loadCanvas, async (req, res) => {
-    if (!(await requireCanvas(req, res, req.params.id, 'edit'))) return
-    const actor = userActor(req)
-    const proposal = actions.resolveProposal(req.params.id, req.params.pid, !!req.body?.accept, actor)
-    if (!proposal) return res.status(404).json({ error: 'proposal not found' })
-    res.json(proposal)
+  on('POST /api/canvases/:id/proposals/:pid', editor, ({ canvas, params, body, actor }) => {
+    return actions.resolveProposal(canvas.id, params.pid, body.accept, actor) ?? refuse(404, 'proposal not found')
   })
 }

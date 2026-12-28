@@ -10,12 +10,12 @@ import {
 import {
   billedSeats,
   isWorkspaceActive,
-  parseSeats,
   workspaceStatusFrom,
   TEAM_SEAT_PRICE,
   seatPerMonth,
   formatUsd,
 } from '../shared/billing.ts'
+import { workspaceRoutes } from '../shared/api/workspaces.ts'
 
 /**
  * Billing-gated workspaces: with Stripe configured a fresh workspace cannot
@@ -58,13 +58,11 @@ describe('plan catalogue', () => {
     expect(billedSeats(5, 2)).toBe(5)
     expect(billedSeats(2, 5)).toBe(5)
     expect(billedSeats(1, 0)).toBe(1)
-    expect([parseSeats(3), parseSeats(0), parseSeats(501), parseSeats(2.5), parseSeats('3')]).toEqual([
-      3,
-      null,
-      null,
-      null,
-      null,
-    ])
+  })
+
+  it('takes a whole number of seats, from 1 to 500', () => {
+    const { body } = workspaceRoutes['PUT /api/workspaces/:id/billing/seats']
+    expect([3, 0, 501, 2.5, '3'].filter((seats) => body.safeParse({ seats }).success)).toEqual([3])
   })
 
   it('folds Stripe statuses into the product’s', () => {

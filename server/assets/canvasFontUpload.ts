@@ -1,4 +1,5 @@
-import { addFont, canUseScope, FontInputError } from './fonts.ts'
+import { addFont, canUseScope } from './fonts.ts'
+import { InputError } from '../http/inputError.ts'
 import { store } from '../canvas/store.ts'
 import type { CustomFont, FontScope } from '../../shared/fonts.ts'
 
@@ -14,15 +15,15 @@ import type { CustomFont, FontScope } from '../../shared/fonts.ts'
 /** The library a canvas's fonts live in, if this person may add to it. */
 async function scopeFor(canvasId: string, userId: string): Promise<FontScope> {
   const canvas = store.canvasIfLoaded(canvasId) ?? (await store.open(canvasId))
-  if (!canvas) throw new FontInputError('canvas not found')
+  if (!canvas) throw new InputError('canvas not found')
   if (canvas.workspaceId) {
     const scope = { workspaceId: canvas.workspaceId }
     if (!canUseScope(scope, userId))
-      throw new FontInputError("only members of this canvas's workspace can add to its font library")
+      throw new InputError("only members of this canvas's workspace can add to its font library")
     return scope
   }
   if (canvas.ownerId !== userId)
-    throw new FontInputError(
+    throw new InputError(
       "this personal canvas uses its owner's font library, which only they can add to: ask them to upload the font in Settings → Fonts",
     )
   return { personal: true }

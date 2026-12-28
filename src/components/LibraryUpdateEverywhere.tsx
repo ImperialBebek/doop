@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { api, errorMessage, type LibraryUpdateReport } from '../lib/api'
+import type { LibraryUpdateReport } from '../../shared/api/components'
+import { api, errorMessage } from '../lib/api'
 import { trackComponentInteraction } from '../lib/componentEvents'
 import { useT } from '../lib/i18n'
 import { useStore } from '../lib/store'

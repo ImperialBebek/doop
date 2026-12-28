@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, it, vi } from 'vitest'
-import type { ComponentDef } from '../shared/components'
+import type { WireComponentDef } from '../shared/components'
 import type { Canvas, Frame } from '../shared/types'
 
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
@@ -39,7 +39,7 @@ const button = {
   css: '',
   head: [] as string[],
   source: { canvasId: 'lib1', componentId: 'c1', rev: 3, library: true },
-} as ComponentDef
+} as WireComponentDef
 const drag = { libraryCanvasId: 'lib1', componentId: 'c1' }
 const inFrame = { x: 50, y: 50 }
 const onPaper = { x: 400, y: 300 }
@@ -114,7 +114,7 @@ it('says why an import failed and places nothing', async () => {
 })
 
 it('places nothing on a canvas opened while the import was on its way', async () => {
-  let answer!: (def: ComponentDef) => void
+  let answer!: (def: WireComponentDef) => void
   vi.mocked(api.importComponent).mockReturnValue(new Promise((resolve) => (answer = resolve)))
   const dropped = dropLibraryComponent(drag, inFrame)
   open([frame('other', { canvasId: 'c2' })], 'c2')

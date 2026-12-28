@@ -1,4 +1,4 @@
-import { req } from './api'
+import { call } from './api'
 import { openExternal, receivesDesktopLinks } from './desktop'
 import { forgetPendingConnect, rememberPendingConnect } from './desktopConnect'
 import { isDesktopShell } from './shell'
@@ -7,12 +7,8 @@ import { isDesktopShell } from './shell'
  *  system browser while this window stays put. */
 export type ConnectDestination = 'provider' | 'browser'
 
-function startConnect(provider: string, desktop: boolean) {
-  return req<{ url: string }>(`/api/integrations/${provider}/start`, {
-    method: 'POST',
-    body: JSON.stringify({ desktop }),
-  })
-}
+const startConnect = (provider: string, desktop: boolean) =>
+  call('POST /api/integrations/:provider/start', { provider, body: { desktop } })
 
 /**
  * Begin connecting an OAuth integration (Meta, Linear, Slack).

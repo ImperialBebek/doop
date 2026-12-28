@@ -8,8 +8,7 @@ import { swallow, untilStored } from '../db/writes/lifecycle.ts'
 import { detached, recordUndo } from '../db/writes/journal.ts'
 import { mustSave } from '../db/writes/notSaved.ts'
 import { oauthAccessToken, oauthClient } from '../db/auth-schema.ts'
-import type { AccountKind } from '../models/modelAccounts.ts'
-import type { LocalProvider } from '../../shared/localAgent.ts'
+import type { Allowance } from '../../shared/api/agentSettings.ts'
 
 /**
  * Free-tier metering for the resident design team. Anything that triggers
@@ -30,24 +29,6 @@ import type { LocalProvider } from '../../shared/localAgent.ts'
  */
 
 export const RESIDENT_TASK_LIMIT = env.RESIDENT_TASK_LIMIT
-
-export interface Allowance {
-  used: number
-  limit: number
-  /** the user has completed the MCP OAuth flow with their own agent */
-  connected: boolean
-  /** the user connected a model account the Doop Agent can run on */
-  byoModel: boolean
-  /** which kind, for the UI copy */
-  byoKind?: AccountKind | LocalProvider | 'gemini-cloud'
-  /** the default account's email, so the UI can name what is connected */
-  byoEmail?: string
-  /** a custom provider's name, which no label table knows */
-  byoName?: string
-  /** the agent is running on this user's own account right now — connecting
-   *  takes effect immediately, it does not wait for the free tasks to run out */
-  onOwnAccount: boolean
-}
 
 /** An OAuth access token ever issued to this user = an agent of their own
  *  completed the connect flow. Expired rows still count — the point is proof

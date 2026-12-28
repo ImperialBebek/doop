@@ -1,10 +1,8 @@
 import type express from 'express'
 import { NO_PAGES, store } from '../../canvas/store.ts'
 import * as actions from '../../canvas/actions.ts'
-import { canEditCanvas, canvasRole, guestCanvasRole, hasDurableCanvasAccess } from '../../workspaces/access.ts'
+import { canvasRole, guestCanvasRole } from '../../workspaces/access.ts'
 import { roleAllows, type CanvasRole } from '../../../shared/canvasRole.ts'
-import { mentionedRole } from '../../../shared/agents.ts'
-import { rosterFor } from '../../workspaces/customAgents.ts'
 import { FRAME_CHANGED } from '../../canvas/canvasWrites.ts'
 import { restOn } from '../../db/writes/journal.ts'
 import type { Canvas } from '../../../shared/types.ts'
@@ -88,16 +86,6 @@ export const ROLE_DENIED: Record<CanvasRole, string> = {
   edit: 'you can view this canvas but not edit it — ask the owner for edit access',
 }
 
-/* An @mention hands the resident agent a command that changes frames, so a
-   comment-only visitor may comment but not mention an agent: otherwise the
-   agent would make the edits the link withholds. Answers the 403 itself. */
-export async function refuseAgentMention(req: express.Request, res: express.Response, canvasId: string, text: string) {
-  const canvas = store.getCanvas(canvasId)
-  if (!mentionedRole(text, rosterFor(canvas)) || (canvas && (await canEditCanvas(req.user!.id, canvas)))) return false
-  res.status(403).json({ error: 'asking an agent to change the canvas needs edit access' })
-  return true
-}
-
 export async function requireFrame(
   req: express.Request,
   res: express.Response,
@@ -134,22 +122,6 @@ export async function requireFrame(
     }
   }
   return frame
-}
-
-/* ---- design-sync keys: mint/list/revoke the write-only snippet creds.
-   Owner and invited members only — NOT link-edit visitors. A key is a
-   durable bearer credential, so someone whose access is only the share
-   link must not be able to mint one (or read an existing secret) and
-   keep writing frames after the owner turns the link off. */
-
-export async function requireDurableCanvas(req: express.Request, res: express.Response, canvasId: string) {
-  const c = await requireCanvas(req, res, canvasId, 'view')
-  if (!c) return null
-  if (!(await hasDurableCanvasAccess(req.user!.id, c))) {
-    res.status(403).json({ error: 'sync keys are managed by the owner and invited members' })
-    return null
-  }
-  return c
 }
 
 /** The version a request said it edited (`expectedUpdatedAt`, which `requireFrame` has checked

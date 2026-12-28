@@ -47,8 +47,6 @@ export interface FrameAnchorInput {
   elementOrigin?: unknown
 }
 
-export { MAX_ELEMENT_SELECTOR_CHARS }
-
 /* Stamps that are in a frame's HTML in memory but not yet known to be on
    disk, per frame: the write that carries them, while one is out. An id is
    handed out only once its frame write has landed, whichever request made

@@ -2,10 +2,11 @@ import type express from 'express'
 import * as actions from '../actions.ts'
 import * as persist from '../../db/persist.ts'
 import * as allowance from '../../workspaces/allowance.ts'
-import { exceedsCardTargetLimit, MAX_CARD_TARGETS } from '../../../shared/cardScope.ts'
+import { Refusal, refuse, routesOn, type SessionUser } from '../../http/apiRoute.ts'
+import { charged } from '../../workspaces/chargedWork.ts'
 import { detached, restOn, stand, transaction } from '../../db/writes/journal.ts'
-import { requireCanvas } from '../../http/middleware/canvasAccess.ts'
 import { loadCanvas } from '../../http/middleware/canvasLoading.ts'
+import { admitTo, canvas } from '../../http/middleware/gates.ts'
 
 /** A new press gets a new id. Keep just the card ids for recent HTTP replays, including
  *  replays arriving after the work has already failed or finished. */
@@ -13,44 +14,41 @@ const recentSends = new Map<string, string>()
 const MAX_RECENT_SENDS = 10_000
 const pendingSends = new Map<string, ReturnType<typeof runSubmission>>()
 
-async function submit(req: express.Request, res: express.Response, canvasId: string, input: actions.CardSubmission) {
-  const { id, name } = req.user!
-  const requestId = req.body?.requestId
-  const key =
-    typeof requestId === 'string' && requestId.length > 0 && requestId.length <= 100
-      ? JSON.stringify([canvasId, id, 'retry' in input ? input.retry : null, requestId])
-      : undefined
+async function submit(
+  canvasId: string,
+  user: SessionUser,
+  requestId: string | undefined,
+  input: actions.CardSubmission,
+) {
+  const key = requestId && JSON.stringify([canvasId, user.id, 'retry' in input ? input.retry : null, requestId])
   const replay = key && recentSends.get(key)
   if (replay) {
     const card = await actions.task(canvasId, replay)
-    if (!card) return res.status(409).json({ error: 'This submission was already processed' })
-    return res.json({ ...card, submission: 'existing' })
+    return card ? { ...card, submission: 'existing' as const } : refuse(409, 'This submission was already processed')
   }
   /* Join before either the task load or the allowance check can yield. A card
      can already be finished by the time a second allowance check returns. It is an operation of
      its own, so that whoever joins it or sends it again hears of a card that is stored. */
   stand()
   const pending = key ? pendingSends.get(key) : undefined
-  const submission = pending ?? detached(() => transaction(() => runSubmission(canvasId, name, id, input)))
+  const submission = pending ?? detached(() => transaction(() => runSubmission(canvasId, user, input)))
   if (key && !pending) pendingSends.set(key, submission)
   try {
     const result = await submission
     if (!result)
-      return res
-        .status(404)
-        .json({ error: 'retry' in input ? 'card not found' : 'Canvas or selected targets no longer available' })
-    if ('error' in result) return res.status(403).json(result)
+      return refuse(404, 'retry' in input ? 'card not found' : 'Canvas or selected targets no longer available')
+    if (result instanceof Refusal) return result
     if (key && !pending) {
       recentSends.set(key, result.card.id)
       if (recentSends.size > MAX_RECENT_SENDS) recentSends.delete(recentSends.keys().next().value!)
     }
-    return res.json({ ...result.card, submission: result.action })
+    return { ...result.card, submission: result.action }
   } finally {
     if (key && !pending) pendingSends.delete(key)
   }
 }
 
-async function runSubmission(canvasId: string, name: string, id: string, input: actions.CardSubmission) {
+async function runSubmission(canvasId: string, { id, name }: SessionUser, input: actions.CardSubmission) {
   restOn(canvasId)
   let plan = await actions.planSubmission(canvasId, name, input)
   if (!plan || plan.action === 'existing') return plan
@@ -58,77 +56,68 @@ async function runSubmission(canvasId: string, name: string, id: string, input: 
   if (!gate.ok) {
     /* The other send may have spent the last task starting this very card. */
     plan = await actions.planSubmission(canvasId, name, input)
-    return plan?.action === 'existing' ? plan : { error: 'resident_limit', used: gate.used, limit: gate.limit }
+    return plan?.action === 'existing'
+      ? plan
+      : refuse(403, { error: 'resident_limit', used: gate.used, limit: gate.limit })
   }
   plan = await actions.startSubmission(canvasId, name, input, plan)
   if (!plan || plan.action === 'existing') await allowance.refundResidentTask(gate, id)
   return plan
 }
 
+/** The canvas of the task or reply in the path, while the canvas still shows it: checked before
+ *  an answer to it is charged. */
+const canvasOf = (
+  what: 'task' | 'feedback',
+  find: (id: string) => Promise<string | undefined>,
+  shows: (canvasId: string, id: string) => Promise<boolean>,
+) => ({
+  admit: async (req: express.Request<{ id: string }>, res: express.Response) => {
+    const { id } = req.params
+    const canvasId = await find(id)
+    if (!canvasId) return refuse(404, `${what} not found`)
+    const found = await admitTo(req, res, canvasId, 'edit')
+    return found && !(await shows(canvasId, id)) ? refuse(404, `${what} not found`) : found
+  },
+})
+
+const taskCanvas = canvasOf(
+  'task',
+  (id) => persist.taskCanvasId(id),
+  async (canvasId, id) => !!(await actions.task(canvasId, id)),
+)
+const feedbackCanvas = canvasOf(
+  'feedback',
+  (id) => persist.feedbackCanvasId(id),
+  async (canvasId, id) => (await actions.feedback(canvasId)).some((feedback) => feedback.id === id),
+)
+
 export function mountCardRoutes(app: express.Express): void {
-  app.post('/api/canvases/:id/cards', loadCanvas, async (req, res) => {
-    if (!(await requireCanvas(req, res, req.params.id, 'edit'))) return
-    const title = String(req.body?.title ?? '').trim()
-    if (!title) return res.status(400).json({ error: 'empty title' })
-    if (exceedsCardTargetLimit(req.body?.scope)) {
-      return res.status(400).json({ error: `Select up to ${MAX_CARD_TARGETS} targets per prompt` })
-    }
-    return submit(req, res, req.params.id, {
-      title,
-      agents: req.body?.agents,
-      attachments: req.body?.attachments,
-      userId: req.user!.id,
-      scope: req.body?.scope,
-      runner: req.body?.runner,
-    })
+  const on = routesOn(app)
+
+  on('POST /api/canvases/:id/cards', canvas('edit', loadCanvas), ({ canvas, user, body: { requestId, ...card } }) =>
+    submit(canvas.id, user, requestId, { ...card, userId: user.id }),
+  )
+
+  on('POST /api/canvases/:canvasId/cards/:id/retry', canvas('edit', loadCanvas), ({ canvas, user, params, body }) =>
+    submit(canvas.id, user, body.requestId, { retry: params.id }),
+  )
+
+  on('POST /api/canvases/:canvasId/cards/:id/done', canvas('edit', loadCanvas), async ({ canvas, params }) => {
+    return (await actions.completeCard(canvas.id, params.id)) ?? refuse(404, 'card not found')
   })
 
-  app.post('/api/canvases/:canvasId/cards/:id/done', loadCanvas, async (req, res) => {
-    if (!(await requireCanvas(req, res, req.params.canvasId, 'edit'))) return
-    const card = await actions.completeCard(req.params.canvasId, req.params.id)
-    if (!card) return res.status(404).json({ error: 'card not found' })
-    res.json(card)
+  on('POST /api/canvases/:canvasId/cards/:id/stop', canvas('edit', loadCanvas), async ({ canvas, params, user }) => {
+    return (await actions.stopCard(canvas.id, params.id, user.name)) ?? refuse(404, 'card not found')
   })
 
-  app.post('/api/canvases/:canvasId/cards/:id/retry', loadCanvas, async (req, res) => {
-    if (!(await requireCanvas(req, res, req.params.canvasId, 'edit'))) return
-    return submit(req, res, req.params.canvasId, { retry: req.params.id })
+  on('POST /api/tasks/:id/feedback', taskCanvas, async ({ canvas, params, user, body: { text } }) => {
+    const reply = () => actions.addTaskFeedback(canvas.id, params.id, user.name, text, user.id)
+    return (await charged(user.id, reply)) ?? refuse(404, 'task not found')
   })
 
-  app.post('/api/canvases/:canvasId/cards/:id/stop', loadCanvas, async (req, res) => {
-    if (!(await requireCanvas(req, res, req.params.canvasId, 'edit'))) return
-    const card = await actions.stopCard(req.params.canvasId, req.params.id, req.user!.name)
-    if (!card) return res.status(404).json({ error: 'card not found' })
-    res.json(card)
-  })
-
-  app.post('/api/tasks/:id/feedback', async (req, res) => {
-    const canvasId = await persist.taskCanvasId(req.params.id)
-    if (!canvasId) return res.status(404).json({ error: 'task not found' })
-    if (!(await requireCanvas(req, res, canvasId, 'edit'))) return
-    /* only a task the canvas still shows takes a reply: checked before the reply is charged */
-    if (!(await actions.task(canvasId, req.params.id))) return res.status(404).json({ error: 'task not found' })
-    const text = String(req.body?.text ?? '').trim()
-    if (!text) return res.status(400).json({ error: 'empty text' })
-    const gate = await allowance.consumeResidentTask(req.user!.id)
-    if (!gate.ok) {
-      return res.status(403).json({ error: 'resident_limit', used: gate.used, limit: gate.limit })
-    }
-    const fb = await actions.addTaskFeedback(canvasId, req.params.id, req.user!.name, text, req.user!.id)
-    if (!fb) return res.status(404).json({ error: 'task not found or empty text' })
-    res.json(fb)
-  })
-
-  app.post('/api/feedback/:id/retry', async (req, res) => {
-    const canvasId = await persist.feedbackCanvasId(req.params.id)
-    if (!canvasId) return res.status(404).json({ error: 'feedback not found' })
-    if (!(await requireCanvas(req, res, canvasId, 'edit'))) return
-    if (!(await actions.feedback(canvasId)).some((feedback) => feedback.id === req.params.id))
-      return res.status(404).json({ error: 'feedback not found' })
-    const gate = await allowance.consumeResidentTask(req.user!.id)
-    if (!gate.ok) {
-      return res.status(403).json({ error: 'resident_limit', used: gate.used, limit: gate.limit })
-    }
-    res.json(await actions.retryTaskFeedback(canvasId, req.params.id, req.user!.name))
+  on('POST /api/feedback/:id/retry', feedbackCanvas, async ({ canvas, params, user }) => {
+    const retry = () => actions.retryTaskFeedback(canvas.id, params.id, user.name)
+    return (await charged(user.id, retry)) ?? refuse(404, 'feedback not found')
   })
 }

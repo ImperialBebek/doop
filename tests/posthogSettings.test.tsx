@@ -4,12 +4,12 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { posthogIntegration } from '../src/integrations/posthog'
 import { setPostHogConnected, useHeatmaps } from '../src/integrations/posthog/heatmaps'
-import type { IntegrationsStatus } from '../src/lib/api'
+import type { IntegrationsStatus } from '../shared/api/integrations'
 
-const mocks = vi.hoisted(() => ({ req: vi.fn() }))
+const mocks = vi.hoisted(() => ({ call: vi.fn() }))
 vi.mock('../src/lib/api', async (original) => ({
   ...(await original<typeof import('../src/lib/api')>()),
-  req: mocks.req,
+  call: mocks.call,
 }))
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -49,7 +49,7 @@ async function submit() {
 }
 
 beforeEach(async () => {
-  mocks.req.mockReset()
+  mocks.call.mockReset()
   setStatus.mockClear()
   setPostHogConnected(false)
   container = document.createElement('div')
@@ -67,19 +67,17 @@ afterEach(() => {
 it('locks the instance during project discovery and clears the key on connection', async () => {
   let finish!: (value: unknown) => void
   const connected = { ...status, posthog: { connected: true } }
-  mocks.req.mockReturnValueOnce(new Promise((resolve) => (finish = resolve))).mockResolvedValueOnce(connected)
+  mocks.call.mockReturnValueOnce(new Promise((resolve) => (finish = resolve))).mockResolvedValueOnce(connected)
   await fill('posthog-key', ' example-key ')
   await submit()
   expect(button('EU cloud').disabled).toBe(true)
-  expect(mocks.req).toHaveBeenCalledWith('/api/integrations/posthog/projects', {
-    method: 'POST',
-    body: JSON.stringify({ host: 'us', key: 'example-key' }),
+  expect(mocks.call).toHaveBeenCalledWith('POST /api/integrations/posthog/projects', {
+    body: { host: 'us', key: 'example-key' },
   })
   await act(async () => finish({ projects: [{ id: '1', name: 'Demo' }] }))
   await submit()
-  expect(mocks.req).toHaveBeenLastCalledWith('/api/integrations/posthog/connect', {
-    method: 'POST',
-    body: JSON.stringify({ host: 'us', key: 'example-key', projectId: '1' }),
+  expect(mocks.call).toHaveBeenLastCalledWith('POST /api/integrations/posthog/connect', {
+    body: { host: 'us', key: 'example-key', projectId: '1' },
   })
   expect(setStatus).toHaveBeenCalledWith(connected)
   expect(document.getElementById('posthog-key')).toBeNull()
@@ -91,7 +89,7 @@ it('links to key settings on the instance origin and drops the project when the 
   await fill('posthog-host', 'metrics.example/project/1')
   expect(document.querySelector('form a')?.getAttribute('href')).toBe('https://metrics.example/settings/user-api-keys')
   await fill('posthog-key', 'example-key')
-  mocks.req.mockResolvedValueOnce({ projects: [{ id: '1', name: 'Demo' }] })
+  mocks.call.mockResolvedValueOnce({ projects: [{ id: '1', name: 'Demo' }] })
   await submit()
   expect(document.querySelector('[role="combobox"]')).not.toBeNull()
   await fill('posthog-host', 'metrics.example/project/2')

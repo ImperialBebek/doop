@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { FALLBACK_LOCALE, isLocale, type Locale, type LocaleConfig } from '../../../shared/locales'
+import { urlOf } from '../apiUrl'
 
 export { LOCALES, LOCALE_NAMES, isLocale, type Locale } from '../../../shared/locales'
 
@@ -74,7 +75,7 @@ export function setLocale(locale: Locale): void {
 
 async function fetchServerDefault(): Promise<Locale | null> {
   try {
-    const res = await fetch('/api/locale-config', { signal: AbortSignal.timeout(CONFIG_TIMEOUT_MS) })
+    const res = await fetch(urlOf('GET /api/locale-config', {}), { signal: AbortSignal.timeout(CONFIG_TIMEOUT_MS) })
     if (!res.ok) return null
     const config = (await res.json()) as Partial<LocaleConfig>
     return isLocale(config.defaultLocale) ? config.defaultLocale : null

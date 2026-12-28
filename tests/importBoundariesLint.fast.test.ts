@@ -36,6 +36,12 @@ const PROBES: [string, string, number][] = [
   ['src/lib/inlineType.ts', "import { type ActorFrame } from '../../actors/actor'", 1],
   ['src/lib/actorDb.ts', "import { frames } from '../../actors/actor-db/schema'", 1],
   ['src/lib/generated.ts', "import { actors } from '../../generated/actors/index.js'", 1],
+  /* and only the types of the route definitions, whose schemas would bring zod into the bundle */
+  ['src/lib/routes.ts', "import { apiRoutes } from '../../shared/api'", 1],
+  ['src/lib/routeFields.ts', "import { flag } from '../../shared/api/fields.ts'", 1],
+  ['src/lib/routePattern.ts', "import { routePattern } from '../../shared/routePattern'", 1],
+  ['src/lib/routeTypes.ts', "import type { RouteAnswer } from '../../shared/api'", 0],
+  ['server/routes.ts', "import { apiRoutes } from '../shared/api/index.ts'", 0],
   /* a layer's folder itself, as a bundler would load its index */
   ['src/lib/serverDir.ts', "import { app } from '../../server'", 1],
   [
@@ -178,6 +184,9 @@ describe('layer-boundary lint rule', () => {
   })
 
   it('says which boundary was crossed and what to do instead', () => {
+    expect(diagnostics.find((d) => d.filename === 'src/lib/routes.ts')?.message).toBe(
+      "'../../shared/api' crosses from src/ (the browser app) into shared/api/ (the route definitions). The route definitions hold the schemas the server checks a request with: import their types with `import type`, and call a route by its key (`call`, src/lib/api.ts).",
+    )
     expect(diagnostics.find((d) => d.filename === 'server/src.ts')?.message).toBe(
       "'../src/lib/utils.ts' crosses from server/ into src/ (the browser app). server/ does not import the browser app. Move what both sides need into shared/.",
     )

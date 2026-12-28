@@ -5,16 +5,18 @@ import { blankComponent } from '../shared/framePipeline.ts'
 import type { Frame } from '../shared/types.ts'
 import { packSpans } from '../shared/compactSave.ts'
 import { frameMapOf, keepFrameMap } from '../server/canvas/frames/frameMaps.ts'
-import { frameView, viewQuery, viewPage } from '../server/canvas/frames/frameViews.ts'
+import { frameView, viewPage } from '../server/canvas/frames/frameViews.ts'
+import { canvasRoutes } from '../shared/api/canvases.ts'
 import { viewMode, type FrameView } from '../shared/frameViews.ts'
 
 it('negotiates only supported views and bounds the number of frame ids', () => {
   expect(viewMode({ mode: 'source', version: 1 })).toBe('source')
   expect(viewMode({ mode: 'composed', version: 1 })).toBe('composed')
   expect(viewMode({ mode: 'composed', version: 2 })).toBe('fallback')
-  expect(viewQuery.parse({ frameId: 'one' })).toEqual({ mode: 'composed', version: 1, frameId: ['one'] })
+  const { query } = canvasRoutes['GET /api/canvases/:id/frame-views']
+  expect(query.parse({ frameId: 'one' })).toEqual({ mode: 'composed', version: 1, frameId: ['one'] })
   for (const frameId of ['', [], ['repeated', 'repeated'], Array.from({ length: 33 }, (_, i) => 'f' + i)])
-    expect(viewQuery.safeParse({ frameId }).success).toBe(false)
+    expect(query.safeParse({ frameId }).success).toBe(false)
 })
 
 it('limits the serialized UTF-8 response and always advances beyond oversized frames', () => {

@@ -103,10 +103,12 @@ Everything else is in a folder of its area:
 The areas stand in an order, and lint lets one import only those below it
 ([Layer boundaries](../../.context/CODESTYLE.md#layer-boundaries)).
 
-- Add HTTP handlers in the `routes/` folder of their area and register them in [app.ts](../../server/app.ts).
-  Registration order matters. Webhooks that need raw bytes run before the JSON parser. Signed-in API routes
-  follow the [session check](../../server/http/middleware/session.ts). Canvas routes also use
-  [loading](../../server/http/middleware/canvasLoading.ts) and [role checks](../../server/http/middleware/canvasAccess.ts).
+- Define an `/api` route once in [shared/api](../../shared/api/route.ts): its path, query, body and answer. The
+  server checks requests against the definition, and the web app calls the route and types its answer by it. Add
+  the handler in the `routes/` folder of its area, with the [gate](../../server/http/middleware/gates.ts) that loads a
+  canvas and checks the caller's role, and mount the file in [app.ts](../../server/app.ts). Registration order
+  matters. Webhooks that need raw bytes run before the JSON parser. Signed-in API routes follow the
+  [session check](../../server/http/middleware/session.ts).
 - Code that works on a canvas does not check where it is kept. Writes go through
   [canvasWrites.ts](../../server/canvas/canvasWrites.ts); loading and saving go through the canvas's
   [backend](../../server/canvas/canvasBackend.ts), which is [Postgres](../../server/canvas/postgresBackend.ts) or

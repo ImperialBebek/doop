@@ -3,10 +3,10 @@ import { beforeEach, expect, it, vi } from 'vitest'
 /* The canvas's heatmap lens follows the PostHog connection: switching project
    or disconnecting takes down what the old connection painted, and a heatmap
    still loading when it changes is dropped instead of landing afterwards. */
-const mocks = vi.hoisted(() => ({ req: vi.fn(), pushNotice: vi.fn() }))
+const mocks = vi.hoisted(() => ({ call: vi.fn(), pushNotice: vi.fn() }))
 
 vi.mock('../src/lib/api', () => ({
-  req: mocks.req,
+  call: mocks.call,
   errorMessage: (_err: unknown, fallback: string) => fallback,
 }))
 vi.mock('../src/lib/store', () => ({ useStore: { getState: () => ({ pushNotice: mocks.pushNotice }) } }))
@@ -24,13 +24,13 @@ const data = (page: string) => ({
 })
 
 beforeEach(() => {
-  mocks.req.mockReset()
+  mocks.call.mockReset()
   mocks.pushNotice.mockReset()
   useHeatmaps.setState({ frames: {}, connected: true })
 })
 
 it('clears painted heatmaps when the project changes', async () => {
-  mocks.req.mockResolvedValue(data('https://old.example/'))
+  mocks.call.mockResolvedValue(data('https://old.example/'))
   await showHeatmap('c1', 'f1', 'click')
   expect(useHeatmaps.getState().frames.f1?.data?.page).toBe('https://old.example/')
 
@@ -40,7 +40,7 @@ it('clears painted heatmaps when the project changes', async () => {
 
 it('drops a heatmap that was loading when the connection changed', async () => {
   let land!: (value: unknown) => void
-  mocks.req.mockReturnValue(new Promise((resolve) => (land = resolve)))
+  mocks.call.mockReturnValue(new Promise((resolve) => (land = resolve)))
   const loading = showHeatmap('c1', 'f1', 'click')
 
   setPostHogConnected(true)
@@ -52,7 +52,7 @@ it('drops a heatmap that was loading when the connection changed', async () => {
 
 it('drops a failure from the old connection without a notice', async () => {
   let fail!: (reason: unknown) => void
-  mocks.req.mockReturnValue(new Promise((_, reject) => (fail = reject)))
+  mocks.call.mockReturnValue(new Promise((_, reject) => (fail = reject)))
   const loading = showHeatmap('c1', 'f1', 'rageclick')
 
   setPostHogConnected(false)
@@ -69,7 +69,7 @@ it.each(['success', 'failure'])('ignores a late %s after hiding and reopening th
     resolve = ok
     reject = fail
   })
-  mocks.req.mockReturnValueOnce(old).mockResolvedValueOnce(data('https://new.example/'))
+  mocks.call.mockReturnValueOnce(old).mockResolvedValueOnce(data('https://new.example/'))
   const first = showHeatmap('c1', 'f1', 'click')
   hideHeatmap('f1')
   await showHeatmap('c1', 'f1', 'click')

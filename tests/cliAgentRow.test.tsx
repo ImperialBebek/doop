@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { CliNativeStatus } from '../src/lib/cliAgents'
-import type { CliAgentStatus } from '../src/lib/api'
+import type { CliAgentStatus } from '../shared/api/agentSettings'
 
 const state = vi.hoisted(() => ({
   desktop: false,

@@ -5,6 +5,7 @@ import { Button } from '../components/ui/button'
 import { Callout } from '../components/ui/callout'
 import { Field } from '../components/ui/field'
 import { Input } from '../components/ui/input'
+import { ApiError, call } from '../lib/api'
 import { useT, type PlainMessageKey } from '../lib/i18n'
 
 type Phase =
@@ -17,22 +18,11 @@ type Phase =
   | { kind: 'denied' }
 
 /** What a refusal from the device routes says to the person, by its status. */
-function refusal(status: number): PlainMessageKey {
+function refusal(error: unknown): PlainMessageKey {
+  const status = error instanceof ApiError ? error.status : undefined
   if (status === 404) return 'auth.cliDeviceUnknown'
   if (status === 429) return 'auth.cliDeviceTooMany'
   return 'auth.cliConnectFailed'
-}
-
-async function send(path: string, code: string): Promise<Response | null> {
-  try {
-    return await fetch(path, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ user_code: code }),
-    })
-  } catch {
-    return null
-  }
 }
 
 /* The approval half of `doop login --device` (shared/cliConnect.ts): the person, signed in,
@@ -49,25 +39,26 @@ export function CliDevice({ email }: { email: string }) {
     const code = normalizeUserCode(typed)
     if (!code) return setPhase({ kind: 'enter', error: 'auth.cliDeviceUnknown' })
     setPhase({ kind: 'checking' })
-    const res = await send('/api/cli/device/check', code)
-    const body = res?.ok ? ((await res.json().catch(() => ({}))) as { name?: string }) : {}
-    if (res?.ok && body.name) setPhase({ kind: 'confirm', code, name: body.name })
-    else setPhase({ kind: 'enter', error: refusal(res?.status ?? 0) })
+    try {
+      const { name } = await call('POST /api/cli/device/check', { body: { user_code: code } })
+      setPhase({ kind: 'confirm', code, name })
+    } catch (error) {
+      setPhase({ kind: 'enter', error: refusal(error) })
+    }
   }
 
   const decide = async (code: string, name: string, approve: boolean) => {
     setPhase({ kind: 'deciding', code, name })
-    const res = await send(approve ? '/api/cli/device/approve' : '/api/cli/device/deny', code)
-    if (res?.ok) {
+    try {
+      await call(`POST /api/cli/device/${approve ? 'approve' : 'deny'}`, { body: { user_code: code } })
       setPhase(approve ? { kind: 'approved', name } : { kind: 'denied' })
-      return
-    }
-    const error = refusal(res?.status ?? 0)
-    /* the code is no longer waiting (it expired, or was decided elsewhere): back to typing one */
-    if (res?.status === 404) {
+    } catch (refused) {
+      const error = refusal(refused)
+      if (error !== 'auth.cliDeviceUnknown') return setPhase({ kind: 'confirm', code, name, error })
+      /* the code is no longer waiting (it expired, or was decided elsewhere): back to typing one */
       setTyped('')
       setPhase({ kind: 'enter', error })
-    } else setPhase({ kind: 'confirm', code, name, error })
+    }
   }
 
   if (phase.kind === 'approved')

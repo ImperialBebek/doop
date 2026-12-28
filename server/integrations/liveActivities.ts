@@ -1,6 +1,6 @@
 import { Router, type NextFunction, type Request, type Response } from 'express'
 import { and, eq, lt } from 'drizzle-orm'
-import { z } from 'zod'
+import { refuse, routesOn, signedIn } from '../http/apiRoute.ts'
 import { db } from '../db/index.ts'
 import { liveActivities, liveActivityStarters } from '../db/schema.ts'
 import { store } from '../canvas/store.ts'
@@ -23,89 +23,64 @@ export function logLiveActivityRequests(req: Request, res: Response, next: NextF
   })
   next()
 }
-const registration = z.object({
-  canvasId: z.string().min(1).max(100),
-  token: z.string().regex(/^[a-f0-9]{32,512}$/),
-  environment: z.enum(['sandbox', 'production']),
-})
 
-liveActivitiesRouter.get('/config', (_req, res) => res.json({ enabled: apnsConfigured() }))
+const on = routesOn(liveActivitiesRouter, '/api/live-activities')
+const done = { ok: true } as const
+const notConfigured = refuse(503, 'Live Activity push delivery is not configured on this server')
+
+on('GET /api/live-activities/config', signedIn, () => ({ enabled: apnsConfigured() }))
+
 // Registered before `/:id`, which would otherwise swallow the literal path.
-const starter = z.object({
-  token: z.string().regex(/^[a-f0-9]{32,512}$/),
-  environment: z.enum(['sandbox', 'production']),
-  origin: z.url().max(200),
-})
-/** A push-to-start token: lets the server open an activity for any canvas the
- *  user belongs to. Refreshed on every app launch; retired after 30 days. */
-liveActivitiesRouter.put('/push-to-start', async (req, res) => {
-  const parsed = starter.safeParse(req.body)
-  if (!parsed.success) return res.status(400).json({ error: 'invalid push-to-start registration' })
-  if (!apnsConfigured())
-    return res.status(503).json({ error: 'Live Activity push delivery is not configured on this server' })
-  const values = { ...parsed.data, userId: req.user!.id, expiresAt: Date.now() + 30 * 24 * 60 * 60_000 }
+on('PUT /api/live-activities/push-to-start', signedIn, async ({ user, body }) => {
+  if (!apnsConfigured()) return notConfigured
+  const { token, ...values } = { ...body, userId: user.id, expiresAt: Date.now() + 30 * 24 * 60 * 60_000 }
   await db
     .insert(liveActivityStarters)
-    .values(values)
-    .onConflictDoUpdate({
-      target: liveActivityStarters.token,
-      set: {
-        userId: values.userId,
-        environment: values.environment,
-        origin: values.origin,
-        expiresAt: values.expiresAt,
-      },
-    })
-  res.json({ ok: true })
+    .values({ token, ...values })
+    .onConflictDoUpdate({ target: liveActivityStarters.token, set: values })
+  return done
 })
-liveActivitiesRouter.delete('/push-to-start/:token', async (req, res) => {
+
+on('DELETE /api/live-activities/push-to-start/:token', signedIn, async ({ user, params }) => {
   await db
     .delete(liveActivityStarters)
-    .where(and(eq(liveActivityStarters.token, req.params.token), eq(liveActivityStarters.userId, req.user!.id)))
-  res.json({ ok: true })
+    .where(and(eq(liveActivityStarters.token, params.token), eq(liveActivityStarters.userId, user.id)))
+  return done
 })
-liveActivitiesRouter.put('/:id', async (req, res) => {
-  const parsed = registration.safeParse(req.body)
-  if (!parsed.success || !/^[\w-]{1,100}$/.test(req.params.id))
-    return res.status(400).json({ error: 'invalid activity registration' })
-  const canvas = store.canvasIfLoaded(parsed.data.canvasId) ?? (await store.open(parsed.data.canvasId))
-  if (!canvas || !(await hasDurableCanvasAccess(req.user!.id, canvas)))
-    return res.status(403).json({ error: 'canvas membership required' })
-  if (!apnsConfigured())
-    return res.status(503).json({ error: 'Live Activity push delivery is not configured on this server' })
+
+on('PUT /api/live-activities/:id', signedIn, async ({ user, params: { id }, body }) => {
+  if (!/^[\w-]{1,100}$/.test(id)) return refuse(400, 'invalid activity registration')
+  const canvas = store.canvasIfLoaded(body.canvasId) ?? (await store.open(body.canvasId))
+  if (!canvas || !(await hasDurableCanvasAccess(user.id, canvas))) return refuse(403, 'canvas membership required')
+  if (!apnsConfigured()) return notConfigured
   try {
-    const [existing] = await db.select().from(liveActivities).where(eq(liveActivities.id, req.params.id))
-    if (existing && (existing.userId !== req.user!.id || existing.canvasId !== canvas.id))
-      return res.status(409).json({ error: 'activity already registered' })
+    const [existing] = await db.select().from(liveActivities).where(eq(liveActivities.id, id))
+    if (existing && (existing.userId !== user.id || existing.canvasId !== canvas.id))
+      return refuse(409, 'activity already registered')
     const subscriptions = await db
       .select({ id: liveActivities.id })
       .from(liveActivities)
-      .where(eq(liveActivities.userId, req.user!.id))
-    if (!existing && subscriptions.length >= 12) return res.status(429).json({ error: 'too many live activities' })
-    const values = {
-      id: req.params.id,
-      userId: req.user!.id,
-      ...parsed.data,
-      expiresAt: existing?.expiresAt ?? Date.now() + 8 * 60 * 60_000,
-    }
+      .where(eq(liveActivities.userId, user.id))
+    if (!existing && subscriptions.length >= 12) return refuse(429, 'too many live activities')
+    const { token, environment } = body
+    const expiresAt = existing?.expiresAt ?? Date.now() + 8 * 60 * 60_000
     await db
       .insert(liveActivities)
-      .values(values)
+      .values({ id, userId: user.id, canvasId: canvas.id, token, environment, expiresAt })
       .onConflictDoUpdate({
         target: liveActivities.id,
-        set: { token: values.token, environment: values.environment },
-        setWhere: eq(liveActivities.userId, req.user!.id),
+        set: { token, environment },
+        setWhere: eq(liveActivities.userId, user.id),
       })
-    res.json({ ok: true })
+    return done
   } catch {
-    res.status(409).json({ error: 'could not register live activity' })
+    return refuse(409, 'could not register live activity')
   }
 })
-liveActivitiesRouter.delete('/:id', async (req, res) => {
-  await db
-    .delete(liveActivities)
-    .where(and(eq(liveActivities.id, req.params.id), eq(liveActivities.userId, req.user!.id)))
-  res.json({ ok: true })
+
+on('DELETE /api/live-activities/:id', signedIn, async ({ user, params }) => {
+  await db.delete(liveActivities).where(and(eq(liveActivities.id, params.id), eq(liveActivities.userId, user.id)))
+  return done
 })
 
 let processing = false

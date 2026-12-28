@@ -28,11 +28,6 @@ export const TEAM_SEAT_PRICE: Record<BillingInterval, number> = { month: 2000, y
 /** The most seats one checkout or seat change asks for; past that is Enterprise. */
 export const MAX_SEATS = 500
 
-/** A seat count someone asked for, or null when it is not one. */
-export function parseSeats(value: unknown): number | null {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= MAX_SEATS ? value : null
-}
-
 /** What Stripe bills: the seats bought, or the people in the workspace when
  *  there are more of them. Invites fill bought seats first. */
 export function billedSeats(seatsBought: number, memberCount: number): number {

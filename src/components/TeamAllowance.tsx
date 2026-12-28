@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, ApiError } from '../lib/api'
-import type { Allowance } from '../lib/api'
+import type { Allowance } from '../../shared/api/agentSettings'
 import { posthog } from '../lib/posthog'
 import { useStore } from '../lib/store'
 import { navigate } from '../lib/navigate'

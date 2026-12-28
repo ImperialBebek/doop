@@ -1,7 +1,7 @@
 import type { Page } from 'puppeteer-core'
 import type { WireComponentDef } from '../shared/components'
 import type { DesignToken } from '../shared/designTokens'
-import type { CanvasLibrary } from '../src/lib/api'
+import type { CanvasLibrary } from '../shared/api/components.ts'
 import type { AgentTask, Canvas, CanvasPageInfo, Frame, Presence } from '../shared/types'
 import { fixtureUrl } from './browser'
 

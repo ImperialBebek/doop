@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { api, type CanvasPerson } from '../lib/api'
+import type { CanvasPerson } from '../../shared/api/members'
+import { api } from '../lib/api'
 import { canCommentOpenCanvas, useStore } from '../lib/store'
 
 /* The people on a canvas change when someone is invited or removed, so every

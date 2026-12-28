@@ -265,7 +265,7 @@ function connect(current: Reader) {
   if (current.stopped) return
   const abort = new AbortController()
   current.abort = abort
-  void openActorSocket(current.canvasId, 'read=1', abort.signal).then(
+  void openActorSocket(current.canvasId, { read: '1' }, abort.signal).then(
     ({ socket }) => {
       if (current.stopped || abort.signal.aborted) return socket.close()
       current.socket = socket

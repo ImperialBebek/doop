@@ -9,6 +9,7 @@ const { RowBatch } = await import('../server/db/writes/rowBatch.ts')
 const t = await import('../server/db/schema.ts')
 const { afterCommit, recordUndo, restOn, storeRow } = await import('../server/db/writes/journal.ts')
 const { requestOperation } = await import('../server/http/middleware/operation.ts')
+const { anyone, routesOn } = await import('../server/http/apiRoute.ts')
 const { canvasRefusal, notSaved, undoRequest, workBudgetRefusal } = await import('../server/http/middleware/errors.ts')
 const { routeErrorAnswer } = await import('../server/http/http.ts')
 
@@ -36,6 +37,11 @@ beforeAll(async () => {
   app.post('/write', (_req, res) => {
     change()
     res.status(201).set('Location', '/made').set('Cache-Control', 'public').cookie('seen', '1').json({ value })
+  })
+  /* its definition has words of its own for what goes wrong (`failure`) */
+  routesOn(app)('POST /api/me/avatar', anyone, () => {
+    change()
+    return { image: value }
   })
   app.post('/write/streamed', (_req, res) => {
     change()
@@ -111,8 +117,11 @@ it('sends what a handler wrote in pieces in the order it wrote them', async () =
   expect(heard).toContain('write says true')
 })
 
-it('answers 503 and may be asked again when the rows were not stored, and nothing was changed', async () => {
-  const answering = post('/write')
+it.each([
+  ['', '/write'],
+  [' of a route with words of its own', '/api/me/avatar'],
+])('answers 503 and may be asked again when the rows%s were not stored, and nothing was changed', async (_of, path) => {
+  const answering = post(path)
   await sent()
   postgres.settle(new Error('connection refused'))
   const response = await answering

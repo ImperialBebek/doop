@@ -25,39 +25,34 @@ export const storableBody: express.RequestHandler = (req, _res, next) => {
 
 export const INTERNAL_ERROR = 'Something went wrong on the server. Please try again.'
 
-type HttpErrorFields = { status?: unknown; statusCode?: unknown; expose?: unknown; message?: unknown }
+/** What a failure says of itself, or `fallback` for one that says nothing. */
+export const messageOf = (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback)
 
-function httpErrorFields(error: unknown): HttpErrorFields {
-  return typeof error === 'object' && error !== null ? (error as HttpErrorFields) : {}
+/** The 4xx the HTTP layer itself refuses a request with. Only its own errors choose one: those made
+ *  by http-errors (a body that cannot be read, a file that is not there), which say whether their
+ *  message may be shown (`expose`), and the router's for a malformed `%` in a path. A `status` on
+ *  any other error is what someone else's server answered ours (Stripe, a model provider): nothing
+ *  the caller asked for wrongly. */
+function httpRefusal(error: unknown): { status: number; error: string } | undefined {
+  if (!(error instanceof Error)) return undefined
+  const { status, expose } = error as { status?: unknown; expose?: unknown }
+  if (typeof expose !== 'boolean' && !(error instanceof URIError)) return undefined
+  if (typeof status !== 'number' || status < 400 || status >= 500) return undefined
+  return { status, error: expose ? error.message : 'Bad request' }
 }
 
-/** The status an error asks for itself (body-parser's 400 and 413 do), which Express's own final
- *  handler honoured; 500 when it names none. */
-function errorStatus(error: unknown): number {
-  const { status, statusCode } = httpErrorFields(error)
-  const code = typeof status === 'number' ? status : statusCode
-  /* Express 5's res.status throws on anything but an integer */
-  return typeof code === 'number' && Number.isInteger(code) && code >= 400 && code < 600 ? code : 500
-}
-
-/** What the client is told: a 4xx's own message only when the error marks it safe to show
- *  (`expose`, as http-errors sets it), never a 5xx's (it can carry SQL, paths or tokens). */
-function errorBody(error: unknown, status: number): { error: string } {
-  if (status >= 500) return { error: INTERNAL_ERROR }
-  const { expose, message } = httpErrorFields(error)
-  return { error: expose === true && typeof message === 'string' ? message : 'Bad request' }
-}
-
-/** The last error handler, after every route: a failure nothing else answered is answered as
- *  JSON, with the status the error asks for (500 when none), and a 5xx is logged. A response
- *  already sent is left alone; one cut off midway is left to Express, which closes the
- *  connection. */
+/** The last error handler, after every route, answers in JSON what nothing else did. A refusal of
+ *  the HTTP layer keeps its 4xx; anything else is a failure of ours: logged, reported and answered
+ *  500, with the text its route is defined to fail with (`failure`, shared/api/route.ts) or a
+ *  general one, never the error's own (it can carry SQL, paths or tokens). A response already sent
+ *  is left alone; one cut off midway is left to Express, which closes the connection. */
 export const routeErrorAnswer: express.ErrorRequestHandler = (error, req, res, next) => {
   if (res.headersSent && !res.writableEnded) return next(error)
-  const status = errorStatus(error)
+  const refusal = httpRefusal(error)
   /* logged and reported with the route's pattern only: a query can carry secrets (an OAuth
      callback's code and state) */
-  if (status >= 500) reportError(error, { where: 'route.unhandled', req, status })
+  if (!refusal) reportError(error, { where: 'route.unhandled', req })
   if (res.writableEnded) return
-  res.status(status).json(errorBody(error, status))
+  if (refusal) return res.status(refusal.status).json({ error: refusal.error })
+  res.status(500).json({ error: (res.locals.failure as string | undefined) ?? INTERNAL_ERROR })
 }

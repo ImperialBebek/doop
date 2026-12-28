@@ -189,7 +189,7 @@ page: [INDEX.md](INDEX.md).
   (both surfaces answer alike), `residentFrameVersions.test.ts` and `actorHost.test.ts` (a run's restore, on an actor
   canvas too), `zodWording.fast.test.ts`. zod is 4.x, one copy shared with the MCP SDK (`zod ^3.25 || ^4`),
   so `registerTool` takes these shapes as they are. What a refused resident call and a REST 400
-  (`server/http/validated.ts`) say is still zod 3's wording (`plainWording` in `server/http/zodWording.ts`, passed to that one
+  (`server/http/apiRoute.ts`) say is still zod 3's wording (`plainWording` in `server/http/zodWording.ts`, passed to that one
   parse, never `z.config`: the SDK and better-auth may share the copy), and a wrong type is said once, without the
   bounds zod 4 also checks. An MCP call is checked by the SDK and answers in zod 4's own words. A free-keyed object
   is `keyed` (`shared/schemaFields.ts`), whose JSON Schema leaves out zod 4's `propertyNames`; objects no longer

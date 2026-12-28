@@ -4,9 +4,7 @@ import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
 const mocks = vi.hoisted(() => {
-  class WebhookInputError extends Error {}
   return {
-    WebhookInputError,
     list: vi.fn(() => [{ id: 'w1', url: 'https://hooks.example.com/' }]),
     create: vi.fn(async () => ({ info: { id: 'w1', url: 'https://hooks.example.com/' }, secret: 'whsec_x' })),
     update: vi.fn(async () => ({ id: 'w1', enabled: false })),
@@ -16,7 +14,6 @@ const mocks = vi.hoisted(() => {
   }
 })
 vi.mock('../server/integrations/webhooks.ts', () => ({
-  WebhookInputError: mocks.WebhookInputError,
   listWebhooks: mocks.list,
   createWebhook: mocks.create,
   updateWebhook: mocks.update,
@@ -24,6 +21,7 @@ vi.mock('../server/integrations/webhooks.ts', () => ({
   rotateWebhookSecret: mocks.rotate,
   testWebhook: mocks.test,
 }))
+import { InputError } from '../server/http/inputError.ts'
 import { webhooksRouter } from '../server/integrations/routes/webhooks.ts'
 
 let server: Server
@@ -75,7 +73,7 @@ it('rejects unknown events and empty bodies before the registry sees them', asyn
 })
 
 it('turns a registry input error into a 400 with its message', async () => {
-  mocks.create.mockRejectedValueOnce(new mocks.WebhookInputError('that address is private'))
+  mocks.create.mockRejectedValueOnce(new InputError('that address is private'))
   const res = await json('POST', '/', { url: 'http://localhost/', events: ['comment.created'] })
   expect(res.status).toBe(400)
   expect(await res.json()).toEqual({ error: 'that address is private' })

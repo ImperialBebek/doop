@@ -1,8 +1,10 @@
+import type { RouteAnswer } from '../../shared/api'
 import { unpackSpans } from '../../shared/compactSave'
 import type { WireComponentDef } from '../../shared/components'
 import type { MappedText } from '../../shared/frameMap'
-import type { FrameView, FrameViewPage, WorkerFallback } from '../../shared/frameViews'
+import type { FrameView, WorkerFallback } from '../../shared/frameViews'
 import type { Frame } from '../../shared/types'
+import { urlOf } from './apiUrl'
 import type { Viewport } from './camera'
 import type { FrameRenderer } from './frameRenderer'
 
@@ -30,16 +32,15 @@ export function viewportOrder(frames: readonly Frame[], viewport: Viewport, widt
 }
 
 async function fetchBatch(canvasId: string, ids: readonly string[], signal: AbortSignal, fallback?: WorkerFallback) {
-  const query = new URLSearchParams({ mode: 'source', version: '1', renderer: fallback ? 'server' : 'worker' })
-  for (const id of ids) query.append('frameId', id)
-  const res = await fetch('/api/canvases/' + encodeURIComponent(canvasId) + '/frame-views?' + query, {
+  const query = { mode: 'source', version: '1', renderer: fallback ? 'server' : 'worker', frameId: ids } as const
+  const res = await fetch(urlOf('GET /api/canvases/:id/frame-views', { id: canvasId, query }), {
     signal,
     cache: 'no-store',
     // Attach diagnostics to the existing retry. Older servers ignore the header.
     headers: fallback ? { 'X-Doop-Render-Fallback': fallback } : undefined,
   })
   if (!res.ok) throw new Error('Frame views unavailable')
-  const page = (await res.json()) as FrameViewPage
+  const page = (await res.json()) as RouteAnswer<'GET /api/canvases/:id/frame-views'>
   if (
     page.version !== 1 ||
     !Array.isArray(page.views) ||

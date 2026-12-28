@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Frame } from '../shared/types'
+import { wireComponent } from '../shared/components'
 import { blankComponent } from '../shared/framePipeline'
 import { DEFAULT_FRAME_STATUSES } from '../shared/frameStatuses'
 import { setFramesStatus } from '../src/lib/frameApproval'
@@ -229,13 +230,18 @@ it('orders drawings across a revisit without waiting for them on unrelated undo'
 
 it('tracks component commands without names, markup or unchanged renames', async () => {
   const frame = visit('a')
-  const component = blankComponent(() => 'abc123', { name: 'P', by: 'Tester' })
-  vi.spyOn(api, 'createComponent').mockResolvedValue({ component, frames: [] })
+  const component = wireComponent(blankComponent(() => 'abc123', { name: 'P', by: 'Tester' }))
+  vi.spyOn(api, 'createComponent').mockResolvedValue({ component, frames: [], converted: [] })
   vi.spyOn(api, 'updateComponent').mockResolvedValue({
     component: { ...component, name: 'Caption' },
     impact: { instances: 0, frames: [], approvals_affected: 0 },
   })
-  vi.spyOn(api, 'deleteComponent').mockResolvedValue({ deleted: component.id, instances_kept: 0, frames: 0 })
+  vi.spyOn(api, 'deleteComponent').mockResolvedValue({
+    deleted: component.name,
+    component_id: component.id,
+    instances_kept: 0,
+    frames: 0,
+  })
   promptMakeComponent(frame, 'p')
   await renameComponent(component, ' P ')
   await renameComponent(component, 'Caption')

@@ -1,12 +1,7 @@
 import { useEffect, useState } from 'react'
-import {
-  api,
-  ApiError,
-  errorMessage,
-  type GithubConnectionInfo,
-  type InstallationRepo,
-  type RepoManifest,
-} from '../../lib/api'
+import type { GithubConnectionInfo, InstallationRepo, RepoManifest } from '../../../shared/api/github'
+import { api, ApiError, errorMessage } from '../../lib/api'
+import { urlOf } from '../../lib/apiUrl'
 import { AppIcon } from '../ui/brand-mark'
 import { ImportStepFooter, ImportStepHeader } from '../ImportSources'
 import { posthog } from '../../lib/posthog'
@@ -248,7 +243,11 @@ export function GithubSection({
             {!unconnectedRepos.length && <Note>{t('canvas.allConnected')}</Note>}
             <div className="flex items-center gap-3 pt-1">
               <Button variant="bare" size="inline" className="text-ink-faint" asChild>
-                <a href={`/api/canvases/${canvasId}/github/app/install`} target="_blank" rel="noreferrer">
+                <a
+                  href={urlOf('GET /api/canvases/:id/github/app/install', { id: canvasId })}
+                  target="_blank"
+                  rel="noreferrer"
+                >
                   {t('canvas.addRepos')}
                 </a>
               </Button>

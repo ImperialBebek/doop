@@ -12,8 +12,7 @@ import { GEMINI_MODELS, OPENROUTER_MODELS } from '../shared/modelMenu'
 
 const mocks = vi.hoisted(() => ({
   account: vi.fn(),
-  connectOpenRouter: vi.fn(),
-  connectGemini: vi.fn(),
+  connectKey: vi.fn(),
   selectLocal: vi.fn(),
 }))
 const MENUS = {
@@ -28,8 +27,7 @@ vi.mock('../src/lib/api', () => ({
   api: {
     modelAccounts: mocks.account,
     agentModels: async () => ({ models: [], live: false }),
-    connectOpenRouterKey: mocks.connectOpenRouter,
-    connectGeminiKey: mocks.connectGemini,
+    connectModelKey: mocks.connectKey,
   },
 }))
 vi.mock('../src/lib/localAgent', () => ({
@@ -87,9 +85,9 @@ it('shows the connected OpenRouter roster as a dropdown with the text-only label
   expect(container.textContent).toContain('designs aren’t visually reviewed')
 })
 
-it('posts a new Gemini key to its own connect route', async () => {
+it('connects a new Gemini key as its own kind', async () => {
   mocks.account.mockResolvedValue({ accounts: [], chatgptEnabled: true, menus: MENUS })
-  mocks.connectGemini.mockResolvedValue({
+  mocks.connectKey.mockResolvedValue({
     accounts: [{ kind: 'gemini-key', enabled: true, model: 'gemini-3.7-flash', connectedAt: 1 }],
     default: 'gemini-key',
     chatgptEnabled: true,
@@ -111,6 +109,5 @@ it('posts a new Gemini key to its own connect route', async () => {
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })
   await act(async () => button('Save key').click())
-  expect(mocks.connectGemini).toHaveBeenCalledExactlyOnceWith('AIzaNewKeyLongEnough12345')
-  expect(mocks.connectOpenRouter).not.toHaveBeenCalled()
+  expect(mocks.connectKey).toHaveBeenCalledExactlyOnceWith('gemini-key', 'AIzaNewKeyLongEnough12345')
 })

@@ -18,6 +18,7 @@ import { getInstanceSettings } from './instanceSettings.ts'
 import { purgeUserData } from './accountDeletion.ts'
 import { mcpOAuthPlugins, ssoRedirectUri } from './mcpOAuth.ts'
 import { createHash } from 'node:crypto'
+import type { LoginProviders } from '../../shared/instanceSettings.ts'
 import { createRemoteJWKSet, jwtVerify } from 'jose'
 import { revokeUserActorAccess } from '../canvas/actor/actorFrames.ts'
 import { CANVAS_ACTORS, featureFlags } from './featureFlags.ts'
@@ -351,17 +352,7 @@ function appleIdentityTokenVerifier(
 }
 
 /** Everything the login page needs to render its provider buttons. Never a secret. */
-export function loginProvidersConfig(): {
-  enabled: boolean
-  displayName?: string
-  google: boolean
-  microsoft: boolean
-  github: boolean
-  /** browser "Sign in with Apple" */
-  apple: boolean
-  /** the iOS app's native Sign in with Apple */
-  appleNative: boolean
-} {
+export function loginProvidersConfig(): LoginProviders {
   const apple = loadAppleConfig()
   return {
     ...oidcPublicConfig(),

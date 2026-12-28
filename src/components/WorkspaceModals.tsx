@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import type { WorkspaceDetail, WorkspaceSummary } from '../../shared/types'
 import { billedSeats, formatUsd, seatPerMonth, TEAM_SEAT_PRICE } from '../../shared/billing'
 import type { BillingInterval } from '../../shared/billing'
-import { api, errorMessage, paywalledWorkspace, type PlansResponse } from '../lib/api'
+import type { RouteAnswer } from '../../shared/api'
+import { api, errorMessage, paywalledWorkspace } from '../lib/api'
 import { authClient } from '../lib/auth'
 import { posthog } from '../lib/posthog'
 import { Button } from './ui/button'
@@ -115,7 +116,7 @@ export function NameWorkspaceModal({
     setBusy(true)
     setError(null)
     try {
-      await api.renameWorkspace(workspace.id, clean)
+      await api.updateWorkspace(workspace.id, { name: clean })
       onClose()
     } catch (caught) {
       setError(errorMessage(caught, t('workspace.renameFailed')))
@@ -176,7 +177,7 @@ export function UpgradeModal({
 }) {
   const { data: session } = authClient.useSession()
   const t = useT()
-  const [plans, setPlans] = useState<PlansResponse | null>(null)
+  const [plans, setPlans] = useState<RouteAnswer<'GET /api/billing/plans'> | null>(null)
   /* the person's workspaces, read only when no workspace was named */
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[] | null>(null)
   const [workspace, setWorkspace] = useState<WorkspaceDetail | null>(null)

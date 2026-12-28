@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import type { CliAgentStatus } from '../src/lib/api'
+import type { CliAgentStatus } from '../shared/api/agentSettings'
 
 const mocks = vi.hoisted(() => ({ cliAgents: vi.fn(), setCliAgent: vi.fn(), invoke: vi.fn() }))
 vi.mock('../src/lib/api', () => ({ api: { cliAgents: mocks.cliAgents, setCliAgent: mocks.setCliAgent } }))

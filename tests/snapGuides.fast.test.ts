@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { guideDelta, snapFrame, snapPointToGuides } from '../src/lib/snap'
 import { printSnapGuides } from '../src/lib/printGuides'
-import { parseGuide, sameGuide } from '../shared/guides'
+import { isGuideId, sameGuide } from '../shared/guides'
+import { pageRoutes } from '../shared/api/pages'
 import type { CanvasGuide, Frame } from '../shared/types'
 
 const guide = (axis: 'v' | 'h', at: number, id = `${axis}${at}`): CanvasGuide => ({ id, pageId: 'p', axis, at })
@@ -71,22 +72,20 @@ describe('guideDelta and snapPointToGuides', () => {
   })
 })
 
-describe('parseGuide', () => {
-  it('accepts a guide on a known page and rounds its position', () => {
-    expect(parseGuide('g1', { pageId: 'p', axis: 'h', at: 10.123 }, ['p'])).toEqual({
-      id: 'g1',
-      pageId: 'p',
-      axis: 'h',
-      at: 10.12,
-    })
+describe('a guide', () => {
+  const sent = pageRoutes['PUT /api/canvases/:id/guides/:guideId'].body
+
+  it('is saved with its position rounded', () => {
+    expect(sent.parse({ pageId: 'p', axis: 'h', at: 10.123 })).toEqual({ pageId: 'p', axis: 'h', at: 10.12 })
   })
 
-  it('rejects malformed guides', () => {
-    expect(typeof parseGuide('bad id!', { pageId: 'p', axis: 'h', at: 0 }, ['p'])).toBe('string')
-    expect(typeof parseGuide('g', { pageId: 'p', axis: 'x', at: 0 }, ['p'])).toBe('string')
-    expect(typeof parseGuide('g', { pageId: 'p', axis: 'v', at: Number.NaN }, ['p'])).toBe('string')
-    expect(typeof parseGuide('g', { pageId: 'p', axis: 'v', at: 2e6 }, ['p'])).toBe('string')
-    expect(parseGuide('g', { pageId: 'other', axis: 'v', at: 0 }, ['p'])).toBe('page not found')
+  it('is refused when it is malformed, and says why', () => {
+    const refusal = (body: unknown) => sent.safeParse(body).error?.issues[0]?.message
+    expect(refusal({ pageId: 'p', axis: 'x', at: 0 })).toBe("A guide's axis is 'v' or 'h'.")
+    expect(refusal({ pageId: 'p', axis: 'v', at: Number.NaN })).toMatch(/^A guide sits within/)
+    expect(refusal({ pageId: 'p', axis: 'v', at: 2e6 })).toMatch(/^A guide sits within/)
+    expect(refusal({ axis: 'v', at: 0 })).toBe('page not found')
+    expect([isGuideId('g1'), isGuideId('bad id!')]).toEqual([true, false])
   })
 
   it('compares guides by value', () => {

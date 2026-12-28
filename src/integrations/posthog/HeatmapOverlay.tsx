@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react'
 import type { Frame } from '../../../shared/types'
 import { usePageCanvas } from '../../lib/pages'
-import { useHeatmaps, type HeatmapData } from './heatmaps'
+import type { HeatmapData } from '../../../shared/api/posthog'
+import { useHeatmaps } from './heatmaps'
 import { reachLine } from './reach'
 import { useT } from '@/lib/i18n'
 

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { env } from '../env.ts'
 import express from 'express'
+import { routesOn, signedIn } from '../http/apiRoute.ts'
 import Stripe from 'stripe'
 import { PLANS, isBillingInterval, workspaceStatusFrom } from '../../shared/billing.ts'
 import type { BillingInterval, WorkspaceStatus } from '../../shared/billing.ts'
@@ -263,11 +264,9 @@ function ofWorkspace(metadata: Stripe.Metadata | null, subscriptionId: string | 
 
 export const billingRouter = express.Router()
 
-billingRouter.get('/plans', (_req, res) => {
-  res.json({
-    enabled: billingEnabled(),
-    plans: PLANS,
-    /* which intervals can actually be bought here */
-    intervals: (Object.keys(PRICES) as BillingInterval[]).filter((k) => !!PRICES[k]),
-  })
-})
+routesOn(billingRouter, '/api/billing')('GET /api/billing/plans', signedIn, () => ({
+  enabled: billingEnabled(),
+  plans: PLANS,
+  /* which intervals can actually be bought here */
+  intervals: (Object.keys(PRICES) as BillingInterval[]).filter((k) => !!PRICES[k]),
+}))

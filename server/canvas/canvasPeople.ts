@@ -3,6 +3,7 @@ import { db } from '../db/index.ts'
 import * as authSchema from '../db/auth-schema.ts'
 import { workspaceMemberIds } from '../workspaces/workspaces.ts'
 import { durableHolders } from '../workspaces/access.ts'
+import type { CanvasPerson } from '../../shared/api/members.ts'
 import { avatarUrl } from '../../shared/avatar.ts'
 import { resolvePersonMentions, type ResolvedMentions } from '../../shared/personMentions.ts'
 import type { Canvas, ElementComment } from '../../shared/types.ts'
@@ -20,12 +21,6 @@ async function mentionableIds(canvas: Canvas): Promise<string[]> {
   if (canvas.workspaceId) for (const id of workspaceMemberIds(canvas.workspaceId)) ids.add(id)
   /* a workspace member outside the canvas's folder is not on it: one access read for them all */
   return durableHolders([...ids], canvas, 'view')
-}
-
-export interface CanvasPerson {
-  id: string
-  name: string
-  image?: string
 }
 
 /** Those people with their names and faces, banned accounts left out. */

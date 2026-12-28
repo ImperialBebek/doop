@@ -3,15 +3,9 @@ import { and, eq } from 'drizzle-orm'
 import { db } from '../db/index.ts'
 import * as t from '../db/schema.ts'
 import { AGENT_ROLES, type AgentRole, type Roster } from '../../shared/agents.ts'
-import {
-  MAX_CUSTOM_AGENTS,
-  type AgentScope,
-  type BuiltInAgent,
-  type BuiltInAgentPatch,
-  type CustomAgent,
-  type CustomAgentInput,
-  type CustomAgentPatch,
-} from '../../shared/customAgents.ts'
+import { MAX_CUSTOM_AGENTS, type AgentScope, type BuiltInAgent, type CustomAgent } from '../../shared/customAgents.ts'
+import type { BuiltInAgentPatch, CustomAgentInput, CustomAgentPatch } from '../../shared/api/agents.ts'
+import { InputError } from '../http/inputError.ts'
 
 /**
  * Custom agents (shared/customAgents.ts) and each team's changes to the
@@ -35,8 +29,6 @@ const overrides = new Map<string, OverrideRow>()
 function overrideKey(scope: string, roleId: string): string {
   return `${scope}\n${roleId}`
 }
-
-export class AgentInputError extends Error {}
 
 export async function hydrateCustomAgents(): Promise<void> {
   const [all, changed] = await Promise.all([db.select().from(t.customAgents), db.select().from(t.agentOverrides)])
@@ -150,14 +142,13 @@ export async function createCustomAgent(
   const key = scopeKey(scope, userId)
   return inScopeOrder(key, async () => {
     /* checked in the queue: the person may have left the workspace meanwhile */
-    if (!allowed()) throw new AgentInputError('this workspace no longer exists or you left it')
+    if (!allowed()) throw new InputError('this workspace no longer exists or you left it')
     const existing = rowsIn(key)
     if (existing.length >= MAX_CUSTOM_AGENTS)
-      throw new AgentInputError(`a team has room for ${MAX_CUSTOM_AGENTS} custom agents — remove one first`)
-    if (existing.some((r) => r.handle === input.handle))
-      throw new AgentInputError(`@${input.handle} is already taken here`)
+      throw new InputError(`a team has room for ${MAX_CUSTOM_AGENTS} custom agents — remove one first`)
+    if (existing.some((r) => r.handle === input.handle)) throw new InputError(`@${input.handle} is already taken here`)
     if (existing.some((r) => r.name.toLowerCase() === input.name.toLowerCase()))
-      throw new AgentInputError(`${input.name} is already on the team`)
+      throw new InputError(`${input.name} is already on the team`)
     const now = Date.now()
     const row: AgentRow = {
       id: nanoid(10),
@@ -241,7 +232,7 @@ export async function updateBuiltInAgent(
   const stock = AGENT_ROLES.find((role) => role.id === roleId)
   if (!stock) return undefined
   return inScopeOrder(key, async () => {
-    if (!allowed()) throw new AgentInputError('this workspace no longer exists or you left it')
+    if (!allowed()) throw new InputError('this workspace no longer exists or you left it')
     const current = overrides.get(overrideKey(key, roleId))
     /* a value equal to how the agent ships is stored as no change, so
        "Reset" and an edit back to the original read the same */
@@ -273,7 +264,7 @@ export async function resetBuiltInAgent(
   const key = scopeKey(scope, userId)
   if (!AGENT_ROLES.some((role) => role.id === roleId)) return undefined
   return inScopeOrder(key, async () => {
-    if (!allowed()) throw new AgentInputError('this workspace no longer exists or you left it')
+    if (!allowed()) throw new InputError('this workspace no longer exists or you left it')
     const disabled = overrides.get(overrideKey(key, roleId))?.disabled ?? false
     await writeOverride({
       scope: key,

@@ -1,5 +1,6 @@
 import { env } from '../env.ts'
 import { withDefaultHeaders } from '../lib/defaultHeaders.ts'
+import type { InstallationRepo } from '../../shared/api/github.ts'
 import { createHmac, createSign, randomBytes, timingSafeEqual } from 'node:crypto'
 
 /**
@@ -119,11 +120,6 @@ export async function installationToken(installationId: string): Promise<string>
   const body = (await res.json()) as { token: string; expires_at: string }
   tokenCache.set(installationId, { token: body.token, expiresAt: Date.parse(body.expires_at) })
   return body.token
-}
-
-export interface InstallationRepo {
-  fullName: string
-  private: boolean
 }
 
 function ghHeaders(token: string) {

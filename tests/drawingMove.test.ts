@@ -81,6 +81,7 @@ beforeEach(() => {
   vi.mocked(api.deleteFrame).mockImplementation(async (id, expectedUpdatedAt) => {
     checkVersion(id, expectedUpdatedAt)
     db.delete(id)
+    return { ok: true }
   })
 })
 

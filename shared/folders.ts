@@ -7,7 +7,7 @@ import type { CanvasRole } from './canvasRole.ts'
 /** What a folder grants one person or group, least to most. `approve` edits like
  *  `edit` and may also mark frames approved where the workspace keeps approval to
  *  approvers. */
-const FOLDER_ROLES = ['view', 'comment', 'edit', 'approve'] as const
+export const FOLDER_ROLES = ['view', 'comment', 'edit', 'approve'] as const
 export type FolderRole = (typeof FOLDER_ROLES)[number]
 
 export function isFolderRole(value: unknown): value is FolderRole {
@@ -17,7 +17,7 @@ export function isFolderRole(value: unknown): value is FolderRole {
 /** What a top-level folder gives the workspace's other members: `none` keeps the
  *  folder and everything in it to the people and groups it is shared with, and
  *  hides it from everyone else. A subfolder follows its top-level folder. */
-const FOLDER_ACCESS_LEVELS = ['none', 'view', 'comment', 'edit'] as const
+export const FOLDER_ACCESS_LEVELS = ['none', 'view', 'comment', 'edit'] as const
 export type FolderAccess = (typeof FOLDER_ACCESS_LEVELS)[number]
 
 export function isFolderAccess(value: unknown): value is FolderAccess {
@@ -124,18 +124,10 @@ export const MAX_GROUP_NAME = 80
 
 /** Who may mark frames approved in a workspace: anyone who can edit the canvas, or
  *  approvers only (folder `approve` grants, and the workspace's owner and admins). */
-const APPROVAL_POLICIES = ['editors', 'approvers'] as const
+export const APPROVAL_POLICIES = ['editors', 'approvers'] as const
 export type ApprovalPolicy = (typeof APPROVAL_POLICIES)[number]
-
-export function isApprovalPolicy(value: unknown): value is ApprovalPolicy {
-  return typeof value === 'string' && (APPROVAL_POLICIES as readonly string[]).includes(value)
-}
 
 /** Whether a workspace's members may keep canvases in their personal space. `off`
  *  files every canvas they make in the workspace. */
-const PERSONAL_CANVAS_POLICIES = ['allowed', 'off'] as const
+export const PERSONAL_CANVAS_POLICIES = ['allowed', 'off'] as const
 export type PersonalCanvasPolicy = (typeof PERSONAL_CANVAS_POLICIES)[number]
-
-export function isPersonalCanvasPolicy(value: unknown): value is PersonalCanvasPolicy {
-  return typeof value === 'string' && (PERSONAL_CANVAS_POLICIES as readonly string[]).includes(value)
-}

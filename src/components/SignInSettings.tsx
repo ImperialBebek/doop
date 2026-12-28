@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { adminApi, ApiError, type AdminInstanceSettings } from '../lib/api'
+import type { AdminInstanceSettings } from '../../shared/api/admin'
+import { adminApi, ApiError } from '../lib/api'
 import { useT, type PlainMessageKey } from '../lib/i18n'
 import type { InstanceSettingsPatch, InstanceSettingsRefusal } from '../../shared/instanceSettings'
 import { CardDescription, CardHeader, CardRow, CardTitle, SettingsCard } from './ui/card'

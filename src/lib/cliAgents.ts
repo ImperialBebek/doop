@@ -5,7 +5,8 @@
  * that carries the tasks out is the Claude Plan's (localAgent.ts).
  */
 import { create } from 'zustand'
-import { api, type CliAgentStatus } from './api'
+import type { CliAgentStatus } from '../../shared/api/agentSettings'
+import { api } from './api'
 import { useStore } from './store'
 import { CLI_AGENTS, type CliAgentId } from '../../shared/localAgent'
 

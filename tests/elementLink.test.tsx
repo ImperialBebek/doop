@@ -57,7 +57,7 @@ it('names the element by its id, not by a selector', () => {
 })
 
 it('stamps the element first when it carries no id yet, vouching with the live excerpt', async () => {
-  const stamp = vi.spyOn(api, 'ensureElementId').mockResolvedValue({ elementId: 'ab12cd' })
+  const stamp = vi.spyOn(api, 'ensureElementId').mockResolvedValue({ elementId: 'ab12cd', frameUpdatedAt: 1 })
   await copyElementLink(frame, { selector: '#title', snippet: '<h1 id="title">Hello</h1>' })
   expect(stamp).toHaveBeenCalledWith(frame.id, '#title', '<h1 id="title">Hello</h1>')
   expect(writeText).toHaveBeenCalledWith(elementLink(frame, 'ab12cd'))
@@ -79,14 +79,14 @@ it('reports a refused stamp without a false success or a rejected promise', asyn
 })
 
 it('reports clipboard failure without a false success or a rejected promise', async () => {
-  vi.spyOn(api, 'ensureElementId').mockResolvedValue({ elementId: 'ab12cd' })
+  vi.spyOn(api, 'ensureElementId').mockResolvedValue({ elementId: 'ab12cd', frameUpdatedAt: 1 })
   writeText.mockRejectedValueOnce(new Error('Permission denied'))
   await copyElementLink(frame, { selector: '#title' })
   expect(useStore.getState().notice?.text).toBe('Couldn’t copy the element link. Please try again.')
 })
 
 it('copies the right-clicked layer even when another element is selected', async () => {
-  const stamp = vi.spyOn(api, 'ensureElementId').mockResolvedValue({ elementId: 'he4o00' })
+  const stamp = vi.spyOn(api, 'ensureElementId').mockResolvedValue({ elementId: 'he4o00', frameUpdatedAt: 1 })
   useStore.getState().setCanvas({ id: 'canvas', name: 'Canvas', frames: [frame], createdAt: 0, updatedAt: 0 })
   container = document.createElement('div')
   document.body.appendChild(container)

@@ -17,8 +17,9 @@ const {
   rosterWith,
   withoutMentions,
 } = await import('../shared/agents.ts')
-const { handleFor, isAgentHandle, parseCustomAgentInput, parseCustomAgentPatch } =
-  await import('../shared/customAgents.ts')
+const { handleFor, isAgentHandle } = await import('../shared/customAgents.ts')
+const { agentRoutes } = await import('../shared/api/agents.ts')
+const newAgent = agentRoutes['POST /api/agents'].body
 const { normalizeSteps } = await import('../shared/automations.ts')
 const actions = await import('../server/canvas/actions.ts')
 const { systemFor } = await import('../server/agents/resident.ts')
@@ -43,35 +44,38 @@ const valid = {
   reviewer: true,
 }
 
-describe('parseCustomAgentInput', () => {
+describe('a custom agent the editor sends', () => {
   it('normalises what the editor sends', () => {
-    expect(parseCustomAgentInput(valid)).toEqual({
-      ok: true,
-      value: { ...valid, handle: 'seo', color: '#DB2777', blurb: 'Titles, headings' },
+    expect(newAgent.parse(valid)).toEqual({
+      ...valid,
+      handle: 'seo',
+      color: '#DB2777',
+      blurb: 'Titles, headings',
     })
   })
 
   it('refuses handles and names the built-in team answers to', () => {
     for (const handle of ['doop', 'copy', 'uxlead', 'usability', 'a11y'])
-      expect(parseCustomAgentInput({ ...valid, handle })).toMatchObject({ ok: false })
-    expect(parseCustomAgentInput({ ...valid, name: 'copywriter' })).toMatchObject({ ok: false })
+      expect(newAgent.safeParse({ ...valid, handle }).success).toBe(false)
+    expect(newAgent.safeParse({ ...valid, name: 'copywriter' }).success).toBe(false)
     for (const name of ['Storybook import', ...optionalJobWorkers])
-      expect(parseCustomAgentInput({ ...valid, name: name.toLowerCase() })).toMatchObject({ ok: false })
+      expect(newAgent.safeParse({ ...valid, name: name.toLowerCase() }).success).toBe(false)
   })
 
   it('refuses malformed fields', () => {
-    expect(parseCustomAgentInput({ ...valid, handle: '9lives' })).toMatchObject({ ok: false })
-    expect(parseCustomAgentInput({ ...valid, handle: 'seo-lead' })).toMatchObject({ ok: false })
-    expect(parseCustomAgentInput({ ...valid, name: '@seo' })).toMatchObject({ ok: false })
-    expect(parseCustomAgentInput({ ...valid, brief: 'too short' })).toMatchObject({ ok: false })
-    expect(parseCustomAgentInput({ ...valid, blurb: '' })).toMatchObject({ ok: false })
-    expect(parseCustomAgentInput({ ...valid, color: 'red' })).toMatchObject({ ok: false })
+    expect(newAgent.safeParse({ ...valid, handle: '9lives' }).success).toBe(false)
+    expect(newAgent.safeParse({ ...valid, handle: 'seo-lead' }).success).toBe(false)
+    expect(newAgent.safeParse({ ...valid, name: '@seo' }).success).toBe(false)
+    expect(newAgent.safeParse({ ...valid, brief: 'too short' }).success).toBe(false)
+    expect(newAgent.safeParse({ ...valid, blurb: '' }).success).toBe(false)
+    expect(newAgent.safeParse({ ...valid, color: 'red' }).success).toBe(false)
   })
 
   it('patches only what may change', () => {
-    expect(parseCustomAgentPatch({ name: 'New', handle: 'new', blurb: 'B', reviewer: 1 })).toEqual({
-      ok: true,
-      value: { blurb: 'B', reviewer: false },
+    const changes = agentRoutes['PATCH /api/agents/:handle'].body
+    expect(changes.safeParse({ name: 'New', handle: 'new', blurb: 'B', reviewer: 1 }).data).toEqual({
+      blurb: 'B',
+      reviewer: false,
     })
   })
 

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { Client as McpClient } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import type { AdminAgentFeedbackPage } from '../src/lib/api'
+import type { AdminAgentFeedbackPage } from '../shared/api/admin'
 import { Client, startServer, type Server } from './harness.ts'
 
 /* /mcp is stateless: initialize and every tool call are separate requests,

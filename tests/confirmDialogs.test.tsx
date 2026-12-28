@@ -2,7 +2,8 @@
 import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { AdminUser, AgentKeyInfo } from '../src/lib/api'
+import type { AgentKeyInfo } from '../shared/api/agentSettings'
+import type { AdminUser } from '../shared/api/admin'
 import type { WebhookInfo } from '../shared/webhooks'
 
 /* The destructive actions below used to gate on window.confirm, which the

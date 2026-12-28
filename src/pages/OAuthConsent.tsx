@@ -2,26 +2,16 @@ import { useEffect, useState } from 'react'
 import { AuthCard, AuthCardText, AuthScreen } from '../components/ui/screen'
 import { Button } from '../components/ui/button'
 import { Callout } from '../components/ui/callout'
+import { ApiError, call } from '../lib/api'
 import { useT, type PlainMessageKey } from '../lib/i18n'
 
-/** A failure we describe ourselves (`key`), or one the browser described (`text`). */
+/** A failure we describe ourselves (`key`), in the language active when it is shown, or one the
+ *  browser described (`text`). */
 type Failure = { key: PlainMessageKey } | { text: string }
 
-/** Thrown for a failure whose words are ours, so the message is picked in the
- *  active language when it is shown rather than when it happens. */
-class ConsentError extends Error {
-  readonly key: PlainMessageKey
-
-  constructor(key: PlainMessageKey) {
-    super(key)
-    this.key = key
-  }
-}
-
-function failureOf(err: unknown, fallback: PlainMessageKey): Failure {
-  if (err instanceof ConsentError) return { key: err.key }
-  if (err instanceof Error) return { text: err.message }
-  return { key: fallback }
+function failureOf(err: unknown, refused: PlainMessageKey, fallback: PlainMessageKey): Failure {
+  if (err instanceof ApiError) return { key: refused }
+  return err instanceof Error ? { text: err.message } : { key: fallback }
 }
 
 export function OAuthConsent({ email }: { email: string }) {
@@ -35,14 +25,10 @@ export function OAuthConsent({ email }: { email: string }) {
 
   useEffect(() => {
     const controller = new AbortController()
-    fetch(`/api/mcp-consent?oauth_query=${encodeURIComponent(oauthQuery)}`, { signal: controller.signal })
-      .then(async (res) => {
-        if (!res.ok) throw new ConsentError('auth.consentExpired')
-        return res.json() as Promise<{ name: string }>
-      })
+    call('GET /api/mcp-consent', { query: { oauth_query: oauthQuery }, signal: controller.signal })
       .then(setClient)
       .catch((err: unknown) => {
-        if (!controller.signal.aborted) setError(failureOf(err, 'auth.consentLoadFailed'))
+        if (!controller.signal.aborted) setError(failureOf(err, 'auth.consentExpired', 'auth.consentLoadFailed'))
       })
     return () => controller.abort()
   }, [oauthQuery])
@@ -51,16 +37,10 @@ export function OAuthConsent({ email }: { email: string }) {
     setBusy(true)
     setError(null)
     try {
-      const res = await fetch('/api/mcp-consent', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ accept, oauth_query: oauthQuery }),
-      })
-      if (!res.ok) throw new ConsentError('auth.consentFinishFailedRetry')
-      const result = (await res.json()) as { redirectURI: string }
-      location.assign(result.redirectURI)
+      const { redirectURI } = await call('POST /api/mcp-consent', { body: { accept, oauth_query: oauthQuery } })
+      location.assign(redirectURI)
     } catch (err) {
-      setError(failureOf(err, 'auth.consentFinishFailed'))
+      setError(failureOf(err, 'auth.consentFinishFailedRetry', 'auth.consentFinishFailed'))
       setBusy(false)
     }
   }

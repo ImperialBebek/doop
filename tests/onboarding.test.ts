@@ -2,7 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import express from 'express'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { parseOnboardingAnswers, skippedOnboardingSteps, type OnboardingProfile } from '../shared/onboarding'
+import { onboardingAnswers } from '../shared/api/me'
+import { skippedOnboardingSteps, type OnboardingProfile } from '../shared/onboarding'
 import { answerLabelKeys } from '../src/lib/onboardingOptions'
 
 const mocks = vi.hoisted(() => ({
@@ -17,25 +18,27 @@ vi.mock('../server/accounts/onboardingProfiles.ts', () => ({
 vi.mock('../server/ops/analytics.ts', () => ({ capture: mocks.capture }))
 import { onboardingRouter } from '../server/accounts/routes/onboarding.ts'
 
-describe('parseOnboardingAnswers', () => {
+describe('the answers', () => {
+  const read = (sent: unknown) => onboardingAnswers.safeParse(sent).data
+
   it('accepts both questions skipped, given as null or left out', () => {
-    expect(parseOnboardingAnswers({})).toEqual({ role: null, intent: null })
-    expect(parseOnboardingAnswers({ role: null, intent: null })).toEqual({ role: null, intent: null })
+    expect(read({})).toEqual({ role: null, intent: null })
+    expect(read({ role: null, intent: null })).toEqual({ role: null, intent: null })
   })
 
   it('keeps known answers', () => {
-    expect(parseOnboardingAnswers({ role: 'vibe_coder', intent: 'landing_page' })).toEqual({
+    expect(read({ role: 'vibe_coder', intent: 'landing_page' })).toEqual({
       role: 'vibe_coder',
       intent: 'landing_page',
     })
   })
 
   it('refuses a value the questionnaire does not offer', () => {
-    expect(parseOnboardingAnswers({ role: 'ceo' })).toBeNull()
-    expect(parseOnboardingAnswers({ intent: 42 })).toBeNull()
-    expect(parseOnboardingAnswers(null)).toBeNull()
-    expect(parseOnboardingAnswers([])).toBeNull()
-    expect(parseOnboardingAnswers('role=designer')).toBeNull()
+    expect(read({ role: 'ceo' })).toBeUndefined()
+    expect(read({ intent: 42 })).toBeUndefined()
+    expect(read(null)).toBeUndefined()
+    expect(read([])).toBeUndefined()
+    expect(read('role=designer')).toBeUndefined()
   })
 
   it('names the skipped steps', () => {
@@ -111,6 +114,7 @@ describe('/api/me/onboarding', () => {
   it('refuses answers the questionnaire does not offer', async () => {
     const res = await put({ role: 'wizard' })
     expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: 'those answers are not ones the questionnaire offers' })
     expect(mocks.save).not.toHaveBeenCalled()
     expect(mocks.capture).not.toHaveBeenCalled()
   })

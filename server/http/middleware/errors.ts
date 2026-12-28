@@ -1,8 +1,11 @@
 import type express from 'express'
+import { AccessNotSaved } from '../../workspaces/accessReads.ts'
 import { PropertyCommitPending } from '../../canvas/frames/propertyCommit.ts'
 import { NotSaved } from '../../db/writes/notSaved.ts'
 import { WorkBudgetError } from '../../canvas/workBudget.ts'
 import type { OpenTransaction } from '../../db/writes/journal.ts'
+import { refuse } from '../apiRoute.ts'
+import { messageOf } from '../http.ts'
 import { RendererBusyError } from '../../render/renderBrowser.ts'
 import { reportError } from '../../ops/errorReports.ts'
 import { CanvasMismatchError, FRAME_CHANGED, FrameVersionConflict } from '../../canvas/canvasWrites.ts'
@@ -38,20 +41,31 @@ export const undoRequest: express.ErrorRequestHandler = async (error, _req, res,
 }
 
 /** Undo a failed import before answering 400. Budget, load and storage errors go
- *  to the shared rollback and refusal handlers. */
+ *  on to the shared rollback and refusal handlers. */
+export function refuseImport(res: express.Response, error: unknown, fallback: string) {
+  if (error instanceof WorkBudgetError || error instanceof RetryLaterError) throw error
+  undoRequestWrites(res)
+  return refuse(400, messageOf(error, fallback))
+}
+
+/** `refuseImport` as the error handler of a route registered by hand.
+ *  @public for the add-ons' import routes */
 export const importRefusal =
   (fallback: string): express.ErrorRequestHandler =>
   (error, _req, res, next) => {
-    if (res.headersSent || error instanceof WorkBudgetError || error instanceof RetryLaterError) return next(error)
-    undoRequestWrites(res)
-    res.status(400).json({ error: error instanceof Error ? error.message : fallback })
+    if (res.headersSent) return next(error)
+    const { status, body } = refuseImport(res, error, fallback)
+    res.status(status).json(body)
   }
 
 /** A change Postgres did not store (server/db/writes/notSaved.ts): nothing changed, and the person is told
  *  to try again. With a `Retry-After` the editor first sends a design write again by itself, so only
- *  a change that may be (`resend`) has one. */
+ *  a change that may be (`resend`) has one. That a change to who may do what was not stored, a route
+ *  says in its own words where it has some (its definition's `failure`). */
 export const notSaved: express.ErrorRequestHandler = (error, _req, res, next) => {
   if (!(error instanceof NotSaved) || res.headersSent) return next(error)
+  if (error instanceof AccessNotSaved && res.locals.failure)
+    return res.status(500).json({ error: res.locals.failure as string })
   if (error.resend) res.set('Retry-After', '1')
   res.status(503).json({ error: error.message, code: error.code })
 }
@@ -70,5 +84,5 @@ export function sendRenderFailure(res: express.Response, error: unknown, fallbac
     return res.status(503).json({ error: error.message })
   }
   reportError(error, { where: 'render', req: res.req })
-  return res.status(500).json({ error: error instanceof Error ? error.message : fallback })
+  return res.status(500).json({ error: messageOf(error, fallback) })
 }

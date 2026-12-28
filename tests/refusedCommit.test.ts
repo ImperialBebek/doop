@@ -66,6 +66,7 @@ const { requestOperation } = await import('../server/http/middleware/operation.t
 const { canvasRefusal, notSaved, undoRequest, workBudgetRefusal } = await import('../server/http/middleware/errors.ts')
 const { routeErrorAnswer } = await import('../server/http/http.ts')
 const { requireCanvas } = await import('../server/http/middleware/canvasAccess.ts')
+const { canvas: canvasGate } = await import('../server/http/middleware/gates.ts')
 const { buildMcpServer } = await import('../server/agents/mcp.ts')
 const { execTool } = await import('../server/agents/resident/execTool.ts')
 const { newRunState } = await import('../server/agents/resident/runState.ts')
@@ -106,7 +107,8 @@ beforeAll(async () => {
     mountPageRoutes,
   ])
     mount(app)
-  const storybook = storybookCanvasRouter({ requireCanvas, takeImportSlot: () => true, undoRequest: () => {} })
+  const helpers = { canvas: canvasGate, requireCanvas, takeImportSlot: () => true, undoRequest: () => {} }
+  const storybook = storybookCanvasRouter(helpers)
   app.use('/api/canvases/:id/storybook', storybook)
   app.use(undoRequest, notSaved, workBudgetRefusal, canvasRefusal, routeErrorAnswer)
   server = app.listen(0, '127.0.0.1')
@@ -445,6 +447,34 @@ it('keeps a page copy of which the rest is refused, and stores that later', asyn
   expect(lines).toMatchObject([{ message: expect.stringContaining('duplicated') }])
   const [row] = await db.select().from(t.canvases).where(eq(t.canvases.id, canvas.id))
   expect(row!.pages).toHaveLength(2)
+})
+
+it('does not have an older bundle copy a page again when the rest of its copy is refused', async () => {
+  held = []
+  const copying = ask('POST', `/canvases/${canvas.id}/pages/${home().id}/duplicate`)
+  await vi.waitUntil(() => held!.length === 1)
+  held[0]!(refused())
+  /* its answer comes once the rest is stored */
+  await vi.waitUntil(() => held!.length === 2)
+  held[1]!()
+  expect(await copying).toMatchObject({ status: 200, body: { page: canvasPages(canvas)[1], frames: [] } })
+  expect(canvasPages(canvas)).toHaveLength(2)
+})
+
+it('tells of a page copy though its frames cannot be read for the answer', async () => {
+  const from = home().id
+  const loadPages = store.loadPages.bind(store)
+  vi.spyOn(store, 'loadPages').mockImplementation(async (id, pages) => {
+    if (!pages?.includes(from)) throw new Error('the database is shutting down')
+    return loadPages(id, pages)
+  })
+  /* the page as a browser on an older bundle asks for it: with the HTML of every copy */
+  const answer = await ask('POST', `/canvases/${canvas.id}/pages/${from}/duplicate`)
+  vi.mocked(store.loadPages).mockRestore()
+  expect(answer).toMatchObject({ status: 500, body: { error: expect.stringContaining('Could not duplicate') } })
+  expect(canvasPages(canvas)).toHaveLength(2)
+  const lines = await db.select().from(t.activity).where(eq(t.activity.canvasId, canvas.id))
+  expect(lines).toMatchObject([{ message: expect.stringContaining('duplicated') }])
 })
 
 it('keeps a page copy whole when a rename made during it is refused', async () => {

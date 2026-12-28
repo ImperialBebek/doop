@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { api, noticeFailure, type CommunityComponent, type ComponentLibrary } from '../lib/api'
+import type { CommunityComponent, ComponentLibrary } from '../../shared/api/components'
+import { api, noticeFailure } from '../lib/api'
 import { trackComponentInteraction } from '../lib/componentEvents'
 import { useT } from '../lib/i18n'
 import { useStore } from '../lib/store'

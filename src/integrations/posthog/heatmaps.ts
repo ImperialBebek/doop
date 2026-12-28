@@ -1,21 +1,9 @@
 import { useEffect } from 'react'
 import { create } from 'zustand'
-import { errorMessage, req, type IntegrationsStatus } from '../../lib/api'
+import type { HeatmapData, HeatmapKind } from '../../../shared/api/posthog'
+import { call, errorMessage } from '../../lib/api'
 import { useStore } from '../../lib/store'
-import type { Reach } from './reach'
 import { t } from '@/lib/i18n'
-
-export type HeatmapKind = 'click' | 'rageclick'
-
-export interface HeatmapData {
-  page: string
-  width: number
-  days: number
-  type: HeatmapKind
-  /** density in the frame's own pixels */
-  points: { x: number; y: number; n: number }[]
-  reach: Reach
-}
 
 type Entry = { kind: HeatmapKind; data?: HeatmapData }
 
@@ -47,7 +35,7 @@ export function usePostHogConnected(): boolean {
   useEffect(() => {
     if (asked) return
     asked = true
-    req<IntegrationsStatus>('/api/integrations')
+    call('GET /api/integrations')
       .then((status) => {
         if (useHeatmaps.getState().connected === undefined)
           useHeatmaps.setState({ connected: !!(status.posthog as { connected?: boolean })?.connected })
@@ -71,9 +59,7 @@ export async function showHeatmap(canvasId: string, frameId: string, kind: Heatm
   const loading = { kind }
   useHeatmaps.setState((s) => ({ frames: { ...s.frames, [frameId]: loading } }))
   try {
-    const data = await req<HeatmapData>(
-      `/api/canvases/${encodeURIComponent(canvasId)}/posthog/heatmap?frameId=${encodeURIComponent(frameId)}&type=${kind}`,
-    )
+    const data = await call('GET /api/canvases/:id/posthog/heatmap', { id: canvasId, query: { frameId, type: kind } })
     /* a later pick, a Hide or a connection change while this one loaded wins */
     if (useHeatmaps.getState().frames[frameId] !== loading) return
     useHeatmaps.setState((s) => ({ frames: { ...s.frames, [frameId]: { kind, data } } }))

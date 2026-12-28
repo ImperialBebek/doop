@@ -7,6 +7,7 @@ import { integrations } from '../db/schema.ts'
 import { createAsset, fetchRemote } from '../assets/assets.ts'
 import { store } from '../canvas/store.ts'
 import { landImportFrame } from '../canvas/canvasWrites.ts'
+import type { IntegrationsStatus } from '../../shared/api/integrations.ts'
 import type { Actor, Frame } from '../../shared/types.ts'
 import type { PullFilter } from '../../shared/automations.ts'
 
@@ -153,15 +154,7 @@ async function fetchIdentity(token: string): Promise<{ name: string; accounts: A
 
 export type MetaConnection = typeof integrations.$inferSelect
 
-export interface MetaConnectionInfo {
-  connected: boolean
-  accountName?: string
-  accounts?: AdAccount[]
-  connectedAt?: number
-  expiresAt?: number | null
-}
-
-export function connectionInfo(row: MetaConnection | undefined): MetaConnectionInfo {
+export function connectionInfo(row: MetaConnection | undefined): Omit<IntegrationsStatus['meta'], 'enabled'> {
   if (!row) return { connected: false }
   return {
     connected: true,

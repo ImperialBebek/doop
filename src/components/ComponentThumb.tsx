@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { MAX_PREVIEW_SIDE, PREVIEW_SIZE_MESSAGE } from '../../shared/components'
-import type { ComponentPreview } from '../lib/api'
+import type { ComponentPreview } from '../../shared/api/components'
 import { useStore } from '../lib/store'
 
 /** A short fingerprint of a string, to key a refetch on content rather than identity. */

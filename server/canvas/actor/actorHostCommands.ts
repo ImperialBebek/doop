@@ -22,13 +22,7 @@ import type { Filing } from './actorHost.ts'
 import { dryRunOf, libraryDry, withMintedIds, type Known } from './actorDryRun.ts'
 import { asFeeder } from './actorWriters.ts'
 import type { CanvasWrite, ComponentView, LibraryWrite } from '../canvasWrites.ts'
-import {
-  catalogEntry,
-  detachAllInstances,
-  instancesIn,
-  touchedFrames,
-  type LibraryConsumerUpdate,
-} from '../components/componentActions.ts'
+import { catalogEntry, detachAllInstances, instancesIn, touchedFrames } from '../components/componentActions.ts'
 import * as persist from '../../db/persist.ts'
 import { refreshResident } from '../frames/compactResident.ts'
 import { frameMeta, htmlLoaded } from '../frames/frameHtml.ts'
@@ -42,6 +36,7 @@ import type { FrameOutcome, FrameTurn } from '../frames/propagation.ts'
 import { componentReuseNotes } from '../components/reuseNotes.ts'
 import { store, type PageCopy, type PageCopyPlan } from '../store.ts'
 import { optional } from '../workBudget.ts'
+import type { LibraryConsumerUpdate } from '../../../shared/api/components.ts'
 import { canvasPages } from '../../../shared/pages.ts'
 
 /**

@@ -1,13 +1,9 @@
-import { reportError } from '../../ops/errorReports.ts'
-import { Router, type Request, type Response } from 'express'
+import { Router } from 'express'
+import { AGENT_ROLES, DEFAULT_ROLE_ID } from '../../../shared/agents.ts'
+import type { AgentScope } from '../../../shared/customAgents.ts'
+import { refuse, routesOn } from '../../http/apiRoute.ts'
+import { library } from '../../http/middleware/gates.ts'
 import {
-  parseBuiltInAgentPatch,
-  parseCustomAgentInput,
-  parseCustomAgentPatch,
-  type AgentScope,
-} from '../../../shared/customAgents.ts'
-import {
-  AgentInputError,
   createCustomAgent,
   deleteCustomAgent,
   listBuiltInAgents,
@@ -16,7 +12,6 @@ import {
   updateBuiltInAgent,
   updateCustomAgent,
 } from '../customAgents.ts'
-import { isWorkspaceMember } from '../workspaces.ts'
 import { broadcastCustomAgents } from '../../canvas/actions.ts'
 import { captureFeature } from '../../ops/featureEvents.ts'
 
@@ -26,125 +21,55 @@ import { captureFeature } from '../../ops/featureEvents.ts'
  *  person's own, used on their personal canvases. The /api session gate
  *  upstream means impersonating admins can look but not change anything. */
 export const customAgentsRouter = Router()
-
-/** Whether a person may read and change a scope's agents. */
-function canUseAgentScope(scope: AgentScope, userId: string): boolean {
-  return 'personal' in scope || isWorkspaceMember(scope.workspaceId, userId)
-}
-
-function scopeOf(req: Request, res: Response): AgentScope | null {
-  const workspace = req.query.workspace
-  const scope: AgentScope = typeof workspace === 'string' && workspace ? { workspaceId: workspace } : { personal: true }
-  if (canUseAgentScope(scope, req.user!.id)) return scope
-  res.status(403).json({ error: 'you are not a member of this workspace' })
-  return null
-}
+const on = routesOn(customAgentsRouter, '/api/agents')
 
 function announce(scope: AgentScope, userId: string) {
   broadcastCustomAgents('workspaceId' in scope ? scope : { ownerId: userId })
 }
 
-function failed(res: Response, e: unknown, what: string) {
-  if (e instanceof AgentInputError) res.status(400).json({ error: e.message })
-  else {
-    reportError(e, { where: `agents.${what}`, req: res.req })
-    res.status(500).json({ error: `the agent could not be ${what === 'delete' ? 'removed' : 'saved'} — try again` })
-  }
-}
+on('GET /api/agents', library, ({ scope, user }) => listCustomAgents(scope, user.id))
 
-customAgentsRouter.get('/', (req, res) => {
-  const scope = scopeOf(req, res)
-  if (scope) res.json(listCustomAgents(scope, req.user!.id))
+on('POST /api/agents', library, async ({ scope, allowed, user, body }) => {
+  const agent = await createCustomAgent(scope, user.id, body, allowed)
+  announce(scope, user.id)
+  captureFeature(user.id, 'custom_agent_created', 'ui', {
+    scope: 'workspaceId' in scope ? 'workspace' : 'personal',
+    reviewer: body.reviewer,
+  })
+  return agent
 })
 
-customAgentsRouter.post('/', async (req, res) => {
-  const scope = scopeOf(req, res)
-  if (!scope) return
-  const input = parseCustomAgentInput(req.body)
-  if (!input.ok) return res.status(400).json({ error: input.error })
-  const userId = req.user!.id
-  try {
-    const agent = await createCustomAgent(scope, userId, input.value, () => canUseAgentScope(scope, userId))
-    announce(scope, userId)
-    captureFeature(userId, 'custom_agent_created', 'ui', {
-      scope: 'workspaceId' in scope ? 'workspace' : 'personal',
-      reviewer: input.value.reviewer,
-    })
-    res.json(agent)
-  } catch (e) {
-    failed(res, e, 'create')
-  }
+on('PATCH /api/agents/:handle', library, async ({ scope, allowed, user, params, body }) => {
+  const agent = await updateCustomAgent(scope, user.id, params.handle, body, allowed)
+  if (!agent) return refuse(404, 'agent not found')
+  announce(scope, user.id)
+  return agent
 })
 
-customAgentsRouter.patch('/:handle', async (req, res) => {
-  const scope = scopeOf(req, res)
-  if (!scope) return
-  const patch = parseCustomAgentPatch(req.body)
-  if (!patch.ok) return res.status(400).json({ error: patch.error })
-  const userId = req.user!.id
-  try {
-    const agent = await updateCustomAgent(scope, userId, req.params.handle, patch.value, () =>
-      canUseAgentScope(scope, userId),
-    )
-    if (!agent) return res.status(404).json({ error: 'agent not found' })
-    announce(scope, userId)
-    res.json(agent)
-  } catch (e) {
-    failed(res, e, 'update')
-  }
+on('DELETE /api/agents/:handle', library, async ({ scope, allowed, user, params }) => {
+  if (!(await deleteCustomAgent(scope, user.id, params.handle, allowed))) return refuse(404, 'agent not found')
+  announce(scope, user.id)
+  return { ok: true }
 })
 
-customAgentsRouter.delete('/:handle', async (req, res) => {
-  const scope = scopeOf(req, res)
-  if (!scope) return
-  const userId = req.user!.id
-  try {
-    if (!(await deleteCustomAgent(scope, userId, req.params.handle, () => canUseAgentScope(scope, userId))))
-      return res.status(404).json({ error: 'agent not found' })
-    announce(scope, userId)
-    res.json({ ok: true })
-  } catch (e) {
-    failed(res, e, 'delete')
-  }
+on('GET /api/agents/builtin', library, ({ scope, user }) => listBuiltInAgents(scope, user.id))
+
+on('PATCH /api/agents/builtin/:id', library, async ({ scope, allowed, user, params: { id }, body }) => {
+  if (!AGENT_ROLES.some((role) => role.id === id)) return refuse(400, 'no such built-in agent')
+  /* everything addressed to no one, and to an agent that is off, goes to it */
+  if (body.disabled && id === DEFAULT_ROLE_ID)
+    return refuse(400, 'Doop is the default agent and stays on: work addressed to no one goes to it')
+  const agent = await updateBuiltInAgent(scope, user.id, id, body, allowed)
+  if (!agent) return refuse(404, 'agent not found')
+  announce(scope, user.id)
+  if (body.disabled !== undefined)
+    captureFeature(user.id, 'builtin_agent_toggled', 'ui', { role: id, enabled: !body.disabled })
+  return agent
 })
 
-/* the built-in agents as this team has them: on or off, and edited */
-customAgentsRouter.get('/builtin', (req, res) => {
-  const scope = scopeOf(req, res)
-  if (scope) res.json(listBuiltInAgents(scope, req.user!.id))
-})
-
-customAgentsRouter.patch('/builtin/:id', async (req, res) => {
-  const scope = scopeOf(req, res)
-  if (!scope) return
-  const patch = parseBuiltInAgentPatch(req.params.id, req.body)
-  if (!patch.ok) return res.status(400).json({ error: patch.error })
-  const userId = req.user!.id
-  try {
-    const agent = await updateBuiltInAgent(scope, userId, req.params.id, patch.value, () =>
-      canUseAgentScope(scope, userId),
-    )
-    if (!agent) return res.status(404).json({ error: 'agent not found' })
-    announce(scope, userId)
-    if (patch.value.disabled !== undefined)
-      captureFeature(userId, 'builtin_agent_toggled', 'ui', { role: req.params.id, enabled: !patch.value.disabled })
-    res.json(agent)
-  } catch (e) {
-    failed(res, e, 'update')
-  }
-})
-
-/* undo the team's edits to a built-in agent; on or off stays */
-customAgentsRouter.delete('/builtin/:id', async (req, res) => {
-  const scope = scopeOf(req, res)
-  if (!scope) return
-  const userId = req.user!.id
-  try {
-    const agent = await resetBuiltInAgent(scope, userId, req.params.id, () => canUseAgentScope(scope, userId))
-    if (!agent) return res.status(404).json({ error: 'agent not found' })
-    announce(scope, userId)
-    res.json(agent)
-  } catch (e) {
-    failed(res, e, 'update')
-  }
+on('DELETE /api/agents/builtin/:id', library, async ({ scope, allowed, user, params }) => {
+  const agent = await resetBuiltInAgent(scope, user.id, params.id, allowed)
+  if (!agent) return refuse(404, 'agent not found')
+  announce(scope, user.id)
+  return agent
 })

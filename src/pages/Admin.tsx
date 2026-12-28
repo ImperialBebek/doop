@@ -1,15 +1,15 @@
 import { useUrlParam } from '../hooks/use-url-param'
 import { useEffect, useState } from 'react'
-import {
-  adminApi,
-  ApiError,
-  type AdminAgentFeedback,
-  type AdminAgentFeedbackPage,
-  type AdminCanvas,
-  type AdminStats,
-  type AdminUser,
-  type AdminWorkspace,
-} from '../lib/api'
+import type {
+  AdminAgentFeedback,
+  AdminAgentFeedbackPage,
+  AdminCanvas,
+  AdminStats,
+  AdminUser,
+  AdminWorkspace,
+} from '../../shared/api/admin'
+import type { GivenRole } from '../../shared/api/workspaces'
+import { adminApi, ApiError } from '../lib/api'
 import { navigate } from '../lib/navigate'
 import { timeAgo } from '../lib/time'
 import { RailFooter, railLayout } from '../components/AppRail'
@@ -389,8 +389,6 @@ export function Admin() {
   )
 }
 
-type AddRole = 'member' | 'admin'
-
 /** Put an account in a workspace it is not in: a support fix for an instance
  *  admin, who is not a member and so cannot invite through the workspace's
  *  own Members page. The server runs the same add, so it takes effect at once. */
@@ -398,7 +396,7 @@ function AddToWorkspaceModal({ user, onClose }: { user: AdminUser; onClose: () =
   const t = useT()
   const [list, setList] = useState<AdminWorkspace[] | null>(null)
   const [workspaceId, setWorkspaceId] = useState('')
-  const [role, setRole] = useState<AddRole>('member')
+  const [role, setRole] = useState<GivenRole>('member')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [added, setAdded] = useState<AdminWorkspace | null>(null)
@@ -490,7 +488,7 @@ function AddToWorkspaceModal({ user, onClose }: { user: AdminUser; onClose: () =
         )}
         {list?.length === 0 && <p className="text-body text-ink-soft">{t('admin.noWorkspaces')}</p>}
         <Field label={t('admin.workspaceRole')}>
-          <Select value={role} disabled={busy} onValueChange={(next) => setRole(next as AddRole)}>
+          <Select value={role} disabled={busy} onValueChange={(next) => setRole(next as GivenRole)}>
             <SelectTrigger aria-label={t('admin.workspaceRole')}>
               <SelectValue />
             </SelectTrigger>

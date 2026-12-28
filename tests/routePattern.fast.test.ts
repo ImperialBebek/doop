@@ -1,10 +1,10 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { OTHER_ROUTES } from '../shared/pathPattern.ts'
 import { routePattern } from '../shared/routePattern.ts'
-import { apiPathsIn } from './apiPaths.ts'
 
-/* shared/routePattern.ts: a path with everything that is not the route's own taken out, so
+/* shared/pathPattern.ts: a path with everything that is not the route's own taken out, so
    failures group by route and nothing a person chose is sent as a route name */
 
 const root = path.resolve(import.meta.dirname, '..')
@@ -85,31 +85,15 @@ describe('routePattern', () => {
   })
 })
 
-/* The list in shared/routePattern.ts against the code: every path the browser builds, with an
-   ordinary word where it puts a value, must come out with `:id` there and its own words kept. A
-   new route that is not on the list fails here instead of reporting its name as `:id`, or, were
-   the list ever loosened, a person\'s word as a route. */
-describe('the routes the browser calls', () => {
-  /* looks like a route word, and is on no list */
-  const VALUE = 'reviewer'
-  const paths = new Set(sourceFiles('src').flatMap((file) => apiPathsIn(file, VALUE)))
-
-  it('finds the paths in the source', () => {
-    expect(paths.size).toBeGreaterThan(150)
-    expect(paths).toContain(`/api/canvases/${VALUE}/pages/${VALUE}/duplicate`)
-    expect(paths).toContain(`/api/agents/${VALUE}`)
-    expect(paths).toContain(`/api/canvases/${VALUE}/tokens/${VALUE}`)
-    /* a query built beside the path is no part of it */
-    expect(paths).toContain('/api/fonts')
-  })
-
-  it('are all on the list, each value replaced whatever it looks like', () => {
-    const wrong = [...paths]
-      .map((asked) => ({ asked, expected: asked.replaceAll(VALUE, ':id').replace(/(?<=.)\/$/, '') }))
-      .filter(({ asked, expected }) => routePattern(asked) !== expected)
-      .map(({ asked, expected }) => `${asked} → ${routePattern(asked)}, expected ${expected}`)
-    expect(wrong).toEqual([])
-  })
+/* The browser calls a route by its key in shared/api, and reports it by that key. A path it still
+   writes out must be on the list instead: a new one that is not fails here, rather than reporting
+   its name as `:id`. */
+it('has every path the browser writes out', () => {
+  const written = sourceFiles('src').flatMap(
+    (file) => readFileSync(file, 'utf8').match(/(?<=['"`])\/api\/[^'"`?]*/g) ?? [],
+  )
+  expect(written).toContain('/api/auth/admin/ban-user')
+  expect(written.filter((path) => !OTHER_ROUTES.includes(path))).toEqual([])
 })
 
 /* a router's failure is reported under its mount and its route (server/ops/errorReports.ts), so the

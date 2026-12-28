@@ -2,6 +2,7 @@ import express from 'express'
 import { evaluatePostHogWatch, runPostHogPull } from './automation.ts'
 import { z } from 'zod'
 import { importedPageSource } from '../../../shared/importSource.ts'
+import { refuse, routesOn, signedIn } from '../../http/apiRoute.ts'
 import type { McpToolResult, ServerExtension } from '../../extensions.ts'
 import { PostHogError } from './client.ts'
 import {
@@ -46,64 +47,40 @@ export const PAGE_INSIGHTS_DESCRIPTION =
 export const posthogExtension: ServerExtension = {
   id: 'posthog',
   connectionStatus,
-  connectRouter: ({ respondWithStatus }) => {
+  connectRouter: ({ statusFor }) => {
     const router = express.Router()
-    const credentials = z.object({ host: z.string().max(500), key: z.string().max(500) })
-    const fail = (res: express.Response, error: unknown, next: express.NextFunction) => {
-      if (error instanceof PostHogError) return res.status(error.status).json({ error: error.message })
-      next(error)
+    const on = routesOn(router, '/api/integrations/posthog')
+    /** what PostHog answered instead, passed on */
+    const refused = (error: unknown) => {
+      if (error instanceof PostHogError) return refuse(error.status, error.message)
+      throw error
     }
-    router.post('/projects', async (req, res, next) => {
-      const input = credentials.safeParse(req.body)
-      if (!input.success) return res.status(400).json({ error: 'Enter your PostHog address and personal API key.' })
-      try {
-        res.json({ projects: await projectsFor(input.data.host, input.data.key) })
-      } catch (error) {
-        fail(res, error, next)
-      }
-    })
-    router.post('/connect', async (req, res, next) => {
-      const input = credentials.extend({ projectId: z.string().max(20) }).safeParse(req.body)
-      if (!input.success) return res.status(400).json({ error: 'Pick a PostHog project.' })
-      try {
-        await connect(req.user!.id, input.data)
-        await respondWithStatus(req, res)
-      } catch (error) {
-        fail(res, error, next)
-      }
-    })
-    router.delete('/', async (req, res, next) => {
-      try {
-        await disconnect(req.user!.id)
-        await respondWithStatus(req, res)
-      } catch (error) {
-        next(error)
-      }
+    on('POST /api/integrations/posthog/projects', signedIn, ({ body }) =>
+      projectsFor(body.host, body.key).then((projects) => ({ projects }), refused),
+    )
+    on('POST /api/integrations/posthog/connect', signedIn, ({ user, body }) =>
+      connect(user.id, body).then(() => statusFor(user.id), refused),
+    )
+    on('DELETE /api/integrations/posthog', signedIn, async ({ user }) => {
+      await disconnect(user.id)
+      return statusFor(user.id)
     })
     return router
   },
-  canvasRouter: ({ requireCanvas }) => {
+  canvasRouter: ({ canvas }) => {
     const router = express.Router({ mergeParams: true })
+    const on = routesOn(router, '/api/canvases/:id/posthog')
     /* the overlay on an imported frame: the page it was captured from, read
        with the viewer's own PostHog connection — never the canvas owner's */
-    router.get<{ id: string }>('/heatmap', async (req, res) => {
-      const canvas = await requireCanvas(req, res, req.params.id, 'view')
-      if (!canvas) return
-      const frame = canvas.frames.find((candidate) => candidate.id === req.query.frameId)
-      if (!frame) return res.status(404).json({ error: 'Frame not found.' })
+    on('GET /api/canvases/:id/posthog/heatmap', canvas('view'), async ({ canvas, user, query }) => {
+      const frame = canvas.frames.find((candidate) => candidate.id === query.frameId)
+      if (!frame) return refuse(404, 'Frame not found.')
       const url = importedPageSource(frame.html)
-      if (!url) return res.status(400).json({ error: 'This frame was not imported from a website.' })
-      const input = heatmapInput.safeParse({
-        url,
-        width: Math.round(frame.width),
-        days: req.query.days ? Number(req.query.days) : undefined,
-        type: req.query.type,
-      })
-      if (!input.success) return res.status(400).json({ error: 'This frame is too narrow or wide for a heatmap.' })
-      const result = await withPostHog(req.user!.id, (connection) => pageHeatmap(connection, input.data))
-      if (!result.ok)
-        return res.status(result.error === POSTHOG_NOT_CONNECTED ? 409 : 502).json({ error: result.error })
-      res.json(result.data)
+      if (!url) return refuse(400, 'This frame was not imported from a website.')
+      const input = heatmapInput.safeParse({ url, width: Math.round(frame.width), days: query.days, type: query.type })
+      if (!input.success) return refuse(400, 'This frame is too narrow or wide for a heatmap.')
+      const result = await withPostHog(user.id, (connection) => pageHeatmap(connection, input.data))
+      return result.ok ? result.data : refuse(result.error === POSTHOG_NOT_CONNECTED ? 409 : 502, result.error)
     })
     return router
   },

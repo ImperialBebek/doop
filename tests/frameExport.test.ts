@@ -128,7 +128,7 @@ it('downloads a print PDF with the selected ink profile and reports its prefligh
   )
   await downloadFramesPrintPdf('canvas', [frame], { bleedMm: 3, cropMarks: true, pdfx: 'x4', profile: 'coated paper' })
   expect(fetch).toHaveBeenCalledWith(
-    '/api/canvases/canvas/export-print.pdf?frames=export-frame&bleed=3&marks=1&pdfx=x4&profile=coated%20paper',
+    '/api/canvases/canvas/export-print.pdf?frames=export-frame&bleed=3&marks=1&pdfx=x4&profile=coated+paper',
     expect.anything(),
   )
   expect(clicked[0]?.download).toBe('Poster-print.pdf')
@@ -253,7 +253,7 @@ it('binds several frames into one PDF request and saves the file the server name
   await downloadFramesPdf('canvas', [frame, { ...frame, id: 'second' }])
 
   expect(fetch).toHaveBeenCalledExactlyOnceWith(
-    '/api/canvases/canvas/export.pdf?frames=export-frame,second',
+    '/api/canvases/canvas/export.pdf?frames=export-frame%2Csecond',
     expect.anything(),
   )
   expect(clicked[0]!.download).toBe('Deck.pdf')

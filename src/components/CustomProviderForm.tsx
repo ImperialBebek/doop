@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { api } from '../lib/api'
-import type { CustomProviderInput, ModelAccounts, ModelAccountStatus } from '../lib/api'
+import type { CustomProviderInput, ModelAccounts, ModelAccountStatus } from '../../shared/api/modelAccounts'
 import { useT } from '../lib/i18n'
 import {
   headersFromText,

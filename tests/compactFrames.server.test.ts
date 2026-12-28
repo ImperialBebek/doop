@@ -475,7 +475,11 @@ describe('compact storage', () => {
     )
     const path = `/api/frames/${frame.id}/component-property`
     const send = (command: unknown) => owner.patch(path, { command, actor: { name: 'forged', clientId: 'this-tab' } })
-    expect((await send({})).status).toBe(400)
+    for (const command of [{}, undefined]) {
+      const refused = await send(command)
+      expect(refused.status).toBe(400)
+      expect(await refused.json()).toEqual({ kind: 'invalid', reason: 'Invalid property edit.' })
+    }
     const old = await cold([['alter table frame_versions add constraint fail_history check (false) not valid']])
     const source = old.frames.get(frame.id)!.html
     const instanceId = /id="([a-z0-9]{6})" label="Old"/.exec(source)![1]

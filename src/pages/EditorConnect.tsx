@@ -3,6 +3,7 @@ import { editorRedirect, parseEditorConnectQuery } from '../../shared/editorConn
 import { AuthCard, AuthCardText, AuthScreen } from '../components/ui/screen'
 import { Button } from '../components/ui/button'
 import { Callout } from '../components/ui/callout'
+import { call, errorMessage } from '../lib/api'
 import { useT } from '../lib/i18n'
 
 type Phase = { kind: 'ask' } | { kind: 'sending' } | { kind: 'sent'; link: string } | { kind: 'failed'; error: string }
@@ -22,20 +23,11 @@ export function EditorConnect({ email }: { email: string }) {
     if (!request) return
     setPhase({ kind: 'sending' })
     try {
-      const res = await fetch('/api/editor/connect', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(request),
-      })
-      const body = (await res.json().catch(() => ({}))) as { url?: string; error?: string }
-      if (!res.ok || !body.url) {
-        setPhase({ kind: 'failed', error: body.error ?? t('auth.editorConnectFailed') })
-        return
-      }
-      setPhase({ kind: 'sent', link: body.url })
-      location.assign(body.url)
-    } catch {
-      setPhase({ kind: 'failed', error: t('auth.editorConnectFailed') })
+      const { url } = await call('POST /api/editor/connect', { body: request })
+      setPhase({ kind: 'sent', link: url })
+      location.assign(url)
+    } catch (error) {
+      setPhase({ kind: 'failed', error: errorMessage(error, t('auth.editorConnectFailed')) })
     }
   }
 

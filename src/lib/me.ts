@@ -1,29 +1,6 @@
 import { useEffect, useState } from 'react'
-
-/** /api/me — the session as the server sees it. */
-export interface Me {
-  id: string
-  name: string
-  email: string
-  /** the profile photo's URL when one was uploaded (shared/avatar.ts) */
-  image?: string
-  /** instance admin: renders the /admin entry point */
-  admin: boolean
-  /** 'team' while a member of a live paid workspace; the account menu's plan line */
-  plan: 'free' | 'team'
-  /** whether this server sells plans; without it nothing offers an upgrade */
-  billing: boolean
-  /** whether this server takes feedback notes; without it no Feedback button */
-  feedback?: boolean
-  /** whether the sign-in email can be changed here (server/accounts/emailChange.ts):
-   *  false on a production server with no SMTP, where its links reach nobody */
-  emailChange?: boolean
-  /** set when this session is an admin viewing as someone else. The rest of
-   *  this object then describes the person being viewed, not the admin —
-   *  impersonation replaces the session cookie outright — so this flag is the
-   *  only way the app can tell it is in a borrowed session. */
-  impersonating?: { byName: string }
-}
+import type { Me } from '../../shared/api/me'
+import { call } from './api'
 
 /* Keyed by the signed-in user id, and never caching a failure. Both matter:
    the app mounts on the signed-out auth page, where /api/me is a 401, and
@@ -48,10 +25,7 @@ export function offersUpgrade(me: Me | null | undefined): boolean {
 
 function loadMe(key: string): Promise<Me> {
   if (cache?.key !== key) {
-    const promise = fetch('/api/me').then((r) => {
-      if (!r.ok) throw new Error(`me ${r.status}`)
-      return r.json() as Promise<Me>
-    })
+    const promise = call('GET /api/me')
     promise.then(
       (me) => {
         if (cache?.promise === promise) latest = me

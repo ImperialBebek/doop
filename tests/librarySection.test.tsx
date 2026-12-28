@@ -2,7 +2,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { CanvasLibrary, ComponentLibrary } from '../src/lib/api'
+import type { CanvasLibrary, ComponentLibrary } from '../shared/api/components.ts'
 
 const mocks = vi.hoisted(() => ({
   canvasLibrary: vi.fn(),
@@ -78,8 +78,8 @@ const kit: ComponentLibrary = {
   name: 'Design system',
   library: true,
   components: [
-    { id: 'c1', name: 'Button', signature: 'Button()', description: 'The action button', instances: 0 },
-    { id: 'c2', name: 'Card', signature: 'Card()', instances: 0 },
+    { id: 'c1', name: 'Button', signature: 'Button()', description: 'The action button', usage: '', instances: 0 },
+    { id: 'c2', name: 'Card', signature: 'Card()', usage: '', instances: 0 },
   ],
 }
 

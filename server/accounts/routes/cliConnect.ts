@@ -11,10 +11,10 @@ import {
   cliMachineName,
   formatUserCode,
   normalizeUserCode,
-  parseCliConnect,
   type CliDeviceGrant,
   type CliDeviceTokenError,
 } from '../../../shared/cliConnect.ts'
+import { refuse, routesOn, signedIn, type Gate, type SessionUser } from '../../http/apiRoute.ts'
 import { answerWithKey, deleteOwnKey, rememberPending, takePending } from './editorConnect.ts'
 import { clientAddress } from '../auth.ts'
 import { rateLimiter } from '../../http/rateLimit.ts'
@@ -116,23 +116,23 @@ function pendingDevice(userCode: string): DeviceSignIn | null {
   return null
 }
 
-/** The device sign-in a signed-in request names by its user code, or null after answering.
- *  Someone who keeps typing codes that match nothing is guessing: they are refused until the
- *  window has passed, counted per person and, when the client's address is known, per address,
- *  so more accounts from one place buy no more tries. */
-function deviceFor(req: Request, res: Response): DeviceSignIn | null {
-  const address = clientAddress(req)
-  const guesser = [`user:${req.user!.id}`, ...(address ? [`ip:${address}`] : [])]
-  if (guesser.some((key) => misses.retryAfter(key) > 0)) {
-    res.status(429).json({ error: 'too many wrong codes — wait a few minutes and try again' })
-    return null
-  }
-  const userCode = normalizeUserCode(req.body?.user_code)
-  const device = userCode ? pendingDevice(userCode) : null
-  if (device) return device
-  for (const key of guesser) misses.take(key)
-  res.status(404).json({ error: 'no sign-in is waiting for that code' })
-  return null
+/** The device sign-in a signed-in person names by its user code. Someone who keeps typing codes
+ *  that match nothing is guessing: they are refused until the window has passed, counted per
+ *  person and, when the client's address is known, per address, so more accounts from one place
+ *  buy no more tries. */
+const waitingDevice: Gate<unknown, { user: SessionUser; device: DeviceSignIn }> = {
+  admit: (req) => {
+    const user = req.user!
+    const address = clientAddress(req)
+    const guesser = [`user:${user.id}`, ...(address ? [`ip:${address}`] : [])]
+    if (guesser.some((key) => misses.retryAfter(key) > 0))
+      return refuse(429, 'too many wrong codes — wait a few minutes and try again')
+    const userCode = normalizeUserCode(req.body?.user_code)
+    const device = userCode ? pendingDevice(userCode) : null
+    if (device) return { user, device }
+    for (const key of guesser) misses.take(key)
+    return refuse(404, 'no sign-in is waiting for that code')
+  },
 }
 
 /** Keeps a new device sign-in under a fresh device code, or null when as many are waiting as
@@ -214,35 +214,28 @@ export function mountCliPublicRoutes(app: Express): void {
 
 /** Behind the session gate: the signed-in browser approves the CLI. */
 export function mountCliSessionRoutes(app: Express): void {
-  app.post('/api/cli/connect', (req: Request, res: Response) => {
-    const request = parseCliConnect(req.body ?? {})
-    if (!request) return res.status(400).json({ error: 'this link is not from the doop CLI' })
+  const on = routesOn(app)
+
+  on('POST /api/cli/connect', signedIn, ({ user, body: request }) => {
     const code = rememberPending(codes, {
-      userId: req.user!.id,
+      userId: user.id,
       name: `doop CLI on ${request.name}`,
       challenge: request.challenge,
       expires: Date.now() + CODE_TTL_MS,
     })
     const url = cliCallbackURL(request, code)
-    res.json(url ? { url } : { code })
+    return url ? { url } : { code }
   })
 
-  app.post('/api/cli/device/check', (req: Request, res: Response) => {
-    const device = deviceFor(req, res)
-    if (device) res.json({ name: device.name })
+  on('POST /api/cli/device/check', waitingDevice, ({ device }) => ({ name: device.name }))
+
+  on('POST /api/cli/device/approve', waitingDevice, ({ device, user }) => {
+    device.approvedBy = user.id
+    return undefined
   })
 
-  app.post('/api/cli/device/approve', (req: Request, res: Response) => {
-    const device = deviceFor(req, res)
-    if (!device) return
-    device.approvedBy = req.user!.id
-    res.status(204).end()
-  })
-
-  app.post('/api/cli/device/deny', (req: Request, res: Response) => {
-    const device = deviceFor(req, res)
-    if (!device) return
+  on('POST /api/cli/device/deny', waitingDevice, ({ device }) => {
     device.denied = true
-    res.status(204).end()
+    return undefined
   })
 }

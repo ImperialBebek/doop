@@ -1,7 +1,9 @@
 import express from 'express'
+import { redirect, refuse, routesOn, signedIn, type Gate, type SessionUser } from '../../http/apiRoute.ts'
 import * as meta from '../meta.ts'
 import { OAuthStartError } from '../oauthStartError.ts'
 import { extensions, type OAuthCallbackQuery, type OAuthConnect } from '../../extensions.ts'
+import { integrationRoutes, type IntegrationsStatus } from '../../../shared/api/integrations.ts'
 import {
   DESKTOP_CONNECT_PATH,
   isDesktopState,
@@ -16,13 +18,7 @@ import {
  * sub-path and its own key in the status object.
  */
 export const integrationsRouter = express.Router()
-
-interface IntegrationsStatus {
-  meta: meta.MetaConnectionInfo & { enabled: boolean }
-  /** one key per extension (see server/extensions.ts) — the client side of
-   *  each integration knows its own shape */
-  [extension: string]: unknown
-}
+const on = routesOn(integrationsRouter, '/api/integrations')
 
 async function statusFor(userId: string): Promise<IntegrationsStatus> {
   const metaRow = await meta.getConnection(userId)
@@ -33,9 +29,7 @@ async function statusFor(userId: string): Promise<IntegrationsStatus> {
   return status
 }
 
-integrationsRouter.get('/', async (req, res) => {
-  res.json(await statusFor(req.user!.id))
-})
+on('GET /api/integrations', signedIn, ({ user }) => statusFor(user.id))
 
 /* Meta's round trip. The state proves it began here for THIS user — a code
    pasted from someone else's browser binds nothing. */
@@ -58,9 +52,9 @@ const metaOAuth: OAuthConnect = {
   },
 }
 
-integrationsRouter.delete('/meta', async (req, res) => {
-  await meta.disconnect(req.user!.id)
-  res.json(await statusFor(req.user!.id))
+on('DELETE /api/integrations/meta', signedIn, async ({ user }) => {
+  await meta.disconnect(user.id)
+  return statusFor(user.id)
 })
 
 /** Every OAuth integration by its URL segment: Meta, plus each extension
@@ -69,15 +63,6 @@ const oauthConnections = new Map<string, OAuthConnect>([
   ['meta', metaOAuth],
   ...extensions.flatMap((e): [string, OAuthConnect][] => (e.oauth ? [[e.id, e.oauth]] : [])),
 ])
-
-/** String values only: a repeated or nested parameter is not something any
- *  provider sends, so it is dropped rather than guessed at. */
-function callbackQuery(query: unknown): OAuthCallbackQuery {
-  if (typeof query !== 'object' || query === null) return {}
-  return Object.fromEntries(
-    Object.entries(query).filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
-  )
-}
 
 function startErrorStatus(error: unknown): number | undefined {
   if (error instanceof OAuthStartError) return error.status
@@ -96,32 +81,55 @@ async function finishOrExplain(id: string, oauth: OAuthConnect, userId: string, 
   }
 }
 
-for (const [id, oauth] of oauthConnections) {
-  /* `desktop: true` marks the state so the provider's redirect is relayed
-     back to the app instead of finishing in the browser */
-  integrationsRouter.post(`/${id}/start`, async (req, res, next) => {
-    try {
-      const url = await oauth.start(req.user!.id)
-      res.json({ url: req.body?.desktop === true ? markDesktopState(url) : url })
-    } catch (error) {
-      const status = startErrorStatus(error)
-      if (status === undefined) return next(error)
-      res.status(status).json({ error: (error as Error).message })
-    }
-  })
-
-  integrationsRouter.get(`/${id}/callback`, async (req, res) => {
-    res.redirect(await finishOrExplain(id, oauth, req.user!.id, callbackQuery(req.query)))
-  })
-
-  /* the desktop app finishing a round trip the system browser relayed to it */
-  integrationsRouter.post(`/${id}/complete`, async (req, res) => {
-    const query = callbackQuery(req.body?.query)
-    if (query.state) query.state = unmarkDesktopState(query.state)
-    res.set('Cache-Control', 'no-store')
-    res.json({ to: await finishOrExplain(id, oauth, req.user!.id, query) })
-  })
+/* Each extension's other connect routes mount under its id; success responses that should show
+   the fresh status get it from statusFor. Ahead of the round trip below, whose paths are any
+   provider's. */
+for (const extension of extensions) {
+  if (extension.connectRouter) {
+    integrationsRouter.use(
+      `/${extension.id}`,
+      extension.connectRouter({
+        statusFor,
+        respondWithStatus: async (req, res) => {
+          res.json(await statusFor(req.user!.id))
+        },
+      }),
+    )
+  }
 }
+
+/** The OAuth integration in the path. */
+const oauthIn: Gate<{ provider: string }, { id: string; oauth: OAuthConnect; user: SessionUser }> = {
+  admit: (req) => {
+    const id = req.params.provider
+    const oauth = oauthConnections.get(id)
+    return oauth ? { id, oauth, user: req.user! } : refuse(404, 'not found')
+  },
+}
+
+/* `desktop` marks the state so the provider's redirect is relayed back to the app instead of
+   finishing in the browser */
+on('POST /api/integrations/:provider/start', oauthIn, async ({ oauth, user, body: { desktop } }) => {
+  try {
+    const url = await oauth.start(user.id)
+    return { url: desktop ? markDesktopState(url) : url }
+  } catch (error) {
+    const status = startErrorStatus(error)
+    if (status === undefined) throw error
+    return refuse(status, (error as Error).message)
+  }
+})
+
+on('GET /api/integrations/:provider/callback', oauthIn, async ({ id, oauth, user, query }) =>
+  redirect(await finishOrExplain(id, oauth, user.id, query)),
+)
+
+/* the desktop app finishing a round trip the system browser relayed to it */
+on('POST /api/integrations/:provider/complete', oauthIn, async ({ id, oauth, user, body: { query }, res }) => {
+  const own = query.state ? { ...query, state: unmarkDesktopState(query.state) } : query
+  res.set('Cache-Control', 'no-store')
+  return { to: await finishOrExplain(id, oauth, user.id, own) }
+})
 
 /**
  * Mounted ahead of the session gate: a provider redirect whose state was
@@ -130,29 +138,10 @@ for (const [id, oauth] of oauthConnections) {
  * part — it may well be another account. Anything else falls through to
  * the gated callback above.
  */
-export function relayDesktopCallback(
-  req: express.Request<{ provider: string }>,
-  res: express.Response,
-  next: express.NextFunction,
-) {
-  const provider = req.params.provider ?? ''
+export const relayDesktopCallback: express.RequestHandler<{ provider: string }> = (req, res, next) => {
+  const { provider } = req.params
   if (!oauthConnections.has(provider) || !isDesktopState(req.query.state)) return next()
-  const params = new URLSearchParams({ ...callbackQuery(req.query), provider })
+  const query = integrationRoutes['GET /api/integrations/:provider/callback'].query.parse(req.query)
   res.set('Cache-Control', 'no-store')
-  res.redirect(`${DESKTOP_CONNECT_PATH}?${params}`)
-}
-
-/* Each extension's other connect routes mount under its id; success
-   responses that should show the fresh status get it from statusFor. */
-for (const extension of extensions) {
-  if (extension.connectRouter) {
-    integrationsRouter.use(
-      `/${extension.id}`,
-      extension.connectRouter({
-        respondWithStatus: async (req, res) => {
-          res.json(await statusFor(req.user!.id))
-        },
-      }),
-    )
-  }
+  res.redirect(`${DESKTOP_CONNECT_PATH}?${new URLSearchParams({ ...query, provider })}`)
 }

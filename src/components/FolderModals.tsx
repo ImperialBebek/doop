@@ -315,7 +315,7 @@ export function FolderShareModal({
 
   const setAccess = (access: FolderAccess) => run(() => api.updateFolder(workspace.id, root.id, { access }))
   const setRole = (principal: ReturnType<typeof splitKey>, role: FolderRole | null) =>
-    run(() => api.setFolderGrant(workspace.id, root.id, principal, role))
+    run(() => api.setFolderGrant(workspace.id, root.id, { ...principal, role }))
 
   async function add() {
     if (!pick) return

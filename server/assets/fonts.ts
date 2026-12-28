@@ -3,6 +3,7 @@ import { env } from '../env.ts'
 import { storeAsset } from './assets.ts'
 import { keep } from '../db/writes/journal.ts'
 import { readFontFile } from './fontFile.ts'
+import { InputError } from '../http/inputError.ts'
 import { isWorkspaceMember } from '../workspaces/workspaces.ts'
 import { unlimitedFonts } from '../workspaces/entitlements.ts'
 import { FREE_FONT_FAMILIES } from '../../shared/billing.ts'
@@ -11,11 +12,9 @@ import { fontRow, rowsInScope, type FontRow, replaceFace, inScope, inLibraryOrde
 
 export { hydrateFonts, dropWorkspaceFonts } from './fontLibrary.ts'
 
-export class FontInputError extends Error {}
-
 /** A Free library already holds its families; the route answers 402 so the
  *  page can offer Pro. */
-export class FontLimitError extends FontInputError {}
+export class FontLimitError extends InputError {}
 
 /** Refuse a family a Free library has no room for. A face of a family the
  *  library already has is always welcome, so a family stays complete. */
@@ -68,14 +67,14 @@ export async function addFont(
   buf: Buffer,
   fileName: string,
 ): Promise<CustomFont> {
-  if (buf.length === 0) throw new FontInputError('empty file')
+  if (buf.length === 0) throw new InputError('empty file')
   if (buf.length > MAX_FONT_BYTES)
-    throw new FontInputError(`file is ${(buf.length / 1024 / 1024).toFixed(1)} MB — the limit is 10 MB`)
+    throw new InputError(`file is ${(buf.length / 1024 / 1024).toFixed(1)} MB — the limit is 10 MB`)
   let info
   try {
     info = readFontFile(buf)
   } catch (e) {
-    throw new FontInputError(e instanceof Error ? e.message : 'the font file could not be read')
+    throw new InputError(e instanceof Error ? e.message : 'the font file could not be read')
   }
   /* a quick refusal before anything waits in the queue */
   checkFamilyRoom(scope, user.id, info.family)
@@ -87,7 +86,7 @@ export async function addFont(
   return inLibraryOrder(scope, user.id, async () => {
     /* checked again in the queue: the workspace may have been deleted, or the
        uploader removed from it, while earlier uploads ran */
-    if (!canUseScope(scope, user.id)) throw new FontInputError('this workspace no longer exists or you left it')
+    if (!canUseScope(scope, user.id)) throw new InputError('this workspace no longer exists or you left it')
     /* again in the queue: two new families uploaded at once both passed the first look */
     checkFamilyRoom(scope, user.id, info.family)
     keep()

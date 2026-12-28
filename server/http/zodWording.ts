@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 /* What is wrong with a value, in the words Doop has always answered with: the 400 a REST body gets
-   (server/http/validated.ts: `html: Expected string, received number`) and the refusal a Doop Agent
+   (server/http/apiRoute.ts: `html: Expected string, received number`) and the refusal a Doop Agent
    call gets (`checkedInput` in server/agents/resident.ts). They were zod 3's; zod 4 words every issue
    differently (`Invalid input: expected string, received number`), and clients and agents have
    only ever read these. Passed to one parse (`schema.safeParse(value, { error: plainWording })`),

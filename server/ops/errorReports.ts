@@ -1,6 +1,7 @@
 import type express from 'express'
 import { analyticsEnabled, capture } from './analytics.ts'
-import { pathOf, routePattern, segmentsOf } from '../../shared/routePattern.ts'
+import { pathOf, segmentsOf } from '../../shared/pathPattern.ts'
+import { routePattern } from '../../shared/routePattern.ts'
 
 /* Unexpected failures, where people can see them. An error a person's request ran into, or a
    background failure that loses work, was a line in stdout and nothing else; `reportError` still
@@ -43,7 +44,7 @@ const REFUSAL_NAMES = new Set([
 ])
 
 export interface ErrorContext {
-  /** a short stable tag for the place: `pages.duplicate`, `db.write`, `process.unhandled_rejection` */
+  /** a short stable tag for the place: `assets.read`, `db.write`, `process.unhandled_rejection` */
   where: string
   /** the request that failed, when there is one: its method, route pattern and signed-in person are read */
   req?: express.Request
@@ -92,15 +93,13 @@ export function reportError(error: unknown, context: ErrorContext): void {
   }
 }
 
-/** A refusal rather than a failure: the error names a 4xx itself, or is one of the server's
- *  own "not now" errors, or the request was answered with a status under 500. */
+/** A refusal rather than a failure: one of the server's own "not now" errors, or a request answered
+ *  with a status under 500. A `status` on the error itself says nothing: on an SDK's error (Stripe's,
+ *  a model provider's) it is what their server answered ours. */
 export function isExpectedRefusal(error: unknown, status?: number): boolean {
   if (status !== undefined && status < 500) return true
-  if (typeof error !== 'object' || error === null) return false
-  const { name, status: own, statusCode } = error as { name?: unknown; status?: unknown; statusCode?: unknown }
-  if (typeof name === 'string' && REFUSAL_NAMES.has(name)) return true
-  const code = typeof own === 'number' ? own : statusCode
-  return typeof code === 'number' && code >= 400 && code < 500
+  const { name } = (error ?? {}) as { name?: unknown }
+  return typeof name === 'string' && REFUSAL_NAMES.has(name)
 }
 
 /** The whole route a request failed on, as Express matched it

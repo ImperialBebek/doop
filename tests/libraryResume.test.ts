@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, it, vi } from 'vitest'
-import type { CanvasLibrary } from '../src/lib/api'
+import type { CanvasLibrary } from '../shared/api/components.ts'
 
 vi.mock('../src/lib/api', () => ({ api: {}, errorMessage: (_error: unknown, fallback: string) => fallback }))
 vi.mock('../src/lib/store', () => ({ useStore: { getState: () => ({ pushNotice: () => {} }) } }))

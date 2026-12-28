@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { InputError } from '../server/http/inputError.ts'
 
 /* the mirror reads one personal agent named like an outside agent ("Claude")
    at boot; nothing here writes */
@@ -24,7 +25,7 @@ vi.mock('../server/db/index.ts', async () => {
   }
 })
 
-const { AgentInputError, hydrateCustomAgents, resetBuiltInAgent, updateBuiltInAgent } =
+const { hydrateCustomAgents, resetBuiltInAgent, updateBuiltInAgent } =
   await import('../server/workspaces/customAgents.ts')
 
 beforeAll(() => hydrateCustomAgents())
@@ -34,9 +35,7 @@ describe('built-in agent writes', () => {
     const refused = () => false
     await expect(
       updateBuiltInAgent({ workspaceId: 'ws1' }, 'mallory', 'ux', { disabled: true }, refused),
-    ).rejects.toBeInstanceOf(AgentInputError)
-    await expect(resetBuiltInAgent({ workspaceId: 'ws1' }, 'mallory', 'ux', refused)).rejects.toBeInstanceOf(
-      AgentInputError,
-    )
+    ).rejects.toBeInstanceOf(InputError)
+    await expect(resetBuiltInAgent({ workspaceId: 'ws1' }, 'mallory', 'ux', refused)).rejects.toBeInstanceOf(InputError)
   })
 })

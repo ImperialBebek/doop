@@ -1,8 +1,9 @@
-import { Router } from 'express'
+import { Router, type Request } from 'express'
 import { capture } from '../../ops/analytics.ts'
+import { refuse, routesOn } from '../../http/apiRoute.ts'
 import { env } from '../../env.ts'
 import { sendMail } from '../../ops/mailer.ts'
-import { parseProductFeedback, type ProductFeedbackInput } from '../../../shared/productFeedback.ts'
+import type { ProductFeedbackInput } from '../../../shared/productFeedback.ts'
 import { rateLimiter } from '../../http/rateLimit.ts'
 
 /**
@@ -45,20 +46,19 @@ export function productFeedbackEmail(
 }
 
 export const productFeedbackRouter = Router()
+const on = routesOn(productFeedbackRouter, '/api/product-feedback')
 
-productFeedbackRouter.post('/', async (req, res, next) => {
-  const to = env.FEEDBACK_EMAIL
-  if (!to) return res.status(404).json({ error: 'feedback is not set up on this server' })
-  const feedback = parseProductFeedback(req.body)
-  if (!feedback) return res.status(400).json({ error: 'write a short message first' })
-  const user = req.user!
-  if (!notes.take(user.id))
-    return res.status(429).json({ error: 'that is a lot of feedback in one hour; try again later' })
-  try {
-    await sendMail(productFeedbackEmail(user, feedback, to))
-    capture(user.id, 'product_feedback_sent', { length: feedback.message.length, page: feedback.page })
-    res.json({ ok: true })
-  } catch (e) {
-    next(e)
-  }
+/** Anyone signed in, while there is an address to send their note `to`. */
+const writer = {
+  admit: ({ user }: Request) => {
+    const to = env.FEEDBACK_EMAIL
+    return to ? { to, user: user! } : refuse(404, 'feedback is not set up on this server')
+  },
+}
+
+on('POST /api/product-feedback', writer, async ({ to, user, body: feedback }) => {
+  if (!notes.take(user.id)) return refuse(429, 'that is a lot of feedback in one hour; try again later')
+  await sendMail(productFeedbackEmail(user, feedback, to))
+  capture(user.id, 'product_feedback_sent', { length: feedback.message.length, page: feedback.page })
+  return { ok: true }
 })

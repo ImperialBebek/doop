@@ -31,7 +31,8 @@ import {
   POSTHOG_WATCH_DAYS,
   type PostHogWatchTrigger,
 } from '../../shared/posthogAutomation'
-import { api, ApiError, type IntegrationsStatus } from '../lib/api'
+import type { IntegrationsStatus } from '../../shared/api/integrations'
+import { api, ApiError } from '../lib/api'
 import { RUN_SHORTCUT_HINT, SAVE_SHORTCUT_HINT, isRunShortcut, pressedKey } from '../lib/keys'
 import { navigate } from '../lib/navigate'
 import { posthog } from '../lib/posthog'

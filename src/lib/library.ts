@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, type CanvasLibrary, type ComponentLibrary } from './api'
+import type { CanvasLibrary, ComponentLibrary } from '../../shared/api/components'
+import { api } from './api'
 import { useStore } from './store'
 
 /** What a canvas's library is waiting on someone for: changes it has not

@@ -1,4 +1,5 @@
 import express from 'express'
+import { refuse, routesOn, signedIn } from '../../http/apiRoute.ts'
 import { eq, inArray, count } from 'drizzle-orm'
 import { store } from '../../canvas/store.ts'
 import { isAdmin } from '../../workspaces/access.ts'
@@ -23,6 +24,7 @@ import { countCanvasesAndFrames, countCanvasesByOwner, readAllCanvases } from '.
  * which matters because MCP shares it.
  */
 export const adminRouter = express.Router()
+const on = routesOn(adminRouter, '/api/admin')
 
 /* 404 rather than 403: a non-admin should not learn the surface exists. */
 adminRouter.use((req, res, next) => {
@@ -33,7 +35,7 @@ adminRouter.use((req, res, next) => {
 /** The canvases changed last on the instance, newest first, with their owners, from their rows:
  *  the name, last change, frame count and preview of a canvas the server holds from its copy,
  *  which the row follows a moment later. */
-adminRouter.get('/canvases', async (req, res) => {
+on('GET /api/admin/canvases', signedIn, async () => {
   const { total, canvases: rows } = await readAllCanvases(200)
   const canvases = rows
     .map((row) => {
@@ -57,24 +59,21 @@ adminRouter.get('/canvases', async (req, res) => {
         .where(inArray(authSchema.user.id, ownerIds))
     : []
   const byId = new Map(owners.map((o) => [o.id, o]))
-  res.json({
-    total,
-    canvases: canvases.map((c) => ({ ...c, owner: c.ownerId ? byId.get(c.ownerId) : undefined })),
-  })
+  return { total, canvases: canvases.map((c) => ({ ...c, owner: c.ownerId ? byId.get(c.ownerId) : undefined })) }
 })
 
 /** The three numbers worth knowing at a glance. */
-adminRouter.get('/stats', async (req, res) => {
+on('GET /api/admin/stats', signedIn, async () => {
   const [[users], [reports], { canvases, frames }] = await Promise.all([
     db.select({ n: count() }).from(authSchema.user),
     db.select({ n: count() }).from(agentFeedback),
     countCanvasesAndFrames(),
   ])
-  res.json({ users: users?.n ?? 0, canvases, frames, agentFeedback: reports?.n ?? 0 })
+  return { users: users?.n ?? 0, canvases, frames, agentFeedback: reports?.n ?? 0 }
 })
 
 /** Accounts, for the "view as" picker and (later) ban/role management. */
-adminRouter.get('/users', async (req, res) => {
+on('GET /api/admin/users', signedIn, async () => {
   const rows = await db
     .select({
       id: authSchema.user.id,
@@ -86,22 +85,15 @@ adminRouter.get('/users', async (req, res) => {
     })
     .from(authSchema.user)
   const owned = await countCanvasesByOwner()
-  res.json(
-    rows
-      .map((u) => ({ ...u, createdAt: u.createdAt.getTime(), canvasCount: owned.get(u.id) ?? 0 }))
-      .sort((a, b) => b.createdAt - a.createdAt),
-  )
+  return rows
+    .map((u) => ({ ...u, createdAt: u.createdAt.getTime(), canvasCount: owned.get(u.id) ?? 0 }))
+    .sort((a, b) => b.createdAt - a.createdAt)
 })
 
-/** What agents sent through report_issue and share_feedback, a page at a time,
- *  newest first, with the account they ran for. Filters: kind, q (search),
- *  and before=<at>:<id> (the last report already shown) for older pages. */
-adminRouter.get('/agent-feedback', async (req, res) => {
-  const kind = req.query.kind === 'issue' || req.query.kind === 'feedback' ? req.query.kind : undefined
-  const q = typeof req.query.q === 'string' ? req.query.q.slice(0, 200) : undefined
-  const cursor = typeof req.query.before === 'string' ? /^(\d+):(.+)$/.exec(req.query.before) : null
-  const before = cursor ? { at: Number(cursor[1]), id: cursor[2] ?? '' } : undefined
-  const page = await listAgentFeedback({ kind, q, before })
+/** What agents sent through report_issue and share_feedback, with the account they ran for. */
+on('GET /api/admin/agent-feedback', signedIn, async ({ query: { kind, q, before } }) => {
+  const [, at, id] = /^(\d+):(.+)$/.exec(before ?? '') ?? []
+  const page = await listAgentFeedback({ kind, q: q?.slice(0, 200), before: id ? { at: Number(at), id } : undefined })
   const userIds = [...new Set(page.reports.map((r) => r.userId).filter((id): id is string => !!id))]
   const users = userIds.length
     ? await db
@@ -110,7 +102,7 @@ adminRouter.get('/agent-feedback', async (req, res) => {
         .where(inArray(authSchema.user.id, userIds))
     : []
   const byId = new Map(users.map((u) => [u.id, u]))
-  res.json({ ...page, reports: page.reports.map((r) => ({ ...r, user: r.userId ? byId.get(r.userId) : undefined })) })
+  return { ...page, reports: page.reports.map((r) => ({ ...r, user: r.userId ? byId.get(r.userId) : undefined })) }
 })
 
 /** The sign-in policy with what it depends on: the providers env has wired
@@ -125,45 +117,36 @@ async function instanceSettingsView() {
   }
 }
 
-adminRouter.get('/instance-settings', async (req, res) => {
-  res.json(await instanceSettingsView())
-})
+on('GET /api/admin/instance-settings', signedIn, instanceSettingsView)
 
 /** A partial of InstanceSettings; 400 for a malformed body, 409 with the
  *  reason when the policy itself refuses it (shared/instanceSettings.ts). */
-adminRouter.patch('/instance-settings', async (req, res) => {
-  if (!isInstanceSettingsPatch(req.body)) return res.status(400).json({ refusal: 'invalid' })
-  const result = await updateInstanceSettings(req.body, req.user!.id, loadOidcConfig() !== null)
-  if ('refusal' in result) return res.status(409).json({ refusal: result.refusal })
-  res.json(await instanceSettingsView())
+on('PATCH /api/admin/instance-settings', signedIn, async ({ user, body }) => {
+  if (!isInstanceSettingsPatch(body)) return refuse(400, { refusal: 'invalid' })
+  const result = await updateInstanceSettings(body, user.id, loadOidcConfig() !== null)
+  return 'refusal' in result ? refuse(409, { refusal: result.refusal }) : instanceSettingsView()
 })
 
 /** Every workspace on the instance, for the "add to workspace" picker. */
-adminRouter.get('/workspaces', (_req, res) => {
-  res.json(workspaces.listAll())
-})
+on('GET /api/admin/workspaces', signedIn, () => workspaces.listAll())
 
 /** Put an account in a workspace, for support: an instance admin is not a
  *  member of the workspace, so its own members route would refuse them. It
  *  runs the same addMember as that route, so the access, the member's canvas
  *  list and the Stripe seat count all follow at once, and keeps its plan gate
  *  (402 for a workspace that cannot grow). A banned account is refused (409):
- *  a seat would be billed for someone who cannot sign in. Body: { userId, role? }. */
-adminRouter.post('/workspaces/:id/members', async (req, res) => {
-  const ws = workspaces.getWorkspace(req.params.id)
-  if (!ws) return res.status(404).json({ error: 'workspace not found' })
-  if (!workspaces.isActive(ws)) return workspaces.planRequired(res, ws)
-  const userId = typeof req.body?.userId === 'string' ? req.body.userId : ''
-  const role = req.body?.role === 'admin' ? 'admin' : 'member'
+ *  a seat would be billed for someone who cannot sign in. */
+on('POST /api/admin/workspaces/:id/members', signedIn, async ({ user: admin, params, body: { userId, role } }) => {
+  const ws = workspaces.getWorkspace(params.id)
+  if (!ws) return refuse(404, 'workspace not found')
+  if (!workspaces.isActive(ws)) return workspaces.planRequired(ws)
   const [user] = userId
     ? await db
         .select({ id: authSchema.user.id, banned: authSchema.user.banned })
         .from(authSchema.user)
         .where(eq(authSchema.user.id, userId))
     : []
-  if (!user) return res.status(404).json({ error: 'account not found' })
-  if (user.banned) return res.status(409).json({ error: 'account is banned' })
-  if (!(await workspaces.addMember(ws.id, user.id, role, req.user!.id)))
-    return res.status(409).json({ error: 'already a member' })
-  res.json({ ok: true })
+  if (!user) return refuse(404, 'account not found')
+  if (user.banned) return refuse(409, 'account is banned')
+  return (await workspaces.addMember(ws.id, user.id, role, admin.id)) ? { ok: true } : refuse(409, 'already a member')
 })

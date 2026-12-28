@@ -1,7 +1,7 @@
 import { once } from 'node:events'
 import type express from 'express'
 import { COMPOSES_HEADER } from '../../shared/frameCompose.ts'
-import type { Frame, WireCanvas } from '../../shared/types.ts'
+import type { ClientCanvas } from '../../shared/types.ts'
 import { isFrameStreaming } from './actions/playback.ts'
 import type encode from './canvasJsonWorker.ts'
 import { chunksBySize } from '../lib/chunks.ts'
@@ -9,12 +9,11 @@ import { frameMeta, loadedHtmlLength, resident } from './frames/frameHtml.ts'
 import { frameThread, TURN_TIMEOUT_MS } from './frames/frameThread.ts'
 import { documentSize, frameSnapshots, readBatchChars } from './frames/frameSnapshot.ts'
 
-type Answer = Omit<WireCanvas, 'frames'> & { frames: Frame[] }
 const send = frameThread<Parameters<typeof encode>[0], ReturnType<typeof encode>>(
   new URL('./canvasJsonWorker.ts', import.meta.url),
 )
 
-function large(answer: Answer, compose: boolean) {
+function large(answer: ClientCanvas, compose: boolean) {
   let size = 0
   for (const frame of answer.frames) {
     if (resident(frame)) return true
@@ -36,7 +35,7 @@ const downloads = new Map<number, string>()
 /** Full-canvas REST clients still need one JSON object. Keep its frames out of
  * Express's synchronous composition, stringify and ETag pass. Only request
  * the next batch after the socket has room for it. */
-export async function sendCanvas(res: express.Response, answer: Answer) {
+export async function sendCanvas(res: express.Response, answer: ClientCanvas) {
   if (res.closed) return
   const compose = !res.req.get(COMPOSES_HEADER)
   if (!large(answer, compose)) return res.json(answer)

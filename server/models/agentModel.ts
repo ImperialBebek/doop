@@ -1,5 +1,10 @@
 import { env } from '../env.ts'
-import { DESCRIBER_ANTHROPIC_MODEL, DESCRIBER_MISTRAL_MODEL, DESCRIBER_MODELS } from '../../shared/modelMenu.ts'
+import {
+  DESCRIBER_ANTHROPIC_MODEL,
+  DESCRIBER_MISTRAL_MODEL,
+  DESCRIBER_MODELS,
+  type AccountKindName,
+} from '../../shared/modelMenu.ts'
 import { localProviderOn, readConnections, usableAccount, type Connections } from './agentDefaults.ts'
 import { NO_CLI_AGENTS } from './cliAgentPreferences.ts'
 import { geminiCloudRuns, geminiCloudWorkerFor } from './geminiCloudRuns.ts'
@@ -26,7 +31,8 @@ import {
   lechatMenu,
   lechatModelFor,
 } from './modelAccounts.ts'
-import type { AccountKind, BuiltinAccountKind, ModelAccount } from './modelAccounts.ts'
+import type { ModelAccount } from './modelAccounts.ts'
+import type { ModelAccountKind } from '../../shared/api/modelAccounts.ts'
 import { customProviderFetch } from './customProviderFetch.ts'
 import { isCustomProviderKind, type CustomModel, type CustomProviderConfig } from '../../shared/customProvider.ts'
 import {
@@ -73,7 +79,7 @@ import {
  */
 
 export type ServerProvider = 'anthropic' | 'azure' | 'mistral'
-type Provider = ServerProvider | AccountKind | 'claude-local' | CliAgentProvider | 'gemini-cloud'
+type Provider = ServerProvider | ModelAccountKind | 'claude-local' | CliAgentProvider | 'gemini-cloud'
 
 export interface AgentTurnRequest {
   /** ordered system blocks; `cache` marks an Anthropic cache breakpoint */
@@ -279,7 +285,7 @@ function warnOnce(message: string) {
 /* a user's own account                                             */
 /* ---------------------------------------------------------------- */
 
-const BYO_LABELS: Record<BuiltinAccountKind, string> = {
+const BYO_LABELS: Record<AccountKindName, string> = {
   chatgpt: 'ChatGPT',
   'openai-key': 'OpenAI',
   'anthropic-key': 'Claude API',
@@ -294,7 +300,7 @@ const BYO_LABELS: Record<BuiltinAccountKind, string> = {
 
 /* the account kinds that run on the Chat Completions transport */
 const CHAT_COMPLETIONS_CONFIGS: Partial<
-  Record<BuiltinAccountKind, (apiKey: string, model: string, vision: boolean) => ChatCompletionsConfig>
+  Record<AccountKindName, (apiKey: string, model: string, vision: boolean) => ChatCompletionsConfig>
 > = {
   'openrouter-key': openrouterConfig,
   'gemini-key': geminiConfig,

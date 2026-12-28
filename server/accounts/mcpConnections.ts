@@ -1,17 +1,7 @@
 import { and, eq, gt, isNull } from 'drizzle-orm'
 import { db } from '../db/index.ts'
 import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken } from '../db/auth-schema.ts'
-
-/** One MCP client a person authorized over OAuth, as Settings lists it. */
-export interface McpConnection {
-  clientId: string
-  /** the OAuth client's registered name ("Claude Code (doop)", "Cursor") */
-  name: string
-  /** when the person first authorized it (their approval, else the oldest token row still kept) */
-  connectedAt: number
-  /** when it last called /mcp or refreshed its token */
-  lastUsedAt: number
-}
+import type { McpConnectionInfo } from '../../shared/api/agentSettings.ts'
 
 interface Seen {
   name: string | null
@@ -29,7 +19,7 @@ function isLive(row: { expiresAt: Date; revoked: Date | null }, now: Date): bool
  *  whose tokens all ran out has to sign in again anyway, so it is not listed;
  *  its newest access-token row stays in the table as `allowance.ts`'s proof
  *  that an agent once connected. */
-export async function listMcpConnections(userId: string, now = new Date()): Promise<McpConnection[]> {
+export async function listMcpConnections(userId: string, now = new Date()): Promise<McpConnectionInfo[]> {
   const [access, refresh, consents] = await Promise.all([
     db
       .select({

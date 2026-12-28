@@ -1,6 +1,9 @@
 import type { ActorEditPatch, EditAnswer, EditError, EditedFrame, FrameCommand, FramesEvent } from '../../actors/actor'
 import { ACTOR_EDIT_FIELDS, onlyFields } from '../../shared/actorEdits'
+import type { RouteAnswer } from '../../shared/api'
+import type { CanvasRole } from '../../shared/canvasRole'
 import type { Frame } from '../../shared/types'
+import { urlOf } from './apiUrl'
 import { getIdentity, tabId } from './identity'
 
 /**
@@ -106,18 +109,18 @@ export function isOwnEdit(requestId: string): boolean {
   return ownRequests.has(requestId)
 }
 
-/** A socket on this canvas's actor from a fresh ticket (`query` steers what the server loads:
- *  the frame an edit is about to change, or `read=1`), with the role the ticket was given;
- *  shared by the edits here and the reads (src/lib/actorReads.ts). */
+/** A socket on this canvas's actor from a fresh ticket (`purpose` steers what the server loads:
+ *  the frame an edit is about to change, or nothing for a socket that only reads), with the role the
+ *  ticket was given; shared by the edits here and the reads (src/lib/actorReads.ts). */
 export async function openActorSocket(
   canvasId: string,
-  query: string,
+  purpose: { frameId: string } | { read: '1' },
   signal: AbortSignal,
-): Promise<{ socket: WebSocket; role?: string }> {
-  const ticket = `clientId=${encodeURIComponent(getIdentity().clientId)}&tab=${encodeURIComponent(tabId)}&${query}`
-  const response = await fetch(`/api/canvases/${encodeURIComponent(canvasId)}/actor?${ticket}`, { signal })
+): Promise<{ socket: WebSocket; role: CanvasRole }> {
+  const query = { clientId: getIdentity().clientId, tab: tabId, ...purpose }
+  const response = await fetch(urlOf('GET /api/canvases/:id/actor', { id: canvasId, query }), { signal })
   if (!response.ok) throw new Error(`Canvas actor unavailable (${response.status})`)
-  const { websocketUrl, role } = (await response.json()) as { websocketUrl: string; role?: string }
+  const { websocketUrl, role } = (await response.json()) as RouteAnswer<'GET /api/canvases/:id/actor'>
   signal.throwIfAborted()
   const socket = new WebSocket(websocketUrl)
   signal.addEventListener('abort', () => socket.close(), { once: true })
@@ -126,7 +129,7 @@ export async function openActorSocket(
     socket.onerror = () => reject(new Error('Could not reach the canvas'))
     signal.addEventListener('abort', () => reject(new Error('The canvas connection closed')), { once: true })
   })
-  return { socket, ...(role ? { role } : {}) }
+  return { socket, role }
 }
 
 /** A frame as an edit left it; its HTML missing only when the actor could not read it back. */
@@ -213,7 +216,7 @@ function connect(canvasId: string, frameId: string): Connection {
 }
 
 async function open(canvasId: string, frameId: string, signal: AbortSignal): Promise<WebSocket> {
-  const { socket } = await openActorSocket(canvasId, `frameId=${encodeURIComponent(frameId)}`, signal)
+  const { socket } = await openActorSocket(canvasId, { frameId }, signal)
   return socket
 }
 

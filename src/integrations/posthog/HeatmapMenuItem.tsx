@@ -3,7 +3,8 @@ import type { Frame } from '../../../shared/types'
 import { ContextMenuItem, ContextMenuSeparator } from '../../components/ui/context-menu'
 import { useStore } from '../../lib/store'
 import { useT } from '@/lib/i18n'
-import { hideHeatmap, showHeatmap, useHeatmaps, usePostHogConnected, type HeatmapKind } from './heatmaps'
+import type { HeatmapKind } from '../../../shared/api/posthog'
+import { hideHeatmap, showHeatmap, useHeatmaps, usePostHogConnected } from './heatmaps'
 
 /** The frame menu's PostHog rows, for people with PostHog connected and on
  *  frames imported from a live page only:

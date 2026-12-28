@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import type { ClientIntegration, SettingsCardProps } from '../index'
-import { ApiError, req, type IntegrationsStatus } from '../../lib/api'
+import type { IntegrationsStatus } from '../../../shared/api/integrations'
+import type { RouteAnswer } from '../../../shared/api'
+import { ApiError, call } from '../../lib/api'
 import { Button } from '../../components/ui/button'
 import { Field } from '../../components/ui/field'
 import { Input } from '../../components/ui/input'
@@ -23,7 +25,7 @@ interface PostHogStatus {
 }
 
 type Region = 'us' | 'eu' | 'self'
-type Project = { id: string; name: string }
+type Project = RouteAnswer<'POST /api/integrations/posthog/projects'>['projects'][number]
 
 function statusOf(status: IntegrationsStatus): PostHogStatus {
   return (status.posthog ?? { connected: false }) as PostHogStatus
@@ -87,12 +89,9 @@ function PostHogSettingsCard({ status, busy, setBusy, setStatus, requestDisconne
     setBusy(true)
     setError(null)
     try {
-      const found = await req<{ projects: Project[] }>('/api/integrations/posthog/projects', {
-        method: 'POST',
-        body: JSON.stringify({ host, key: key.trim() }),
-      })
-      setProjects(found.projects)
-      setProjectId(found.projects.length === 1 ? (found.projects[0]?.id ?? '') : '')
+      const { projects } = await call('POST /api/integrations/posthog/projects', { body: { host, key: key.trim() } })
+      setProjects(projects)
+      setProjectId(projects.length === 1 ? (projects[0]?.id ?? '') : '')
     } catch (err) {
       setError(failure(err, t('automations.posthogReachFailed')))
     } finally {
@@ -105,12 +104,7 @@ function PostHogSettingsCard({ status, busy, setBusy, setStatus, requestDisconne
     setBusy(true)
     setError(null)
     try {
-      setStatus(
-        await req<IntegrationsStatus>('/api/integrations/posthog/connect', {
-          method: 'POST',
-          body: JSON.stringify({ host, key: key.trim(), projectId }),
-        }),
-      )
+      setStatus(await call('POST /api/integrations/posthog/connect', { body: { host, key: key.trim(), projectId } }))
       setPostHogConnected(true)
       showToast(posthog.connected ? t('automations.posthogProjectChanged') : t('automations.posthogConnected'))
       setBusy(false)
@@ -276,7 +270,7 @@ export const posthogIntegration = {
   FrameMenuItem: HeatmapMenuItem,
   isConnected: (status) => statusOf(status).connected,
   disconnect: async () => {
-    const status = await req<IntegrationsStatus>('/api/integrations/posthog', { method: 'DELETE' })
+    const status = await call('DELETE /api/integrations/posthog')
     setPostHogConnected(false)
     return status
   },

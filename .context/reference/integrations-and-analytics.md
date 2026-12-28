@@ -74,37 +74,36 @@ page: [INDEX.md](INDEX.md).
     (`doop-server`), `$exception_level` (`error`) and `$exception_list` (the error and up to three causes: `type`,
     `value` cut at 500 characters with a failed query's `params:` dropped, `mechanism`, and a `raw` stack of
     `node:javascript` frames). Nothing else of the request is sent: no body, header, cookie or frame HTML.
-  - A refusal is not reported (`isExpectedRefusal`): a status under 500, an error naming a 4xx itself, and
-    `WorkBudgetError`, `RendererBusyError`, `WriteRefusedError`, `FrameVersionConflict`, `CanvasMismatchError`,
-    `ClaimOutcomeUnknownError`, `AbortError`; `NotSaved` and `AccessNotSaved` neither, whose cause was reported where the
-    write failed. One error (same `where`, name and message) is sent once per five
-    minutes, and at most 60 reports a minute leave the process; the log line is written every time.
+  - A refusal is not reported (`isExpectedRefusal`): a status under 500, and `WorkBudgetError`, `RendererBusyError`,
+    `WriteRefusedError`, `FrameInUseError`, `FrameVersionConflict`, `CanvasBusyError`, `CanvasMismatchError`,
+    `ClaimOutcomeUnknownError`, `AbortError`; `NotSaved` and `AccessNotSaved` neither, whose cause was reported where
+    the write failed. The `status` an SDK's error carries (Stripe's, a model provider's) does not make it one: only an
+    error of the HTTP layer itself (a body that cannot be read, a malformed `%` in a path) is answered with its own
+    4xx (`httpRefusal` in `server/http/http.ts`), any other as a 500. One error (same `where`, name and message) is sent
+    once per five minutes, and at most 60 reports a minute leave the process; the log line is written every time.
   - `where` values: `route.unhandled` (the last error handler, `routeErrorAnswer` in `server/http/http.ts`: every
-    route without a catch of its own), `process.unhandled_rejection`, `pages.duplicate`, `canvas.duplicate`,
-    `canvas.people`, `community.copy`, `render` (frame images, screenshots, PDF export),
-    `assets.read`, `backgrounds.read`, `avatar.upload`, `fonts.upload`, `fonts.delete`,
-    `folders.write`, `agents.create|update|delete`, `skills.create|update|delete`,
-    `workspaces.sharing_policy|delete|set_role|remove_member`, `billing.webhook`, `billing.webhook_crashed`,
-    `ingest`, `mcp.request`, `agent_allowance.read`, `agent_runners.list`, `agent_runners.set_default`,
-    `image_model.read`, `model_account.read`, `model_account.models`, and for rows that were not stored
+    `/api` route defined in `shared/api`, told apart by `route`), `process.unhandled_rejection`, `render` (frame
+    images, screenshots, PDF export), `assets.read`, `backgrounds.read`, `billing.webhook`,
+    `billing.webhook_crashed`, `ingest`, `mcp.request`, `db.pool`, and for rows that were not stored
     `db.commit` (an operation's), `db.write`, `db.components.write_lost`, `access.write`, `billing.write` and, for a
-    folder's or group's name, `folders.write` (`mustSave`), and `billing.seats_put_back`. A new route that
-    answers 500 from its own catch calls `reportError` there; other `console.error` lines (a retry that will
-    run again, a read that falls back, an agent run's failure, which the card and Glassray carry) stay logs.
+    folder's or group's name, `folders.write` (`mustSave`), and `billing.seats_put_back`. An `/api` route with words
+    of its own for people when it fails has them in its definition (`failure`) and no catch; other `console.error`
+    lines (a retry that will run again, a read that falls back, an agent run's failure, which the card and Glassray
+    carry) stay logs.
   - Browser: the request helper (`reportedFetch` behind `req` in `src/lib/api.ts`) sends `api_request_failed`
-    with `method`, `route` (`routePattern`: every value as `:id`, so `/api/canvases/:id/pages/:id/duplicate` and
-    `/api/agents/:id`; no query),
+    with `method`, `route` (the route's path in its definition, every value as `:id`:
+    `/api/canvases/:id/pages/:id/duplicate`, `/api/agents/:id`; no query),
     `status` and `kind` (`http`, or `network` with `status` 0 when no answer came), on the person's session, so
     it links to the replay. Sent for a 5xx, not a 4xx, nor a 503 with `Retry-After` (busy, and the one answer
     the helper sends again itself), an aborted request or one made offline; the same method, route and status
     once a minute. The caller still gets the same `ApiError`. Render errors and uncaught errors are posthog-js's
     own `$exception` events (`captureCaughtError`, the exception autocapture).
-  - `routePattern` reads a path against the list of routes in `shared/routePattern.ts`, by position: a segment
-    the list has a fixed word for at that place is kept, any other is `:id`, whatever it looks like (an agent or
-    skill handle, a token or guideline name are ordinary words). Off the list it fails safe: only the list's own
-    words are kept, so an unlisted route reports its name as `:id`. A new API path or router mount goes in the
-    list; `routePattern.fast.test.ts` reads the `/api/…` literals out of `src/` (`tests/apiPaths.ts`) and the
-    `.use('/…')` mounts out of `server/` and fails for one that is missing.
+  - `routePattern` (`shared/routePattern.ts`) reads a path against the routes `shared/api` defines and the list of
+    the others in `shared/pathPattern.ts`, by position: a segment that is a fixed word at that place is kept,
+    any other is `:id`, whatever it looks like (an agent or skill handle, a token or guideline name are ordinary
+    words). A path that is on neither fails safe: only words the routes use are kept, so it reports its name as
+    `:id`. A path without a definition, and a router mount, go in the list; `routePattern.fast.test.ts` reads the
+    `/api/…` literals out of `src/` and the `.use('/…')` mounts out of `server/` and fails for one that is missing.
   - Tests: `errorReports.test.ts`, `routePattern.fast.test.ts`, `apiFailures.test.ts`, the log and route cases in
     `routeRejections.test.ts`.
 - Which client: web events carry posthog-js's `$os`; the desktop shell registers `desktop_app`,

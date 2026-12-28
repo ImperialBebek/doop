@@ -23,6 +23,21 @@ export const DEFAULT_INSTANCE_SETTINGS: InstanceSettings = {
   defaultWorkspaceId: null,
 }
 
+/** The ways in this server offers, as its environment sets them up (`loginProvidersConfig`,
+ *  server/accounts/auth.ts): one button each on the sign-in page. */
+export interface LoginProviders {
+  /** SSO through OIDC, and the name its button goes by */
+  enabled: boolean
+  displayName?: string
+  google: boolean
+  microsoft: boolean
+  github: boolean
+  /** "Sign in with Apple" in a browser */
+  apple: boolean
+  /** the iOS app's own Sign in with Apple */
+  appleNative: boolean
+}
+
 /** What the sign-in page needs from the settings: the public half. */
 export interface LoginPolicy {
   emailPasswordSignup: boolean

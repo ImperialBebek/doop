@@ -5,7 +5,13 @@ import { isDesktopShell } from '../lib/shell'
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { api } from '../lib/api'
-import type { AgentModelCatalog, AgentModelOption, DeviceFlow, ModelAccountKind, ModelAccounts } from '../lib/api'
+import type {
+  DeviceFlow,
+  ModelAccountKind,
+  ModelAccounts,
+  ModelCatalog,
+  ModelKeyKind,
+} from '../../shared/api/modelAccounts'
 import type { RunnerProvider } from '../../shared/agentRunner'
 import { isLocalProvider } from '../../shared/localAgent'
 import { AvailableRow, ConnectionRow, FieldError, ConnectionSection, ModelSelect } from './ConnectionTable'
@@ -19,7 +25,13 @@ import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Modal, ModalActions, ModalLede, ModalTitle } from './ui/modal'
 import { Dot } from './ui/dot'
-import { IMAGE_MODELS, isReasoningEffort, reasoningEffortOptions, type ReasoningEffort } from '../../shared/modelMenu'
+import {
+  IMAGE_MODELS,
+  isReasoningEffort,
+  reasoningEffortOptions,
+  type ModelOption,
+  type ReasoningEffort,
+} from '../../shared/modelMenu'
 import { Badge } from './ui/badge'
 import { t as translate, useT, type PlainMessageKey } from '../lib/i18n'
 import { cn } from '@/lib/utils'
@@ -61,9 +73,9 @@ function useModelAccounts(): {
  * it arrives and whenever it belongs to another account, so callers fall back
  * to the curated menu.
  */
-export function useAgentModels(kind: ModelAccountKind | undefined, wanted: boolean): AgentModelCatalog | null {
+export function useAgentModels(kind: ModelAccountKind | undefined, wanted: boolean): ModelCatalog | null {
   const generation = useStore((state) => state.allowanceVersion)
-  const [loaded, setLoaded] = useState<{ kind: ModelAccountKind; generation: number; catalog: AgentModelCatalog }>()
+  const [loaded, setLoaded] = useState<{ kind: ModelAccountKind; generation: number; catalog: ModelCatalog }>()
   useEffect(() => {
     if (!kind || !wanted) return
     let stale = false
@@ -90,12 +102,12 @@ export function useAgentModels(kind: ModelAccountKind | undefined, wanted: boole
 function useAgentCatalogs(
   kinds: readonly ModelAccountKind[],
   generation: number,
-): Partial<Record<ModelAccountKind, AgentModelCatalog>> {
+): Partial<Record<ModelAccountKind, ModelCatalog>> {
   const key = kinds.join(',')
   const [loaded, setLoaded] = useState<{
     key: string
     generation: number
-    catalogs: Partial<Record<ModelAccountKind, AgentModelCatalog>>
+    catalogs: Partial<Record<ModelAccountKind, ModelCatalog>>
   }>()
   useEffect(() => {
     if (!key) return
@@ -110,7 +122,7 @@ function useAgentCatalogs(
       ),
     ).then((entries) => {
       if (stale) return
-      const catalogs: Partial<Record<ModelAccountKind, AgentModelCatalog>> = {}
+      const catalogs: Partial<Record<ModelAccountKind, ModelCatalog>> = {}
       for (const entry of entries) if (entry) catalogs[entry[0]] = entry[1]
       setLoaded({ key, generation, catalogs })
     })
@@ -127,18 +139,6 @@ function useAgentCatalogs(
  * "Prolite". Known slugs get their real product name; anything new falls back
  * to title case so an unreleased tier still reads sensibly.
  */
-/* the key kinds' connect calls; ChatGPT signs in instead */
-const KEY_CONNECTS: Partial<Record<ModelAccountKind, (apiKey: string) => Promise<ModelAccounts>>> = {
-  'openai-key': api.connectOpenAiKey,
-  'anthropic-key': api.connectAnthropicKey,
-  'openrouter-key': api.connectOpenRouterKey,
-  'gemini-key': api.connectGeminiKey,
-  'deepseek-key': api.connectDeepSeekKey,
-  'kimi-key': api.connectKimiKey,
-  'kimi-code': api.connectKimiCodeKey,
-  'mistral-key': api.connectMistralKey,
-}
-
 const PLAN_NAMES: Record<string, string> = {
   free: 'Free',
   go: 'Go',
@@ -205,7 +205,7 @@ export function ModelAccountPanel({ onChange }: { onChange?: () => void }) {
   const { view, refresh, set } = useModelAccounts()
   const localState = useLocalAgent()
   const openCodeConnected = useCliAgentConnected('opencode')
-  const [showKey, setShowKey] = useState<false | Exclude<ModelAccountKind, 'chatgpt'>>(false)
+  const [showKey, setShowKey] = useState<false | ModelKeyKind>(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   /* the connection a failure belongs to, so it shows under that row or
@@ -406,10 +406,9 @@ export function ModelAccountPanel({ onChange }: { onChange?: () => void }) {
 
   const saveKey = () => {
     const kind = showKey || 'openai-key'
-    const connect = KEY_CONNECTS[kind] ?? api.connectOpenAiKey
     return act(
       kind,
-      () => connect(apiKey),
+      () => api.connectModelKey(kind, apiKey),
       () => posthog.capture('model_account_connected', { kind }),
     )
   }
@@ -417,19 +416,19 @@ export function ModelAccountPanel({ onChange }: { onChange?: () => void }) {
   const pickModel = (kind: ModelAccountKind, model: string) =>
     act(
       kind,
-      () => api.setAgentModel(kind, model),
+      () => api.setModelAccount(kind, { model }),
       () => posthog.capture('agent_model_changed', { kind, model }),
     )
   const pickEffort = (kind: ModelAccountKind, effort: string) =>
     act(
       kind,
-      () => api.setAgentEffort(kind, effort),
+      () => api.setModelAccount(kind, { effort }),
       () => posthog.capture('agent_effort_changed', { kind, effort }),
     )
   const toggle = (kind: ModelAccountKind, enabled: boolean) =>
     act(
       kind,
-      () => api.setModelAccountEnabled(kind, enabled),
+      () => api.setModelAccount(kind, { enabled }),
       () => posthog.capture('model_account_toggled', { kind, enabled }),
     )
   const remove = (kind: ModelAccountKind) =>
@@ -458,7 +457,7 @@ export function ModelAccountPanel({ onChange }: { onChange?: () => void }) {
   const accountOf = (kind: ModelAccountKind) => view.accounts.find((a) => a.kind === kind)
   /* a connected row offers the provider's live list once it has arrived;
      every other row advertises its curated menu */
-  const menuFor = (kind: ModelAccountKind): AgentModelOption[] => {
+  const menuFor = (kind: ModelAccountKind): ModelOption[] => {
     const catalog = catalogs[kind]
     return (accountOf(kind) && catalog?.live ? catalog.models : undefined) ?? view.menus[kind] ?? []
   }
@@ -533,7 +532,7 @@ export function ModelAccountPanel({ onChange }: { onChange?: () => void }) {
   )
 
   const keyRow = (cfg: {
-    kind: Exclude<ModelAccountKind, 'chatgpt'>
+    kind: ModelKeyKind
     title: string
     /** the card's one line, before it is connected */
     short: string

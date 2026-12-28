@@ -1,7 +1,8 @@
 import { eq } from 'drizzle-orm'
 import { db } from '../db/index.ts'
 import { onboardingProfiles } from '../db/schema.ts'
-import { parseOnboardingAnswers, type OnboardingAnswers, type OnboardingProfile } from '../../shared/onboarding.ts'
+import { onboardingAnswers } from '../../shared/api/me.ts'
+import { EMPTY_ONBOARDING_ANSWERS, type OnboardingAnswers, type OnboardingProfile } from '../../shared/onboarding.ts'
 
 /** The questionnaire's row for an account, or null while it is still to be asked. */
 export async function getOnboardingProfile(userId: string): Promise<OnboardingProfile | null> {
@@ -9,7 +10,7 @@ export async function getOnboardingProfile(userId: string): Promise<OnboardingPr
   if (!row) return null
   /* the columns are plain text; a value an older build wrote that this one
      no longer knows reads as skipped rather than breaking the page */
-  const answers = parseOnboardingAnswers({ role: row.role, intent: row.intent }) ?? { role: null, intent: null }
+  const answers = onboardingAnswers.safeParse(row).data ?? EMPTY_ONBOARDING_ANSWERS
   return { ...answers, completedAt: row.completedAt }
 }
 

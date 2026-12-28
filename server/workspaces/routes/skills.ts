@@ -1,78 +1,26 @@
-import { reportError } from '../../ops/errorReports.ts'
-import { Router, type Request, type Response } from 'express'
-import type { AgentScope } from '../../../shared/customAgents.ts'
-import { parseSkillInput, parseSkillPatch } from '../../../shared/skills.ts'
-import { createSkill, deleteSkill, listSkills, SkillInputError, updateSkill } from '../skills.ts'
-import { isWorkspaceMember } from '../workspaces.ts'
+import { Router } from 'express'
+import { refuse, routesOn } from '../../http/apiRoute.ts'
+import { library } from '../../http/middleware/gates.ts'
+import { createSkill, deleteSkill, listSkills, updateSkill } from '../skills.ts'
 
 /** /api/skills: the skills Settings and Workspace manage. `?workspace=` names
  *  a workspace's (members only); without it they are the signed-in person's
  *  own, used on their personal canvases. Nothing on a canvas shows skills, so
  *  no room hears about changes: a run reads them when it starts. */
 export const skillsRouter = Router()
+const on = routesOn(skillsRouter, '/api/skills')
 
-function canUseScope(scope: AgentScope, userId: string): boolean {
-  return 'personal' in scope || isWorkspaceMember(scope.workspaceId, userId)
-}
+on('GET /api/skills', library, ({ scope, user }) => listSkills(scope, user.id))
 
-function scopeOf(req: Request, res: Response): AgentScope | null {
-  const workspace = req.query.workspace
-  const scope: AgentScope = typeof workspace === 'string' && workspace ? { workspaceId: workspace } : { personal: true }
-  if (canUseScope(scope, req.user!.id)) return scope
-  res.status(403).json({ error: 'you are not a member of this workspace' })
-  return null
-}
+on('POST /api/skills', library, ({ scope, allowed, user, body }) => createSkill(scope, user.id, body, allowed))
 
-function failed(res: Response, e: unknown, what: string) {
-  if (e instanceof SkillInputError) res.status(400).json({ error: e.message })
-  else {
-    reportError(e, { where: `skills.${what}`, req: res.req })
-    res.status(500).json({ error: `the skill could not be ${what === 'delete' ? 'removed' : 'saved'} — try again` })
-  }
-}
+on(
+  'PATCH /api/skills/:handle',
+  library,
+  async ({ scope, allowed, user, params, body }) =>
+    (await updateSkill(scope, user.id, params.handle, body, allowed)) ?? refuse(404, 'skill not found'),
+)
 
-skillsRouter.get('/', (req, res) => {
-  const scope = scopeOf(req, res)
-  if (scope) res.json(listSkills(scope, req.user!.id))
-})
-
-skillsRouter.post('/', async (req, res) => {
-  const scope = scopeOf(req, res)
-  if (!scope) return
-  const input = parseSkillInput(req.body)
-  if (!input.ok) return res.status(400).json({ error: input.error })
-  const userId = req.user!.id
-  try {
-    res.json(await createSkill(scope, userId, input.value, () => canUseScope(scope, userId)))
-  } catch (e) {
-    failed(res, e, 'create')
-  }
-})
-
-skillsRouter.patch('/:handle', async (req, res) => {
-  const scope = scopeOf(req, res)
-  if (!scope) return
-  const patch = parseSkillPatch(req.body)
-  if (!patch.ok) return res.status(400).json({ error: patch.error })
-  const userId = req.user!.id
-  try {
-    const skill = await updateSkill(scope, userId, req.params.handle, patch.value, () => canUseScope(scope, userId))
-    if (!skill) return res.status(404).json({ error: 'skill not found' })
-    res.json(skill)
-  } catch (e) {
-    failed(res, e, 'update')
-  }
-})
-
-skillsRouter.delete('/:handle', async (req, res) => {
-  const scope = scopeOf(req, res)
-  if (!scope) return
-  const userId = req.user!.id
-  try {
-    if (!(await deleteSkill(scope, userId, req.params.handle, () => canUseScope(scope, userId))))
-      return res.status(404).json({ error: 'skill not found' })
-    res.json({ ok: true })
-  } catch (e) {
-    failed(res, e, 'delete')
-  }
-})
+on('DELETE /api/skills/:handle', library, async ({ scope, allowed, user, params }) =>
+  (await deleteSkill(scope, user.id, params.handle, allowed)) ? { ok: true } : refuse(404, 'skill not found'),
+)

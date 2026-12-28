@@ -21,11 +21,7 @@ export function analyticsEnabled(): boolean {
 /* What the native apps need to send their own events: the browser's public
  * project token, and they post through this server's same-origin /relay.
  * No key → the app sends nothing (self-hosted installs with analytics off). */
-export interface AnalyticsConfig {
-  posthogKey: string | null
-}
-
-export function analyticsConfig(): AnalyticsConfig {
+export function analyticsConfig() {
   return { posthogKey: env.VITE_POSTHOG_KEY ?? env.POSTHOG_KEY ?? null }
 }
 

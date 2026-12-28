@@ -37,6 +37,7 @@ import { Skills } from '../components/Skills'
 import { WorkspaceLibraries } from '../components/WorkspaceLibraries'
 import { FrameStatusesCard } from '../components/FrameStatusesCard'
 import { WorkspaceGroups } from '../components/WorkspaceGroups'
+import type { GivenRole } from '../../shared/api/workspaces'
 import type { ApprovalPolicy, PersonalCanvasPolicy } from '../../shared/folders'
 import { DashContent, DashHeader, DashLayout, DashMain, DashSubtitle, DashTitle } from '../components/ui/dash'
 import { timeAgo } from '../lib/time'
@@ -350,7 +351,7 @@ function MembersPane({
 }) {
   const t = useT()
   const [email, setEmail] = useState('')
-  const [role, setRole] = useState<WorkspaceRole>('member')
+  const [role, setRole] = useState<GivenRole>('member')
   const [busy, setBusy] = useState(false)
   const [removing, setRemoving] = useState<{ userId: string; name: string } | null>(null)
 
@@ -377,7 +378,7 @@ function MembersPane({
     }
   }
 
-  async function changeRole(userId: string, next: WorkspaceRole) {
+  async function changeRole(userId: string, next: GivenRole) {
     try {
       await api.setWorkspaceRole(ws.id, userId, next)
       onChange()
@@ -426,7 +427,7 @@ function MembersPane({
               onKeyDown={(event) => event.key === 'Enter' && invite()}
               aria-label={t('workspace.emailToInvite')}
             />
-            <Select value={role} disabled={busy} onValueChange={(value) => setRole(value as WorkspaceRole)}>
+            <Select value={role} disabled={busy} onValueChange={(value) => setRole(value as GivenRole)}>
               <SelectTrigger aria-label={t('workspace.role')}>
                 <SelectValue />
               </SelectTrigger>
@@ -451,7 +452,7 @@ function MembersPane({
                   <Badge tone="accent">{t('workspace.roleOwner')}</Badge>
                 ) : admin ? (
                   <>
-                    <Select value={m.role} onValueChange={(value) => changeRole(m.userId, value as WorkspaceRole)}>
+                    <Select value={m.role} onValueChange={(value) => changeRole(m.userId, value as GivenRole)}>
                       <SelectTrigger size="sm" aria-label={t('workspace.roleOf', { name: m.name })}>
                         <SelectValue />
                       </SelectTrigger>
@@ -726,7 +727,7 @@ function GeneralPane({
     if (!clean || clean === ws.name || busy) return
     setBusy(true)
     try {
-      await api.renameWorkspace(ws.id, clean)
+      await api.updateWorkspace(ws.id, { name: clean })
       onChange()
       onToast(t('workspace.renamed'))
     } catch (caught) {
@@ -740,7 +741,7 @@ function GeneralPane({
     if (policy === ws.libraryPublish || busy) return
     setBusy(true)
     try {
-      await api.setLibraryPublish(ws.id, policy)
+      await api.updateWorkspace(ws.id, { libraryPublish: policy })
       onChange()
       onToast(t('workspace.libraryPublishSaved'))
     } catch (caught) {
@@ -754,7 +755,7 @@ function GeneralPane({
     if (policy === ws.linkSharing || busy) return
     setBusy(true)
     try {
-      await api.setLinkSharing(ws.id, policy)
+      await api.updateWorkspace(ws.id, { linkSharing: policy })
       posthog.capture('workspace_link_sharing_changed', { policy })
       onChange()
       onToast(t('workspace.linkSharingSaved'))
@@ -782,10 +783,14 @@ function GeneralPane({
 
   const setApprovals = (policy: ApprovalPolicy) =>
     policy !== ws.approvals &&
-    void setPolicy(() => api.setApprovals(ws.id, policy), 'workspace_approvals_changed', policy)
+    void setPolicy(() => api.updateWorkspace(ws.id, { approvals: policy }), 'workspace_approvals_changed', policy)
   const setPersonalCanvases = (policy: PersonalCanvasPolicy) =>
     policy !== ws.personalCanvases &&
-    void setPolicy(() => api.setPersonalCanvases(ws.id, policy), 'workspace_personal_canvases_changed', policy)
+    void setPolicy(
+      () => api.updateWorkspace(ws.id, { personalCanvases: policy }),
+      'workspace_personal_canvases_changed',
+      policy,
+    )
 
   async function remove() {
     setBusy(true)

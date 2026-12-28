@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   replace: vi.fn(),
   disconnect: vi.fn(),
   selectLocal: vi.fn(),
-  models: vi.fn(async (): Promise<AgentModelCatalog> => ({ models: [], live: false })),
+  models: vi.fn(async (): Promise<ModelCatalog> => ({ models: [], live: false })),
 }))
 const claudeView = {
   accounts: [{ kind: 'anthropic-key', enabled: true, model: 'claude-opus-5', connectedAt: 1 }],
@@ -28,7 +28,7 @@ vi.mock('../src/lib/api', () => ({
   api: {
     modelAccounts: async () => claudeView,
     agentModels: mocks.models,
-    connectAnthropicKey: mocks.replace,
+    connectModelKey: mocks.replace,
     disconnectModelAccount: mocks.disconnect,
   },
 }))
@@ -47,7 +47,7 @@ vi.mock('../src/lib/store', () => ({
 }))
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
 vi.mock('../src/components/LocalClaude', () => ({ LocalClaudeRow: () => null }))
-import type { AgentModelCatalog } from '../src/lib/api'
+import type { ModelCatalog } from '../shared/api/modelAccounts'
 import { ModelAccountPanel } from '../src/components/ModelAccount'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 let root: Root
@@ -102,7 +102,7 @@ it('replaces the key without changing the active execution provider', async () =
     live: true,
   })
   await act(async () => button('Replace key').click())
-  expect(mocks.replace).toHaveBeenCalledExactlyOnceWith('sk-ant-new-test')
+  expect(mocks.replace).toHaveBeenCalledExactlyOnceWith('anthropic-key', 'sk-ant-new-test')
   expect(mocks.selectLocal).not.toHaveBeenCalled()
   expect(mocks.disconnect).not.toHaveBeenCalled()
   expect(document.querySelector('input[type="password"]')).toBeNull()

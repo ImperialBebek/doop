@@ -19,8 +19,6 @@ import {
   mistralSubConnectEnabled,
   statusOf,
   takesReasoningEffort,
-  type AccountStatus,
-  type BuiltinAccountKind,
   type ModelAccount,
 } from './modelAccounts.ts'
 import { customMenu } from './customProviders.ts'
@@ -48,11 +46,12 @@ import {
   OPENROUTER_MODELS,
   reasoningEffortOptions,
 } from '../../shared/modelMenu.ts'
-import type { ModelOption } from '../../shared/modelMenu.ts'
-import { RUNNER_NAMES, type AgentRunner, type AgentRunners, type RunnerProvider } from '../../shared/agentRunner.ts'
+import type { AccountKindName, ModelOption } from '../../shared/modelMenu.ts'
+import type { ModelAccounts } from '../../shared/api/modelAccounts.ts'
+import { RUNNER_NAMES, type AgentRunner, type AgentRunners } from '../../shared/agentRunner.ts'
 
 /** the curated menu each built-in account kind's picker opens with */
-const MODEL_MENUS: Record<BuiltinAccountKind, ModelOption[]> = {
+const MODEL_MENUS: Record<AccountKindName, ModelOption[]> = {
   chatgpt: AGENT_MODELS.map((m) => ({ ...m, vision: true })),
   'openai-key': AGENT_MODELS.map((m) => ({ ...m, vision: true })),
   'anthropic-key': ANTHROPIC_MODELS,
@@ -69,12 +68,12 @@ const MODEL_MENUS: Record<BuiltinAccountKind, ModelOption[]> = {
  *  the models a custom provider's person listed. */
 export function menuFor(account: ModelAccount): ModelOption[] {
   if (account.custom) return customMenu(account.custom)
-  return MODEL_MENUS[account.kind as BuiltinAccountKind]
+  return MODEL_MENUS[account.kind as AccountKindName]
 }
 
 /** What the composer and the meter call a connection. */
 function nameOf(account: ModelAccount): string {
-  return account.custom?.name ?? RUNNER_NAMES[account.kind as BuiltinAccountKind]
+  return account.custom?.name ?? RUNNER_NAMES[account.kind as AccountKindName]
 }
 
 /** Catalog discovery may sign out a refused subscription. Read its resulting
@@ -164,22 +163,8 @@ export async function listRunners(userId: string): Promise<AgentRunners> {
   return { runners, ...(fallback ? { default: fallback } : {}) }
 }
 
-/** What the Settings pane renders: every connected account, on or off, and
- *  which connection is the default. Every account route answers with it, so
- *  the pane re-renders straight from the response. */
-export interface AccountsView {
-  accounts: AccountStatus[]
-  default?: RunnerProvider
-  chatgptEnabled: boolean
-  mistralSubEnabled: boolean
-  /** the menu per kind: the built-in curated ones, and each connected
-   *  custom provider's own list */
-  menus: Record<string, ModelOption[]>
-  /** whether this server lets people add custom providers at all */
-  customProviders: boolean
-}
-
-export async function accountsView(userId: string): Promise<AccountsView> {
+/** The view every account route answers with. */
+export async function accountsView(userId: string): Promise<ModelAccounts> {
   const { connections, subMenu } = await connectionsWithMenu(userId)
   return {
     accounts: connections.accounts.map(statusOf),

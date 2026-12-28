@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '../lib/store'
-import { api, type SyncFlow } from '../lib/api'
+import type { SyncFlow } from '../../shared/api/sync'
+import { api } from '../lib/api'
 import { isSyncedFrame } from '../lib/sync'
 
 /**

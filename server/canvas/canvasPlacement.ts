@@ -6,9 +6,10 @@ import { store } from './store.ts'
 import * as workspaces from '../workspaces/workspaces.ts'
 
 type Place = { workspaceId?: string; folderId?: string }
-type Refusal = { status: number; error: string; message?: string; workspaceId?: string }
+/** Why a canvas cannot go somewhere, and the status to say it with. */
+export type PlaceRefusal = { status: number; error: string; message?: string; workspaceId?: string }
 
-function workspaceRefusal(userId: string, workspaceId: string): Refusal | undefined {
+function workspaceRefusal(userId: string, workspaceId: string): PlaceRefusal | undefined {
   const ws = workspaces.getWorkspace(workspaceId)
   if (!ws || !workspaces.isWorkspaceMember(ws.id, userId)) return { status: 404, error: 'workspace not found' }
   if (!workspaces.isActive(ws))
@@ -20,7 +21,7 @@ function workspaceRefusal(userId: string, workspaceId: string): Refusal | undefi
     }
 }
 
-export function newCanvasHome(userId: string, workspaceId?: string): Place | Refusal {
+export function newCanvasHome(userId: string, workspaceId?: string): Place | PlaceRefusal {
   const home = workspaceId ? { workspaceId } : workspaces.personalCanvasHome(userId)
   if (home === 'ambiguous')
     return {
@@ -32,7 +33,7 @@ export function newCanvasHome(userId: string, workspaceId?: string): Place | Ref
 }
 
 /** Keep a copy beside its source whenever the copier may add there. */
-export async function copyHome(userId: string, source: Canvas): Promise<Place | Refusal> {
+export async function copyHome(userId: string, source: Canvas): Promise<Place | PlaceRefusal> {
   if (!(await hasDurableCanvasAccess(userId, source))) return { status: 403, error: 'access denied' }
   const { workspaceId, folderId } = source
   const ws = workspaceId && workspaces.getWorkspace(workspaceId)
@@ -58,7 +59,7 @@ export async function moveCanvasWorkspace(
   userId: string,
   canvas: Canvas,
   target: string | null,
-): Promise<Refusal | { sharingClosed: boolean }> {
+): Promise<PlaceRefusal | { sharingClosed: boolean }> {
   if (!(await canManageCanvas(userId, canvas)))
     return { status: 403, error: 'only the canvas owner or a workspace admin can move it' }
   if (target === (canvas.workspaceId ?? null)) return { sharingClosed: false }

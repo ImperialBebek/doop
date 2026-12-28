@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { Me } from './me'
+import type { Me } from '../../shared/api/me'
 
 /**
  * One way to ask for the feedback modal from anywhere: the rail, the account

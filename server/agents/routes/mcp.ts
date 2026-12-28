@@ -4,6 +4,7 @@ import { handleGeminiCloudMcp } from '../../models/routes/geminiCloudMcp.ts'
 import type express from 'express'
 import { fromNodeHeaders } from 'better-auth/node'
 import { oauthProviderAuthServerMetadata, oauthProviderOpenIdConfigMetadata } from '@better-auth/oauth-provider'
+import { refuse, routesOn, signedIn } from '../../http/apiRoute.ts'
 import { auth } from '../../accounts/auth.ts'
 import { consentClient, MCP_SCOPES } from '../../accounts/mcpOAuth.ts'
 import { handleMcpRequest } from '../mcp.ts'
@@ -18,39 +19,33 @@ export function mountAgentMcpRoutes(app: express.Express): void {
 }
 
 export function mountMcpConsentRoutes(app: express.Express): void {
+  const on = routesOn(app)
   /* The consent page (/oauth/consent) is opened by the provider with the authorize request in
      its query string, signed. The page sends that string back as `oauth_query`: the client's name
      is read from it once the signature checks (server/accounts/mcpOAuth.ts), never from a name or id the
      page supplies, and the answer is recorded for the account whose session asks. */
-  const CONSENT_EXPIRED = 'This connection request has expired. Start again from your agent.'
+  const expired = refuse(404, 'This connection request has expired. Start again from your agent.')
 
-  app.get('/api/mcp-consent', async (req, res, next) => {
-    try {
-      res.set('Cache-Control', 'no-store')
-      const query = typeof req.query.oauth_query === 'string' ? req.query.oauth_query : ''
-      const client = await consentClient(query, (await auth.$context).secret)
-      if (!client) return res.status(404).json({ error: CONSENT_EXPIRED })
-      res.json(client)
-    } catch (error) {
-      next(error)
-    }
+  /* here and not in the routes, for the 400s too, which are answered before a handler runs */
+  app.use('/api/mcp-consent', (_req, res, next) => {
+    res.set('Cache-Control', 'no-store')
+    next()
   })
 
-  app.post('/api/mcp-consent', async (req, res, next) => {
-    try {
-      res.set('Cache-Control', 'no-store')
-      if (typeof req.body?.accept !== 'boolean') return res.status(400).json({ error: 'Choose whether to connect.' })
-      const query = typeof req.body.oauth_query === 'string' ? req.body.oauth_query.replace(/^\?/, '') : ''
-      if (!(await consentClient(query, (await auth.$context).secret)))
-        return res.status(404).json({ error: CONSENT_EXPIRED })
-      const result = await auth.api.oauth2Consent({
-        headers: fromNodeHeaders(req.headers),
-        body: { accept: req.body.accept, oauth_query: query },
-      })
-      res.json({ redirectURI: result.url })
-    } catch (error) {
-      next(error)
-    }
+  on(
+    'GET /api/mcp-consent',
+    signedIn,
+    async ({ query }) => (await consentClient(query.oauth_query ?? '', (await auth.$context).secret)) ?? expired,
+  )
+
+  on('POST /api/mcp-consent', signedIn, async ({ body, req }) => {
+    const query = body.oauth_query?.replace(/^\?/, '') ?? ''
+    if (!(await consentClient(query, (await auth.$context).secret))) return expired
+    const result = await auth.api.oauth2Consent({
+      headers: fromNodeHeaders(req.headers),
+      body: { accept: body.accept, oauth_query: query },
+    })
+    return { redirectURI: result.url }
   })
 }
 

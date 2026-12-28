@@ -22,7 +22,8 @@ import { Field } from '../components/ui/field'
 import { Callout } from '../components/ui/callout'
 import { useT, type PlainMessageKey, type Translate } from '../lib/i18n'
 import { emailChangeAwaitsSignIn, landingMessage, readEmailChangeLanding } from '../lib/emailChange'
-import type { LoginPolicy } from '../../shared/instanceSettings'
+import type { RouteAnswer } from '../../shared/api'
+import { call } from '../lib/api'
 import { authorizeResumePath, SIGN_IN_PATH, withoutSignInError } from '../../shared/signInPath'
 
 /* If login interrupted an MCP OAuth authorize redirect, send the browser
@@ -37,15 +38,9 @@ const NETWORK_ERROR = 'auth.networkError' satisfies PlainMessageKey
 
 async function accountExists(email: string): Promise<boolean> {
   try {
-    const res = await fetch('/api/account-exists', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email }),
-    })
-    if (!res.ok) return true // unknown — fall back to the generic error
-    return (await res.json()).exists
+    return (await call('POST /api/account-exists', { body: { email } })).exists
   } catch {
-    return true
+    return true // unknown — fall back to the generic error
   }
 }
 
@@ -172,17 +167,7 @@ function ssoRedirects(provider: DesktopSignInProvider): ProviderRedirects {
   }
 }
 
-/** Matches GET /api/oidc-config: server/accounts/auth.ts loginProvidersConfig plus
- *  the instance's sign-in policy (shared/instanceSettings.ts loginPolicy). */
-interface OidcClientConfig extends LoginPolicy {
-  enabled: boolean
-  displayName?: string
-  google: boolean
-  microsoft: boolean
-  github: boolean
-  /** the browser "Sign in with Apple" (the iOS app's native one is appleNative, not shown here) */
-  apple: boolean
-}
+type OidcClientConfig = RouteAnswer<'GET /api/oidc-config'>
 
 const UNCONFIGURED: OidcClientConfig = {
   enabled: false,
@@ -190,6 +175,7 @@ const UNCONFIGURED: OidcClientConfig = {
   microsoft: false,
   github: false,
   apple: false,
+  appleNative: false,
   emailPasswordSignup: true,
   ssoAutoRedirect: false,
 }
@@ -200,9 +186,8 @@ const UNCONFIGURED: OidcClientConfig = {
 function useOidcConfig(): OidcClientConfig {
   const [config, setConfig] = useState<OidcClientConfig>(UNCONFIGURED)
   useEffect(() => {
-    fetch('/api/oidc-config')
-      .then((res) => (res.ok ? res.json() : UNCONFIGURED))
-      .then((body: Partial<OidcClientConfig>) => setConfig({ ...UNCONFIGURED, ...body }))
+    call('GET /api/oidc-config')
+      .then((config) => setConfig({ ...UNCONFIGURED, ...config }))
       .catch(() => {}) // SSO button just doesn't appear — email/password still works
   }, [])
   return config

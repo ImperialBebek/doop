@@ -38,6 +38,7 @@ const NAMES = {
   actors: 'actors/ (the canvas actor)',
   server: 'server/',
   generated: 'generated/ (the actor client)',
+  'shared/api': 'shared/api/ (the route definitions)',
 }
 
 /** The layer of a repo-relative path (a file, or a layer's folder itself as `'../server'`
@@ -46,6 +47,10 @@ function layerOf(file) {
   const [top = ''] = file.split('/')
   return LAYERS.includes(top) ? top : undefined
 }
+
+/** The layer an import reaches: its target's, with the route definitions (and routePattern.ts, which
+ *  reads them) apart from the rest of shared/, since the browser may import only their types. */
+const reachedBy = (target) => (/^shared\/(api(\/|$)|routePattern\b)/.test(target) ? 'shared/api' : layerOf(target))
 
 const FROM_SHARED =
   'shared/ runs in the browser, on the server and in the canvas actor, so it imports only shared/ and packages. Move the piece you need into shared/, or have the caller pass it in.'
@@ -80,6 +85,12 @@ const FORBIDDEN = {
       types: true,
       message:
         'The canvas actor runs in Durable Actors, not in the browser: import its types with `import type` and talk to it over its socket (src/lib/actorFrames.ts). Logic both need goes in shared/.',
+    },
+    /* their schemas would bring zod into the browser's bundle */
+    'shared/api': {
+      types: true,
+      message:
+        'The route definitions hold the schemas the server checks a request with: import their types with `import type`, and call a route by its key (`call`, src/lib/api.ts).',
     },
   },
   server: {
@@ -126,7 +137,7 @@ function crossing(from, target, file) {
   }
   const only = ONLY[from]
   if (only) return only.allowed.includes(top) ? undefined : { to: top, message: only.message }
-  const to = layerOf(target)
+  const to = reachedBy(target)
   const edge = to && FORBIDDEN[from]?.[to]
   if (!edge) return undefined
   return typeof edge === 'string' ? { to, message: edge } : { to, ...edge }

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import express from 'express'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { MAX_PRODUCT_FEEDBACK_CHARS, parseProductFeedback } from '../shared/productFeedback'
+import { MAX_PRODUCT_FEEDBACK_CHARS } from '../shared/productFeedback'
 
 const mocks = vi.hoisted(() => ({
   sendMail: vi.fn<(mail: object) => Promise<void>>(),
@@ -13,22 +13,6 @@ vi.mock('../server/ops/mailer.ts', () => ({ sendMail: mocks.sendMail }))
 vi.mock('../server/ops/analytics.ts', () => ({ capture: mocks.capture }))
 vi.mock('../server/env.ts', () => ({ env: mocks.env }))
 import { productFeedbackEmail, productFeedbackRouter } from '../server/accounts/routes/productFeedback.ts'
-
-describe('parseProductFeedback', () => {
-  it('trims the message and keeps the page', () => {
-    expect(parseProductFeedback({ message: '  love it \n', page: '/c/abc' })).toEqual({
-      message: 'love it',
-      page: '/c/abc',
-    })
-  })
-
-  it('refuses an empty, overlong or non-text message', () => {
-    expect(parseProductFeedback({ message: '   ' })).toBeNull()
-    expect(parseProductFeedback({ message: 'x'.repeat(MAX_PRODUCT_FEEDBACK_CHARS + 1) })).toBeNull()
-    expect(parseProductFeedback({ message: 42 })).toBeNull()
-    expect(parseProductFeedback(null)).toBeNull()
-  })
-})
 
 describe('productFeedbackEmail', () => {
   it('replies to the sender and keeps a chosen name on one subject line', () => {
@@ -76,16 +60,23 @@ describe('POST /api/product-feedback', () => {
 
   it('emails the note to the configured address', async () => {
     userId = 'alice'
-    const res = await post({ message: 'The pen tool is great', page: '/c/abc' })
+    const res = await post({ message: '  The pen tool is great \n', page: '/c/abc' })
     expect(res.status).toBe(200)
-    expect(mocks.sendMail).toHaveBeenCalledWith(
-      expect.objectContaining({ to: 'team@doop.example.com', replyTo: 'alice@example.com' }),
-    )
+    expect(mocks.sendMail).toHaveBeenCalledWith({
+      to: 'team@doop.example.com',
+      replyTo: 'alice@example.com',
+      subject: 'Doop feedback from Alice',
+      text: 'The pen tool is great\n\n--\nAlice <alice@example.com>\nPage: /c/abc',
+    })
   })
 
-  it('refuses an empty note without sending', async () => {
+  it('refuses an empty, overlong or non-text note without sending', async () => {
     userId = 'bob'
-    expect((await post({ message: ' ' })).status).toBe(400)
+    for (const message of [' ', 'x'.repeat(MAX_PRODUCT_FEEDBACK_CHARS + 1), 42]) {
+      const res = await post({ message })
+      expect(res.status).toBe(400)
+      expect(await res.json()).toEqual({ error: 'write a short message first' })
+    }
     expect(mocks.sendMail).not.toHaveBeenCalled()
   })
 

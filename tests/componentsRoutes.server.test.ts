@@ -80,6 +80,19 @@ describe('component routes', () => {
     expect(after[0]!.rev).toBe(before[0]!.rev)
   })
 
+  it('refuses an instance a prop that is no text, and a change that names no instance', async () => {
+    const instances = `/api/frames/${frameId}/instances`
+    const placed = await owner.post(instances, { component: 'Tag', props: { label: 5 } })
+    expect([placed.status, await placed.json()]).toEqual([
+      400,
+      { error: 'props.label: Expected string, received number' },
+    ])
+    for (const change of [null, {}]) {
+      const changed = await owner.patch(instances, { changes: [change] })
+      expect([changed.status, await changed.json()]).toEqual([400, { error: 'every change needs an instanceId' }])
+    }
+  })
+
   it('renders a preview sheet', async () => {
     const res = await owner.get(`/api/canvases/${canvasId}/components/${componentId}/preview`)
     const sheet = (await res.json()) as { html: string; variants: number }

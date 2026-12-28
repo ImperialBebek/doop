@@ -1,7 +1,5 @@
-import { z } from 'zod'
 import {
   maxFrameViewBytes as maxSingleBytes,
-  frameViewLimit,
   type FrameView,
   type FrameViewPage,
   type ViewMode,
@@ -11,20 +9,6 @@ import { composeFrameHtml } from '../../../shared/frameCompose.ts'
 import { browserSourceAtHand, mappedBrowserSource } from './browserSource.ts'
 import type { CanvasResources } from './frameCompose.ts'
 import { htmlLoaded, loadedHtmlLength, residentSource, residentDigest } from './frameHtml.ts'
-
-const id = z.string().min(1).max(128)
-export const viewQuery = z.strictObject({
-  frameId: z
-    .union([id.transform((value) => [value]), z.array(id).min(1).max(frameViewLimit)])
-    .refine((ids) => new Set(ids).size === ids.length),
-  mode: z.enum(['composed', 'source']).default('composed'),
-  renderer: z.enum(['worker', 'server']).optional(),
-  version: z
-    .string()
-    .regex(/^[1-9]\d{0,8}$/)
-    .default('1')
-    .transform(Number),
-})
 
 const maxPageBytes = 2 * 1024 * 1024
 

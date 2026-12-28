@@ -1,6 +1,7 @@
 import { reportError } from '../ops/errorReports.ts'
 import { env } from '../env.ts'
 import express from 'express'
+import { provided, refuse, routesOn, signedIn } from '../http/apiRoute.ts'
 import { and, eq, inArray, isNotNull, or } from 'drizzle-orm'
 import { nanoid } from 'nanoid'
 import { db } from '../db/index.ts'
@@ -8,7 +9,7 @@ import * as writes from '../db/writes/lifecycle.ts'
 import * as t from '../db/schema.ts'
 import * as authSchema from '../db/auth-schema.ts'
 import { store } from '../canvas/store.ts'
-import { afterCommit, recordUndo } from '../db/writes/journal.ts'
+import { afterCommit, checkpoint, recordUndo } from '../db/writes/journal.ts'
 import { revokeActorAccess } from '../canvas/actor/actorFrames.ts'
 import * as billing from './billing.ts'
 import { mailerConfigured, sendMail } from '../ops/mailer.ts'
@@ -21,16 +22,12 @@ import { accessWrite, pendingActorRevoke, workspaceCanvasIds } from './accessRea
 import { mustSave, NotSaved } from '../db/writes/notSaved.ts'
 import { countWorkspaceCanvases } from '../canvas/canvasRows.ts'
 import { avatarUrl } from '../../shared/avatar.ts'
-import { billedSeats, isBillingInterval, isWorkspaceActive, parseSeats } from '../../shared/billing.ts'
+import { billedSeats, isBillingInterval, isWorkspaceActive } from '../../shared/billing.ts'
 import type { BillingInterval, WorkspaceStatus } from '../../shared/billing.ts'
-import { isLibraryPublishPolicy, isLinkSharingPolicy, isWorkspaceRole } from '../../shared/types.ts'
+import { isWorkspaceRole } from '../../shared/types.ts'
 import { DEFAULT_FRAME_STATUSES, parseFrameStatuses, type FrameStatus } from '../../shared/frameStatuses.ts'
-import {
-  isApprovalPolicy,
-  isPersonalCanvasPolicy,
-  type ApprovalPolicy,
-  type PersonalCanvasPolicy,
-} from '../../shared/folders.ts'
+import type { ApprovalPolicy, PersonalCanvasPolicy } from '../../shared/folders.ts'
+import { messageOf } from '../http/http.ts'
 import type {
   LibraryPublishPolicy,
   LinkSharingPolicy,
@@ -420,6 +417,8 @@ async function setLinkSharing(id: string, policy: LinkSharingPolicy): Promise<st
     for (const canvasId of closed) sharingClosed(canvasId)
     revokeActorAccess(...closed)
   })
+  /* stored already: its visitors go, whatever becomes of the rest of the request */
+  await checkpoint()
   return closed
 }
 
@@ -897,127 +896,69 @@ async function detailFor(ws: WorkspaceRecord, viewerId: string): Promise<Workspa
 /* ------------------------------------------------------------------ */
 
 export const workspacesRouter = express.Router()
+const on = routesOn(workspacesRouter, '/api/workspaces')
 
 /** 402 with a stable error code — every client surface turns this into the
  *  upgrade modal for that workspace. */
-export function planRequired(res: express.Response, ws: WorkspaceRecord) {
-  return res.status(402).json({
+export const planRequired = (ws: WorkspaceRecord) =>
+  refuse(402, {
     error: 'workspace_plan_required',
     workspaceId: ws.id,
     message: `"${ws.name}" needs a Team plan before it can grow`,
   })
-}
 
-export function requireWorkspace(
-  req: express.Request,
-  res: express.Response,
-  id: string,
-  atLeast: WorkspaceRole = 'member',
-) {
-  const ws = records.get(id)
-  if (!ws || !isWorkspaceMember(id, req.user!.id)) {
+/** The gate of a route on the workspace in its path: for its members, or for those whose role in
+ *  it is `atLeast` this. */
+export const workspace = (atLeast: WorkspaceRole = 'member') => ({
+  admit: (req: express.Request<{ id: string }>) => {
+    const user = req.user!
+    const ws = records.get(req.params.id)
     /* 404 for non-members: a workspace's existence is its members' business */
-    res.status(404).json({ error: 'workspace not found' })
-    return null
-  }
-  if (!hasRole(id, req.user!.id, atLeast)) {
-    res.status(403).json({ error: `only workspace ${atLeast === 'owner' ? 'owners' : 'admins'} can do that` })
-    return null
-  }
-  return ws
-}
-
-workspacesRouter.get('/', async (req, res) => {
-  res.json({ workspaces: await listFor(req.user!.id), billing: { enabled: billing.billingEnabled() } })
+    if (!ws || !isWorkspaceMember(ws.id, user.id)) return refuse(404, 'workspace not found')
+    if (!hasRole(ws.id, user.id, atLeast))
+      return refuse(403, `only workspace ${atLeast === 'owner' ? 'owners' : 'admins'} can do that`)
+    return { workspace: ws, user }
+  },
 })
 
-workspacesRouter.post('/', async (req, res) => {
-  const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 80) : ''
-  if (!name) return res.status(400).json({ error: 'name required' })
-  const ws = await createWorkspace(name, req.user!.id)
-  res.json(await summaryFor(ws, req.user!.id))
-})
+on('GET /api/workspaces', signedIn, async ({ user }) => ({
+  workspaces: await listFor(user.id),
+  billing: { enabled: billing.billingEnabled() },
+}))
 
-workspacesRouter.get('/:id', async (req, res) => {
-  const ws = requireWorkspace(req, res, req.params.id)
-  if (!ws) return
-  res.json(await detailFor(ws, req.user!.id))
-})
+on('POST /api/workspaces', signedIn, async ({ user, body }) =>
+  summaryFor(await createWorkspace(body.name, user.id), user.id),
+)
 
-workspacesRouter.patch('/:id', async (req, res) => {
-  const ws = requireWorkspace(req, res, req.params.id, 'admin')
-  if (!ws) return
-  /* a name, the library's publish setting, link sharing, or any of them */
-  const policy: unknown = req.body?.libraryPublish
-  if (policy !== undefined && !isLibraryPublishPolicy(policy))
-    return res.status(400).json({ error: 'libraryPublish must be everyone or admins' })
-  const linkSharing: unknown = req.body?.linkSharing
-  if (linkSharing !== undefined && !isLinkSharingPolicy(linkSharing))
-    return res.status(400).json({ error: 'linkSharing must be allowed or off' })
-  const approvals: unknown = req.body?.approvals
-  if (approvals !== undefined && !isApprovalPolicy(approvals))
-    return res.status(400).json({ error: 'approvals must be editors or approvers' })
-  const personalCanvases: unknown = req.body?.personalCanvases
-  if (personalCanvases !== undefined && !isPersonalCanvasPolicy(personalCanvases))
-    return res.status(400).json({ error: 'personalCanvases must be allowed or off' })
-  const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 80) : ''
-  if (
-    !name &&
-    policy === undefined &&
-    linkSharing === undefined &&
-    approvals === undefined &&
-    personalCanvases === undefined
-  )
-    return res.status(400).json({ error: 'name required' })
+on('GET /api/workspaces/:id', workspace(), ({ workspace: ws, user }) => detailFor(ws, user.id))
+
+on('PATCH /api/workspaces/:id', workspace('admin'), async ({ workspace: ws, user, body }) => {
+  const { name, libraryPublish, linkSharing, approvals, personalCanvases } = body
   if (name) renameWorkspace(ws.id, name)
-  if (policy !== undefined) setLibraryPublish(ws.id, policy)
-  try {
-    /* stored whenever asked for, even when the server's copy already says so: access reads the
-       database, which may say otherwise */
-    if (linkSharing !== undefined) await setLinkSharing(ws.id, linkSharing)
-    if (approvals !== undefined) await setApprovals(ws.id, approvals)
-  } catch (err) {
-    reportError(err, { where: 'workspaces.sharing_policy', req })
-    return res.status(500).json({ error: 'could not change the workspace’s sharing — try again' })
-  }
-  if (personalCanvases !== undefined && personalCanvases !== ws.personalCanvases)
-    setPersonalCanvases(ws.id, personalCanvases)
-  res.json(await summaryFor(ws, req.user!.id))
+  if (libraryPublish) setLibraryPublish(ws.id, libraryPublish)
+  /* stored whenever asked for, even when the server's copy already says so: access reads the
+     database, which may say otherwise */
+  if (linkSharing) await setLinkSharing(ws.id, linkSharing)
+  if (approvals) await setApprovals(ws.id, approvals)
+  if (personalCanvases && personalCanvases !== ws.personalCanvases) setPersonalCanvases(ws.id, personalCanvases)
+  return summaryFor(ws, user.id)
 })
 
-/* The workspace's frame statuses: { statuses } replaces the list, { statuses:
-   null } goes back to the defaults. Admins only. */
-workspacesRouter.put('/:id/frame-statuses', async (req, res) => {
-  const ws = requireWorkspace(req, res, req.params.id, 'admin')
-  if (!ws) return
-  const raw: unknown = req.body?.statuses
-  const statuses = raw === null ? null : parseFrameStatuses(raw)
-  if (typeof statuses === 'string') return res.status(400).json({ error: statuses })
-  setFrameStatuses(ws.id, statuses)
-  res.json(await summaryFor(ws, req.user!.id))
+on('PUT /api/workspaces/:id/frame-statuses', workspace('admin'), ({ workspace: ws, user, body }) => {
+  setFrameStatuses(ws.id, body.statuses)
+  return summaryFor(ws, user.id)
 })
 
-workspacesRouter.delete('/:id', async (req, res) => {
-  const ws = requireWorkspace(req, res, req.params.id, 'owner')
-  if (!ws) return
-  try {
-    await deleteWorkspace(ws.id)
-    res.json({ ok: true })
-  } catch (err) {
-    reportError(err, { where: 'workspaces.delete', req })
-    res.status(500).json({ error: 'could not delete the workspace — try again' })
-  }
+on('DELETE /api/workspaces/:id', workspace('owner'), async ({ workspace: ws }) => {
+  await deleteWorkspace(ws.id)
+  return { ok: true }
 })
 
 /* ---- members ---- */
 
-workspacesRouter.post('/:id/members', async (req, res) => {
-  const ws = requireWorkspace(req, res, req.params.id, 'admin')
-  if (!ws) return
-  if (!isActive(ws)) return planRequired(res, ws)
-  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : ''
-  if (!email || !email.includes('@')) return res.status(400).json({ error: 'a valid email is required' })
-  const role: WorkspaceRole = req.body?.role === 'admin' ? 'admin' : 'member'
+const canGrow = provided(workspace('admin'), ({ workspace: ws }) => !isActive(ws) && planRequired(ws))
+
+on('POST /api/workspaces/:id/members', canGrow, async ({ workspace: ws, user, body: { email, role } }) => {
   const [row] = await db
     .select({
       id: authSchema.user.id,
@@ -1028,80 +969,40 @@ workspacesRouter.post('/:id/members', async (req, res) => {
     .from(authSchema.user)
     .where(eq(authSchema.user.email, email))
   if (row) {
-    if (!(await addMember(ws.id, row.id, role, req.user!.id)))
-      return res.status(400).json({ error: 'already a member' })
-    const member: WorkspaceMember = {
-      userId: row.id,
-      name: row.name,
-      email: row.email,
-      image: avatarUrl(row.image),
-      role,
-      addedAt: Date.now(),
-    }
-    return res.json({ member })
+    if (!(await addMember(ws.id, row.id, role, user.id))) return refuse(400, 'already a member')
+    const { id: userId, name, image } = row
+    return { member: { userId, name, email: row.email, image: avatarUrl(image), role, addedAt: Date.now() } }
   }
-  if (!unknownEmailInvitesAllowed())
-    return res.status(404).json({ error: 'no doop account with that email — ask them to sign up first' })
-  const invite = await createInvite(ws.id, email, role, req.user!.id)
+  if (!unknownEmailInvitesAllowed()) return refuse(404, 'no doop account with that email — ask them to sign up first')
+  const { id, createdAt } = await createInvite(ws.id, email, role, user.id)
   if (mailerConfigured) {
     sendMail({
       to: email,
-      subject: `${req.user!.name} invited you to "${ws.name}" on doop`,
-      text: `${req.user!.name} invited you to the "${ws.name}" workspace on doop.\n\nCreate an account with this email address and you'll be in:\n\n${ORIGIN}/\n`,
+      subject: `${user.name} invited you to "${ws.name}" on doop`,
+      text: `${user.name} invited you to the "${ws.name}" workspace on doop.\n\nCreate an account with this email address and you'll be in:\n\n${ORIGIN}/\n`,
     }).catch((err) => console.error('[workspaces] invite email failed', err))
   }
-  const pending: WorkspaceInvite = {
-    id: invite.id,
-    email,
-    role,
-    invitedByName: req.user!.name,
-    createdAt: invite.createdAt,
-  }
-  res.json({ invite: pending, emailed: mailerConfigured })
+  return { invite: { id, email, role, invitedByName: user.name, createdAt }, emailed: mailerConfigured }
 })
 
-workspacesRouter.patch('/:id/members/:userId', async (req, res) => {
-  const ws = requireWorkspace(req, res, req.params.id, 'admin')
-  if (!ws) return
-  const role = req.body?.role
-  if (role !== 'admin' && role !== 'member') return res.status(400).json({ error: 'role must be admin or member' })
-  if (req.params.userId === ws.ownerId) return res.status(400).json({ error: 'the owner keeps the owner role' })
-  try {
-    if (!(await setRole(ws.id, req.params.userId, role))) return res.status(404).json({ error: 'not a member' })
-  } catch (err) {
-    reportError(err, { where: 'workspaces.set_role', req })
-    return res.status(500).json({ error: 'could not change the role — try again' })
-  }
-  res.json({ ok: true })
+on('PATCH /api/workspaces/:id/members/:userId', workspace('admin'), async ({ workspace: ws, params, body }) => {
+  if (params.userId === ws.ownerId) return refuse(400, 'the owner keeps the owner role')
+  return (await setRole(ws.id, params.userId, body.role)) ? { ok: true } : refuse(404, 'not a member')
 })
 
-workspacesRouter.delete('/:id/members/:userId', async (req, res) => {
-  const ws = requireWorkspace(req, res, req.params.id)
-  if (!ws) return
-  const target = req.params.userId
-  const self = target === req.user!.id
-  if (!self && !hasRole(ws.id, req.user!.id, 'admin'))
-    return res.status(403).json({ error: 'only workspace admins can remove people' })
-  if (target === ws.ownerId)
-    return res
-      .status(400)
-      .json({ error: self ? 'delete the workspace instead of leaving it' : 'the owner cannot be removed' })
-  try {
-    if (!(await removeMember(ws.id, target))) return res.status(404).json({ error: 'not a member' })
-  } catch (err) {
-    reportError(err, { where: 'workspaces.remove_member', req })
-    return res.status(500).json({ error: 'could not remove the member' })
-  }
-  res.json({ ok: true })
+on('DELETE /api/workspaces/:id/members/:userId', workspace(), async ({ workspace: ws, user, params }) => {
+  const self = params.userId === user.id
+  if (!self && !hasRole(ws.id, user.id, 'admin')) return refuse(403, 'only workspace admins can remove people')
+  if (params.userId === ws.ownerId)
+    return refuse(400, self ? 'delete the workspace instead of leaving it' : 'the owner cannot be removed')
+  return (await removeMember(ws.id, params.userId)) ? { ok: true } : refuse(404, 'not a member')
 })
 
-workspacesRouter.delete('/:id/invites/:inviteId', async (req, res) => {
-  const ws = requireWorkspace(req, res, req.params.id, 'admin')
-  if (!ws) return
+on('DELETE /api/workspaces/:id/invites/:inviteId', workspace('admin'), async ({ workspace: ws, params }) => {
   await db
     .delete(t.workspaceInvites)
-    .where(and(eq(t.workspaceInvites.workspaceId, ws.id), eq(t.workspaceInvites.id, req.params.inviteId)))
-  res.json({ ok: true })
+    .where(and(eq(t.workspaceInvites.workspaceId, ws.id), eq(t.workspaceInvites.id, params.inviteId)))
+  return { ok: true }
 })
 
 /* ---- billing: hosted Stripe pages, and the mirror ---- */
@@ -1109,35 +1010,33 @@ workspacesRouter.delete('/:id/invites/:inviteId', async (req, res) => {
 /* The owner pays: the Stripe customer is theirs, and only they can start or
    manage a subscription. Admins run the people list; the bill is not theirs
    to move under their own name. */
-workspacesRouter.post('/:id/billing/checkout', async (req, res) => {
-  const ws = requireWorkspace(req, res, req.params.id, 'owner')
-  if (!ws) return
-  if (!billing.billingEnabled()) return res.status(400).json({ error: 'billing is not configured on this server' })
-  const interval = req.body?.interval
-  if (!isBillingInterval(interval)) return res.status(400).json({ error: 'interval must be month or year' })
-  const asked = req.body?.seats === undefined ? undefined : parseSeats(req.body.seats)
-  if (asked === null) return res.status(400).json({ error: 'seats must be a whole number from 1 to 500' })
+const payer = provided(
+  workspace('owner'),
+  () => !billing.billingEnabled() && refuse(400, 'billing is not configured on this server'),
+)
+
+on('POST /api/workspaces/:id/billing/checkout', payer, async ({ workspace: ws, user, body }) => {
   const current = await readBilling(ws)
-  if (!current) return res.status(404).json({ error: 'workspace not found' })
+  if (!current) return refuse(404, 'workspace not found')
   /* one subscription per workspace: a second checkout would bill twice
      while only the last one is on file */
   if (hasLiveSubscription(current))
-    return res.status(409).json({ error: 'this workspace already has a plan — change it from the billing portal' })
+    return refuse(409, 'this workspace already has a plan — change it from the billing portal')
   try {
     /* the customer and the seats are stored before Checkout opens. Of two checkouts at once both
        may ask for a customer: Stripe gives them the same one, and the row keeps the first */
-    const created = await billing.ensureCustomer(current, req.user!.email)
+    const created = await billing.ensureCustomer(current, user.email)
     const saved = await changeBilling(ws.id, (row) => ({
       stripeCustomerId: row.stripeCustomerId ?? created,
-      seatsBought: asked ?? row.seatsBought,
+      seatsBought: body.seats ?? row.seatsBought,
     }))
-    if (!saved?.change) return res.status(404).json({ error: 'workspace not found' })
+    if (!saved?.change) return refuse(404, 'workspace not found')
     const paying = { ...current, ...saved.change }
-    res.json({ url: await billing.createCheckout(paying, interval, seatsToBill(paying)) })
+    return { url: await billing.createCheckout(paying, body.interval, seatsToBill(paying)) }
   } catch (err) {
     if (err instanceof NotSaved) throw err
     console.error('[billing] checkout failed', err)
-    res.status(502).json({ error: err instanceof Error ? err.message : 'could not start checkout' })
+    return refuse(502, messageOf(err, 'could not start checkout'))
   }
 })
 
@@ -1146,52 +1045,41 @@ workspacesRouter.post('/:id/billing/checkout', async (req, res) => {
    Answered once Stripe and the row have the new number; when either refuses
    it, both keep the old one (`chooseSeats`), so the page shows the bill
    Stripe is charging. */
-workspacesRouter.put('/:id/billing/seats', async (req, res) => {
-  const ws = requireWorkspace(req, res, req.params.id, 'owner')
-  if (!ws) return
-  if (!billing.billingEnabled()) return res.status(400).json({ error: 'billing is not configured on this server' })
-  const seats = parseSeats(req.body?.seats)
-  if (seats === null) return res.status(400).json({ error: 'seats must be a whole number from 1 to 500' })
+on('PUT /api/workspaces/:id/billing/seats', payer, async ({ workspace: ws, user, body: { seats } }) => {
   if (!(await onBillingChain(ws.id, () => chooseSeats(ws, seats))))
-    return res.status(502).json({ error: 'Stripe did not take the seat change — nothing was changed, try again' })
-  res.json(await summaryFor(ws, req.user!.id))
+    return refuse(502, 'Stripe did not take the seat change — nothing was changed, try again')
+  return summaryFor(ws, user.id)
 })
 
-workspacesRouter.post('/:id/billing/portal', async (req, res) => {
-  const ws = requireWorkspace(req, res, req.params.id, 'owner')
-  if (!ws) return
-  if (!billing.billingEnabled()) return res.status(400).json({ error: 'billing is not configured on this server' })
+on('POST /api/workspaces/:id/billing/portal', payer, async ({ workspace: ws }) => {
   const stripeCustomerId = (await readBilling(ws))?.stripeCustomerId
-  if (!stripeCustomerId) return res.status(400).json({ error: 'no billing account yet — choose a plan first' })
+  if (!stripeCustomerId) return refuse(400, 'no billing account yet — choose a plan first')
   try {
-    res.json({ url: await billing.createPortal({ ...ws, stripeCustomerId }) })
+    return { url: await billing.createPortal({ ...ws, stripeCustomerId }) }
   } catch (err) {
     console.error('[billing] portal failed', err)
-    res.status(502).json({ error: 'could not open the billing portal' })
+    return refuse(502, 'could not open the billing portal')
   }
 })
 
 /* The browser is back from Checkout: pull the subscription now rather than
    wait for the webhook, so the workspace unlocks on the page they land on. */
-workspacesRouter.post('/:id/billing/sync', async (req, res) => {
-  const ws = requireWorkspace(req, res, req.params.id, 'admin')
-  if (!ws) return
-  if (!billing.billingEnabled()) return res.json(await summaryFor(ws, req.user!.id))
-  const sessionId = typeof req.body?.sessionId === 'string' ? req.body.sessionId : undefined
+on('POST /api/workspaces/:id/billing/sync', workspace('admin'), async ({ workspace: ws, user, body }) => {
+  if (!billing.billingEnabled()) return summaryFor(ws, user.id)
   const current = await readBilling(ws)
-  if (!current) return res.status(404).json({ error: 'workspace not found' })
+  if (!current) return refuse(404, 'workspace not found')
   let applied: billing.SubscriptionPatch | undefined
   try {
-    const bought = sessionId ? await billing.subscriptionOfCheckout(current, sessionId) : undefined
+    const bought = body.sessionId ? await billing.subscriptionOfCheckout(current, body.sessionId) : undefined
     const subscriptionId = bought ?? current.stripeSubscriptionId
     if (subscriptionId) applied = await applySubscription(ws.id, subscriptionId)
   } catch (err) {
     if (err instanceof NotSaved) throw err
     console.error('[billing] sync failed', err)
-    return res.status(502).json({ error: 'could not read the subscription from Stripe' })
+    return refuse(502, 'could not read the subscription from Stripe')
   }
   if (applied && isActive(applied)) await acceptPendingInvitesFor(ws)
-  res.json(await summaryFor(ws, req.user!.id))
+  return summaryFor(ws, user.id)
 })
 
 /** Stripe → workspace row. Mounted outside the session gate in index.ts with
@@ -1205,7 +1093,7 @@ export async function handleStripeWebhook(req: express.Request, res: express.Res
   try {
     event = billing.parseWebhook(req.body as Buffer, req.header('stripe-signature'))
   } catch (err) {
-    res.status(400).json({ error: err instanceof Error ? err.message : 'bad signature' })
+    res.status(400).json({ error: messageOf(err, 'bad signature') })
     return
   }
   try {

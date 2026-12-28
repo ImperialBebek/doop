@@ -17,8 +17,11 @@ import {
   MISTRAL_MODELS,
   OPENROUTER_MODELS,
   isReasoningEffort,
+  ACCOUNT_KIND_LABELS,
+  type AccountKindName,
   type ModelOption,
 } from '../../shared/modelMenu.ts'
+import type { DeviceFlow, ModelAccountKind, ModelAccountStatus } from '../../shared/api/modelAccounts.ts'
 import { CLAUDE_API_MODEL, GEMINI_API_MODEL, OPENAI_API_MODEL } from './modelCatalog.ts'
 import { customProvidersEnabled } from './customProviderFetch.ts'
 import {
@@ -76,38 +79,9 @@ const REDIRECT_URI = env.CHATGPT_OAUTH_REDIRECT_URI
    fetch — an ordinary product User-Agent passes where no header at all does */
 const AUTH_USER_AGENT = env.CHATGPT_AUTH_USER_AGENT
 
-/** The providers Doop knows by name. */
-export type BuiltinAccountKind =
-  | 'chatgpt'
-  | 'openai-key'
-  | 'anthropic-key'
-  | 'openrouter-key'
-  | 'gemini-key'
-  | 'deepseek-key'
-  | 'kimi-key'
-  | 'kimi-code'
-  | 'mistral-key'
-  | 'mistral-sub'
-
-/** A built-in provider, or one a person connected by URL (`custom:<id>`). */
-export type AccountKind = BuiltinAccountKind | CustomProviderKind
-
-const ACCOUNT_KINDS: readonly string[] = [
-  'chatgpt',
-  'openai-key',
-  'anthropic-key',
-  'openrouter-key',
-  'gemini-key',
-  'deepseek-key',
-  'kimi-key',
-  'kimi-code',
-  'mistral-key',
-  'mistral-sub',
-] satisfies BuiltinAccountKind[]
-
 export interface ModelAccount {
   userId: string
-  kind: AccountKind
+  kind: ModelAccountKind
   accountId?: string
   email?: string
   plan?: string
@@ -128,34 +102,11 @@ export interface ModelAccount {
   headers?: Record<string, string>
 }
 
-/** A custom provider as Settings shows it: the description, which headers
- *  are set and whether there is a key, never their values. */
-interface CustomProviderStatus extends CustomProviderConfig {
-  headerNames: string[]
-  hasKey: boolean
+function isBuiltinAccountKind(value: unknown): value is AccountKindName {
+  return typeof value === 'string' && Object.hasOwn(ACCOUNT_KIND_LABELS, value)
 }
 
-/** What the browser is allowed to know about one account: never a token. */
-export interface AccountStatus {
-  kind: AccountKind
-  enabled: boolean
-  email?: string
-  plan?: string
-  /** the model tier in effect, resolved (never null in a status) */
-  model?: string
-  /** the reasoning effort in effect, resolved; only the OpenAI kinds have one */
-  effort?: string
-  connectedAt: number
-  /** The subscription sign-in was refused; it runs nothing until reconnected. */
-  signedOut?: true
-  custom?: CustomProviderStatus
-}
-
-function isBuiltinAccountKind(value: unknown): value is BuiltinAccountKind {
-  return typeof value === 'string' && ACCOUNT_KINDS.includes(value)
-}
-
-export function isAccountKind(value: unknown): value is AccountKind {
+export function isAccountKind(value: unknown): value is ModelAccountKind {
   return isBuiltinAccountKind(value) || isCustomProviderKind(value)
 }
 
@@ -163,13 +114,13 @@ export function isAccountKind(value: unknown): value is AccountKind {
    `reasoning_effort` wire value (low/medium/high/xhigh/… map straight over) */
 const EFFORT_KINDS: readonly string[] = ['chatgpt', 'openai-key', 'mistral-sub']
 
-function isAccountEffort(kind: AccountKind, value: unknown): value is string {
+function isAccountEffort(kind: ModelAccountKind, value: unknown): value is string {
   return kind === 'mistral-sub'
     ? typeof value === 'string' && /^[a-z][a-z0-9_-]{0,19}$/.test(value)
     : isReasoningEffort(value)
 }
 
-export function takesReasoningEffort(kind: AccountKind): boolean {
+export function takesReasoningEffort(kind: ModelAccountKind): boolean {
   return EFFORT_KINDS.includes(kind)
 }
 
@@ -226,7 +177,7 @@ function toAccount(row: typeof modelAccounts.$inferSelect): ModelAccount | null 
   return baseAccount(row, row.kind)
 }
 
-function baseAccount(row: typeof modelAccounts.$inferSelect, kind: AccountKind): ModelAccount {
+function baseAccount(row: typeof modelAccounts.$inferSelect, kind: ModelAccountKind): ModelAccount {
   return {
     userId: row.userId,
     kind,
@@ -255,7 +206,7 @@ export async function getAccounts(userId: string): Promise<ModelAccount[]> {
 }
 
 /** One provider's account, switched on or off, or null when not connected. */
-export async function getAccount(userId: string, kind: AccountKind): Promise<ModelAccount | null> {
+export async function getAccount(userId: string, kind: ModelAccountKind): Promise<ModelAccount | null> {
   const [row] = await db
     .select()
     .from(modelAccounts)
@@ -269,7 +220,7 @@ export function isSignedOut(account: ModelAccount): boolean {
   return (account.kind === 'chatgpt' || account.kind === 'mistral-sub') && !account.refreshToken
 }
 
-export function statusOf(account: ModelAccount): AccountStatus {
+export function statusOf(account: ModelAccount): ModelAccountStatus {
   return {
     kind: account.kind,
     enabled: account.enabled,
@@ -303,7 +254,7 @@ const DEFAULT_MISTRAL = env.DOOP_AGENT_MISTRAL_MODEL
 
 /* the kinds whose menu is a hand-checked roster and nothing else: the roster's
    vision flags are all the run-time check knows about their models */
-const ROSTERS: Partial<Record<BuiltinAccountKind, ModelOption[]>> = {
+const ROSTERS: Partial<Record<AccountKindName, ModelOption[]>> = {
   'openrouter-key': OPENROUTER_MODELS,
   'deepseek-key': DEEPSEEK_MODELS,
   'kimi-key': KIMI_MODELS,
@@ -325,7 +276,7 @@ interface ModelPolicy {
 
 /* per-kind model policy: how a stored (possibly unset or stale) model id
    resolves to the one that will run, and which ids the picker may set */
-const MODEL_POLICY: Record<BuiltinAccountKind, ModelPolicy> = {
+const MODEL_POLICY: Record<AccountKindName, ModelPolicy> = {
   /* the catalog-backed kinds take any id shaped like their provider's: the
      picker offers what the provider's catalog lists (server/models/modelCatalog.ts)
      and the run is the final check, as it always was */
@@ -446,7 +397,7 @@ export function accountVisionFor(account: PolicySubject & Pick<ModelAccount, 'mo
 }
 
 /** Change which model tier one account runs on. */
-export async function setAccountModel(userId: string, kind: AccountKind, model: string): Promise<void> {
+export async function setAccountModel(userId: string, kind: ModelAccountKind, model: string): Promise<void> {
   const account = await getAccount(userId, kind)
   if (!account) throw new Error('that account is not connected')
   if (kind === 'mistral-sub') await lechatMenu(account)
@@ -455,7 +406,7 @@ export async function setAccountModel(userId: string, kind: AccountKind, model: 
 }
 
 /** Change how hard a connected OpenAI model thinks per turn. */
-export async function setAccountEffort(userId: string, kind: AccountKind, effort: string): Promise<void> {
+export async function setAccountEffort(userId: string, kind: ModelAccountKind, effort: string): Promise<void> {
   const account = await getAccount(userId, kind)
   if (!account) throw new Error('that account is not connected')
   if (!takesReasoningEffort(account.kind)) throw new Error('only OpenAI and Le Chat accounts take a reasoning effort')
@@ -468,7 +419,7 @@ export async function setAccountEffort(userId: string, kind: AccountKind, effort
 }
 
 /** Switch one account on or off, keeping its credential. */
-export async function setAccountEnabled(userId: string, kind: AccountKind, enabled: boolean): Promise<void> {
+export async function setAccountEnabled(userId: string, kind: ModelAccountKind, enabled: boolean): Promise<void> {
   const account = await getAccount(userId, kind)
   if (!account) throw new Error('that account is not connected')
   await savePick(account, { enabled })
@@ -550,7 +501,7 @@ async function save(account: Omit<ModelAccount, 'connectedAt' | 'enabled'>): Pro
   if (account.kind === 'mistral-sub') clearLechatCatalog(account.userId)
 }
 
-export async function disconnect(userId: string, kind: AccountKind): Promise<void> {
+export async function disconnect(userId: string, kind: ModelAccountKind): Promise<void> {
   await db.delete(modelAccounts).where(and(eq(modelAccounts.userId, userId), eq(modelAccounts.kind, kind)))
   if (kind === 'mistral-sub') clearLechatCatalog(userId)
 }
@@ -572,7 +523,7 @@ interface RefreshedTokens {
  */
 async function saveRefreshedTokens(
   userId: string,
-  kind: AccountKind,
+  kind: ModelAccountKind,
   tokens: RefreshedTokens,
   source?: ModelAccount & { sealedRefreshToken: string | null },
 ): Promise<void> {
@@ -856,14 +807,6 @@ const DEVICE_VERIFICATION_URL = env.CHATGPT_DEVICE_URL ?? `${ISSUER}/codex/devic
 const DEVICE_API = '/api/accounts'
 const DEVICE_REDIRECT_URI = `${ISSUER}/deviceauth/callback`
 const DEVICE_TTL_MS = 15 * 60_000
-
-export interface DeviceFlow {
-  userCode: string
-  verificationUrl: string
-  /** 'pending' until the user approves; then 'connected', or 'error' */
-  status: 'pending' | 'connected' | 'error'
-  error?: string
-}
 
 interface DeviceState extends DeviceFlow {
   at: number
@@ -1453,7 +1396,7 @@ export function startMistralCallbackCatcher(): Promise<boolean> {
 
 /* what a plausible key looks like, per provider — a shape check only, never a
    live call; the first run surfaces a bad key as ModelAuthError anyway */
-const KEY_SHAPES: Partial<Record<BuiltinAccountKind, { test(key: string): boolean; hint: string }>> = {
+const KEY_SHAPES: Partial<Record<AccountKindName, { test(key: string): boolean; hint: string }>> = {
   'openai-key': {
     test: (key) => key.startsWith('sk-'),
     hint: 'That does not look like an OpenAI API key (they start with "sk-")',
@@ -1492,7 +1435,7 @@ const KEY_SHAPES: Partial<Record<BuiltinAccountKind, { test(key: string): boolea
   },
 }
 
-async function connectKey(userId: string, kind: BuiltinAccountKind, apiKey: string): Promise<void> {
+async function connectKey(userId: string, kind: AccountKindName, apiKey: string): Promise<void> {
   const key = apiKey.trim()
   const shape = KEY_SHAPES[kind]
   if (!shape) throw new Error(`${kind} accounts do not connect with an API key`)

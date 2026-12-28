@@ -13,6 +13,7 @@ import { durableHolders, hasDurableCanvasAccess } from '../workspaces/access.ts'
 import { canvasLink, commentLink, frameLink, settingsLink } from '../lib/links.ts'
 import * as authSchema from '../db/auth-schema.ts'
 import { mailerConfigured, sendMail } from '../ops/mailer.ts'
+import { InputError } from '../http/inputError.ts'
 import {
   MAX_AGENT_WEBHOOKS_PER_CANVAS,
   WEBHOOK_EVENTS,
@@ -65,9 +66,6 @@ interface WebhookRecord extends WebhookInfo {
 }
 
 const hooks = new Map<string, WebhookRecord>()
-
-/** User input the route turns into a 400. */
-export class WebhookInputError extends Error {}
 
 function swallow(p: Promise<unknown>) {
   writes.swallow(p, 'webhooks.write')
@@ -214,10 +212,10 @@ async function checkedInput(input: { url?: string; events?: unknown }) {
   const url = input.url?.trim()
   if (url !== undefined) {
     const problem = await targetProblem(url)
-    if (problem) throw new WebhookInputError(problem)
+    if (problem) throw new InputError(problem)
   }
   const events = input.events === undefined ? undefined : normalizeEvents(input.events)
-  if (events && !events.length) throw new WebhookInputError('pick at least one event')
+  if (events && !events.length) throw new InputError('pick at least one event')
   return { url, events }
 }
 
@@ -253,14 +251,14 @@ interface NewWebhook {
 async function insertWebhook(userId: string, input: NewWebhook): Promise<{ info: WebhookInfo; secret: string }> {
   const owned = ownedHooks(userId)
   if (owned.length >= MAX_WEBHOOKS)
-    throw new WebhookInputError(`you can have ${MAX_WEBHOOKS} webhooks — remove one you no longer use`)
+    throw new InputError(`you can have ${MAX_WEBHOOKS} webhooks — remove one you no longer use`)
   const agentCanvasId = input.agent?.canvasId
   if (agentCanvasId && owned.filter((h) => h.canvasId === agentCanvasId).length >= MAX_AGENT_WEBHOOKS_PER_CANVAS)
-    throw new WebhookInputError(
+    throw new InputError(
       `a canvas can have ${MAX_AGENT_WEBHOOKS_PER_CANVAS} webhooks made by agents — delete one with delete_webhook first`,
     )
   const { url, events } = await checkedInput(input)
-  if (!url || !events) throw new WebhookInputError('a URL and at least one event are required')
+  if (!url || !events) throw new InputError('a URL and at least one event are required')
   const hook: WebhookRecord = {
     id: nanoid(10),
     userId,

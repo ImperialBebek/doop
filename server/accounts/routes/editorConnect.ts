@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import type { Express, Request, Response } from 'express'
 import { serializeSignedCookie } from 'better-call'
 import { and, eq, gt } from 'drizzle-orm'
+import { routesOn, signedIn } from '../../http/apiRoute.ts'
 import { auth, isBanned } from '../auth.ts'
 import * as agentKeys from '../agentKeys.ts'
 import { db } from '../../db/index.ts'
@@ -15,7 +16,6 @@ import {
   editorCallbackURL,
   editorRedirect,
   embedTarget,
-  type EditorConnectRequest,
 } from '../../../shared/editorConnect.ts'
 
 /* The server half of the editor extension (shared/editorConnect.ts):
@@ -206,19 +206,13 @@ export function mountEditorPublicRoutes(app: Express): void {
 
 /** Behind the session gate: the signed-in browser approves the editor. */
 export function mountEditorSessionRoutes(app: Express): void {
-  app.post('/api/editor/connect', (req: Request, res: Response) => {
-    const request: EditorConnectRequest = {
-      redirect: String(req.body?.redirect ?? ''),
-      state: String(req.body?.state ?? ''),
-    }
-    const target = editorRedirect(request.redirect)
-    if (!target || !/^[0-9a-f]{32}$/.test(request.state))
-      return res.status(400).json({ error: 'this link is not from a Doop editor extension' })
+  routesOn(app)('POST /api/editor/connect', signedIn, ({ user, body: request }) => {
+    const { editor } = editorRedirect(request.redirect)!
     const code = rememberPending(codes, {
-      userId: req.user!.id,
-      name: `${target.editor} extension`,
+      userId: user.id,
+      name: `${editor} extension`,
       expires: Date.now() + CODE_TTL_MS,
     })
-    res.json({ url: editorCallbackURL(request, code), editor: target.editor })
+    return { url: editorCallbackURL(request, code), editor }
   })
 }

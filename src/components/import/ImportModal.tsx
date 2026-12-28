@@ -1,13 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { useStore } from '../../lib/store'
-import {
-  api,
-  ApiError,
-  type DiscoveredSite,
-  type GithubConnectionInfo,
-  type RepoManifest,
-  type RepoScreen,
-} from '../../lib/api'
+import type { GithubConnectionInfo, RepoManifest, RepoScreen } from '../../../shared/api/github'
+import type { DiscoveredSite } from '../../../shared/api/imports'
+import { api, ApiError } from '../../lib/api'
 import { isResidentLimit } from '../TeamAllowance'
 import { AppIcon } from '../ui/brand-mark'
 import { RepoAgentGuide, type RepoGuideState } from '../RepoAgentGuide'
@@ -184,7 +179,7 @@ export function ImportModal({
     const screens = repoReview.manifest.screens.filter((s) => repoSelected.has(screenKey(s)))
     try {
       const result = await api.importGithubScreens(canvasId, repoReview.connection.id, screens, extractSystem)
-      const runner = result.runner ?? { kind: 'doop' as const }
+      const { runner } = result
       if (runner.kind === 'agent') {
         posthog.capture('github_screens_imported', {
           requested_count: screens.length,

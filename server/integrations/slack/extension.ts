@@ -1,4 +1,5 @@
 import express from 'express'
+import { routesOn, signedIn } from '../../http/apiRoute.ts'
 import type { ServerExtension } from '../../extensions.ts'
 import { agentEnabled, finishInstall, getInstallation, startInstall } from './oauth.ts'
 import { disconnectAgent, startSlackWorker } from './jobs.ts'
@@ -35,15 +36,11 @@ export const slackExtension: ServerExtension = {
       }
     },
   },
-  connectRouter: ({ respondWithStatus }) => {
+  connectRouter: ({ statusFor }) => {
     const router = express.Router()
-    router.delete('/', async (req, res, next) => {
-      try {
-        await disconnectAgent(req.user!.id)
-        await respondWithStatus(req, res)
-      } catch (error) {
-        next(error)
-      }
+    routesOn(router, '/api/integrations/slack')('DELETE /api/integrations/slack', signedIn, async ({ user }) => {
+      await disconnectAgent(user.id)
+      return statusFor(user.id)
     })
     return router
   },

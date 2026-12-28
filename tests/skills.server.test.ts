@@ -109,7 +109,7 @@ describe('the skills a canvas offers', () => {
     expect((await list(stranger)).status).toBe(403)
     await owner.patch(`/api/canvases/${canvasId}`, { linkAccess: 'view' })
     expect((await list(stranger)).status).toBe(403)
-    /* a commenter cannot @mention an agent (refuseAgentMention), so no skill would run */
+    /* a commenter cannot @mention an agent (server/canvas/routes/comments.ts), so no skill would run */
     await owner.patch(`/api/canvases/${canvasId}`, { linkAccess: 'comment' })
     expect((await list(stranger)).status).toBe(403)
     await owner.patch(`/api/canvases/${canvasId}`, { linkAccess: 'edit' })

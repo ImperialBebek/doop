@@ -1,8 +1,8 @@
 import { env } from '../../env.ts'
 import { SIGN_IN_PATH } from '../../../shared/signInPath.ts'
-import type { LocaleConfig } from '../../../shared/locales.ts'
-import { FIRST_CANVAS_PATH, SIGNUP_PARAM, parseSignupMethod } from '../../../shared/firstCanvas.ts'
+import { FIRST_CANVAS_PATH, SIGNUP_PARAM } from '../../../shared/firstCanvas.ts'
 import { analyticsConfig } from '../../ops/analytics.ts'
+import { anyone, redirect, routesOn } from '../../http/apiRoute.ts'
 import express from 'express'
 import { eq } from 'drizzle-orm'
 import { toNodeHandler, fromNodeHeaders } from 'better-auth/node'
@@ -66,6 +66,8 @@ export function mountAuthRoutes(app: express.Express): void {
 }
 
 export function mountPublicAccountRoutes(app: express.Express): void {
+  const on = routesOn(app)
+
   /* Where a brand-new account lands: the canvas signup created for it
      (server/accounts/auth.ts databaseHooks), where the demo agent is waiting to
      perform. better-auth sends new Google / Microsoft / GitHub / SSO users here as
@@ -73,61 +75,44 @@ export function mountPublicAccountRoutes(app: express.Express): void {
      signup path shares one landing. Signed out, or without a canvas of their
      own any more, the dashboard will do. Ahead of the /api session guard:
      a browser arrives here, so a missing session is a redirect, not a 401. */
-  app.get(FIRST_CANVAS_PATH, async (req, res) => {
+  on('GET /api/welcome', anyone, async ({ req, query: { connect, signup } }) => {
     const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) }).catch(() => null)
     /* ?connect=1 rides along: the lifecycle emails link here with a static URL
        and the canvas page opens the Connect AI modal on it. Signed out (an
        email opened in a fresh browser), the sign-in page gets this URL as its
        redirect_to, so the destination survives the sign-in. The bare path
        keeps sending a signed-out browser to the dashboard as before. */
-    const connect = req.query.connect === '1' ? '?connect=1' : ''
-    if (!session)
-      return res.redirect(
-        connect ? `${SIGN_IN_PATH}?redirect_to=${encodeURIComponent(`${FIRST_CANVAS_PATH}${connect}`)}` : '/',
-      )
+    if (!session) {
+      const back = encodeURIComponent(`${FIRST_CANVAS_PATH}?connect=1`)
+      return redirect(connect ? `${SIGN_IN_PATH}?redirect_to=${back}` : '/')
+    }
     /* ?signup=<method>: a provider sign-in that just created this account
        (src/pages/AuthPage.tsx). It rides on to wherever the account lands so
        the app can report the signup with its method, then drops it. */
-    const method = typeof req.query[SIGNUP_PARAM] === 'string' ? parseSignupMethod(req.query[SIGNUP_PARAM]) : null
-    const landing = new URLSearchParams(connect.slice(1))
-    if (method) landing.set(SIGNUP_PARAM, method)
-    const query = landing.size ? `?${landing}` : ''
+    const landing = new URLSearchParams({ ...(connect && { connect }), ...(signup && { [SIGNUP_PARAM]: signup }) })
+    const search = landing.size ? `?${landing}` : ''
     const canvasId = await firstCanvasOf(session.user.id)
-    res.redirect(canvasId ? `/c/${canvasId}${query}` : `/${query}`)
+    return redirect(canvasId ? `/c/${canvasId}${search}` : `/${search}`)
   })
 
-  /* Public: does an account exist for this email? Drives the login page's
-     "no account found — sign up instead" prompt. Existence is already
-     observable through signup's "user already exists" error, so this
-     endpoint reveals nothing new. */
-  app.post('/api/account-exists', async (req, res) => {
-    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : ''
-    if (!email) return res.status(400).json({ error: 'email required' })
+  on('POST /api/account-exists', anyone, async ({ body: { email } }) => {
     const [row] = await db
       .select({ id: authSchema.user.id })
       .from(authSchema.user)
       .where(eq(authSchema.user.email, email))
-    res.json({ exists: !!row })
+    return { exists: !!row }
   })
 
-  /* Public: is SSO configured, and what should the login button say? Static
-     build shared across self-hosted deploys can't know this at build time —
-     see server/accounts/auth.ts loginProvidersConfig for what's safe to expose here. */
-  app.get('/api/oidc-config', (req, res) => {
+  /* Is SSO configured, and what should the login button say? Static build
+     shared across self-hosted deploys can't know this at build time. */
+  on('GET /api/oidc-config', anyone, () => {
     const providers = loginProvidersConfig()
-    res.json({ ...providers, ...loginPolicy(providers.enabled) })
+    return { ...providers, ...loginPolicy(providers.enabled) }
   })
 
-  /* Public: the interface language for visitors who have not picked one. The
-     client asks before its first render, so sign-in already speaks it. */
-  app.get('/api/locale-config', (_req, res) => {
-    const config: LocaleConfig = { defaultLocale: env.DEFAULT_LOCALE }
-    res.json(config)
-  })
+  /* The interface language for visitors who have not picked one. The client
+     asks before its first render, so sign-in already speaks it. */
+  on('GET /api/locale-config', anyone, () => ({ defaultLocale: env.DEFAULT_LOCALE }))
 
-  /* Public: the PostHog project token the iOS app sends its events with,
-     through /relay on this same origin. */
-  app.get('/api/analytics-config', (_req, res) => {
-    res.json(analyticsConfig())
-  })
+  on('GET /api/analytics-config', anyone, analyticsConfig)
 }

@@ -119,13 +119,7 @@ export {
   isFrameStreaming,
   isCanvasStreaming,
 } from './actions/playback.ts'
-export {
-  type FrameAnchorInput,
-  MAX_ELEMENT_SELECTOR_CHARS,
-  ensureElementId,
-  backfillElementIds,
-  stampElementIds,
-} from './actions/annotations.ts'
+export { type FrameAnchorInput, ensureElementId, backfillElementIds, stampElementIds } from './actions/annotations.ts'
 export {
   addElementComment,
   moveComment,
