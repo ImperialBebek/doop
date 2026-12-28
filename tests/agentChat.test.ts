@@ -3,16 +3,16 @@ import type { AgentTask, TaskFeedback } from '../shared/types'
 import { chatTurns } from '../src/lib/agentChat'
 
 /* Tasks mirror into Postgres and broadcast; these tests read what is written. */
-const saved = vi.hoisted(() => ({ tasks: [] as AgentTask[], feedback: [] as TaskFeedback[] }))
+const saved = vi.hoisted(() => ({ tasks: [] as AgentTask[] }))
 vi.mock('../server/db/persist.ts', async () =>
   (await import('./support/persistStandIn.ts')).persistStandIn({
     saveTask: (_rows, _canvasId, task) => void saved.tasks.push({ ...task }),
-    saveFeedback: (_rows, fb) => void saved.feedback.push({ ...fb }),
   }),
 )
 
 const actions = await import('../server/canvas/actions.ts')
 const { store } = await import('../server/canvas/store.ts')
+const { storedFeedback } = await import('./support/persistStandIn.ts')
 
 /**
  * The Agents tab shows a chat: each prompt from the composer and the agent's
@@ -26,14 +26,13 @@ let sent: unknown[]
 beforeEach(() => {
   sent = []
   saved.tasks.length = 0
-  saved.feedback.length = 0
+  storedFeedback.length = 0
   actions.wire(
     (_canvasId: string, msg: unknown) => sent.push(msg),
     () => {},
   )
   actions.hydrateLogs({
     tasks: new Map(),
-    feedback: new Map(),
   })
   canvasId = store.createCanvas('chat', 'kevin').id
 })
@@ -67,8 +66,7 @@ describe('recordWorkReply', () => {
       'Switched the accent to blue.',
       'Doop',
     )
-    expect((await actions.feedback(canvasId)).find((f) => f.id === fb.id)?.reply).toBe('Switched the accent to blue.')
-    expect(saved.feedback.at(-1)?.reply).toBe('Switched the accent to blue.')
+    expect(storedFeedback).toMatchObject([{ id: fb.id, reply: 'Switched the accent to blue.', ranOn: 'Doop' }])
     expect((await actions.tasks(canvasId)).find((t) => t.id === card.id)?.reply).toBeUndefined()
   })
 

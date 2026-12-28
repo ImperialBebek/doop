@@ -40,7 +40,6 @@ export {
   tasksOf,
   trimTaskLog,
   tasks,
-  feedback,
   task,
   hydrateLogs,
   logsKeeper,

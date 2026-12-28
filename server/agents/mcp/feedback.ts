@@ -1,4 +1,5 @@
 import { isAgentsTask } from '../../../shared/agentIdentity.ts'
+import { reportError } from '../../ops/errorReports.ts'
 import * as actions from '../../canvas/actions.ts'
 import type { Actor } from '../../../shared/types.ts'
 import type { ToolContent } from './responses.ts'
@@ -31,11 +32,19 @@ export async function describeFeedback(
   })
 }
 
+/** Claim what waits for an agent whose write is done. That stands, so a claim that fails doesn't fail it: the feedback
+ *  goes on waiting. */
+export const claimAfterWrite = (canvasId: string, actor: Actor): ReturnType<typeof actions.takeFeedbackFor> =>
+  actions.takeFeedbackFor(canvasId, actor).catch((error) => {
+    reportError(error, { where: 'feedback claim' })
+    return []
+  })
+
 /** Append any undelivered human feedback for this agent to a tool result.
  *  MCP is pull-based, so this is the channel through which humans steer agents. */
 export async function appendFeedback<T extends ToolContent>(result: T, canvasId: string, actor?: Actor): Promise<T> {
   if (!actor) return result
-  const pending = await actions.takeFeedbackFor(canvasId, actor)
+  const pending = await claimAfterWrite(canvasId, actor)
   if (pending.length === 0) return result
   const tasks = await actions.tasks(canvasId)
   const lines = pending.map((f) => {

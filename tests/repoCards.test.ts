@@ -39,7 +39,6 @@ let canvasId: string
 beforeEach(() => {
   actions.hydrateLogs({
     tasks: new Map(),
-    feedback: new Map(),
   })
   canvasId = store.createCanvas('repo cards', 'kevin').id
 })

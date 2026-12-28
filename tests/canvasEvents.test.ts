@@ -48,7 +48,6 @@ beforeEach(async () => {
   )
   actions.hydrateLogs({
     tasks: new Map([[CANVAS, [card()]]]),
-    feedback: new Map(),
   })
   storedComments.length = 0
   /* the canvas in memory, as the entry point that reached it opened it */
@@ -98,7 +97,6 @@ describe('what is an event', () => {
     expect(seen.map((s) => s.event.type)).toEqual(['task.completed'])
     actions.hydrateLogs({
       tasks: new Map([[CANVAS, [card()]]]),
-      feedback: new Map(),
     })
     /* a card hydrated mid-flight is failed as interrupted at boot; a human retry reopens it */
     await actions.retryCard(CANVAS, 't1', 'alice')

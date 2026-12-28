@@ -12,7 +12,7 @@ import { createDocument, saveDocument, type DocumentSaved } from '../agentDocume
 import { FrameVersionConflict } from '../../canvas/canvasWrites.ts'
 import { RetryLaterError } from '../../lib/retryLater.ts'
 import { readFrame } from '../../canvas/frames/frameRead.ts'
-import { describeFeedback, mcpAgentKey } from '../mcp.ts'
+import { claimAfterWrite, describeFeedback, mcpAgentKey } from '../mcp.ts'
 import { store } from '../../canvas/store.ts'
 import { withArgsCanvases } from '../toolLoads.ts'
 import { WriteRefusedError } from '../../lib/writeRefusal.ts'
@@ -122,7 +122,7 @@ async function written({ frame, review }: DocumentSaved, actor: Actor) {
       .map((note) => note.slice(COMPONENT_ISSUE.length)),
     notes: notes.filter((note) => !note.startsWith(COMPONENT_ISSUE)),
     /* claimed with the write, as the MCP tools claim it */
-    feedback: await describeFeedback(frame.canvasId, await actions.takeFeedbackFor(frame.canvasId, actor), actor),
+    feedback: await describeFeedback(frame.canvasId, await claimAfterWrite(frame.canvasId, actor), actor),
   }
 }
 

@@ -86,33 +86,40 @@ page: [INDEX.md](INDEX.md).
   (`persist.answerProposal`), and it stays open when its rule does not fit into the guide. Tests: `designMemory.test.ts`,
   `roomJoin.test.ts`, `decisions.browser.test.ts`.
 
-- Tasks in memory (`server/canvas/actions/taskLog.ts`, `tasks` and `feedback` in `server/db/persist.ts`): a canvas's agent tasks
-  (status rows and board cards) and the feedback on them are in memory only while it is open. Boot reads none.
+- Tasks in memory (`server/canvas/actions/taskLog.ts`, `tasks` in `server/db/persist.ts`): a canvas's agent tasks
+  (status rows and board cards) are in memory only while it is open. Boot reads none.
   Callers of `server/canvas/actions.ts` reach them through async exports that read them first when they are not in
-  memory: `actions.tasks(canvasId)`, `actions.feedback(canvasId)`, `actions.task(canvasId, id)`, and every change
-  (`setAgentStatus`, `addQueuedCard`, `failCard`, `takeFeedbackFor`, …), so a caller can never see an empty board
+  memory: `actions.tasks(canvasId)`, `actions.task(canvasId, id)`, and every change
+  (`setAgentStatus`, `addQueuedCard`, `failCard`, …), so a caller can never see an empty board
   because nothing loaded it; each opens the canvas first when it is not in memory (`store.open`, so a job or timer
   that names a canvas left idle works too). The synchronous readers (`…Now`) stay inside `server/canvas/actions/`. A read takes a canvas's
-  newest 100 tasks, every card still on its board however old, and its newest 100 feedback. A canvas's opening
+  newest 100 tasks and every card still on its board however old. A canvas's opening
   starts it too (`store.loadContent`, through `store.keepPerCanvas(actions.logsKeeper)` wired in `server/bootstrap.ts`; a
   frame render, `renderableFrame`, does not), so a room join, an MCP or agent API call and a canvas route find them in
-  memory. From
-  then on a `set_status`, a card or a reply changes memory, and its row is stored as its operation commits. One made
+  memory. From then on a `set_status` or a card changes memory, and its row is stored as its operation commits. One made
   by a job or a timer is an operation of its own that nobody waits for (`onTasks`, through `unattended`).
   What memory gained before a read came back is kept, the same objects. `evictTasks` drops them once the canvas has
   no page in memory, nothing holds or uses it, nobody asked for `CANVAS_IDLE_MS`, and no commit on the canvas is on
   its way (`/healthz/store` counts the canvases with tasks in memory, `tasks`). What reads across canvases asks the
-  table instead: a task or feedback's canvas by id
-  (`persist.taskCanvasId`, `feedbackCanvasId`), Home's agents and open tasks for canvases not open (`agentWorkOf`,
+  table instead: a task's canvas by id (`persist.taskCanvasId`), Home's agents and open tasks for canvases not open (`agentWorkOf`,
   through `tasks_canvas_idx (canvas_id, started_at)` and `tasks_open_idx`, unfinished tasks only), Live Activities
   (`canvasesWithOpenTasks`, and `tasksOf`, which reads a closed canvas's without keeping them), the cards a boot
   restarts and the canvases `wake` sweeps (`canvasesWithWaitingCards`, `canvasesWithWaitingFeedback`). Before any of
   that, boot settles what the last process left half done in the table (`persist.settleInterruptedWork`): an open
   status row closes, a job it ran fails, a claimed card pauses as failed, and feedback an agent had taken fails, all
-  retryable. Tests seed a canvas's tasks and feedback with `hydrateLogs`. Tests:
+  retryable. Tests seed a canvas's tasks with `hydrateLogs`. Tests:
   `tasksOnDemand.server.test.ts`, `canvasOnDemandAgents.server.test.ts` (decisions read again as a dropped canvas opens),
   `workReplyPersist.test.ts`, `liveActivityDelivery.test.ts`, `approvalAutomations.test.ts` (a read after the tasks
   were let go).
+
+- Feedback on a task (`server/canvas/actions/feedback.ts`, `feedback` in `server/db/persist.ts`): a person's reply to a
+  task or card. It is never in memory: a joining room reads the newest 100 (`persist.readFeedback`), and an agent's write
+  or run what waits for it (`readWaitingFeedback`). A change is stored before it is answered or told (`storeNow` in
+  `effects.ts`, as for comments), and a claim is one `UPDATE … WHERE`, so one agent gets it. A tool call whose write is
+  done answers also when the claim fails (`claimAfterWrite`): the feedback waits for the next call. A resident run tries a
+  claim again while Postgres does not take it, and starts once it does. Tests: `taskFeedback.test.ts`, `mcpReadOnlyFeedback.test.ts`,
+  `residentSignalRuns.test.ts`.
+
 - Outside agents lose their live status after a minute of silence. A frame edit by the same account and
   agent name on that canvas within ten minutes of last activity reopens the same task and restores its
   status. Only a timeout qualifies, while the task stays in memory. Reads leave it closed and an explicit

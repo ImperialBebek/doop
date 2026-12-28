@@ -1,14 +1,13 @@
 import { findMentions, type Mentionable, type ResolvedMentions } from '../../../shared/personMentions.ts'
 import { nanoid } from 'nanoid'
-import { atomic, detached, stand, unattended } from '../../db/writes/journal.ts'
-import { mustSave } from '../../db/writes/notSaved.ts'
+import { atomic, unattended } from '../../db/writes/journal.ts'
 import * as persist from '../../db/persist.ts'
 import { store } from '../store.ts'
 import { DEFAULT_ROLE_NAME, mentionedRole, mentionedRoles, mentionsFor } from '../../../shared/agents.ts'
 import { canvasPages } from '../../../shared/pages.ts'
 import { isCanvasComment, type CommentAnchorInput, type CommentPlace } from '../../../shared/comments.ts'
 import type { ActorKind, ElementComment, Frame } from '../../../shared/types.ts'
-import { broadcast, emitEvent, kickResident, logActivity, resolveActor } from './effects.ts'
+import { emitEvent, kickResident, logActivity, resolveActor, storeNow } from './effects.ts'
 import { captureDecision } from './memory.ts'
 import { canvasRoster, addressee } from './routing.ts'
 import { type CommentAnchor, type FrameAnchorInput, frameAnchor, anchorFields } from './annotations.ts'
@@ -17,16 +16,8 @@ import { type CommentAnchor, type FrameAnchorInput, frameAnchor, anchorFields } 
    (@Doop) is work for it; the rest are notes for the people in the room. Nothing of them is in memory: they are read
    from Postgres each time (`persist.readComment`, `readComments`, `readThread`). */
 
-/** Store a change of comments at once and tell the room. What else the operation stores (its line of activity, a
- *  decision) goes after it, and no longer undoes it. */
-async function change(write: () => Promise<ElementComment[]>): Promise<ElementComment[]> {
-  stand()
-  const changed = await mustSave('comments', write())
-  detached(() => {
-    for (const comment of changed) broadcast(comment.canvasId, { type: 'comment', comment })
-  })
-  return changed
-}
+const change = (write: () => Promise<ElementComment[]>) =>
+  storeNow('comments', write, (comment) => ({ type: 'comment', comment }))
 
 export async function addElementComment(
   frameId: string,

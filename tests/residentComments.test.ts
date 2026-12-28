@@ -35,7 +35,6 @@ beforeEach(async () => {
   )
   actions.hydrateLogs({
     tasks: new Map(),
-    feedback: new Map(),
   })
   storedComments.length = 0
   /* the canvas in memory, as the entry point that reached it opened it */

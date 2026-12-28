@@ -96,7 +96,6 @@ beforeEach(async () => {
   actions.wire(broadcast, () => {})
   actions.hydrateLogs({
     tasks: new Map(),
-    feedback: new Map(),
   })
   storedComments.splice(
     0,

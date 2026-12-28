@@ -36,7 +36,6 @@ beforeEach(() => {
   )
   actions.hydrateLogs({
     tasks: new Map(),
-    feedback: new Map(),
   })
   canvasId = store.createCanvas('card prompt', 'kevin').id
 })

@@ -16,7 +16,8 @@ import { runnerKey } from '../../shared/agentRunner.ts'
 import { referencedUrls } from './website.ts'
 import { isAutomationCard } from '../../shared/automations.ts'
 import { markChecksSeen } from './changeChecks.ts'
-import { detached, unattended } from '../db/writes/journal.ts'
+import { detached } from '../db/writes/journal.ts'
+import { reportError } from '../ops/errorReports.ts'
 import { DECISION_CAPTURE_OFF } from '../../shared/designDecisions.ts'
 import type { Actor, AgentTask } from '../../shared/types.ts'
 import { executeGuardedBatch } from './guardedBatch.ts'
@@ -177,6 +178,12 @@ const MAX_CHECK_REMINDERS = 3
 
 type RunOutcome = 'ran' | 'idle' | 'no-model'
 
+const orNone = <T>(claim: Promise<T[]>): Promise<T[]> =>
+  claim.catch((error) => {
+    reportError(error, { where: 'resident claim' })
+    return []
+  })
+
 /**
  * Work one requester's queue for one agent. A run bills exactly one person:
  * the account behind the oldest claimable item, resolved BEFORE anything is
@@ -208,17 +215,16 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
   const actor = actions.resolveActor({ name: role.name, kind: 'agent' })
   /* claim this agent's open work — the UI flips to "picked up" instantly.
      Claiming happens before the try so an agent with nothing to do never
-     shows up in presence. In one operation, or a part claimed alone would stay
-     picked up with no run on it; the comments last, since their claim is stored at once */
-  const { claimed, allCards, comments } = await unattended(async () => ({
-    claimed: await actions.takeResidentFeedbackFor(canvasId, role.name, payer, runnerFilter),
-    allCards: await actions.takeQueuedCardsFor(canvasId, role.name, payer, runnerFilter),
-    comments: await actions.takeAgentCommentsFor(canvasId, role.name, payer, runnerFilter),
-  }))
+     shows up in presence. Each claim is stored by itself. One that Postgres does not take is
+     tried again until it does (`unattended`): in an outage the run waits, since it could store
+     nothing either. After any other failure that work waits, and the run goes on with the rest */
+  const claimed = await orNone(actions.takeResidentFeedbackFor(canvasId, role.name, payer, runnerFilter))
+  const allCards = await orNone(actions.takeQueuedCardsFor(canvasId, role.name, payer, runnerFilter))
+  const comments = await orNone(actions.takeAgentCommentsFor(canvasId, role.name, payer, runnerFilter))
   if (!model.userId && RESIDENT_TASK_LIMIT <= 0) {
     const reason =
       'The Doop Agent needs a connected account — connect your ChatGPT subscription or an OpenAI, OpenRouter, Gemini, DeepSeek, Kimi or Claude API key in Settings, then retry.'
-    for (const f of claimed) await actions.failTaskFeedback(canvasId, f.id, reason)
+    for (const f of claimed) await actions.failTaskFeedback(f.id, reason)
     for (const c of comments) await actions.failComment(c.id, reason)
     for (const c of allCards) await actions.failCard(canvasId, c.id, reason)
     stalled.add(key)
@@ -780,7 +786,7 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
     }
     if (canceled()) return 'ran'
     if (finished && !blockedWebsiteAccess && !noMutation && !unverifiedMutation) {
-      for (const f of claimed) await actions.completeTaskFeedback(canvasId, f.id)
+      for (const f of claimed) await actions.completeTaskFeedback(f.id)
       await settleComments(canvasId, comments, actor, { ok: true, summary }, runState)
       /* a card moves to the next agent in its pipeline, or finishes here */
       for (const c of cards) await actions.advanceCard(canvasId, c.id, actor)
@@ -809,7 +815,7 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
       } else {
         reason = `${role.name} changed a frame but could not verify it. Retry when you are ready.`
       }
-      for (const f of claimed) await actions.failTaskFeedback(canvasId, f.id, reason)
+      for (const f of claimed) await actions.failTaskFeedback(f.id, reason)
       await settleComments(canvasId, comments, actor, { ok: false, reason }, runState)
       for (const c of cards) {
         await actions.failCard(canvasId, c.id, reason)

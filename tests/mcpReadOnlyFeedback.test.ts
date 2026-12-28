@@ -5,6 +5,7 @@ import * as actions from '../server/canvas/actions.ts'
 import { buildMcpServer } from '../server/agents/mcp.ts'
 import { store } from '../server/canvas/store.ts'
 import type { Canvas, Frame, TaskFeedback } from '../shared/types.ts'
+import { storedFeedback } from './support/persistStandIn.ts'
 
 /* A tool annotated readOnlyHint: true must not write. Claiming human feedback
  * writes (deliveredAt, claimedBy, a broadcast), so reads only announce it and
@@ -115,6 +116,19 @@ describe('human feedback on read-only MCP tools', () => {
     }
   })
 
+  it('answers a change that is made though the feedback could not be claimed', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(actions, 'takeFeedbackFor').mockRejectedValue(new Error('database unavailable'))
+    const { client, close } = await connect()
+    try {
+      const raw = await callText(client, 'update_canvas', { canvas_id: CANVAS.id, name: 'Pay', agent_name: 'Claude' })
+      expect(raw).toContain('Pay')
+      expect(raw).not.toContain('HUMAN FEEDBACK')
+    } finally {
+      await close()
+    }
+  })
+
   it.each([
     ['create_canvas_page', { canvas_id: CANVAS.id, name: 'Mobile', agent_name: 'Claude' }],
     ['update_canvas', { canvas_id: CANVAS.id, name: 'Checkout', agent_name: 'Claude' }],
@@ -154,14 +168,11 @@ describe('human feedback on read-only MCP tools', () => {
 describe('openFeedbackFor', () => {
   it('lists what takeFeedbackFor would claim and leaves it unclaimed', async () => {
     const entry: TaskFeedback = { ...FEEDBACK, id: 'fb-real', canvasId: 'c-open' }
-    actions.hydrateLogs({
-      tasks: new Map(),
-      feedback: new Map([['c-open', [entry]]]),
-    })
+    storedFeedback.push(entry)
     expect((await actions.openFeedbackFor('c-open', { name: 'Claude' })).map((f) => f.id)).toEqual(['fb-real'])
-    expect(entry.deliveredAt).toBeUndefined()
+    expect(storedFeedback[0]?.deliveredAt).toBeUndefined()
     expect((await actions.takeFeedbackFor('c-open', { name: 'Claude' })).map((f) => f.id)).toEqual(['fb-real'])
-    expect(entry.claimedBy).toBe('Claude')
+    expect(storedFeedback[0]?.claimedBy).toBe('Claude')
     expect(await actions.openFeedbackFor('c-open', { name: 'Claude' })).toEqual([])
   })
 })

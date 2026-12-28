@@ -23,7 +23,6 @@ beforeEach(async () => {
   )
   actions.hydrateLogs({
     tasks: new Map(),
-    feedback: new Map(),
   })
   canvasId = store.createCanvas('runner queue', 'alice').id
   storedComments.length = 0
@@ -102,9 +101,9 @@ describe('feedback and comments', () => {
     await actions.takeQueuedCardsFor(canvasId, DOOP, 'alice')
     const fb = (await actions.addTaskFeedback(canvasId, card.id, 'alice', 'more blue', 'alice'))!
     expect(await actions.nextWork(canvasId, DOOP)).toMatchObject({ payer: 'alice', runner: chatgpt })
-    expect((await actions.takeFeedbackFor(canvasId, { name: DOOP }, 'alice', '')).map((f) => f.id)).toEqual([])
+    expect((await actions.takeResidentFeedbackFor(canvasId, DOOP, 'alice', '')).map((f) => f.id)).toEqual([])
     expect(
-      (await actions.takeFeedbackFor(canvasId, { name: DOOP }, 'alice', 'chatgpt|gpt-5.6-sol|high')).map((f) => f.id),
+      (await actions.takeResidentFeedbackFor(canvasId, DOOP, 'alice', 'chatgpt|gpt-5.6-sol|high')).map((f) => f.id),
     ).toEqual([fb.id])
   })
   it('keeps feedback on its connection after the task leaves the history', async () => {

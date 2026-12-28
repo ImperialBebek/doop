@@ -65,12 +65,12 @@ async function runSubmission(canvasId: string, { id, name }: SessionUser, input:
   return plan
 }
 
-/** The canvas of the task or reply in the path, while the canvas still shows it: checked before
- *  an answer to it is charged. */
+/** The canvas of the task or reply in the path, for a task while the canvas still shows it: checked
+ *  before an answer to it is charged. */
 const canvasOf = (
   what: 'task' | 'feedback',
   find: (id: string) => Promise<string | undefined>,
-  shows: (canvasId: string, id: string) => Promise<boolean>,
+  shows: (canvasId: string, id: string) => Promise<boolean> = async () => true,
 ) => ({
   admit: async (req: express.Request<{ id: string }>, res: express.Response) => {
     const { id } = req.params
@@ -86,11 +86,7 @@ const taskCanvas = canvasOf(
   (id) => persist.taskCanvasId(id),
   async (canvasId, id) => !!(await actions.task(canvasId, id)),
 )
-const feedbackCanvas = canvasOf(
-  'feedback',
-  (id) => persist.feedbackCanvasId(id),
-  async (canvasId, id) => (await actions.feedback(canvasId)).some((feedback) => feedback.id === id),
-)
+const feedbackCanvas = canvasOf('feedback', async (id) => (await persist.readFeedbackEntry(id))?.canvasId)
 
 export function mountCardRoutes(app: express.Express): void {
   const on = routesOn(app)
@@ -116,8 +112,8 @@ export function mountCardRoutes(app: express.Express): void {
     return (await charged(user.id, reply)) ?? refuse(404, 'task not found')
   })
 
-  on('POST /api/feedback/:id/retry', feedbackCanvas, async ({ canvas, params, user }) => {
-    const retry = () => actions.retryTaskFeedback(canvas.id, params.id, user.name)
+  on('POST /api/feedback/:id/retry', feedbackCanvas, async ({ params, user }) => {
+    const retry = () => actions.retryTaskFeedback(params.id, user.name)
     return (await charged(user.id, retry)) ?? refuse(404, 'feedback not found')
   })
 }

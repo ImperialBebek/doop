@@ -26,9 +26,9 @@ change made in the database, only after a restart, and a table loaded at start g
 
 ### Read from memory: one canvas, while it is in use
 
-| What                     | Where                              | Package |
-| ------------------------ | ---------------------------------- | ------- |
-| Agent tasks and feedback | `server/canvas/actions/taskLog.ts` | C       |
+| What        | Where                              | Package |
+| ----------- | ---------------------------------- | ------- |
+| Agent tasks | `server/canvas/actions/taskLog.ts` | C       |
 
 ### Belongs in memory
 
@@ -46,6 +46,7 @@ change made in the database, only after a restart, and a table loaded at start g
 - **A2.** So is what a workspace pays for, from tables of its own (`server/workspaces/workspaceBilling.ts`). Left: drop
   the old billing columns of `workspaces`, one release later.
 - **B.** So are comments (`server/canvas/actions/comments.ts`), decisions and suggested rules (`memory.ts` beside it).
+- **C, feedback.** So is the feedback on agent tasks (`server/canvas/actions/feedback.ts`).
 - **F, reading.** So are workspaces, their settings and their members (`server/workspaces/workspaces.ts`,
   `workspaceMembers.ts`). An open canvas holds what it needs of its workspace (`server/canvas/heldWorkspaces.ts`).
 
@@ -75,14 +76,14 @@ change made in the database, only after a restart, and a table loaded at start g
 
 ## Packages
 
-### C. Agent tasks and feedback (large)
+### C. Agent tasks (large)
 
 - **Problem:** the same for `taskLog.ts`, and claims are settled in memory.
-- **Do:** as comments do it. Claiming a card or a reply is one `UPDATE … WHERE`. `resumeUntil` (`tasks.ts`) is keyed by the task
+- **Do:** as comments and feedback do it. Claiming a card is one `UPDATE … WHERE`. `resumeUntil` (`tasks.ts`) is keyed by the task
   object today and needs the task's id.
 - **Watch:** `set_status` runs often. Measure a tool call before and after.
-- **Files:** `server/canvas/actions/taskLog.ts`, `tasks.ts`, `cards.ts`, `feedback.ts`, `work.ts`, `server/agents/resident.ts`,
-  `server/agents/mcp/feedback.ts`, `server/canvas/routes/cards.ts`, `server/realtime/join.ts`, the task part of `persist.ts`.
+- **Files:** `server/canvas/actions/taskLog.ts`, `tasks.ts`, `cards.ts`, `work.ts`, `server/agents/resident.ts`,
+  `server/canvas/routes/cards.ts`, `server/realtime/join.ts`, the task part of `persist.ts`.
 - **Tests:** `tasksOnDemand`.
 
 ### F. Deleting a workspace (small)

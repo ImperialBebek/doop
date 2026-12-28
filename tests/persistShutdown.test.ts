@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { AgentTask, Canvas, TaskFeedback } from '../shared/types.ts'
+import type { AgentTask, Canvas } from '../shared/types.ts'
 
 /*
  * A database a network away: a commit lands only after its round trip, so at a shutdown the rows
- * of the last operations (a canvas, a task, feedback) are still on their way, and the database can
+ * of the last operations (a canvas, its tasks) are still on their way, and the database can
  * refuse one (`refusals`). It is an embedded one here, which says what landed.
  */
 const network = vi.hoisted(() => ({ delay: 0, refusals: 0 }))
@@ -30,27 +30,17 @@ const { storeRow, transaction, unattended } = await import('../server/db/writes/
 
 const canvas = { id: 'canvas-1', name: 'Pins', frames: [], createdAt: 1, updatedAt: 1 } as unknown as Canvas
 const task = { id: 'task-1', agentName: 'Ada', color: '#000', status: 'done', startedAt: 1 } as AgentTask
-const feedback: TaskFeedback = {
-  id: 'fb-1',
-  taskId: 'task-1',
-  canvasId: 'canvas-2',
-  agentName: 'Ada',
-  from: 'Grace',
-  text: 'Nice',
-  at: 1,
-}
-
 /** What is stored, by id. */
 async function landed() {
   network.delay = 0
-  const idsIn = async (table: typeof t.canvases | typeof t.tasks | typeof t.feedback) =>
+  const idsIn = async (table: typeof t.canvases | typeof t.tasks) =>
     (await db.select({ id: table.id }).from(table)).map(({ id }) => id)
-  return [...(await idsIn(t.canvases)), ...(await idsIn(t.tasks)), ...(await idsIn(t.feedback))]
+  return [...(await idsIn(t.canvases)), ...(await idsIn(t.tasks))].sort()
 }
 
 beforeEach(async () => {
   Object.assign(network, { delay: 0, refusals: 0 })
-  for (const table of [t.canvases, t.tasks, t.feedback]) await db.delete(table)
+  for (const table of [t.canvases, t.tasks]) await db.delete(table)
 })
 
 afterEach(() => {
@@ -77,10 +67,10 @@ it('waits at shutdown for the commits still on their way, and counts them', asyn
   network.delay = 100
   transaction(() => storeRow('canvas-1', (rows) => persist.saveCanvas(rows, canvas)))
   transaction(() => storeRow('canvas-1', (rows) => persist.saveTask(rows, 'canvas-1', task)))
-  transaction(() => storeRow('canvas-2', (rows) => persist.saveFeedback(rows, feedback)))
+  transaction(() => storeRow('canvas-2', (rows) => persist.saveTask(rows, 'canvas-2', { ...task, id: 'task-2' })))
 
   const waiting = await persist.flush(() => undefined)
 
-  expect(await landed()).toEqual(['canvas-1', 'task-1', 'fb-1'])
+  expect(await landed()).toEqual(['canvas-1', 'task-1', 'task-2'])
   expect(waiting).toEqual({ frames: 0, versions: 0, components: 0, background: 0, awaited: 3 })
 })

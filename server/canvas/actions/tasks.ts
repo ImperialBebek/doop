@@ -4,7 +4,8 @@ import { isJobWorker } from '../../../shared/agents.ts'
 import { afterCommit } from '../../db/writes/journal.ts'
 import type { Actor, AgentTask, Frame } from '../../../shared/types.ts'
 import { agentTouch, broadcast, stored, edit, logActivity, resolveActor } from './effects.ts'
-import { tasksNow, feedbackNow, fromTasks, onTasks, prependTask } from './taskLog.ts'
+import { answerFeedback } from './feedback.ts'
+import { tasksNow, fromTasks, onTasks, prependTask } from './taskLog.ts'
 
 /* A silent MCP agent may still be thinking. Only a timeout can leave a
    resumable status, and only while its task is still in the canvas log. */
@@ -164,7 +165,7 @@ const MAX_REPLY_CHARS = 4000
 /** Keep a run's closing words on the cards and feedback it worked on, with the
  *  label of the model it ran on: the agent's answer in the Agents tab's chat.
  *  A later stage of a pipeline card replaces its earlier stage's answer. */
-function recordWorkReplyNow(
+export async function recordWorkReply(
   canvasId: string,
   work: { cardIds: string[]; feedbackIds: string[] },
   text: string,
@@ -173,19 +174,18 @@ function recordWorkReplyNow(
   const clean = text.trim()
   if (!clean) return
   const reply = clean.length > MAX_REPLY_CHARS ? `${clean.slice(0, MAX_REPLY_CHARS - 1)}…` : clean
+  await answerCards(canvasId, work.cardIds, { reply, ranOn })
+  if (work.feedbackIds.length) await answerFeedback(work.feedbackIds, { reply, ranOn })
+}
+
+const answerCards = onTasks((canvasId: string, cardIds: string[], answer: { reply: string; ranOn: string }) => {
   for (const task of tasksNow(canvasId)) {
-    if (!work.cardIds.includes(task.id)) continue
-    Object.assign(edit(task), { reply, ranOn })
+    if (!cardIds.includes(task.id)) continue
+    Object.assign(edit(task), answer)
     stored.saveTask(canvasId, task)
     broadcast(canvasId, { type: 'task', task })
   }
-  for (const feedback of feedbackNow(canvasId)) {
-    if (!work.feedbackIds.includes(feedback.id)) continue
-    Object.assign(edit(feedback), { reply, ranOn })
-    stored.saveFeedback(feedback)
-    broadcast(canvasId, { type: 'feedback', feedback })
-  }
-}
+})
 
 /** True if the agent has an explicitly announced (non-auto) task open. */
 function hasAnnouncedTaskNow(canvasId: string, actor: Actor): boolean {
@@ -289,6 +289,5 @@ export const startProgressTask = onTasks(startProgressTaskNow)
 export const advanceProgressTask = onTasks(advanceProgressTaskNow)
 export const finishProgressTask = onTasks(finishProgressTaskNow)
 
-export const recordWorkReply = onTasks(recordWorkReplyNow)
 export const hasAnnouncedTask = fromTasks(hasAnnouncedTaskNow)
 export const endAgentTasks = onTasks(endAgentTasksNow)

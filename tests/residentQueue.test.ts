@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { storedComments } from './support/persistStandIn.ts'
+import { storedComments, storedFeedback } from './support/persistStandIn.ts'
 import type { AgentTask, ElementComment, TaskFeedback } from '../shared/types.ts'
 
 /* The queue functions mirror every claim into Postgres and broadcast it; a
@@ -65,8 +65,8 @@ function comment(id: string, userId: string, at: number): ElementComment {
 function seed(opts: { tasks?: AgentTask[]; feedback?: TaskFeedback[]; comments?: ElementComment[] }) {
   actions.hydrateLogs({
     tasks: new Map([[CANVAS, opts.tasks ?? []]]),
-    feedback: new Map([[CANVAS, opts.feedback ?? []]]),
   })
+  storedFeedback.splice(0, Infinity, ...(opts.feedback ?? []))
   storedComments.splice(0, Infinity, ...(opts.comments ?? []))
 }
 
@@ -127,7 +127,7 @@ describe('a run claims only its payer', () => {
       feedback: [feedback('f-alice', 'alice', 1200), feedback('f-bob', 'bob', 1300)],
     })
     expect((await actions.takeAgentCommentsFor(CANVAS, AGENT, 'alice')).map((c) => c.id)).toEqual(['m-alice'])
-    expect((await actions.takeFeedbackFor(CANVAS, { name: AGENT }, 'alice')).map((f) => f.id)).toEqual(['f-alice'])
+    expect((await actions.takeResidentFeedbackFor(CANVAS, AGENT, 'alice')).map((f) => f.id)).toEqual(['f-alice'])
     expect((await actions.nextWork(CANVAS, AGENT))?.payer).toBe('bob')
   })
 

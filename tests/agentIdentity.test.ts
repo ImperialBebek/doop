@@ -27,7 +27,6 @@ beforeEach(() => {
   )
   actions.hydrateLogs({
     tasks: new Map(),
-    feedback: new Map(),
   })
   canvasId = store.createCanvas('identity', 'kevin').id
 })

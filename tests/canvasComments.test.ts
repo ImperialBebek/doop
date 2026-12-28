@@ -63,7 +63,6 @@ beforeEach(async () => {
   actions.wire(broadcast, () => {})
   actions.hydrateLogs({
     tasks: new Map(),
-    feedback: new Map(),
   })
   storedComments.length = 0
   /* in memory, as the entry point that reached it opened it */

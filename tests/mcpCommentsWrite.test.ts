@@ -478,7 +478,6 @@ describe('MCP comment write tools over real action state', () => {
     )
     actions.hydrateLogs({
       tasks: new Map(),
-      feedback: new Map(),
     })
     storedComments.length = 0
     forgetDecisions()

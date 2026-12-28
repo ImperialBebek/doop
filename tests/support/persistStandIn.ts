@@ -1,10 +1,17 @@
-import type { ActivityItem, DesignDecision, ElementComment, FrameVersion } from '../../shared/types.ts'
+import type {
+  ActivityItem,
+  AgentTask,
+  DesignDecision,
+  ElementComment,
+  FrameVersion,
+  TaskFeedback,
+} from '../../shared/types.ts'
 
 /*
  * server/db/persist.ts for a test that runs without a database: one that takes every write and
- * holds nothing to read. Activity lines, comments, decisions and frame versions are remembered, since the
+ * holds nothing to read. Activity lines, comments, feedback, decisions and frame versions are remembered, since the
  * server keeps none of them in memory: it lists them from here as it would from Postgres, and a test reads
- * them with `activityOf`, `storedComments`, `decisionsOf` and `filedVersions`.
+ * them with `activityOf`, `storedComments`, `storedFeedback`, `decisionsOf` and `filedVersions`.
  *
  *   vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
  *
@@ -50,13 +57,27 @@ const COMMENT_IS: Record<string, (comment: ElementComment) => boolean> = {
 
 const commentsWhere = (is: (comment: ElementComment) => boolean) => structuredClone(storedComments.filter(is))
 
-/** Change the stored comments that are so; a field set to null or false is one the comment no longer has. */
-function changeStored(is: (comment: ElementComment) => boolean, set: object): ElementComment[] {
-  const gone = Object.entries(set).flatMap(([name, value]) => (value === null || value === false ? [name] : []))
-  const changed = storedComments.filter(is)
-  for (const comment of changed) {
-    Object.assign(comment, set)
-    for (const name of gone) Reflect.deleteProperty(comment, name)
+/** Feedback as stored, oldest first, to be used as `storedComments`. */
+export const storedFeedback: TaskFeedback[] = []
+
+const FEEDBACK_IS: Record<string, (feedback: TaskFeedback) => boolean> = {
+  waiting: (f) => !f.deliveredAt && !f.failedAt,
+  failed: (f) => !!f.failedAt,
+  any: () => true,
+}
+
+const feedbackWhere = (is: (feedback: TaskFeedback) => boolean) => structuredClone(storedFeedback.filter(is))
+
+/* the tasks as last saved, which waiting feedback is read with */
+const savedTasks = new Map<string, AgentTask>()
+
+/** Change the stored records that are so; a field set to null is one the record no longer has. */
+function changeStored<T extends object>(stored: T[], is: (record: T) => boolean, set: object): T[] {
+  const gone = Object.entries(set).flatMap(([name, value]) => (value === null ? [name] : []))
+  const changed = stored.filter(is)
+  for (const record of changed) {
+    Object.assign(record, set)
+    for (const name of gone) Reflect.deleteProperty(record, name)
   }
   return structuredClone(changed)
 }
@@ -150,17 +171,29 @@ const standIn: Persist = {
   readProposals: none,
 
   /* tasks, feedback, comments and activity */
-  saveTask: nothing,
-  saveFeedback: nothing,
-  readTasks: async () => ({ tasks: [], feedback: [] }),
+  saveTask: (_rows, _canvasId, task) => void savedTasks.set(task.id, structuredClone(task)),
+  readTasks: none,
   taskCanvasId: notFound,
-  feedbackCanvasId: notFound,
   readTaskSummaries: async () => ({ agents: [], open: new Map() }),
   canvasesWithOpenTasks: async () => new Set(),
   canvasesWithWaitingCards: async () => new Set(),
   canvasesWithWaitingComments: async (ids) =>
     new Set(commentsWhere((c) => COMMENT_IS.waiting!(c) && ids.includes(c.canvasId)).map((c) => c.canvasId)),
-  canvasesWithWaitingFeedback: async () => new Set(),
+  canvasesWithWaitingFeedback: async (ids) =>
+    new Set(feedbackWhere((f) => FEEDBACK_IS.waiting!(f) && ids.includes(f.canvasId)).map((f) => f.canvasId)),
+  readFeedback: async (canvasId) => feedbackWhere((f) => f.canvasId === canvasId).reverse(),
+  readFeedbackEntry: async (id) => feedbackWhere((f) => f.id === id)[0],
+  readWaitingFeedback: async (canvasId) =>
+    feedbackWhere((f) => f.canvasId === canvasId && FEEDBACK_IS.waiting!(f)).map((f) => {
+      const agentKey = savedTasks.get(f.taskId)?.agentKey
+      return { ...f, ...(agentKey && { agentKey }) }
+    }),
+  insertFeedback: async (feedback) => {
+    storedFeedback.push(structuredClone(feedback))
+    return [structuredClone(feedback)]
+  },
+  changeFeedback: async (ids, state, set) =>
+    changeStored(storedFeedback, (f) => ids.includes(f.id) && FEEDBACK_IS[state]!(f), set),
   settleInterruptedWork: written,
   readComments: async (canvasId) => commentsWhere((c) => c.canvasId === canvasId).reverse(),
   readComment: async (id) => commentsWhere((c) => c.id === id)[0],
@@ -173,19 +206,23 @@ const standIn: Persist = {
     storedComments.push({ ...comment, ...(thread && placeOf(thread)), at })
     return commentsWhere((c) => c.id === comment.id)
   },
-  changeComments: async (ids, state, set) => changeStored((c) => ids.includes(c.id) && COMMENT_IS[state]!(c), set),
+  changeComments: async (ids, state, set) =>
+    changeStored(storedComments, (c) => ids.includes(c.id) && COMMENT_IS[state]!(c), {
+      ...set,
+      ...(set.forAgent === false && { forAgent: null }),
+    }),
   rewordComment: async (comment, text) =>
-    changeStored((c) => c.id === comment.id && !c.resolvedAt && c.editedAt === comment.editedAt, {
+    changeStored(storedComments, (c) => c.id === comment.id && !c.resolvedAt && c.editedAt === comment.editedAt, {
       text,
       editedAt: Math.max(Date.now(), (comment.editedAt ?? comment.at) + 1),
     }),
   moveThread: async (root, anchor) =>
-    changeStored(inThread(root), {
+    changeStored(storedComments, inThread(root), {
       ...{ frameId: null, elementId: null, elementOrigin: null, pageId: null, x: null, y: null },
       ...anchor,
     }),
   resolveComments: async (comment, by) =>
-    changeStored((c) => (c.id === comment.id || c.parentId === comment.id) && !c.resolvedAt, {
+    changeStored(storedComments, (c) => (c.id === comment.id || c.parentId === comment.id) && !c.resolvedAt, {
       resolvedBy: by,
       resolvedAt: Date.now(),
     }),

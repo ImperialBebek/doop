@@ -264,6 +264,16 @@ const CANVAS_TABLES = [
   t.canvasMembers,
 ]
 
+/** Is the canvas still there? Locked, so that its deletion waits, and takes what is stored for it meanwhile too. */
+async function holdCanvas(tx: Pick<Db, 'select'>, canvasId: string): Promise<boolean> {
+  const rows = await tx
+    .select({ id: t.canvases.id })
+    .from(t.canvases)
+    .where(eq(t.canvases.id, canvasId))
+    .for('key share')
+  return rows.length > 0
+}
+
 /* in the order other transactions take these rows (the canvas's own first, a frame's before its
    refs, a component's before its revisions), so that none waits on this one while it waits on them */
 async function deleteRowsOf(writer: Pick<Db, 'delete'>, canvasId: string): Promise<void> {
@@ -883,34 +893,7 @@ export function saveTask(rows: RowBatch, canvasId: string, task: AgentTask) {
   )
 }
 
-export function saveFeedback(rows: RowBatch, fb: TaskFeedback) {
-  rows.put(
-    t.feedback,
-    {
-      id: fb.id,
-      taskId: fb.taskId,
-      canvasId: fb.canvasId,
-      agentName: fb.agentName,
-      targetAgent: fb.targetAgent ?? null,
-      fromName: fb.from,
-      fromUserId: fb.fromUserId ?? null,
-      text: fb.text,
-      at: fb.at,
-      deliveredAt: fb.deliveredAt ?? null,
-      claimedBy: fb.claimedBy ?? null,
-      claimedByResident: fb.claimedByResident ?? null,
-      completedAt: fb.completedAt ?? null,
-      failedAt: fb.failedAt ?? null,
-      failureReason: fb.failureReason ?? null,
-      runner: fb.runner ? JSON.stringify(fb.runner) : null,
-      reply: fb.reply ?? null,
-      ranOn: fb.ranOn ?? null,
-    },
-    ['deliveredAt', 'claimedBy', 'claimedByResident', 'completedAt', 'failedAt', 'failureReason', 'reply', 'ranOn'],
-  )
-}
-
-/* Agent tasks and their feedback are read per canvas when it opens or is asked about (server/canvas/actions/taskLog.ts), never
+/* Agent tasks are read per canvas when it opens or is asked about (server/canvas/actions/taskLog.ts), never
    at boot. What a restart left half done is settled in the table first (settleInterruptedWork). */
 
 function taskFromRow(row: typeof t.tasks.$inferSelect): AgentTask {
@@ -965,30 +948,81 @@ function feedbackFromRow(row: typeof t.feedback.$inferSelect): TaskFeedback {
 }
 
 /** A canvas's newest tasks (and every card still on its board, however old: the cap bounds
- *  history, never open work) and newest feedback, newest first. */
-export async function readTasks(canvasId: string): Promise<{ tasks: AgentTask[]; feedback: TaskFeedback[] }> {
-  const [newest, openCards, feedbackRows] = await Promise.all([
+ *  history, never open work), newest first. */
+export async function readTasks(canvasId: string): Promise<AgentTask[]> {
+  const [newest, openCards] = await Promise.all([
     db.select().from(t.tasks).where(eq(t.tasks.canvasId, canvasId)).orderBy(desc(t.tasks.startedAt)).limit(LOG_CAP),
     db
       .select()
       .from(t.tasks)
       .where(and(eq(t.tasks.canvasId, canvasId), isNull(t.tasks.endedAt), isNotNull(t.tasks.queuedBy))),
-    db.select().from(t.feedback).where(eq(t.feedback.canvasId, canvasId)).orderBy(desc(t.feedback.at)).limit(LOG_CAP),
   ])
   const ids = new Set(newest.map((row) => row.id))
   const older = openCards.filter((row) => !ids.has(row.id)).sort((a, b) => b.startedAt - a.startedAt)
-  return { tasks: [...newest, ...older].map(taskFromRow), feedback: feedbackRows.map(feedbackFromRow) }
+  return [...newest, ...older].map(taskFromRow)
 }
 
-/** The canvas a task (or a feedback entry) is on, from its row. */
+/* Feedback is never in memory: a look at it reads it, and a change is one write that answers what it stored or changed. */
+
+const FEEDBACK_IS = {
+  /* not handed to an agent yet */
+  waiting: and(isNull(t.feedback.deliveredAt), isNull(t.feedback.failedAt)),
+  failed: isNotNull(t.feedback.failedAt),
+  any: undefined,
+}
+
+/** A canvas's newest feedback, newest first. */
+export async function readFeedback(canvasId: string): Promise<TaskFeedback[]> {
+  const rows = await db
+    .select()
+    .from(t.feedback)
+    .where(eq(t.feedback.canvasId, canvasId))
+    .orderBy(desc(t.feedback.at))
+    .limit(LOG_CAP)
+  return rows.map(feedbackFromRow)
+}
+
+/** A canvas's feedback not handed to an agent yet, oldest first, with the identity of the agent whose work it is about,
+ *  from its task. */
+export async function readWaitingFeedback(canvasId: string): Promise<TaskFeedback[]> {
+  const rows = await db
+    .select({ feedback: t.feedback, agentKey: t.tasks.agentKey })
+    .from(t.feedback)
+    .leftJoin(t.tasks, eq(t.tasks.id, t.feedback.taskId))
+    .where(and(eq(t.feedback.canvasId, canvasId), FEEDBACK_IS.waiting))
+    .orderBy(asc(t.feedback.at))
+  return rows.map(({ feedback, agentKey }) => ({ ...feedbackFromRow(feedback), ...(agentKey ? { agentKey } : {}) }))
+}
+
+/** Store new feedback, unless its canvas is deleted. */
+export function insertFeedback(feedback: TaskFeedback): Promise<TaskFeedback[]> {
+  return db.transaction(async (tx) => {
+    if (!(await holdCanvas(tx, feedback.canvasId))) return []
+    const { from, runner, ...row } = feedback
+    const values = storable({ ...row, fromName: from, runner: runner ? JSON.stringify(runner) : null })
+    return (await tx.insert(t.feedback).values(values).returning()).map(feedbackFromRow)
+  })
+}
+
+/** Change these entries, the ones that are still in this state. */
+export async function changeFeedback(
+  ids: string[],
+  state: keyof typeof FEEDBACK_IS,
+  set: Partial<typeof t.feedback.$inferInsert>,
+): Promise<TaskFeedback[]> {
+  const those = and(inArray(t.feedback.id, ids), FEEDBACK_IS[state])
+  return (await db.update(t.feedback).set(storable(set)).where(those).returning()).map(feedbackFromRow)
+}
+
+/** The canvas a task is on, from its row. */
 export async function taskCanvasId(taskId: string): Promise<string | undefined> {
   const [row] = await db.select({ canvasId: t.tasks.canvasId }).from(t.tasks).where(eq(t.tasks.id, taskId))
   return row?.canvasId
 }
 
-export async function feedbackCanvasId(feedbackId: string): Promise<string | undefined> {
-  const [row] = await db.select({ canvasId: t.feedback.canvasId }).from(t.feedback).where(eq(t.feedback.id, feedbackId))
-  return row?.canvasId
+export async function readFeedbackEntry(id: string): Promise<TaskFeedback | undefined> {
+  const [row] = await db.select().from(t.feedback).where(eq(t.feedback.id, id))
+  return row && feedbackFromRow(row)
 }
 
 /** For the home list, of canvases whose tasks are not in memory: the agents that worked on
@@ -1080,9 +1114,7 @@ export async function canvasesWithWaitingFeedback(canvasIds: readonly string[]):
   const rows = await db
     .selectDistinct({ canvasId: t.feedback.canvasId })
     .from(t.feedback)
-    .where(
-      and(isNull(t.feedback.deliveredAt), isNull(t.feedback.failedAt), inArray(t.feedback.canvasId, [...canvasIds])),
-    )
+    .where(and(FEEDBACK_IS.waiting, inArray(t.feedback.canvasId, [...canvasIds])))
   return new Set(rows.map((row) => row.canvasId))
 }
 
@@ -1249,10 +1281,7 @@ const COMMENT_PLACE = {
  *  (`at` puts a thread in order), and there is none once the thread is resolved. */
 export function insertComment(comment: ElementComment): Promise<ElementComment[]> {
   return db.transaction(async (tx) => {
-    /* locked, so a deletion of the canvas waits, and takes the comment too */
-    const canvas = eq(t.canvases.id, comment.canvasId)
-    const kept = await tx.select({ id: t.canvases.id }).from(t.canvases).where(canvas).for('key share')
-    if (!kept.length) return []
+    if (!(await holdCanvas(tx, comment.canvasId))) return []
     const { from, ...row } = comment
     let place: Partial<typeof t.comments.$inferInsert> = {}
     if (comment.parentId) {

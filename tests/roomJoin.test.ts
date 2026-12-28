@@ -43,7 +43,7 @@ function visitor() {
 it('sends init before any room updates when a broadcast lands during the feedback read', async () => {
   const { canvasId, ws, join, messages } = visitor()
   const cursor = { type: 'cursor', clientId: 'b', x: 1, y: 2 } as const
-  vi.spyOn(actions, 'feedback').mockImplementationOnce(async () => {
+  vi.spyOn(persist, 'readFeedback').mockImplementationOnce(async () => {
     await Promise.resolve()
     broadcast(canvasId, cursor)
     return []
@@ -54,11 +54,13 @@ it('sends init before any room updates when a broadcast lands during the feedbac
   ws.close()
 })
 
-it('sends what the room hears of comments and decisions while they are read right after init', async () => {
+it('sends what the room hears of comments, feedback and decisions while they are read right after init', async () => {
   const { canvasId, ws, join, messages } = visitor()
   const pin = { id: 'c1', canvasId, pageId: 'p1', x: 1, y: 2, snippet: '', from: 'Ada', text: 'Bigger', at: 1 }
+  const asked = { id: 'f1', taskId: 't1', canvasId, agentName: 'Doop', from: 'Ada', text: 'Darker', at: 1 }
   const told = [
     { type: 'comment', comment: pin },
+    { type: 'feedback', feedback: asked },
     { type: 'decision', decision: { id: 'd1', text: 'Round corners', source: 'chat', from: 'Ada', at: 1 } },
     { type: 'decision:deleted', id: 'd0' },
   ] as const satisfies ServerMessage[]
@@ -69,10 +71,10 @@ it('sends what the room hears of comments and decisions while they are read righ
     return []
   })
   await join()
-  expect(messages.map((message) => message.type)).toEqual(['init', 'comment', 'decision', 'decision:deleted'])
+  expect(messages.map((message) => message.type)).toEqual(['init', ...told.map(({ type }) => type)])
   expect(messages.slice(1)).toEqual(told)
   broadcast(canvasId, told[0])
-  expect(messages).toHaveLength(5)
+  expect(messages).toHaveLength(6)
   ws.close()
 })
 
