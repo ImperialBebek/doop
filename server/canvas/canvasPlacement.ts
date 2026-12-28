@@ -4,6 +4,7 @@ import { afterCommit } from '../db/writes/journal.ts'
 import { sharingClosed } from '../realtime/access.ts'
 import { store } from './store.ts'
 import * as workspaces from '../workspaces/workspaces.ts'
+import { isWorkspaceMember } from '../workspaces/workspaceMembers.ts'
 import { workspaceActive } from '../workspaces/workspaceBilling.ts'
 
 type Place = { workspaceId?: string; folderId?: string }
@@ -12,7 +13,7 @@ export type PlaceRefusal = { status: number; error: string; message?: string; wo
 
 async function workspaceRefusal(userId: string, workspaceId: string): Promise<PlaceRefusal | undefined> {
   const ws = workspaces.getWorkspace(workspaceId)
-  if (!ws || !workspaces.isWorkspaceMember(ws.id, userId)) return { status: 404, error: 'workspace not found' }
+  if (!ws || !(await isWorkspaceMember(ws.id, userId))) return { status: 404, error: 'workspace not found' }
   if (!(await workspaceActive(ws.id)))
     return {
       status: 402,
@@ -23,7 +24,7 @@ async function workspaceRefusal(userId: string, workspaceId: string): Promise<Pl
 }
 
 export async function newCanvasHome(userId: string, workspaceId?: string): Promise<Place | PlaceRefusal> {
-  const home = workspaceId ? { workspaceId } : workspaces.personalCanvasHome(userId)
+  const home = workspaceId ? { workspaceId } : await workspaces.personalCanvasHome(userId)
   if (home === 'ambiguous')
     return {
       status: 400,
@@ -43,7 +44,7 @@ export async function copyHome(userId: string, source: Canvas): Promise<Place | 
   /* A canvas invitation does not grant permission to copy a restricted folder's
      contents to the workspace root. Only a private copy is safe here. */
   if (folderId) {
-    if (workspaces.personalCanvasHome(userId) !== null)
+    if ((await workspaces.personalCanvasHome(userId)) !== null)
       return {
         status: 403,
         error: 'folder_copy_refused',

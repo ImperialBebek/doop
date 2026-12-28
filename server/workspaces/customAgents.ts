@@ -137,12 +137,12 @@ export async function createCustomAgent(
   scope: AgentScope,
   userId: string,
   input: CustomAgentInput,
-  allowed: () => boolean,
+  allowed: () => Promise<boolean>,
 ): Promise<CustomAgent> {
   const key = scopeKey(scope, userId)
   return inScopeOrder(key, async () => {
     /* checked in the queue: the person may have left the workspace meanwhile */
-    if (!allowed()) throw new InputError('this workspace no longer exists or you left it')
+    if (!(await allowed())) throw new InputError('this workspace no longer exists or you left it')
     const existing = rowsIn(key)
     if (existing.length >= MAX_CUSTOM_AGENTS)
       throw new InputError(`a team has room for ${MAX_CUSTOM_AGENTS} custom agents — remove one first`)
@@ -179,12 +179,12 @@ export async function updateCustomAgent(
   userId: string,
   handle: string,
   patch: CustomAgentPatch,
-  allowed: () => boolean,
+  allowed: () => Promise<boolean>,
 ): Promise<CustomAgent | undefined> {
   const key = scopeKey(scope, userId)
   return inScopeOrder(key, async () => {
     const row = findRow(key, handle)
-    if (!row || !allowed()) return undefined
+    if (!row || !(await allowed())) return undefined
     const next: AgentRow = { ...row, ...patch, updatedAt: Date.now() }
     await db
       .update(t.customAgents)
@@ -207,12 +207,12 @@ export async function deleteCustomAgent(
   scope: AgentScope,
   userId: string,
   handle: string,
-  allowed: () => boolean,
+  allowed: () => Promise<boolean>,
 ): Promise<boolean> {
   const key = scopeKey(scope, userId)
   return inScopeOrder(key, async () => {
     const row = findRow(key, handle)
-    if (!row || !allowed()) return false
+    if (!row || !(await allowed())) return false
     await db.delete(t.customAgents).where(eq(t.customAgents.id, row.id))
     rows.delete(row.id)
     return true
@@ -226,13 +226,13 @@ export async function updateBuiltInAgent(
   userId: string,
   roleId: string,
   patch: BuiltInAgentPatch,
-  allowed: () => boolean,
+  allowed: () => Promise<boolean>,
 ): Promise<BuiltInAgent | undefined> {
   const key = scopeKey(scope, userId)
   const stock = AGENT_ROLES.find((role) => role.id === roleId)
   if (!stock) return undefined
   return inScopeOrder(key, async () => {
-    if (!allowed()) throw new InputError('this workspace no longer exists or you left it')
+    if (!(await allowed())) throw new InputError('this workspace no longer exists or you left it')
     const current = overrides.get(overrideKey(key, roleId))
     /* a value equal to how the agent ships is stored as no change, so
        "Reset" and an edit back to the original read the same */
@@ -259,12 +259,12 @@ export async function resetBuiltInAgent(
   scope: AgentScope,
   userId: string,
   roleId: string,
-  allowed: () => boolean,
+  allowed: () => Promise<boolean>,
 ): Promise<BuiltInAgent | undefined> {
   const key = scopeKey(scope, userId)
   if (!AGENT_ROLES.some((role) => role.id === roleId)) return undefined
   return inScopeOrder(key, async () => {
-    if (!allowed()) throw new InputError('this workspace no longer exists or you left it')
+    if (!(await allowed())) throw new InputError('this workspace no longer exists or you left it')
     const disabled = overrides.get(overrideKey(key, roleId))?.disabled ?? false
     await writeOverride({
       scope: key,

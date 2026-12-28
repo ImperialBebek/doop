@@ -661,14 +661,17 @@ export function requireLibraryPlan(canvas: Canvas, doing: string) {
 
 /** Whether the workspace's publish setting lets this person publish from the
  *  canvas (true where there is no workspace: the plan check speaks there). */
-export function mayPublishFrom(canvas: Pick<Canvas, 'workspaceId'>, userId: string | undefined): boolean {
+export async function mayPublishFrom(
+  canvas: Pick<Canvas, 'workspaceId'>,
+  userId: string | undefined,
+): Promise<boolean> {
   return !canvas.workspaceId || mayPublishLibrary(canvas.workspaceId, userId)
 }
 
 /** The one gate on who publishes and withdraws: REST, MCP and the resident
  *  agent all reach the library through the two functions that call it. */
-export function requireLibraryPublisher(canvas: Canvas, userId: string | undefined) {
-  if (mayPublishFrom(canvas, userId)) return
+export async function requireLibraryPublisher(canvas: Canvas, userId: string | undefined): Promise<void> {
+  if (await mayPublishFrom(canvas, userId)) return
   throw new LibraryPublisherError(
     "Publishing to this workspace's library is limited to its owner and admins. One of them can publish this, or change who may publish in the workspace's General settings.",
   )
@@ -793,7 +796,7 @@ export function waitingLibraryUpdates(canvas: Canvas): ComponentDef[] {
  *  (each with what it is built from). Other canvases see an update and pull it when they choose.
  *  `publisherId` is the account acting (the agent's person, for an agent), checked against the
  *  workspace's publish setting. */
-export const publishToLibrary = atomic(function publishToLibrary(
+export async function publishToLibrary(
   canvasId: string,
   refs: readonly string[] | undefined,
   actor: Actor,
@@ -802,7 +805,13 @@ export const publishToLibrary = atomic(function publishToLibrary(
   const canvas = store.getCanvas(canvasId)
   if (!canvas) fail('canvas not found')
   requireLibraryPlan(canvas, 'Publishing a library')
-  requireLibraryPublisher(canvas, publisherId)
+  await requireLibraryPublisher(canvas, publisherId)
+  return publish(canvasId, refs, actor)
+}
+
+const publish = atomic(function publish(canvasId: string, refs: readonly string[] | undefined, actor: Actor) {
+  const canvas = store.getCanvas(canvasId)
+  if (!canvas) fail('canvas not found')
   const ids = refs?.map((ref) => {
     const def = requireComponent(canvasId, ref)
     if (def.source?.library)
@@ -828,7 +837,7 @@ export const publishToLibrary = atomic(function publishToLibrary(
 })
 
 /** Stop offering this canvas's components to the workspace. Nothing changes on canvases using them. */
-export const unpublishFromLibrary = atomic(function unpublishFromLibrary(
+export async function unpublishFromLibrary(
   canvasId: string,
   refs: readonly string[] | undefined,
   actor: Actor,
@@ -836,7 +845,13 @@ export const unpublishFromLibrary = atomic(function unpublishFromLibrary(
 ) {
   const canvas = store.getCanvas(canvasId)
   if (!canvas) fail('canvas not found')
-  requireLibraryPublisher(canvas, publisherId)
+  await requireLibraryPublisher(canvas, publisherId)
+  return unpublish(canvasId, refs, actor)
+}
+
+const unpublish = atomic(function unpublish(canvasId: string, refs: readonly string[] | undefined, actor: Actor) {
+  const canvas = store.getCanvas(canvasId)
+  if (!canvas) fail('canvas not found')
   const ids = refs?.map(
     (ref) => publishedOn(canvasId).find((entry) => entry.id === ref || entry.name === ref)?.id ?? ref,
   )

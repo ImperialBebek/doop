@@ -79,12 +79,12 @@ export async function createSkill(
   scope: AgentScope,
   userId: string,
   input: SkillInput,
-  allowed: () => boolean,
+  allowed: () => Promise<boolean>,
 ): Promise<Skill> {
   const key = scopeKey(scope, userId)
   return inScopeOrder(key, async () => {
     /* checked in the queue: the person may have left the workspace meanwhile */
-    if (!allowed()) throw new InputError('this workspace no longer exists or you left it')
+    if (!(await allowed())) throw new InputError('this workspace no longer exists or you left it')
     const existing = rowsIn(key)
     if (existing.length >= MAX_SKILLS)
       throw new InputError(`a team has room for ${MAX_SKILLS} skills — remove one first`)
@@ -102,12 +102,12 @@ export async function updateSkill(
   userId: string,
   handle: string,
   patch: SkillPatch,
-  allowed: () => boolean,
+  allowed: () => Promise<boolean>,
 ): Promise<Skill | undefined> {
   const key = scopeKey(scope, userId)
   return inScopeOrder(key, async () => {
     const row = findRow(key, handle)
-    if (!row || !allowed()) return undefined
+    if (!row || !(await allowed())) return undefined
     const next: SkillRow = { ...row, ...patch, updatedAt: Date.now() }
     await db
       .update(t.skills)
@@ -122,12 +122,12 @@ export async function deleteSkill(
   scope: AgentScope,
   userId: string,
   handle: string,
-  allowed: () => boolean,
+  allowed: () => Promise<boolean>,
 ): Promise<boolean> {
   const key = scopeKey(scope, userId)
   return inScopeOrder(key, async () => {
     const row = findRow(key, handle)
-    if (!row || !allowed()) return false
+    if (!row || !(await allowed())) return false
     await db.delete(t.skills).where(eq(t.skills.id, row.id))
     rows.delete(row.id)
     return true

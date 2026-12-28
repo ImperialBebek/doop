@@ -4,6 +4,7 @@ import { connectionsAccess } from '../workspaces/access.ts'
 import { forgetPeopleAccess, readActorRevocations } from '../workspaces/accessReads.ts'
 import { roleAllows } from '../../shared/canvasRole.ts'
 import * as workspaces from '../workspaces/workspaces.ts'
+import { tellMembers } from '../workspaces/workspaceMembers.ts'
 import * as folders from '../workspaces/folders.ts'
 import {
   actorTicketHolders,
@@ -11,7 +12,6 @@ import {
   revokeActorAccess,
   revokeAllActorAccess,
 } from '../canvas/actor/actorFrames.ts'
-import * as userEvents from '../http/userEvents.ts'
 import { openRooms, connectionFor, connections } from './rooms.ts'
 import { release, holdMessages, messagesHeld, discardMessages, send } from './delivery.ts'
 import { broadcast } from './broadcast.ts'
@@ -173,6 +173,6 @@ export function startAccessChecks(): void {
         revokeAllActorAccess()
       },
     )
-    userEvents.notifyUsers(workspaces.workspaceMemberIds(workspaceId), { type: 'canvases' })
+    void tellMembers(workspaceId)
   })
 }

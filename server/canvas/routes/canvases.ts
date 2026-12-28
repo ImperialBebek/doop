@@ -22,6 +22,7 @@ import {
 import { roleAllows, type CanvasRole } from '../../../shared/canvasRole.ts'
 import { publishableFrames } from './community.ts'
 import * as workspaces from '../../workspaces/workspaces.ts'
+import { isWorkspaceMember, tellMembers } from '../../workspaces/workspaceMembers.ts'
 import * as folders from '../../workspaces/folders.ts'
 import { afterCommit } from '../../db/writes/journal.ts'
 import { db } from '../../db/index.ts'
@@ -35,7 +36,6 @@ import { ACTIVITY_SHOWN, colorFor, type Canvas } from '../../../shared/types.ts'
 import { recordActorVisitor } from '../../workspaces/accessReads.ts'
 import { actorFrameGrant, isActorCanvas, noteActorTicket } from '../actor/actorFrames.ts'
 import { actorCanvasReady } from '../actor/actorLoad.ts'
-import * as userEvents from '../../http/userEvents.ts'
 import { clientToken, ROLE_DENIED } from '../../http/middleware/canvasAccess.ts'
 import { canvas } from '../../http/middleware/gates.ts'
 import { provided, refuse, routesOn, SENT, signedIn } from '../../http/apiRoute.ts'
@@ -60,9 +60,9 @@ export function mountCanvasResourceRoutes(app: express.Express): void {
 
   /* For the /handle menu. Only an editor can ask an agent for work (a commenter's @mention is
      turned away, routes/comments.ts), so it takes edit. */
-  on('GET /api/canvases/:id/skills', canvas('edit', loadCanvas), ({ canvas, user }) => {
+  on('GET /api/canvases/:id/skills', canvas('edit', loadCanvas), async ({ canvas, user }) => {
     const { workspaceId, ownerId } = canvas
-    const mine = workspaceId ? workspaces.isWorkspaceMember(workspaceId, user.id) : ownerId === user.id
+    const mine = workspaceId ? await isWorkspaceMember(workspaceId, user.id) : ownerId === user.id
     const scope: AgentScope = workspaceId ? { workspaceId } : { personal: true }
     return {
       skills: skillsForCanvas(canvas).map(({ handle, description }) => ({ handle, description })),
@@ -257,9 +257,7 @@ export function mountCanvasRoutes(app: express.Express): void {
       return refuse(403, 'only the canvas owner or a workspace admin can move it')
     if (!(await mayFileIn(user.id, workspaceId, target))) return refuse(403, 'you cannot add canvases to that folder')
     await store.setFolder(canvas.id, target)
-    afterCommit(() => {
-      userEvents.notifyUsers(workspaces.workspaceMemberIds(workspaceId), { type: 'canvases' })
-    })
+    afterCommit(() => void tellMembers(workspaceId))
     return { ok: true }
   })
 

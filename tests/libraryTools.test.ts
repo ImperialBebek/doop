@@ -14,12 +14,11 @@ const policy = vi.hoisted(() => ({ adminsOnly: false, admin: '' }))
 vi.mock('../server/workspaces/workspaces.ts', async (original) => ({
   ...(await original<typeof import('../server/workspaces/workspaces.ts')>()),
   getWorkspace: (id: string) => ({ id, name: 'Team' }),
-  /* the account these tests connect as is in every workspace here */
-  isWorkspaceMember: (_id: string, userId: string | undefined) => userId === OWNER,
-  mayPublishLibrary: (_workspaceId: string, userId: string | undefined) =>
+  mayPublishLibrary: async (_workspaceId: string, userId: string | undefined) =>
     !policy.adminsOnly || userId === policy.admin,
 }))
 
+import { members } from './memoryAccess.ts'
 import { buildMcpServer } from '../server/agents/mcp.ts'
 import { store } from '../server/canvas/store.ts'
 import { unpublishLibrary } from '../server/canvas/components/componentLibrary.ts'
@@ -51,7 +50,12 @@ async function call(
 }
 
 let workspaces = 0
-const createWorkspace = (_name: string, _owner: string) => ({ id: `ws-${++workspaces}` })
+/** A workspace this account is a plain member of: an owner or admin would open every folder. */
+const createWorkspace = (_name: string, member: string) => {
+  const id = `ws-${++workspaces}`
+  members.set(id, new Map([[member, 'member']]))
+  return { id }
+}
 
 async function workspaceCanvas(name: string, workspaceId: string) {
   const canvas = store.createCanvas(name, OWNER)

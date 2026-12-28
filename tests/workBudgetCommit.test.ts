@@ -54,7 +54,7 @@ vi.mock('../server/db/persist.ts', async () =>
 vi.mock('../server/workspaces/workspaces.ts', async (original) => ({
   ...(await original<typeof import('../server/workspaces/workspaces.ts')>()),
   getWorkspace: (id: string) => ({ id, name: 'Team' }),
-  mayPublishLibrary: () => true,
+  mayPublishLibrary: async () => true,
 }))
 
 /* A clock the test owns, and a parser that can be made slow on its Nth call: the Nth parse of

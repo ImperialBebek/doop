@@ -18,7 +18,7 @@ async function scopeFor(canvasId: string, userId: string): Promise<FontScope> {
   if (!canvas) throw new InputError('canvas not found')
   if (canvas.workspaceId) {
     const scope = { workspaceId: canvas.workspaceId }
-    if (!canUseScope(scope, userId))
+    if (!(await canUseScope(scope, userId)))
       throw new InputError("only members of this canvas's workspace can add to its font library")
     return scope
   }

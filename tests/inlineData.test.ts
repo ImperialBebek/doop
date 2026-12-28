@@ -14,7 +14,7 @@ vi.mock('../server/assets/fonts.ts', async (importOriginal) => {
   return {
     ...real,
     fontsForCanvas: () => [],
-    canUseScope: (scope: { workspaceId?: string }, userId: string) => !scope.workspaceId || userId === 'member',
+    canUseScope: async (scope: { workspaceId?: string }, userId: string) => !scope.workspaceId || userId === 'member',
     addFont: async (scope: unknown, user: { id: string }, buf: Buffer, fileName: string): Promise<CustomFont> => {
       added.push({ scope, user, fileName, size: buf.length })
       return {

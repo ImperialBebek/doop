@@ -1,6 +1,6 @@
 import * as actions from './actions.ts'
 import { store } from './store.ts'
-import { workspaceMemberIds } from '../workspaces/workspaces.ts'
+import { workspaceMemberIds } from '../workspaces/workspaceMembers.ts'
 import { canAccessCanvas, durableHolders, readersOf } from '../workspaces/access.ts'
 import { mailerConfigured, sendMail } from '../ops/mailer.ts'
 import { mailableForComments, type Mailable } from '../accounts/notificationPrefs.ts'
@@ -54,7 +54,7 @@ export async function recipientsFor(canvas: Canvas, comment: ElementComment, act
      share link counts for nobody here, or one link at any level would mail a
      private folder's comments to the rest of its workspace */
   const durable = [canvas.ownerId, ...(canvas.memberIds ?? [])].filter((id): id is string => !!id)
-  if (canvas.workspaceId) durable.push(...workspaceMemberIds(canvas.workspaceId))
+  if (canvas.workspaceId) durable.push(...(await workspaceMemberIds(canvas.workspaceId)))
   /* share-link visitors leave no durable trace — the thread they wrote in is
      the only record that they care about it, and the link may still let them in */
   const writers = actions.commentThread(comment).flatMap((c) => (c.fromUserId ? [c.fromUserId] : []))

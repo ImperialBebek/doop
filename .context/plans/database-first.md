@@ -1,6 +1,6 @@
 # Database first: the packages
 
-Owner: kgoedecke. Read against `origin/main` at `93452b49`.
+Owner: kgoedecke. First read against `origin/main` at `93452b49`.
 
 Postgres holds the truth: a change is stored before it is answered, and a request reads it from Postgres. The first
 half is done, so what is left is about reading. A list in memory that is not read again shows a second server, or a
@@ -16,8 +16,7 @@ change made in the database, only after a restart, and a table loaded at start g
 
 | What                                        | Where                                                                   | Package |
 | ------------------------------------------- | ----------------------------------------------------------------------- | ------- |
-| Workspaces and their members                | `records`, `members` in `server/workspaces/workspaces.ts`               | F       |
-| Plan, seats and subscription of a workspace | the same `records`; billing's own decisions read the row                | A2      |
+| Workspaces: their names and settings        | `records` in `server/workspaces/workspaces.ts`                          | F       |
 | Custom agents, changes to the built-in ones | `server/workspaces/customAgents.ts`                                     | G       |
 | Skills                                      | `server/workspaces/skills.ts`                                           | G       |
 | Webhooks                                    | `hooks` in `server/integrations/webhooks.ts`                            | G       |
@@ -47,6 +46,8 @@ change made in the database, only after a restart, and a table loaded at start g
 - **D.** So are comments, decisions, tasks, feedback, tokens, style guides, library listings and the canvas row: they
   go to Postgres with the operation that made them ([canvas-writes.md](../reference/canvas-writes.md)).
 - **E.** Folders and groups are read from Postgres.
+- **A2, first part.** So is a workspace's plan (`server/workspaces/workspaceBilling.ts`).
+- **F, first part.** So are a workspace's members (`server/workspaces/workspaceMembers.ts`).
 
 ## Rules for every package
 
@@ -76,12 +77,9 @@ change made in the database, only after a restart, and a table loaded at start g
 
 ### A2. What a workspace pays for (medium)
 
-- **Problem:** the plan is columns on the workspace's row, and everything but billing itself reads the copy in memory.
-  Only the last subscription is kept, and a plan without Stripe has no place.
-- **Do, first:** move billing out of `workspaces.ts` into a module of its own that reads the plan from Postgres.
-  `isActive` and `planFor` become async. A frame write that asks for a library component cannot wait: the plan is held
-  with the workspace's folders there.
-- **Do, then:** three tables. `stripe_customers` and `stripe_subscriptions` copy what Stripe says, a row for each of its
+- **Problem:** the plan is columns on the workspace's row. Only the last subscription is kept, and a plan without
+  Stripe has no place.
+- **Do:** three tables. `stripe_customers` and `stripe_subscriptions` copy what Stripe says, a row for each of its
   objects. `workspace_subscriptions` says which plan a workspace has; its link to a Stripe subscription is optional, so
   a plan can be given by hand. A migration copies the columns, which stay for one release.
 - **Self-hosting:** without a Stripe key every workspace is active and nothing has to be set up.
@@ -107,14 +105,12 @@ change made in the database, only after a restart, and a table loaded at start g
   `server/agents/mcp/feedback.ts`, `server/canvas/routes/cards.ts`, `server/realtime/join.ts`, the task part of `persist.ts`.
 - **Tests:** `tasksOnDemand`.
 
-### F. Workspaces, members and invites (large)
+### F. Workspaces (medium)
 
-- **Problem:** access reads `workspace_members` from Postgres, the workspace pages, the seat count and everything else
-  read memory, so there are two answers to the same question.
-- **Do:** queries in place of the two maps, and `hydrateWorkspaces` goes. The getters become async (`getWorkspace`,
-  `hasRole`, `workspaceMemberIds`, `isWorkspaceMember`, `frameStatusesOf` and the rest), so the files that call them
-  change with it.
-- **Parts:** members first, then the workspace's own fields: each works alone.
+- **Problem:** access reads a workspace's sharing and approval settings from Postgres, everything else reads its name and
+  settings in memory, so there are two answers to the same question.
+- **Do:** queries in place of `records`, and `hydrateWorkspaces` goes. The getters become async (`getWorkspace`,
+  `linkSharingAllowed`, `frameStatusesOf`), so the files that call them change with it.
 - **Watch:** callers that ask in a loop get one query for the whole list.
 - **Also:** deleting a workspace removes its fonts, agents, skills and folders outside its transaction.
 - **Tests:** `workspaces`, `instanceSettings`.

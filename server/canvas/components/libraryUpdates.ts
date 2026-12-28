@@ -41,7 +41,7 @@ export async function updateLibraryConsumers(
   const library = store.getCanvas(libraryCanvasId)
   if (!library) throw new ComponentError('canvas not found')
   requireLibraryPlan(library, 'Updating the canvases that use a library')
-  requireLibraryPublisher(library, options.publisherId)
+  await requireLibraryPublisher(library, options.publisherId)
   if (!isLibrary(library.id))
     throw new ComponentError(
       'this canvas has not published a library, so no canvas follows it — publish_library comes first',

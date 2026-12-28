@@ -1,7 +1,7 @@
 import { and, eq, inArray, or, isNull } from 'drizzle-orm'
 import { db } from '../db/index.ts'
 import * as authSchema from '../db/authSchema.ts'
-import { workspaceMemberIds } from '../workspaces/workspaces.ts'
+import { workspaceMemberIds } from '../workspaces/workspaceMembers.ts'
 import { durableHolders } from '../workspaces/access.ts'
 import type { CanvasPerson } from '../../shared/api/members.ts'
 import { avatarUrl } from '../../shared/avatar.ts'
@@ -18,7 +18,7 @@ async function mentionableIds(canvas: Canvas): Promise<string[]> {
   const ids = new Set<string>()
   if (canvas.ownerId) ids.add(canvas.ownerId)
   for (const id of canvas.memberIds ?? []) ids.add(id)
-  if (canvas.workspaceId) for (const id of workspaceMemberIds(canvas.workspaceId)) ids.add(id)
+  if (canvas.workspaceId) for (const id of await workspaceMemberIds(canvas.workspaceId)) ids.add(id)
   /* a workspace member outside the canvas's folder is not on it: one access read for them all */
   return durableHolders([...ids], canvas, 'view')
 }

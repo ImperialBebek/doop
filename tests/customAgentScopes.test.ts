@@ -32,7 +32,7 @@ beforeAll(() => hydrateCustomAgents())
 
 describe('built-in agent writes', () => {
   it('ask again whether the person may change the team once their turn comes', async () => {
-    const refused = () => false
+    const refused = async () => false
     await expect(
       updateBuiltInAgent({ workspaceId: 'ws1' }, 'mallory', 'ux', { disabled: true }, refused),
     ).rejects.toBeInstanceOf(InputError)

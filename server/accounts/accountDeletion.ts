@@ -18,7 +18,7 @@ import {
 import { dropPersonalAgents } from '../workspaces/customAgents.ts'
 import { dropPersonalSkills } from '../workspaces/skills.ts'
 import { store } from '../canvas/store.ts'
-import { removeMember as leaveWorkspace, workspaceIdsFor } from '../workspaces/workspaces.ts'
+import { removeMember as leaveWorkspace, workspaceRolesOf } from '../workspaces/workspaceMembers.ts'
 
 /**
  * Everything a user owns or belongs to, before better-auth removes the user
@@ -51,7 +51,7 @@ export async function purgeUserData(userId: string): Promise<{ deletedCanvases: 
     if (!dropCanvas(canvasId)) deleteStoredCanvas(canvasId, deleted.onActor)
   }
   for (const canvasId of await accessWrite(deleteMemberships(userId))) store.memberRemoved(canvasId, userId)
-  for (const workspaceId of workspaceIdsFor(userId)) await leaveWorkspace(workspaceId, userId)
+  for (const workspaceId of (await workspaceRolesOf(userId)).keys()) await leaveWorkspace(workspaceId, userId)
   await db.delete(liveActivities).where(eq(liveActivities.userId, userId))
   await db.delete(liveActivityStarters).where(eq(liveActivityStarters.userId, userId))
   await db.delete(onboardingProfiles).where(eq(onboardingProfiles.userId, userId))

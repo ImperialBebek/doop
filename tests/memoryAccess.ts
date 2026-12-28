@@ -1,6 +1,6 @@
 /* What the access gate reads from the database (server/workspaces/accessReads.ts), taken from the server's
-   memory instead, for a unit test that runs with no database: a person's workspaces from
-   server/workspaces/workspaces.ts (real or mocked by the test), and each canvas as the store's copy has it,
+   memory instead, for a unit test that runs with no database: a person's workspaces from `members`
+   below, which the test fills, and each canvas as the store's copy has it,
    every workspace sharing by link and approving as editors. No workspace has folders: they are
    only in the database.
 
@@ -10,39 +10,16 @@ import type { CanvasAccess, ListedCanvas, PersonAccess, WorkspaceFolders } from 
 import { toLinkAccess } from '../shared/canvasRole.ts'
 import type { WorkspaceRole } from '../shared/types.ts'
 
-/** a module the test mocked may leave a function out: that part of the person is empty */
-function tried<T>(read: () => T, fallback: T): T {
-  try {
-    return read()
-  } catch {
-    return fallback
-  }
-}
-
-/* read when asked, not when this module loads: that module imports the one this stands in for.
-   Imported once: two dynamic imports of a mocked module racing each other can be handed the
-   real one */
-let workspacesModule: Promise<typeof import('../server/workspaces/workspaces.ts')> | undefined
+/** Who is in a workspace, for a test that has one: its id -> the people in it and their roles. Nobody otherwise. */
+export const members = new Map<string, Map<string, WorkspaceRole>>()
 
 async function person(userId: string): Promise<PersonAccess> {
-  workspacesModule ??= import('../server/workspaces/workspaces.ts')
-  const workspaces = await workspacesModule
-  const { store } = await import('../server/canvas/store.ts')
-  /* the workspaces they are in: as the module lists them, or as a mock answers for its canvases */
-  const candidates = new Set(tried(() => workspaces.workspaceIdsFor(userId), [] as string[]))
-  for (const canvas of store.canvases.values())
-    if (canvas.workspaceId && tried(() => workspaces.isWorkspaceMember(canvas.workspaceId!, userId), false))
-      candidates.add(canvas.workspaceId)
-  const roles = new Map<string, WorkspaceRole>()
-  for (const id of candidates) {
-    const role: WorkspaceRole = tried(() => workspaces.hasRole(id, userId, 'owner'), false)
-      ? 'owner'
-      : tried(() => workspaces.hasRole(id, userId, 'admin'), false)
-        ? 'admin'
-        : 'member'
-    roles.set(id, role)
+  const workspaces = new Map<string, WorkspaceRole>()
+  for (const [id, people] of members) {
+    const role = people.get(userId)
+    if (role) workspaces.set(id, role)
   }
-  return { userId, workspaces: roles, folders: new Map(), grants: new Map() }
+  return { userId, workspaces, folders: new Map(), grants: new Map() }
 }
 
 let generation = 0

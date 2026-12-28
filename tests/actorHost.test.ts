@@ -31,7 +31,7 @@ vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 vi.mock('../server/workspaces/workspaces.ts', async (original) => ({
   ...(await original<typeof import('../server/workspaces/workspaces.ts')>()),
   getWorkspace: (id: string) => ({ id, name: 'Team' }),
-  mayPublishLibrary: () => true,
+  mayPublishLibrary: async () => true,
 }))
 
 const { actors } = await import('../server/canvas/actor/actorClient.ts')
@@ -466,7 +466,7 @@ describe.skipIf(!ACTORS)('every command family on the actor host', { timeout: 24
       ada,
     )
     createComponentFromHtml(library.id, { name: 'LibCard', html: '<article class="lib-card">Card</article>' }, ada)
-    publishToLibrary(library.id, undefined, ada, OWNER)
+    await publishToLibrary(library.id, undefined, ada, OWNER)
     for (const side of sides) {
       const { canvasId } = pair[side]
       for (const name of ['Screen', 'Other']) {
@@ -874,7 +874,7 @@ describe.skipIf(!ACTORS)('every command family on the actor host', { timeout: 24
     )
     /* the library moves on */
     updateComponent(library.id, 'LibCard', { find: 'Card', replace: 'Card two' }, ada)
-    publishToLibrary(library.id, undefined, ada, OWNER)
+    await publishToLibrary(library.id, undefined, ada, OWNER)
     alike(
       await both(() => ({
         type: 'sync-component',
@@ -885,10 +885,10 @@ describe.skipIf(!ACTORS)('every command family on the actor host', { timeout: 24
       })),
     )
     updateComponent(library.id, 'LibCard', { find: 'Card two', replace: 'Card three' }, ada)
-    publishToLibrary(library.id, undefined, ada, OWNER)
+    await publishToLibrary(library.id, undefined, ada, OWNER)
     alike(await both(() => ({ type: 'pull-library', library: library.id, actor: ada })))
     updateComponent(library.id, 'LibButton', { find: 'Go', replace: 'Go on' }, ada)
-    publishToLibrary(library.id, undefined, ada, OWNER)
+    await publishToLibrary(library.id, undefined, ada, OWNER)
     alike(await both(() => ({ type: 'sync-library-updates', readable: [], actor: ada, view: true })))
     alike(
       await both((side) => ({

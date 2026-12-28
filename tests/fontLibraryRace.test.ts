@@ -38,7 +38,7 @@ vi.mock('../server/db/index.ts', () => {
 })
 
 const membership = { member: true }
-vi.mock('../server/workspaces/workspaces.ts', () => ({ isWorkspaceMember: () => membership.member }))
+vi.mock('../server/workspaces/workspaceMembers.ts', () => ({ isWorkspaceMember: async () => membership.member }))
 
 describe('addFont', () => {
   it('keeps one entry per face when the same face is uploaded concurrently', async () => {

@@ -38,7 +38,7 @@ export async function bootstrap(): Promise<persist.Hydrated> {
   const firstRun = !(await persist.anyCanvas())
   const imported = firstRun && (await persist.importLegacyJson()) !== null
   if (imported) data = await persist.hydrate()
-  await workspaces.hydrateWorkspaces() // before the first request: canvasRole reads membership
+  await workspaces.hydrateWorkspaces() // before the first request: names and settings are read from memory
   await hydrateInstanceSettings() // the sign-in policy, read on every signup
   await webhooks.hydrateWebhooks()
   await hydrateFonts() // before the first request: frame writes add the faces they use

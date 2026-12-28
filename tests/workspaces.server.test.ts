@@ -215,6 +215,34 @@ describe('workspaces (self-hosted, billing off)', () => {
     expect((await owner.delete(`/api/workspaces/${workspaceId}/members/${ownerId}`)).status).toBe(400)
   })
 
+  it('goes by the members the database holds', async () => {
+    const seenByTeammate = async () => {
+      const [page, list, group] = await Promise.all([
+        teammate.get(`/api/workspaces/${workspaceId}`),
+        teammate.get('/api/workspaces'),
+        teammate.post(`/api/workspaces/${workspaceId}/groups`, { name: 'By hand' }),
+      ])
+      const mine = (await list.json()).workspaces.find((ws: { id: string }) => ws.id === workspaceId)
+      return [page.status, mine?.role, group.status]
+    }
+    const memberCount = async () => (await (await owner.get(`/api/workspaces/${workspaceId}`)).json()).memberCount
+    const theirs = `workspace_id = '${workspaceId}' and user_id = '${teammateId}'`
+    const before = await memberCount()
+
+    expect(await seenByTeammate()).toEqual([404, undefined, 404])
+    await server.sql(
+      `insert into workspace_members (workspace_id, user_id, role, added_by, added_at)
+       values ('${workspaceId}', '${teammateId}', 'member', 'by-hand', 1)`,
+    )
+    expect(await seenByTeammate()).toEqual([200, 'member', 403])
+    expect(await memberCount()).toBe(before + 1)
+    await server.sql(`update workspace_members set role = 'admin' where ${theirs}`)
+    expect(await seenByTeammate()).toEqual([200, 'admin', 200])
+    await server.sql(`delete from workspace_members where ${theirs}`)
+    expect(await seenByTeammate()).toEqual([404, undefined, 404])
+    expect(await memberCount()).toBe(before)
+  })
+
   it('says so and changes nothing when a setting is not stored', async () => {
     const path = `/api/workspaces/${workspaceId}`
     const statuses = DEFAULT_FRAME_STATUSES.map((status) => ({ ...status, name: `Our ${status.name}` }))

@@ -25,9 +25,10 @@ vi.mock('../server/db/index.ts', () => ({
     }),
   },
 }))
-vi.mock('../server/workspaces/workspaces.ts', () => ({
-  workspaceIdsFor: (userId: string) => [...rig.workspaces].filter(([, m]) => m.has(userId)).map(([id]) => id),
-  removeMember: (workspaceId: string, userId: string) => rig.workspaces.get(workspaceId)?.delete(userId) ?? false,
+vi.mock('../server/workspaces/workspaceMembers.ts', () => ({
+  workspaceRolesOf: async (userId: string) =>
+    new Map([...rig.workspaces].filter(([, m]) => m.has(userId)).map(([id]) => [id, 'member'])),
+  removeMember: async (workspaceId: string, userId: string) => rig.workspaces.get(workspaceId)?.delete(userId) ?? false,
 }))
 vi.mock('../server/integrations/slack/jobs.ts', () => ({ disconnectAgent: vi.fn() }))
 vi.mock('../server/integrations/linear/jobs.ts', () => ({ disconnectAgent: vi.fn() }))

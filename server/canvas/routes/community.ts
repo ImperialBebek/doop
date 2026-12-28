@@ -109,7 +109,7 @@ on('POST /api/community/:id/copy', signedIn, async ({ user, params }) => {
   if (!source) return notListed
   /* where the person's new canvases go: their personal space, or the workspace
      that keeps every canvas of theirs */
-  const home = personalCanvasHome(user.id)
+  const home = await personalCanvasHome(user.id)
   if (home === 'ambiguous')
     return refuse(400, {
       error: 'personal_canvases_off',

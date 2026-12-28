@@ -762,12 +762,12 @@ export const COMPONENT_TOOLS: ComponentTool[] = [
     async run({ components, unpublish }, { canvas, actor, canRead, userId }) {
       const refs = Array.isArray(components) && components.length ? components.map(String) : undefined
       if (unpublish === true) {
-        const result = unpublishFromLibrary(canvas.id, refs, actor, userId)
+        const result = await unpublishFromLibrary(canvas.id, refs, actor, userId)
         return { data: { ok: true, unpublished: result.unpublished, is_library: result.library.library } }
       }
       /* who uses it and what this account may open, read before the publish */
       const usedBy = await readableConsumers(canvas, canRead)
-      const result = publishToLibrary(canvas.id, refs, actor, userId)
+      const result = await publishToLibrary(canvas.id, refs, actor, userId)
       const unpublished = result.library.changes.filter((entry) => entry.change !== 'unchanged')
       return {
         data: {

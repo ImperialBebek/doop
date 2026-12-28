@@ -8,8 +8,8 @@ import { countFolderCanvases } from '../../../canvas/canvasRows.ts'
 import * as folders from '../../../workspaces/folders.ts'
 import { afterCommit, checkpoint } from '../../../db/writes/journal.ts'
 import { store } from '../../../canvas/store.ts'
-import * as userEvents from '../../../http/userEvents.ts'
 import * as workspaces from '../../../workspaces/workspaces.ts'
+import { isWorkspaceMember, tellMembers } from '../../../workspaces/workspaceMembers.ts'
 import type { ToolContext } from '../context.ts'
 import { err, text } from '../responses.ts'
 
@@ -73,7 +73,7 @@ export function registerFolderTools(server: McpServer, ctx: ToolContext): void {
       const workspaceId = workspaceArg || parent?.workspaceId
       if (!workspaceId) return err('pass workspace_id for a top-level folder, or parent_id for a subfolder')
       const ws = workspaces.getWorkspace(workspaceId)
-      if (!ws || !workspaces.isWorkspaceMember(ws.id, ownerId)) return err(`no workspace with id ${workspaceId}`)
+      if (!ws || !(await isWorkspaceMember(ws.id, ownerId))) return err(`no workspace with id ${workspaceId}`)
       if (parent) {
         if (parent.workspaceId !== ws.id) return err(`folder ${parent.id} is not in workspace ${ws.id}`)
         if (!folderRoleAllows(await folderRoleFor(ownerId, parent.id), 'edit'))
@@ -227,7 +227,7 @@ export function registerFolderTools(server: McpServer, ctx: ToolContext): void {
             : "this account cannot add canvases to the workspace's top level",
         )
       if (!(await store.setFolder(canvas.id, folder?.id))) return err('the canvas could not be moved')
-      afterCommit(() => userEvents.notifyUsers(workspaces.workspaceMemberIds(workspaceId), { type: 'canvases' }))
+      afterCommit(() => void tellMembers(workspaceId))
       return moved()
     },
   )

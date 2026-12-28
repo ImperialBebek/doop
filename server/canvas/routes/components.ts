@@ -191,7 +191,7 @@ export function mountComponentRoutes(app: express.Express): void {
       ...(block ? { blocked: block.reason } : {}),
       ...(canvas.workspaceId ? { workspaceId: canvas.workspaceId } : {}),
       /* the workspace's publish setting, for this viewer; editing the canvas is a separate question */
-      canPublish: mayPublishFrom(canvas, user.id),
+      canPublish: await mayPublishFrom(canvas, user.id),
       ...libraryStatus(canvas),
       updates: updates.map(({ id, name }) => ({
         id,
@@ -207,8 +207,8 @@ export function mountComponentRoutes(app: express.Express): void {
   })
 
   on('POST /api/canvases/:id/library/publish', editor, ({ canvas, body, actor, user }) =>
-    asUnit(() => {
-      const result = publishToLibrary(canvas.id, body.components, actor, user.id)
+    asUnit(async () => {
+      const result = await publishToLibrary(canvas.id, body.components, actor, user.id)
       captureFeature(user.id, 'library_published', 'ui', {
         canvas_id: canvas.id,
         published: result.published.length,

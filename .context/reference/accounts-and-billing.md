@@ -60,10 +60,10 @@ page: [INDEX.md](INDEX.md).
   server's copy of a canvas's access columns is not refreshed (lists keep it until they move to SQL).
   `POST /test/recheck-access` runs it at once for tests. Nothing may read access inside a database
   transaction: on PGlite it would wait for the transaction itself (automations read first).
-- Workspace membership: canvas access reads `workspace_members` from Postgres, so a row written there
-  by hand opens or closes the workspace's canvases without a restart. The plan and the member count Stripe
-  bills are read from Postgres too (Plans, below); the workspace pages still go by the server's copy
-  (`server/workspaces/workspaces.ts`, loaded at boot) until the next restart. Every add goes through `addMember`: a workspace
+- Workspace membership (`server/workspaces/workspaceMembers.ts`): everything that asks who is in a workspace, or in
+  which role, reads `workspace_members` in Postgres, so a row written there by hand counts without a restart. A route on a
+  workspace gets the caller's role from its gate (`workspace()` in `workspaces.ts`). The workspace's name and settings are
+  still the server's copy, loaded at boot. Every add goes through `addMember`: a workspace
   admin's invite (`POST /api/workspaces/:id/members`), the default workspace at signup, or an instance
   admin's Admin → Accounts → Add to workspace (`GET /api/admin/workspaces`,
   `POST /api/admin/workspaces/:id/members` with `{ userId, role }`), which works on a workspace the

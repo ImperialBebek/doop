@@ -15,10 +15,10 @@ vi.mock('../server/ops/mailer.ts', () => ({ mailerConfigured: true, sendMail: mo
 vi.mock('../server/accounts/notificationPrefs.ts', () => ({ mailableForComments: mocks.mailable }))
 vi.mock('../server/workspaces/workspaces.ts', () => ({
   getWorkspace: (id: string) => ({ id, approvals: 'editors' }),
-  workspaceMemberIds: mocks.workspaceMembers,
-  isWorkspaceMember: (id: string, userId: string) => mocks.workspaceMembers(id).includes(userId),
-  hasRole: () => false,
   linkSharingAllowed: () => true,
+}))
+vi.mock('../server/workspaces/workspaceMembers.ts', () => ({
+  workspaceMemberIds: async (id: string) => mocks.workspaceMembers(id),
 }))
 
 /* what the access gate reads from the database: the workspace mock's members, and the canvas as
