@@ -453,7 +453,7 @@ describe('element-comment write MCP tools', () => {
         at: 1,
       },
     ])
-    vi.spyOn(actions, 'tasks').mockResolvedValue([])
+    vi.spyOn(persist, 'readTasks').mockResolvedValue([])
     const { client, close } = await connect()
     try {
       const { raw } = await call(client, 'reply_to_comment', {

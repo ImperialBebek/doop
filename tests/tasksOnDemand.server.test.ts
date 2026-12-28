@@ -80,7 +80,8 @@ describe('agent tasks, read when a canvas opens', () => {
   it('opens with its newest tasks, every card still on the board among them, settled at boot', async () => {
     const room = await join(server, owner, canvasId)
     room.ws.close()
-    expect(room.tasks).toHaveLength(100)
+    /* the newest 100, and the old card */
+    expect(room.tasks).toHaveLength(101)
     expect(room.tasks[0]!.id).toBe('live')
     expect(room.tasks.find((task) => task.id === 'open-status')?.endedAt).toBeDefined()
     expect(room.tasks.at(-1)).toMatchObject({ id: 'old-card', failedAt: expect.any(Number) })

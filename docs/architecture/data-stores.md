@@ -129,8 +129,7 @@ Boot loads no canvas: each loads its metadata when something opens it, and an id
 actor canvas's components and tokens are read from its actor the first time something needs them. The rest of a canvas stays in Postgres until something needs it. Activity lines are never held: they are read from Postgres when the Activity tab or Home's feed shows them.
 Frame HTML loads per page and is dropped after the page sits unused, a canvas's component revisions load when a write
 or a history read first needs them and go with its last page, and its agent tasks load when it opens
-(or a route, tool or agent run reaches them) and go once it is idle; Home and Live Activities read those of canvases not
-open from Postgres. Its comments, the feedback on its tasks, Memory decisions and suggested rules are never held: they are read from Postgres each
+(or something changes them), to be changed there, and go once it is idle; whoever looks at them reads Postgres. Its comments, the feedback on its tasks, Memory decisions and suggested rules are never held: they are read from Postgres each
 time.
 
 ## Frame HTML

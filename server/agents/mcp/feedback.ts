@@ -1,6 +1,7 @@
 import { isAgentsTask } from '../../../shared/agentIdentity.ts'
 import { reportError } from '../../ops/errorReports.ts'
 import * as actions from '../../canvas/actions.ts'
+import * as persist from '../../db/persist.ts'
 import type { Actor } from '../../../shared/types.ts'
 import type { ToolContent } from './responses.ts'
 
@@ -20,7 +21,7 @@ export async function describeFeedback(
   claimed: Awaited<ReturnType<typeof actions.takeFeedbackFor>>,
   actor: Actor,
 ): Promise<{ from: string; text: string; about?: string; at: string }[]> {
-  const tasks = await actions.tasks(canvasId)
+  const tasks = await persist.readTasks(canvasId)
   return claimed.map((item) => {
     const task = tasks.find((candidate) => candidate.id === item.taskId)
     return {
@@ -46,7 +47,7 @@ export async function appendFeedback<T extends ToolContent>(result: T, canvasId:
   if (!actor) return result
   const pending = await claimAfterWrite(canvasId, actor)
   if (pending.length === 0) return result
-  const tasks = await actions.tasks(canvasId)
+  const tasks = await persist.readTasks(canvasId)
   const lines = pending.map((f) => {
     const task = tasks.find((t) => t.id === f.taskId)
     const about = task ? ` (about ${whoseWork(task, actor)} work: “${task.status}”)` : ''

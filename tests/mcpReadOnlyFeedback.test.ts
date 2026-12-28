@@ -2,6 +2,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as actions from '../server/canvas/actions.ts'
+import * as persist from '../server/db/persist.ts'
 import { buildMcpServer } from '../server/agents/mcp.ts'
 import { store } from '../server/canvas/store.ts'
 import type { Canvas, Frame, TaskFeedback } from '../shared/types.ts'
@@ -73,7 +74,7 @@ beforeEach(() => {
   vi.spyOn(store, 'getCanvas').mockImplementation((id: string) => (id === CANVAS.id ? CANVAS : undefined))
   vi.spyOn(store, 'getFrame').mockImplementation((id: string) => (id === FRAME.id ? FRAME : undefined))
   vi.spyOn(actions, 'heartbeatAgent').mockImplementation(() => {})
-  vi.spyOn(actions, 'tasks').mockResolvedValue([])
+  vi.spyOn(persist, 'readTasks').mockResolvedValue([])
 })
 
 describe('human feedback on read-only MCP tools', () => {

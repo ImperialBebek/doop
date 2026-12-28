@@ -6,6 +6,7 @@ import { isAgentsTask } from '../shared/agentIdentity'
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 const actions = await import('../server/canvas/actions.ts')
+const persist = await import('../server/db/persist.ts')
 const { store } = await import('../server/canvas/store.ts')
 const { mcpAgentKey } = await import('../server/agents/mcp.ts')
 
@@ -35,7 +36,7 @@ const claude = (agentKey: string, owner: string) => ({
   ...actions.resolveActor({ name: 'Claude', kind: 'agent', owner }),
   agentKey,
 })
-const open = async (key: string) => (await actions.tasks(canvasId)).filter((t) => t.agentKey === key && !t.endedAt)
+const open = async (key: string) => (await persist.readTasks(canvasId)).filter((t) => t.agentKey === key && !t.endedAt)
 
 describe('mcpAgentKey', () => {
   it('is one agent only when account and name both match', () => {
@@ -83,7 +84,7 @@ describe('tasks of agents sharing a name', () => {
     const outside = { ...resident, agentKey: 'mcp:outsider' }
     await actions.setAgentStatus(canvasId, resident, 'Polishing the nav')
     await actions.endAgentTasks(canvasId, outside)
-    expect((await actions.tasks(canvasId)).filter((t) => !t.endedAt && !t.agentKey)).toHaveLength(1)
+    expect((await persist.readTasks(canvasId)).filter((t) => !t.endedAt && !t.agentKey)).toHaveLength(1)
   })
 })
 
@@ -105,7 +106,7 @@ describe('isAgentsTask', () => {
 describe('feedback on an agent’s work', () => {
   const taskOf = async (agent: ReturnType<typeof claude>, status: string) => {
     await actions.setAgentStatus(canvasId, agent, status)
-    return (await actions.tasks(canvasId)).find((t) => t.agentKey === agent.agentKey && !t.endedAt)!
+    return (await persist.readTasks(canvasId)).find((t) => t.agentKey === agent.agentKey && !t.endedAt)!
   }
 
   it('waits a minute for the agent whose work it is about, then goes to whoever asks', async () => {

@@ -120,7 +120,7 @@ export function mountCanvasRoutes(app: express.Express): void {
             .from(authSchema.user)
             .where(inArray(authSchema.user.id, [...peopleIds]))
         : [],
-      actions.agentWorkOf(list.map(({ meta }) => meta.id)),
+      persist.readAgentWork(list.map(({ meta }) => meta.id)),
     ])
     const users = new Map<string, { name: string; image: string | null }>(rows.map((r) => [r.id, r]))
     return list.map(({ meta: c, people }) => {

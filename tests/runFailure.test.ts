@@ -13,6 +13,7 @@ vi.mock('../server/models/agentModel.ts', async (importOriginal) => ({
 }))
 
 const actions = await import('../server/canvas/actions.ts')
+const persist = await import('../server/db/persist.ts')
 
 const CANVAS = 'canvas-run-failure'
 
@@ -119,8 +120,10 @@ describe('a harness run that does not succeed', () => {
     mocks.pickModel.mockResolvedValue(model)
     const resident = await import('../server/agents/resident.ts')
     resident.onFeedback(CANVAS)
-    await vi.waitFor(async () => expect((await actions.tasks(CANVAS)).find((t) => t.id === id)?.failedAt).toBeDefined())
-    return { card: (await actions.tasks(CANVAS)).find((t) => t.id === id)!, runHarness: model.runHarness as Mock }
+    await vi.waitFor(async () =>
+      expect((await persist.readTasks(CANVAS)).find((t) => t.id === id)?.failedAt).toBeDefined(),
+    )
+    return { card: (await persist.readTasks(CANVAS)).find((t) => t.id === id)!, runHarness: model.runHarness as Mock }
   }
 
   it('puts what the desktop CLI said on the card', async () => {

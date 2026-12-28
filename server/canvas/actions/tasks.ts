@@ -132,6 +132,7 @@ function advanceProgressTaskNow(
   const done = Math.max(patch.done ?? 0, Math.ceil(shown * total - 1e-9))
   task.progress = { done: Math.min(total, done), total }
   if (patch.frameId) task.frameIds = [...(task.frameIds ?? []), patch.frameId].slice(-TASK_FRAMES_CAP)
+  stored.saveTask(canvasId, task)
   broadcast(canvasId, { type: 'task', task })
   agentTouch(canvasId, progressAgent(task), patch.frameId, task.status)
 }

@@ -624,8 +624,13 @@ export const tasks = pgTable(
     color: text('color').notNull(),
     status: text('status').notNull(),
     startedAt: bigint('started_at', { mode: 'number' }).notNull(),
+    /** when the run this status is a step of began; null for its first one */
+    runStartedAt: bigint('run_started_at', { mode: 'number' }),
     endedAt: bigint('ended_at', { mode: 'number' }),
     auto: boolean('auto').notNull().default(false),
+    /** a job with countable steps (an import): how many are done, of how many */
+    progressDone: integer('progress_done'),
+    progressTotal: integer('progress_total'),
     queuedBy: text('queued_by'),
     claimedAt: bigint('claimed_at', { mode: 'number' }),
     failedAt: bigint('failed_at', { mode: 'number' }),

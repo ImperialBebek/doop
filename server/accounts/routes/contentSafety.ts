@@ -5,7 +5,6 @@ import { refuse, routesOn, signedIn } from '../../http/apiRoute.ts'
 import { SAFETY_PAGE_SIZE, type SafetyReport } from '../../../shared/contentSafety.ts'
 import type { Canvas } from '../../../shared/types.ts'
 import { canAccessCanvas } from '../../workspaces/access.ts'
-import * as actions from '../../canvas/actions.ts'
 import { mentionableIds } from '../../canvas/canvasPeople.ts'
 import { db } from '../../db/index.ts'
 import { user } from '../../db/authSchema.ts'
@@ -126,7 +125,7 @@ export function createSafetyRouter(isPresent: (canvasId: string, userId: string)
       user: () => isParticipant(canvas, targetId),
       comment: () => !!comment,
       frame: () => canvas.frames.some((frame) => frame.id === targetId),
-      task: async () => (await actions.task(canvasId, targetId)) != null || (await taskCanvasId(targetId)) === canvasId,
+      task: async () => (await taskCanvasId(targetId)) === canvasId,
     }
     if (!(await targetExists[kind]())) return refuse(404, 'This item is no longer available.')
 

@@ -4,14 +4,6 @@ import * as persist from '../../db/persist.ts'
 import type { AgentTask } from '../../../shared/types.ts'
 import { prepend, dropKey } from './effects.ts'
 
-/** Canvases with an unfinished task, in the table or in memory: what a Live Activity follows. */
-export async function canvasesWithOpenTasks(): Promise<Set<string>> {
-  const open = await persist.canvasesWithOpenTasks()
-  for (const [canvasId, list] of taskLog)
-    if (list.some((t) => t.endedAt == null && t.failedAt == null)) open.add(canvasId)
-  return open
-}
-
 /* ------------------------------------------------------------------ */
 /* Agent tasks: every set_status becomes a task entry, so the client   */
 /* can show a per-agent history of work (à la Cursor's agent panel),   */
@@ -93,53 +85,6 @@ export function tasksNow(canvasId: string): AgentTask[] {
   return taskLog.get(canvasId) ?? []
 }
 
-/** A canvas's tasks when they are in memory, else undefined. */
-function tasksIfLoaded(canvasId: string): AgentTask[] | undefined {
-  return tasksUsed.has(canvasId) ? tasksNow(canvasId) : undefined
-}
-
-/** An agent that worked on a canvas: the user whose token it connected under, and when it last
- *  started a task there. */
-export interface CanvasAgent {
-  name: string
-  owner: string | undefined
-  lastAt: number
-}
-
-/** For the home list, per canvas: the agents that worked on it among its newest tasks, most
- *  recent first, and its tasks that include every unfinished one. From memory for an open
- *  canvas, from the table for the others, which stay closed. */
-export async function agentWorkOf(
-  canvasIds: readonly string[],
-): Promise<Map<string, { agents: CanvasAgent[]; active: AgentTask[] }>> {
-  const work = new Map<string, { agents: CanvasAgent[]; active: AgentTask[] }>()
-  const closed = canvasIds.filter((id) => !tasksUsed.has(id))
-  const stored = await persist.readTaskSummaries(closed)
-  for (const id of closed) work.set(id, { agents: [], active: stored.open.get(id) ?? [] })
-  for (const { canvasId, ...agent } of stored.agents.sort((a, b) => b.lastAt - a.lastAt)) {
-    const agents = work.get(canvasId)?.agents
-    if (agents && !agents.some((seen) => seen.name === agent.name)) agents.push(agent)
-  }
-  for (const id of canvasIds) {
-    const tasks = tasksIfLoaded(id)
-    if (!tasks) continue
-    const agents: CanvasAgent[] = []
-    for (const task of tasks) {
-      /* unclaimed board cards have no agent yet */
-      if (task.agentName && !agents.some((seen) => seen.name === task.agentName))
-        agents.push({ name: task.agentName, owner: task.owner, lastAt: task.startedAt })
-    }
-    work.set(id, { agents, active: tasks })
-  }
-  return work
-}
-
-/** A canvas's tasks, newest first, read from the table when the canvas is not open, without
- *  opening it: for a look from outside the canvas (a Live Activity). */
-export async function tasksOf(canvasId: string): Promise<AgentTask[]> {
-  return tasksIfLoaded(canvasId) ?? (await persist.readTasks(canvasId))
-}
-
 /** Put new cards at the head of the canvas's task log (the last given ends up first) and
  *  trim it; undone, they are out of it again and what the trim dropped is back. */
 export function enqueueCards(canvasId: string, cards: AgentTask[]) {
@@ -204,11 +149,6 @@ export function onTasks<A extends unknown[], R>(run: (canvasId: string, ...args:
       return change(canvasId, ...args)
     })
 }
-
-/** A canvas's tasks, newest first. */
-export const tasks = fromTasks(tasksNow)
-/** One of a canvas's tasks, by id. */
-export const task = fromTasks((canvasId: string, taskId: string) => tasksNow(canvasId).find((t) => t.id === taskId))
 
 /** A test's fixture: these canvases' whole logs, as if read. */
 export function hydrateLogs(data: { tasks: Map<string, AgentTask[]> }) {

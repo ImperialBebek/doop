@@ -1,20 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Actor, AgentTask } from '../shared/types'
+import type { Actor } from '../shared/types'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
-
-/* a task as each commit stored it */
-const savedTasks = vi.hoisted(() => [] as AgentTask[])
 
 /* Tasks go to Postgres and to the room; this test only cares about the
    frames a task remembers, and when it ends. */
-vi.mock('../server/db/persist.ts', async () =>
-  (await import('./support/persistStandIn.ts')).persistStandIn({
-    saveTask: (_rows, _canvasId, task) => void savedTasks.push({ ...task }),
-  }),
-)
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 const actions = await import('../server/canvas/actions.ts')
+const persist = await import('../server/db/persist.ts')
 const { transaction } = await import('../server/db/writes/journal.ts')
+const { waitForWrites } = await import('../server/db/writes/lifecycle.ts')
 const { store } = await import('../server/canvas/store.ts')
 const { DEFAULT_ROLE_ID, roleName } = await import('../shared/agents.ts')
 
@@ -36,7 +31,6 @@ beforeEach(() => {
     tasks: new Map(),
   })
   canvasId = store.createCanvas('task frames', 'kevin').id
-  savedTasks.length = 0
 })
 
 describe('task frames', () => {
@@ -44,27 +38,27 @@ describe('task frames', () => {
     await actions.setAgentStatus(canvasId, agent, 'Designing the landing page')
     const hero = actions.createFrame(canvasId, { name: 'Hero', html: '<h1>Hi</h1>' }, agent)!
     const pricing = actions.createFrame(canvasId, { name: 'Pricing', html: '<p>$9</p>' }, agent)!
-    const task = (await actions.tasks(canvasId))[0]!
+    const task = (await persist.readTasks(canvasId))[0]!
     expect(task.auto).toBeUndefined()
     expect(task.frameIds).toEqual([hero.id, pricing.id])
   })
 
   it('an inferred task starts with the frame that triggered it', async () => {
     const frame = actions.createFrame(canvasId, { name: 'Hero', html: '<h1>Hi</h1>' }, agent)!
-    const task = (await actions.tasks(canvasId))[0]!
+    const task = (await persist.readTasks(canvasId))[0]!
     expect(task.auto).toBe(true)
     expect(task.frameIds).toEqual([frame.id])
   })
 
   it('infers one task for a whole stream, starting with the first chunk', async () => {
     const frame = actions.createFrame(canvasId, { name: 'Hero' }, agent)!
-    expect(await actions.tasks(canvasId)).toHaveLength(0)
+    expect(await persist.readTasks(canvasId)).toHaveLength(0)
     actions.appendFrameHtml(frame.id, '<p>Hi</p>', agent, { start: true })
-    const [task] = await actions.tasks(canvasId)
+    const [task] = await persist.readTasks(canvasId)
     expect(task).toMatchObject({ auto: true, status: 'Designing “Hero”', frameIds: [frame.id] })
     expect(task?.endedAt).toBeUndefined()
     actions.appendFrameHtml(frame.id, '<p>Bye</p>', agent, { done: true })
-    expect(await actions.tasks(canvasId)).toMatchObject([{ id: task!.id, endedAt: expect.any(Number) }])
+    expect(await persist.readTasks(canvasId)).toMatchObject([{ id: task!.id, endedAt: expect.any(Number) }])
   })
 
   it('ends an inferred task when the playback of its frame ends, which no request waits for', async () => {
@@ -73,13 +67,13 @@ describe('task frames', () => {
     try {
       actions.startFramePlayback()
       transaction(() => actions.createFrame(canvasId, { name: 'Hero', html: '<h1>Hi</h1>' }, agent))
-      const [task] = await actions.tasks(canvasId)
+      const [task] = await persist.readTasks(canvasId)
       expect(task).toMatchObject({ auto: true, status: 'Designing “Hero”' })
       expect(task?.endedAt).toBeUndefined()
 
       vi.advanceTimersByTime(5_000)
-      expect(await actions.tasks(canvasId)).toMatchObject([{ id: task!.id, endedAt: expect.any(Number) }])
-      expect(savedTasks.at(-1)).toMatchObject({ id: task!.id, endedAt: expect.any(Number) })
+      await waitForWrites()
+      expect(await persist.readTasks(canvasId)).toMatchObject([{ id: task!.id, endedAt: expect.any(Number) }])
     } finally {
       unstubAllEnvs()
       vi.useRealTimers()
@@ -91,21 +85,21 @@ describe('task frames', () => {
     const a = actions.createFrame(canvasId, { name: 'A', html: '<p>a</p>' }, agent)!
     const b = actions.createFrame(canvasId, { name: 'B', html: '<p>b</p>' }, agent)!
     actions.updateFrame(a.id, { html: '<p>a2</p>' }, agent)
-    expect((await actions.tasks(canvasId))[0]?.frameIds).toEqual([b.id, a.id])
+    expect((await persist.readTasks(canvasId))[0]?.frameIds).toEqual([b.id, a.id])
   })
 
   it('a streamed frame lands on the open task too', async () => {
     await actions.setAgentStatus(canvasId, agent, 'Streaming')
     const frame = actions.createFrame(canvasId, { name: 'Stream' }, agent)!
     actions.appendFrameHtml(frame.id, '<section>one</section>', agent, { start: true })
-    expect((await actions.tasks(canvasId))[0]?.frameIds).toEqual([frame.id])
+    expect((await persist.readTasks(canvasId))[0]?.frameIds).toEqual([frame.id])
   })
 
   it('a human editing a frame does not touch the agent task', async () => {
     await actions.setAgentStatus(canvasId, agent, 'Idle')
     const frame = actions.createFrame(canvasId, { name: 'Draft' }, { name: 'kevin', kind: 'user', color: '#000' })!
     actions.updateFrame(frame.id, { html: '<p>x</p>' }, { name: 'kevin', kind: 'user', color: '#000' })
-    expect((await actions.tasks(canvasId))[0]?.frameIds).toBeUndefined()
+    expect((await persist.readTasks(canvasId))[0]?.frameIds).toBeUndefined()
   })
 })
 
@@ -118,7 +112,7 @@ describe('a claimed card next to a status task', () => {
     expect(card?.agentName).toBe(resident.name)
     await actions.setAgentStatus(canvasId, resident, 'Working on the hero')
     const frame = actions.createFrame(canvasId, { name: 'Hero', html: '<h1>Hi</h1>' }, resident)!
-    const tasks = await actions.tasks(canvasId)
+    const tasks = await persist.readTasks(canvasId)
     expect(tasks.find((t) => t.id === card?.id)?.frameIds).toEqual([frame.id])
     expect(tasks.find((t) => !t.queuedBy)?.frameIds).toEqual([frame.id])
   })
@@ -134,7 +128,7 @@ describe('status runs', () => {
         vi.advanceTimersByTime(1000)
         await actions.setAgentStatus(canvasId, agent, `Step ${i}`)
       }
-      const tasks = await actions.tasks(canvasId)
+      const tasks = await persist.readTasks(canvasId)
       expect(tasks.some((t) => t.status === 'Step 0')).toBe(false)
       expect(agentActivityState('Canvas', tasks)).toMatchObject({
         status: 'Step 120',
@@ -150,6 +144,6 @@ describe('status runs', () => {
     await actions.setAgentStatus(canvasId, agent, 'Before')
     await actions.setAgentStatus(canvasId, agent, '')
     await actions.setAgentStatus(canvasId, agent, 'After')
-    expect((await actions.tasks(canvasId))[0]?.runStartedAt).toBeUndefined()
+    expect((await persist.readTasks(canvasId))[0]?.runStartedAt).toBeUndefined()
   })
 })

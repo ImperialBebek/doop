@@ -3,14 +3,10 @@ import type { AgentTask, TaskFeedback } from '../shared/types'
 import { chatTurns } from '../src/lib/agentChat'
 
 /* Tasks mirror into Postgres and broadcast; these tests read what is written. */
-const saved = vi.hoisted(() => ({ tasks: [] as AgentTask[] }))
-vi.mock('../server/db/persist.ts', async () =>
-  (await import('./support/persistStandIn.ts')).persistStandIn({
-    saveTask: (_rows, _canvasId, task) => void saved.tasks.push({ ...task }),
-  }),
-)
+vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 const actions = await import('../server/canvas/actions.ts')
+const persist = await import('../server/db/persist.ts')
 const { store } = await import('../server/canvas/store.ts')
 const { storedFeedback } = await import('./support/persistStandIn.ts')
 
@@ -25,7 +21,6 @@ let sent: unknown[]
 
 beforeEach(() => {
   sent = []
-  saved.tasks.length = 0
   storedFeedback.length = 0
   actions.wire(
     (_canvasId: string, msg: unknown) => sent.push(msg),
@@ -46,8 +41,7 @@ describe('recordWorkReply', () => {
       '  Bolder headline, tighter hero.  ',
       'ChatGPT (gpt-6.2, medium effort)',
     )
-    expect((await actions.tasks(canvasId)).find((t) => t.id === card.id)?.reply).toBe('Bolder headline, tighter hero.')
-    expect(saved.tasks.at(-1)).toMatchObject({
+    expect(await persist.readTask(canvasId, card.id)).toMatchObject({
       reply: 'Bolder headline, tighter hero.',
       ranOn: 'ChatGPT (gpt-6.2, medium effort)',
     })
@@ -67,15 +61,15 @@ describe('recordWorkReply', () => {
       'Doop',
     )
     expect(storedFeedback).toMatchObject([{ id: fb.id, reply: 'Switched the accent to blue.', ranOn: 'Doop' }])
-    expect((await actions.tasks(canvasId)).find((t) => t.id === card.id)?.reply).toBeUndefined()
+    expect((await persist.readTasks(canvasId)).find((t) => t.id === card.id)?.reply).toBeUndefined()
   })
 
   it('ignores empty words and bounds a runaway answer', async () => {
     const card = (await actions.addQueuedCard(canvasId, 'Hero', 'Kevin', ['doop'], [], 'u1'))!
     await actions.recordWorkReply(canvasId, { cardIds: [card.id], feedbackIds: [] }, '   ', 'Doop')
-    expect((await actions.tasks(canvasId))[0]?.reply).toBeUndefined()
+    expect((await persist.readTasks(canvasId))[0]?.reply).toBeUndefined()
     await actions.recordWorkReply(canvasId, { cardIds: [card.id], feedbackIds: [] }, 'x'.repeat(5000), 'Doop')
-    expect((await actions.tasks(canvasId))[0]?.reply).toHaveLength(4000)
+    expect((await persist.readTasks(canvasId))[0]?.reply).toHaveLength(4000)
   })
 })
 

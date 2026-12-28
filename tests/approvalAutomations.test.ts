@@ -221,7 +221,7 @@ it('stops downstream actions if an approved source changes during design work', 
     status: 'failed',
     error: expect.stringContaining('approved source changed'),
   })
-  expect((await actions.tasks(canvas.id)).find((t) => t.id === run.state?.taskId)?.failedAt).toBeTruthy()
+  expect((await persist.readTasks(canvas.id)).find((t) => t.id === run.state?.taskId)?.failedAt).toBeTruthy()
   expect(sent).toHaveLength(0)
   approve()
   await tickWorkflows()
@@ -326,7 +326,7 @@ it('stops queued design work when its workflow is deleted', async () => {
   await tickWorkflows()
   const run = await rawRun(a.id)
   await deleteAutomation(owner.id, a.id)
-  expect((await actions.tasks(canvas.id)).find((t) => t.id === run.state?.taskId)?.failedAt).toBeTruthy()
+  expect((await persist.readTasks(canvas.id)).find((t) => t.id === run.state?.taskId)?.failedAt).toBeTruthy()
   expect(await db.select().from(automationApprovals)).toHaveLength(0)
   expect(sent).toHaveLength(0)
 })
@@ -338,15 +338,15 @@ it('stops queued design work when its workflow is deleted after its canvas was l
   const run = await rawRun(a.id)
   const taskId = run.state!.taskId!
   /* the card waits (no desktop to run it) while the canvas is opened, then left alone */
-  await actions.tasks(canvas.id)
+  await persist.readTasks(canvas.id)
   await persist.flush((id) => store.getFrame(id))
   actions.logsKeeper.evict(() => true)
   expect(actions.tasksInMemory()).toBe(0)
   /* nothing loads them by hand: a read from outside the module reads them back itself */
-  expect((await actions.tasks(canvas.id)).some((t) => t.id === taskId)).toBe(true)
+  expect((await persist.readTasks(canvas.id)).some((t) => t.id === taskId)).toBe(true)
   actions.logsKeeper.evict(() => true)
   await deleteAutomation(owner.id, a.id)
-  expect((await actions.tasks(canvas.id)).find((t) => t.id === taskId)?.failedAt).toBeTruthy()
+  expect((await persist.readTasks(canvas.id)).find((t) => t.id === taskId)?.failedAt).toBeTruthy()
   await persist.flush((id) => store.getFrame(id))
   const [row] = await db.select().from(tasks).where(eq(tasks.id, taskId))
   expect(row?.failureReason).toBe('The automation was deleted')

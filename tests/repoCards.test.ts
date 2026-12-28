@@ -6,6 +6,7 @@ import type { RepoScreenRef } from '../shared/types.ts'
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 const actions = await import('../server/canvas/actions.ts')
+const persist = await import('../server/db/persist.ts')
 const { store } = await import('../server/canvas/store.ts')
 const { DEFAULT_ROLE_ID, roleName } = await import('../shared/agents.ts')
 
@@ -80,7 +81,7 @@ describe('addRepoCards', () => {
     )
     expect(again.map((c) => c.status)).toEqual(['Pricing'])
     /* a finished card is history — the same screen can be imported again */
-    for (const c of await actions.tasks(canvasId)) await actions.completeCard(canvasId, c.id)
+    for (const c of await persist.readTasks(canvasId)) await actions.completeCard(canvasId, c.id)
     const fresh = await actions.addRepoCards(
       canvasId,
       { connectionId: 'conn-1', repo: 'acme/app', screens: [button], designSystem: false },
@@ -133,9 +134,9 @@ describe('planRepoCards', () => {
   it('reports nothing to queue when every screen is already on the board, without touching it', async () => {
     const input = { connectionId: 'conn-1', repo: 'acme/app', screens: [button], designSystem: true }
     await actions.addRepoCards(canvasId, input, 'kevin', 'user-1')
-    const before = (await actions.tasks(canvasId)).length
+    const before = (await persist.readTasks(canvasId)).length
     expect(await actions.planRepoCards(canvasId, input)).toEqual([])
-    expect(await actions.tasks(canvasId)).toHaveLength(before)
+    expect(await persist.readTasks(canvasId)).toHaveLength(before)
     expect(
       (await actions.planRepoCards(canvasId, { ...input, screens: [button, pricing] })).map((w) => w.title),
     ).toEqual(['Pricing'])

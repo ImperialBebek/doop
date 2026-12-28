@@ -78,12 +78,13 @@ change made in the database, only after a restart, and a table loaded at start g
 
 ### C. Agent tasks (large)
 
-- **Problem:** the same for `taskLog.ts`, and claims are settled in memory.
-- **Do:** as comments and feedback do it. Claiming a card is one `UPDATE … WHERE`. `resumeUntil` (`tasks.ts`) is keyed by the task
+- **Problem:** `taskLog.ts` keeps an open canvas's tasks in memory to change them there, and claims are settled in memory.
+- **Done:** whoever only looks at tasks reads Postgres.
+- **Do:** the changes, as comments and feedback do them. Claiming a card is one `UPDATE … WHERE`. `resumeUntil` (`tasks.ts`) is keyed by the task
   object today and needs the task's id.
 - **Watch:** `set_status` runs often. Measure a tool call before and after.
 - **Files:** `server/canvas/actions/taskLog.ts`, `tasks.ts`, `cards.ts`, `work.ts`, `server/agents/resident.ts`,
-  `server/canvas/routes/cards.ts`, `server/realtime/join.ts`, the task part of `persist.ts`.
+  the task part of `persist.ts`.
 - **Tests:** `tasksOnDemand`.
 
 ### F. Deleting a workspace (small)

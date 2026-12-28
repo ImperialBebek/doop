@@ -17,6 +17,7 @@ import {
 import { linearWebhookRouter, validSignature } from '../server/integrations/linear/webhook.ts'
 import { store } from '../server/canvas/store.ts'
 import * as actions from '../server/canvas/actions.ts'
+import * as persist from '../server/db/persist.ts'
 import { onFeedback } from '../server/agents/resident.ts'
 import { pickModel } from '../server/models/agentModel.ts'
 import { consumeResidentTask } from '../server/workspaces/allowance.ts'
@@ -84,6 +85,14 @@ beforeAll(async () => {
   if (!address || typeof address === 'string') throw new Error('no port')
   base = `http://localhost:${address.port}`
 }, 30_000)
+
+/** Someone looked at the canvas and left, so it is out of memory. */
+async function leaveAlone(canvasId: string) {
+  await store.open(canvasId)
+  await persist.settleWrites((id) => store.getFrame(id))
+  store.evictIdle(0)
+  expect(store.canvasIfLoaded(canvasId)).toBeUndefined()
+}
 
 beforeEach(async () => {
   stubEnv('LINEAR_CLIENT_ID', 'linear-client')
@@ -214,6 +223,7 @@ describe('delegation jobs', () => {
     expect((await session()).reported).toBe(false)
     const row = await session()
     await actions.completeCard(row.canvasId!, row.taskId!)
+    await leaveAlone(row.canvasId!)
     await tickLinear()
     expect((await session()).status).toBe('complete')
     expect((await session()).reported).toBe(true)
@@ -251,13 +261,21 @@ describe('delegation jobs', () => {
     await tickLinear()
     expect((await session()).status).toBe('canceled')
     expect((await session()).reported).toBe(true)
-    expect((await actions.tasks(row.canvasId!)).find((task) => task.id === row.taskId)?.failedAt).toBeTruthy()
+    expect((await persist.readTask(row.canvasId!, row.taskId!))?.failedAt).toBeTruthy()
     expect(JSON.stringify(sent.at(-1))).toContain('suspended')
     sessionId = randomUUID()
     await receiveSession(event())
     await tickLinear()
     expect((await session()).status).toBe('canceled')
     expect(consumeResidentTask).toHaveBeenCalledTimes(1)
+  })
+
+  it('goes on waiting for a card on a canvas nobody has open', async () => {
+    await receiveSession(event())
+    await tickLinear()
+    await leaveAlone((await session()).canvasId!)
+    await tickLinear()
+    expect(await session()).toMatchObject({ status: 'running', nextAttemptAt: 0, error: null })
   })
 
   it('times a run out an hour after it starts, not an hour after the delegation arrived', async () => {
@@ -268,11 +286,10 @@ describe('delegation jobs', () => {
     await tickLinear()
     const row = await session()
     expect(row.status).toBe('running')
-    const card = (await actions.tasks(row.canvasId!)).find((task) => task.id === row.taskId)!
-    card.startedAt = twoHoursAgo
+    await db.update(tasks).set({ startedAt: twoHoursAgo }).where(eq(tasks.id, row.taskId!))
     await tickLinear()
     expect((await session()).status).toBe('failed')
-    expect(card.failedAt).toBeTruthy()
+    expect((await persist.readTask(row.canvasId!, row.taskId!))?.failedAt).toBeTruthy()
   })
 
   it('rejects mismatched workspace, app user and OAuth client', async () => {
@@ -298,7 +315,7 @@ describe('delegation jobs', () => {
     )
     const row = await session()
     expect(row.status).toBe('canceled')
-    expect((await actions.tasks(row.canvasId!)).find((task) => task.id === row.taskId)?.failedAt).toBeTruthy()
+    expect((await persist.readTask(row.canvasId!, row.taskId!))?.failedAt).toBeTruthy()
     await tickLinear()
     expect((await session()).reported).toBe(true)
   })

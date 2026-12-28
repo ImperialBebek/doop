@@ -221,12 +221,11 @@ export async function joinRoom(
     /* and again after: access removed while the canvas loaded must not
        still receive its designs and conversation */
     const changes = joinMark(msg.canvasId)
-    /* Tasks stay current in memory while the canvas is held. Finish the reads
-       before joining so a room broadcast cannot reach the socket ahead of init. */
+    /* finished before joining, so a room broadcast cannot reach the socket ahead of init */
     reading = hearWhileReading(msg.canvasId)
     const [{ role, approver }, tasks, feedback, comments, decisions, proposals] = await Promise.all([
       canvasAccessFor(session.user.id, canvas),
-      actions.tasks(msg.canvasId),
+      persist.readTasks(msg.canvasId),
       persist.readFeedback(msg.canvasId),
       persist.readComments(msg.canvasId),
       persist.readDecisions(msg.canvasId),

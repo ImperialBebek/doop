@@ -645,6 +645,13 @@
       "when": 1798472687169,
       "tag": "0091_stripe_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1798492595905,
+      "tag": "0092_task_progress",
+      "breakpoints": true
     }
   ]
 }

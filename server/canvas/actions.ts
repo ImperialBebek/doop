@@ -32,18 +32,7 @@ export {
   addProposal,
   resolveProposal,
 } from './actions/memory.ts'
-export {
-  canvasesWithOpenTasks,
-  tasksInMemory,
-  type CanvasAgent,
-  agentWorkOf,
-  tasksOf,
-  trimTaskLog,
-  tasks,
-  task,
-  hydrateLogs,
-  logsKeeper,
-} from './actions/taskLog.ts'
+export { tasksInMemory, trimTaskLog, hydrateLogs, logsKeeper } from './actions/taskLog.ts'
 export { pipelineOf, canvasRoster } from './actions/routing.ts'
 export {
   narrateAgent,

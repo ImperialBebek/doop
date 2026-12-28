@@ -52,6 +52,7 @@ function forGuest(msg: ServerMessage): ServerMessage | null {
 
 /** What `init` brings that a join reads from Postgres. */
 const READ_AT_JOIN: ReadonlySet<ServerMessage['type']> = new Set([
+  'task',
   'feedback',
   'comment',
   'decision',

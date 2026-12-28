@@ -11,6 +11,7 @@ import {
 } from '../models/agentModel.ts'
 import { RESIDENT_TASK_LIMIT } from '../workspaces/allowance.ts'
 import * as actions from '../canvas/actions.ts'
+import * as persist from '../db/persist.ts'
 import { AGENT_ROLES, DEFAULT_ROLE_ID, roleById, roleByAgentName, roleName } from '../../shared/agents.ts'
 import { runnerKey } from '../../shared/agentRunner.ts'
 import { referencedUrls } from './website.ts'
@@ -274,7 +275,7 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
   /* set once the run has a state: what it tells Glassray on its way out, however it ends */
   let sendSignals = () => {}
   try {
-    const tasks = await actions.tasks(canvasId)
+    const tasks = await persist.readTasks(canvasId)
     const items: FeedbackItem[] = claimed.map((f) => ({
       from: f.from,
       text: f.text,
@@ -834,5 +835,7 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
 
 /** What the agent's panel entry currently says, or '' when nothing is open. */
 async function currentStatus(canvasId: string, actor: Actor): Promise<string> {
-  return (await actions.tasks(canvasId)).find((t) => isAgentsTask(t, actor) && !t.endedAt && !t.queuedBy)?.status ?? ''
+  return (
+    (await persist.readTasks(canvasId)).find((t) => isAgentsTask(t, actor) && !t.endedAt && !t.queuedBy)?.status ?? ''
+  )
 }

@@ -473,12 +473,10 @@ export interface AgentTask {
   endedAt?: number
   /** inferred by the server from frame edits (agent never called set_status) */
   auto?: boolean
-  /** a job with countable steps (an import): how far along it is. Live only
-   *  — not persisted; a task whose server died mid-job is closed on expiry */
+  /** a job with countable steps (an import): how far along it is */
   progress?: { done: number; total: number }
   /** when the run this status belongs to began: carried from each status to
-   *  the next, so the Live Activity's start survives the task log's trim.
-   *  Live only — after a restart the start is rebuilt from the retained log */
+   *  the next, so the Live Activity keeps its start however many there are */
   runStartedAt?: number
   /** frames the agent edited while this task was open, most recent last —
    *  lets the Agents panel jump the camera to where the work happened */

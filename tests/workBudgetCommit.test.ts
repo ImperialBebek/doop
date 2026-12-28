@@ -79,6 +79,7 @@ vi.mock('parse5', async (original) => {
 
 import { store } from '../server/canvas/store.ts'
 import * as actions from '../server/canvas/actions.ts'
+import { tasksNow } from '../server/canvas/actions/taskLog.ts'
 import { settleIdleStreams } from '../server/canvas/canvasWrites.ts'
 import * as propagation from '../server/canvas/frames/propagation.ts'
 import { blankComponent } from '../server/canvas/components/components.ts'
@@ -221,14 +222,14 @@ async function setup() {
 type Made = Awaited<ReturnType<typeof setup>>
 
 /** Everything of a canvas a refused operation must leave exactly as it was, in memory. */
-async function memory(canvas: Canvas) {
+function memory(canvas: Canvas) {
   return structuredClone({
     frames: canvas.frames.map((frame) => ({ id: frame.id, name: frame.name, html: frame.html, at: frame.updatedAt })),
     components: canvas.components ?? [],
     pages: canvasPages(canvas),
     tokens: canvas.tokens ?? [],
     activity: [...(db.activity.get(canvas.id) ?? [])],
-    tasks: (await actions.tasks(canvas.id)).map((task) => JSON.stringify(task)),
+    tasks: tasksNow(canvas.id).map((task) => JSON.stringify(task)),
     streaming: canvas.frames.filter((frame) => actions.isFrameStreaming(frame.id)).map((frame) => frame.id),
     published: publishedOn(canvas.id).map((entry) => `${entry.id}:${entry.rev}`),
     queued: propagation.pendingFrames(canvas.id),
@@ -263,7 +264,7 @@ function stored(canvas: Canvas) {
  *  row, which holds references, reads back at the current one: the two agree once the frame
  *  in memory is brought up to its components, which is what `wakingHtml` does to instances
  *  left behind (and nothing, to a frame that is up to date). */
-async function storedFrom(canvas: Canvas): Promise<ReturnType<typeof stored>> {
+function storedFrom(canvas: Canvas): ReturnType<typeof stored> {
   return {
     frames: sorted(
       canvas.frames.map((frame) => ({
@@ -276,7 +277,7 @@ async function storedFrom(canvas: Canvas): Promise<ReturnType<typeof stored>> {
     pages: JSON.stringify(canvas.pages ?? null),
     activity: [...(db.activity.get(canvas.id) ?? [])],
     published: sorted(publishedOn(canvas.id).map((entry) => `${entry.id}:${entry.rev}`)),
-    tasks: sorted((await actions.tasks(canvas.id)).map((task) => JSON.stringify(task))),
+    tasks: sorted(tasksNow(canvas.id).map((task) => JSON.stringify(task))),
     tokens: sorted((canvas.tokens ?? []).map((token) => JSON.stringify(token))),
   }
 }
@@ -710,7 +711,7 @@ async function attempt(name: string, at: number) {
   const before = await Promise.all(
     canvases.map(async (canvas) => ({
       canvas,
-      memory: await memory(canvas),
+      memory: memory(canvas),
       stored: stored(canvas),
       view: viewing(canvas),
     })),
@@ -734,7 +735,7 @@ async function attempt(name: string, at: number) {
 /** Whatever happened, the three copies of a canvas agree: memory, the database, a viewer. */
 async function expectConsistent(before: Awaited<ReturnType<typeof attempt>>['before'], label: string) {
   for (const { canvas, view } of before) {
-    expect(stored(canvas), `the database, ${label}`).toEqual(await storedFrom(canvas))
+    expect(stored(canvas), `the database, ${label}`).toEqual(storedFrom(canvas))
     const viewer = replay(view, told.get(canvas.id) ?? [])
     const server = viewing(canvas)
     /* a frame mid-stream or mid-reveal is shown as far as it has got, healed */
@@ -773,7 +774,7 @@ describe('an operation that runs out of budget at any parse', () => {
           continue
         }
         for (const { canvas, memory: was, stored: rows } of before) {
-          expect(await memory(canvas), `memory, ${label}`).toEqual(was)
+          expect(memory(canvas), `memory, ${label}`).toEqual(was)
           expect(stored(canvas), `the database, ${label}`).toEqual(rows)
           /* and nobody watching was told anything at all */
           expect(told.get(canvas.id) ?? [], `the room, ${label}`).toEqual([])
@@ -832,7 +833,7 @@ describe('a refusal while a main is being updated', () => {
   it('saves no props, name or revision when the template cannot be read within budget', async () => {
     const { canvas, def } = await setup()
     stubEnv('DOOP_WORK_BUDGET_PARSE_MB', '1')
-    const before = await memory(canvas)
+    const before = memory(canvas)
     /* all but a few bytes of the budget are gone before the update begins */
     const filler = `<p>${'x'.repeat(1024 * 1024 - 20)}</p>`.slice(0, 1024 * 1024 - 4)
     expect(() =>
@@ -846,7 +847,7 @@ describe('a refusal while a main is being updated', () => {
         )
       }),
     ).toThrow(WorkBudgetError)
-    expect(await memory(canvas)).toEqual(before)
+    expect(memory(canvas)).toEqual(before)
   })
 })
 

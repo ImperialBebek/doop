@@ -11,6 +11,7 @@ vi.mock('../server/models/agentModel.ts', async (importOriginal) => ({
 }))
 
 const actions = await import('../server/canvas/actions.ts')
+const persist = await import('../server/db/persist.ts')
 const { DEFAULT_ROLE_ID, roleName } = await import('../shared/agents.ts')
 
 const AGENT = roleName(DEFAULT_ROLE_ID)
@@ -35,7 +36,7 @@ function seed(tasks: AgentTask[]) {
   })
 }
 
-const cardById = async (id: string) => (await actions.tasks(CANVAS)).find((t) => t.id === id)!
+const cardById = async (id: string) => (await persist.readTasks(CANVAS)).find((t) => t.id === id)!
 
 beforeEach(() => {
   actions.wire(
@@ -99,7 +100,9 @@ describe('a run whose card is stopped', () => {
     await vi.waitFor(() => expect(signal?.aborted).toBe(true))
     /* the run lets go: the agent's status clears, the card stays stopped */
     await vi.waitFor(async () =>
-      expect((await actions.tasks(CANVAS)).some((t) => t.agentName === AGENT && !t.queuedBy && !t.endedAt)).toBe(false),
+      expect((await persist.readTasks(CANVAS)).some((t) => t.agentName === AGENT && !t.queuedBy && !t.endedAt)).toBe(
+        false,
+      ),
     )
     expect(run).toHaveBeenCalledTimes(1)
     expect(await cardById('c1')).toMatchObject({ failureReason: 'Stopped by Bob.' })

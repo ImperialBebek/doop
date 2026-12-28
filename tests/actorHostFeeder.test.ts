@@ -558,7 +558,7 @@ describe('the feeder of an actor canvas', () => {
       )
     }
     const tasksOn = async (frameId: string) =>
-      (await actions.tasks(canvasId)).filter((task) => task.frameIds?.includes(frameId))
+      (await persist.readTasks(canvasId)).filter((task) => task.frameIds?.includes(frameId))
     const lastActivity = () => activityOf(canvasId)[0]!
 
     it('files a person’s drawing as theirs, never as an agent designing it', async () => {

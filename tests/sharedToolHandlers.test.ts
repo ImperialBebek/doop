@@ -10,6 +10,7 @@ vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts')
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 const actions = await import('../server/canvas/actions.ts')
+const persist = await import('../server/db/persist.ts')
 const { store } = await import('../server/canvas/store.ts')
 const { buildMcpServer } = await import('../server/agents/mcp.ts')
 const { agentTouch, agentsInRoom, startPresenceExpiry } = await import('../server/realtime/presence.ts')
@@ -103,10 +104,10 @@ describe('MCP status across a pause', () => {
 
   it('resumes the same task on a frame write, even if a read reconnected the agent first', async () => {
     expect((await overMcp('set_status', { status })).body).toEqual({ ok: true, status })
-    const original = (await actions.tasks(canvasId))[0]!
+    const original = (await persist.readTasks(canvasId))[0]!
     await vi.advanceTimersByTimeAsync(65_000)
     expect(agentsInRoom(canvasId)).toHaveLength(0)
-    expect(original.endedAt).toBeDefined()
+    expect((await persist.readTasks(canvasId))[0]).toMatchObject({ id: original.id, endedAt: expect.any(Number) })
     expect(await create('Other')).toContain('set_status')
     await overMcp('get_tokens', {})
     expect(agentsInRoom(canvasId).some((p) => p.name === 'Claude')).toBe(true)
@@ -121,7 +122,7 @@ describe('MCP status across a pause', () => {
     ]) {
       expect(await write('edit_frame_html', { frame_id: frameId, old_str, new_str })).not.toContain('set_status')
     }
-    const tasks = (await actions.tasks(canvasId)).filter((task) => task.agentName === 'Claude')
+    const tasks = (await persist.readTasks(canvasId)).filter((task) => task.agentName === 'Claude')
     expect(tasks).toHaveLength(1)
     expect(tasks[0]!.id).toBe(original.id)
     expect(tasks[0]!.endedAt).toBeUndefined()

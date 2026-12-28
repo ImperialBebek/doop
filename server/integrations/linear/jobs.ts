@@ -8,6 +8,7 @@ import { canvases, tasks, linearInstallations, linearSessions } from '../../db/s
 import { isBanned } from '../../accounts/auth.ts'
 import { store } from '../../canvas/store.ts'
 import * as actions from '../../canvas/actions.ts'
+import * as persist from '../../db/persist.ts'
 import { consumeResidentTask, refundResidentTask } from '../../workspaces/allowance.ts'
 import { pickModel } from '../../models/agentModel.ts'
 import { DEFAULT_ROLE_ID } from '../../../shared/agents.ts'
@@ -317,12 +318,12 @@ async function processSession(session: Session) {
         )
         await db.update(linearSessions).set({ linked: true }).where(eq(linearSessions.id, session.id))
       }
-      const card = await actions.task(session.canvasId, session.taskId)
+      const card = await persist.readTask(session.canvasId, session.taskId)
       // The run's hour starts at dispatch: a request may queue behind the concurrency limit for longer.
       if (
         card?.failedAt ||
         card?.endedAt ||
-        !store.getCanvas(session.canvasId) ||
+        !(await store.open(session.canvasId)) ||
         Date.now() - (card?.startedAt ?? session.updatedAt) > RUN_TIMEOUT_MS
       ) {
         const success = !!card?.endedAt && !card.failedAt

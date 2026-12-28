@@ -6,6 +6,7 @@ import { storedComments } from './support/persistStandIn.ts'
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 const actions = await import('../server/canvas/actions.ts')
+const persist = await import('../server/db/persist.ts')
 const { store } = await import('../server/canvas/store.ts')
 const { roleName, DEFAULT_ROLE_ID } = await import('../shared/agents.ts')
 const { canvasPages } = await import('../shared/pages.ts')
@@ -111,9 +112,11 @@ describe('feedback and comments', () => {
     await actions.takeQueuedCardsFor(canvasId, DOOP, 'alice')
     const fb = (await actions.addTaskFeedback(canvasId, card.id, 'alice', 'more blue', 'alice'))!
     expect(fb.runner).toEqual(chatgpt)
-    /* newer cards push the answered task out of the trimmed history */
-    const tasks = await actions.tasks(canvasId)
-    tasks.splice(tasks.indexOf(card), 1)
+    /* newer tasks push the answered one, once it is done, out of the history */
+    await actions.completeCard(canvasId, card.id)
+    const claude = actions.resolveActor({ name: 'Claude', kind: 'agent' })
+    for (let step = 1; step <= 100; step++) await actions.setAgentStatus(canvasId, claude, `Step ${step}`)
+    expect((await persist.readTasks(canvasId)).map((task) => task.id)).not.toContain(card.id)
     expect(await actions.nextWork(canvasId, DOOP)).toMatchObject({ payer: 'alice', runner: chatgpt })
   })
   it('never hands an agent comment to a run on a picked connection', async () => {

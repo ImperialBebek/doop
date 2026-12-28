@@ -7,7 +7,6 @@ import { runnerKey } from '../../../shared/agentRunner.ts'
 import type { Actor, AgentTask, TaskFeedback } from '../../../shared/types.ts'
 import { kickResident, logActivity, resolveActor, storeNow } from './effects.ts'
 import { captureDecision } from './memory.ts'
-import { task as taskOn } from './taskLog.ts'
 import { canvasRoster, addressee } from './routing.ts'
 
 /* Task feedback: people reply to a task in the UI, and the text is delivered to the agent inside its next MCP tool
@@ -38,7 +37,7 @@ export function feedbackFor(
 export const addTaskFeedback = (canvasId: string, taskId: string, from: string, text: string, fromUserId?: string) =>
   unattended(async () => {
     const clean = text.trim()
-    const task = clean ? await taskOn(canvasId, taskId) : undefined
+    const task = clean ? await persist.readTask(canvasId, taskId) : undefined
     if (!task) return undefined
     const [feedback] = await storeNow(
       'feedback',

@@ -854,8 +854,11 @@ export function saveTask(rows: RowBatch, canvasId: string, task: AgentTask) {
       color: task.color,
       status: task.status,
       startedAt: task.startedAt,
+      runStartedAt: task.runStartedAt ?? null,
       endedAt: task.endedAt ?? null,
       auto: task.auto ?? false,
+      progressDone: task.progress?.done ?? null,
+      progressTotal: task.progress?.total ?? null,
       queuedBy: task.queuedBy ?? null,
       queuedByUserId: task.queuedByUserId ?? null,
       claimedAt: task.claimedAt ?? null,
@@ -875,6 +878,8 @@ export function saveTask(rows: RowBatch, canvasId: string, task: AgentTask) {
     [
       'endedAt',
       'auto',
+      'progressDone',
+      'progressTotal',
       'status',
       'agentName',
       'agentKey',
@@ -905,8 +910,12 @@ function taskFromRow(row: typeof t.tasks.$inferSelect): AgentTask {
     color: row.color,
     status: row.status,
     startedAt: row.startedAt,
+    ...(row.runStartedAt != null ? { runStartedAt: row.runStartedAt } : {}),
     ...(row.endedAt != null ? { endedAt: row.endedAt } : {}),
     ...(row.auto ? { auto: true } : {}),
+    ...(row.progressDone != null && row.progressTotal != null
+      ? { progress: { done: row.progressDone, total: row.progressTotal } }
+      : {}),
     ...(row.queuedBy != null ? { queuedBy: row.queuedBy } : {}),
     ...(row.queuedByUserId != null ? { queuedByUserId: row.queuedByUserId } : {}),
     ...(row.claimedAt != null ? { claimedAt: row.claimedAt } : {}),
@@ -960,6 +969,14 @@ export async function readTasks(canvasId: string): Promise<AgentTask[]> {
   const ids = new Set(newest.map((row) => row.id))
   const older = openCards.filter((row) => !ids.has(row.id)).sort((a, b) => b.startedAt - a.startedAt)
   return [...newest, ...older].map(taskFromRow)
+}
+
+export async function readTask(canvasId: string, id: string): Promise<AgentTask | undefined> {
+  const [row] = await db
+    .select()
+    .from(t.tasks)
+    .where(and(eq(t.tasks.id, id), eq(t.tasks.canvasId, canvasId)))
+  return row && taskFromRow(row)
 }
 
 /* Feedback is never in memory: a look at it reads it, and a change is one write that answers what it stored or changed. */
@@ -1025,15 +1042,21 @@ export async function readFeedbackEntry(id: string): Promise<TaskFeedback | unde
   return row && feedbackFromRow(row)
 }
 
-/** For the home list, of canvases whose tasks are not in memory: the agents that worked on
- *  each among its newest tasks (one entry per name and owner, with when it last started), and
- *  its unfinished tasks. */
-export async function readTaskSummaries(canvasIds: readonly string[]): Promise<{
-  agents: { canvasId: string; name: string; owner: string | undefined; lastAt: number }[]
-  open: Map<string, AgentTask[]>
-}> {
-  const open = new Map<string, AgentTask[]>()
-  if (!canvasIds.length) return { agents: [], open }
+/** An agent that worked on a canvas: the user whose token it connected under, and when it last
+ *  started a task there. */
+export interface CanvasAgent {
+  name: string
+  owner: string | undefined
+  lastAt: number
+}
+
+/** For the home list, per canvas: the agents that worked on it among its newest tasks, most recent first, and its
+ *  unfinished tasks. */
+export async function readAgentWork(
+  canvasIds: readonly string[],
+): Promise<Map<string, { agents: CanvasAgent[]; active: AgentTask[] }>> {
+  const work = new Map(canvasIds.map((id) => [id, { agents: [] as CanvasAgent[], active: [] as AgentTask[] }]))
+  if (!canvasIds.length) return work
   const ids = sql.join(
     canvasIds.map((id) => sql`${id}`),
     sql`, `,
@@ -1048,7 +1071,8 @@ export async function readTaskSummaries(canvasIds: readonly string[]): Promise<{
         where tasks.canvas_id = c.id order by tasks.started_at desc limit ${LOG_CAP}
       ) n
       where c.id in (${ids}) and n.agent_name <> ''
-      group by n.canvas_id, n.agent_name, n.owner`),
+      group by n.canvas_id, n.agent_name, n.owner
+      order by last_at desc`),
     /* through tasks_open_idx: unfinished tasks are a handful */
     db
       .select()
@@ -1056,15 +1080,15 @@ export async function readTaskSummaries(canvasIds: readonly string[]): Promise<{
       .where(and(inArray(t.tasks.canvasId, [...canvasIds]), isNull(t.tasks.endedAt), isNull(t.tasks.failedAt)))
       .orderBy(desc(t.tasks.startedAt)),
   ])
-  for (const row of openRows) open.set(row.canvasId, [...(open.get(row.canvasId) ?? []), taskFromRow(row)])
-  const rows = (agentRows as unknown as { rows: Record<string, unknown>[] }).rows
-  const agents = rows.map((row) => ({
-    canvasId: String(row.canvas_id),
-    name: String(row.agent_name),
-    owner: row.owner == null ? undefined : String(row.owner),
-    lastAt: Number(row.last_at),
-  }))
-  return { agents, open }
+  for (const row of openRows) work.get(row.canvasId)?.active.push(taskFromRow(row))
+  for (const row of (agentRows as unknown as { rows: Record<string, unknown>[] }).rows) {
+    const agents = work.get(String(row.canvas_id))?.agents
+    const name = String(row.agent_name)
+    /* one entry per name, under the owner it last worked for */
+    if (!agents || agents.some((seen) => seen.name === name)) continue
+    agents.push({ name, owner: row.owner == null ? undefined : String(row.owner), lastAt: Number(row.last_at) })
+  }
+  return work
 }
 
 /** Canvases with an unfinished task: the ones a Live Activity can follow. */

@@ -6,7 +6,7 @@ import { liveActivities, liveActivityStarters } from '../db/schema.ts'
 import { store } from '../canvas/store.ts'
 import { canvasesHeld, hasDurableCanvasAccess } from '../workspaces/access.ts'
 import { readCanvasNames } from '../workspaces/accessReads.ts'
-import { canvasesWithOpenTasks, tasksOf } from '../canvas/actions.ts'
+import { canvasesWithOpenTasks, readTasks } from '../db/persist.ts'
 import { agentActivityState } from '../../shared/agentActivity.ts'
 import { apnsConfigured, sendLiveActivityPush } from './apns.ts'
 
@@ -119,7 +119,7 @@ export function resetLiveActivityStarts() {
   announced.clear()
 }
 
-/** Polls the canvases' tasks (memory for an open canvas, else the table), not the model provider.
+/** Polls the canvases' tasks, not the model provider.
  *  Coalesces updates and survives app suspension. */
 export async function deliverLiveActivities(send = sendLiveActivityPush) {
   if (processing || !apnsConfigured()) return
@@ -133,7 +133,7 @@ export async function deliverLiveActivities(send = sendLiveActivityPush) {
     await forEachBounded(rows, DELIVERY_CONCURRENCY, deadline, async (row) => {
       const name = names.get(row.canvasId)
       const permitted = name !== undefined && (await hasDurableCanvasAccess(row.userId, { id: row.canvasId }))
-      const state = permitted ? agentActivityState(name, await tasksOf(row.canvasId)) : null
+      const state = permitted ? agentActivityState(name, await readTasks(row.canvasId)) : null
       const ended = !state || (state.phase !== 'working' && state.phase !== 'queued')
       // Revocations send no private canvas/task content; then discard the token.
       const content = state ?? {
@@ -216,7 +216,7 @@ async function startLiveActivities(send: typeof sendLiveActivityPush, deadline: 
   const canvases = [...(await canvasNames([...open]))].map(([id, name]) => ({ id, name }))
   const states = new Map<string, Promise<ReturnType<typeof agentActivityState>>>()
   const stateOf = (canvas: { id: string; name: string }) => {
-    const read = states.get(canvas.id) ?? tasksOf(canvas.id).then((tasks) => agentActivityState(canvas.name, tasks))
+    const read = states.get(canvas.id) ?? readTasks(canvas.id).then((tasks) => agentActivityState(canvas.name, tasks))
     states.set(canvas.id, read)
     return read
   }

@@ -8,6 +8,7 @@ vi.mock('../server/render/screenshot.ts', async (importOriginal) =>
 )
 
 const actions = await import('../server/canvas/actions.ts')
+const persist = await import('../server/db/persist.ts')
 const { store } = await import('../server/canvas/store.ts')
 const { deliveredWork, execTool, newRunState } = await import('../server/agents/resident.ts')
 const { findBrowserPath } = await import('../server/render/screenshot.ts')
@@ -417,7 +418,7 @@ describe("the resident agent's calls are checked against the parameters it was s
     const result = await run('set_status', { status: 'x'.repeat(141) })
     expect(result.is_error).toBe(true)
     expect(String(result.content)).toContain('status')
-    expect((await actions.tasks(canvasId)).some((task) => task.status?.startsWith('xxx'))).toBe(false)
+    expect((await persist.readTasks(canvasId)).some((task) => task.status?.startsWith('xxx'))).toBe(false)
   })
 
   it('refuses a wrong type and changes nothing', async () => {

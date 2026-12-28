@@ -23,7 +23,7 @@ async function submit(
   const key = requestId && JSON.stringify([canvasId, user.id, 'retry' in input ? input.retry : null, requestId])
   const replay = key && recentSends.get(key)
   if (replay) {
-    const card = await actions.task(canvasId, replay)
+    const card = await persist.readTask(canvasId, replay)
     return card ? { ...card, submission: 'existing' as const } : refuse(409, 'This submission was already processed')
   }
   /* Join before either the task load or the allowance check can yield. A card
@@ -65,27 +65,15 @@ async function runSubmission(canvasId: string, { id, name }: SessionUser, input:
   return plan
 }
 
-/** The canvas of the task or reply in the path, for a task while the canvas still shows it: checked
- *  before an answer to it is charged. */
-const canvasOf = (
-  what: 'task' | 'feedback',
-  find: (id: string) => Promise<string | undefined>,
-  shows: (canvasId: string, id: string) => Promise<boolean> = async () => true,
-) => ({
+/** The canvas of the task or reply in the path: checked before an answer to it is charged. */
+const canvasOf = (what: 'task' | 'feedback', find: (id: string) => Promise<string | undefined>) => ({
   admit: async (req: express.Request<{ id: string }>, res: express.Response) => {
-    const { id } = req.params
-    const canvasId = await find(id)
-    if (!canvasId) return refuse(404, `${what} not found`)
-    const found = await admitTo(req, res, canvasId, 'edit')
-    return found && !(await shows(canvasId, id)) ? refuse(404, `${what} not found`) : found
+    const canvasId = await find(req.params.id)
+    return canvasId ? admitTo(req, res, canvasId, 'edit') : refuse(404, `${what} not found`)
   },
 })
 
-const taskCanvas = canvasOf(
-  'task',
-  (id) => persist.taskCanvasId(id),
-  async (canvasId, id) => !!(await actions.task(canvasId, id)),
-)
+const taskCanvas = canvasOf('task', (id) => persist.taskCanvasId(id))
 const feedbackCanvas = canvasOf('feedback', async (id) => (await persist.readFeedbackEntry(id))?.canvasId)
 
 export function mountCardRoutes(app: express.Express): void {

@@ -69,7 +69,7 @@ it('keeps the answer of the run, and the feedback as a decision', async () => {
   expect(done).toMatchObject({ reply: 'Darker now.', ranOn: 'Doop', completedAt: expect.any(Number) })
   expect(done?.failedAt ?? done?.failureReason).toBeUndefined()
   expect(await persist.readFeedback(canvasId)).toEqual([done])
-  expect(await actions.task(canvasId, card.id)).toMatchObject({ reply: 'Darker now.' })
+  expect(await persist.readTask(canvasId, card.id)).toMatchObject({ reply: 'Darker now.' })
   expect(await persist.readDecisions(canvasId)).toMatchObject([{ text: 'Darker', source: 'feedback', from: 'Ada' }])
 })
 
@@ -77,7 +77,7 @@ it('asks the outside agent whose work it is about first, unless the server start
   const agent = (name: string) => ({ ...actions.resolveActor({ name, kind: 'agent' }), agentKey: `mcp:${name}` })
   const [ben, cy] = [agent('Ben'), agent('Cy')]
   await actions.setAgentStatus(canvasId, ben, 'Building the footer')
-  const [task] = await actions.tasks(canvasId)
+  const [task] = await persist.readTasks(canvasId)
   const { id } = await say(task!.id)
   expect(await actions.pendingWorkAgents(canvasId)).toEqual([])
   expect(await actions.openFeedbackFor(canvasId, cy)).toEqual([])
