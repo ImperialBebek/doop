@@ -198,6 +198,9 @@ page: [INDEX.md](INDEX.md).
 - Approvers (`workspaces.approvals`): `approvers` keeps marking frames approved to the workspace's
   owner and admins and folder `approve` grants (`canApproveCanvas`), on REST, MCP and the resident
   tool alike; the canvas carries `approver` to the editor, which disables its approval controls.
+- A workspace's name, frame statuses, library publishing and personal-canvas policy are stored before they answer
+  (`storeSettings` in `server/workspaces/workspaces.ts`): a write Postgres refuses changes nothing and answers 503
+  `not_saved`.
 - Personal canvases off (`workspaces.personal_canvases`): a member's canvas made without a
   workspace (REST, MCP, duplicates, Community copies) lands in the workspace that keeps them
   (`personalCanvasHome`), and nothing moves out of it to a personal space.

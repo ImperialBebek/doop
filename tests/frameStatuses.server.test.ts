@@ -99,6 +99,32 @@ describe('frame statuses (server)', () => {
     expect(await json(await member.get(`/api/canvases/${canvasId}/frame-statuses`))).toEqual({ statuses: TEAM })
   })
 
+  it('tells open canvases of statuses that were stored although the request failed after', async () => {
+    const renamed = TEAM.map((status) => (status.id === 'todo' ? { ...status, name: 'Queue' } : status))
+    const path = `/api/workspaces/${workspaceId}/frame-statuses`
+    const ws = new WebSocket(`ws://localhost:${server.port}/ws`, { headers: { Cookie: owner.header() } })
+    const messages: ServerMessage[] = []
+    ws.on('message', (data) => messages.push(JSON.parse(String(data))))
+    try {
+      await new Promise<void>((resolve) => ws.once('open', resolve))
+      ws.send(JSON.stringify({ type: 'join', canvasId, clientId: 'failing', name: 'Status Owner', kind: 'user' }))
+      await expect.poll(() => messages.some((m) => m.type === 'init')).toBe(true)
+      /* the answer counts the workspace's canvases, which cannot be read now */
+      await server.sql('alter table canvases rename to canvases_away')
+      try {
+        expect((await owner.put(path, { statuses: renamed })).status).toBe(500)
+      } finally {
+        await server.sql('alter table canvases_away rename to canvases')
+      }
+      await expect
+        .poll(() => messages.find((m) => m.type === 'frame-statuses'))
+        .toEqual({ type: 'frame-statuses', statuses: renamed })
+    } finally {
+      ws.close()
+      await owner.put(path, { statuses: TEAM })
+    }
+  })
+
   it('moves a frame through the workflow and reopens a sign-off when the design changes', async () => {
     const frame = await newFrame()
     const wip = await json<Frame>(await setStatus(frame, 'wip'))

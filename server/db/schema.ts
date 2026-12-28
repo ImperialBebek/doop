@@ -211,7 +211,7 @@ export const workspaces = pgTable('workspaces', {
    *  server that finds it changed since it asked Stripe must ask again */
   billingEventAt: bigint('billing_event_at', { mode: 'number' }),
   /** who may publish to the workspace's component library: 'admins' (owner and
-   *  admins only); null is everyone who can edit the library canvas */
+   *  admins only); anything else, null too, is everyone who can edit the library canvas */
   libraryPublish: text('library_publish'),
   /** 'off': no canvas in it may be shared by link or listed in the Community
    *  gallery; null allows both (each canvas's owner decides) */
@@ -222,7 +222,7 @@ export const workspaces = pgTable('workspaces', {
    *  approved; null is everyone who can edit the canvas */
   approvals: text('approvals'),
   /** 'off': its members keep no canvases in their personal space, every new
-   *  one is filed here; null allows them */
+   *  one is filed here; anything else, null too, allows them */
   personalCanvases: text('personal_canvases'),
   createdAt: bigint('created_at', { mode: 'number' }).notNull(),
   updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
