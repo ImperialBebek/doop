@@ -66,8 +66,7 @@ page: [INDEX.md](INDEX.md).
 
   **Storage.** Stored in `components`
   (migration `0049_components`), one small row per definition; its earlier revisions are rows of
-  `component_revisions` (migration `0062_component_revisions`, backfilled from the retired inline
-  `components.history` column, which a later migration drops): inserted once, never updated, the
+  `component_revisions` (migration `0062_component_revisions`): inserted once, never updated, the
   newest 20 kept, written by `persist.saveComponent` inside the component's write queue. They are not
   loaded at boot: `store.loadRevisions` reads a canvas's into `ComponentDef.history` (one query by
   `canvas_id`) the first time something needs them, and `evictIdle` drops them once the canvas has no

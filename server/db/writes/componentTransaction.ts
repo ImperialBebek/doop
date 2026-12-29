@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import { and, eq, getTableColumns, gt, inArray, lte } from 'drizzle-orm'
+import { and, eq, gt, inArray, lte } from 'drizzle-orm'
 import { isDeleted, isHollow, type ComponentDef } from '../../../shared/components.ts'
 import { propertyRequest, type PropertyPatch, type PropertySnapshot } from '../../../shared/componentPropertyCommand.ts'
 import { DOOP_ATTR } from '../../../shared/doopAttrs.ts'
@@ -33,8 +33,6 @@ interface Dependencies {
 }
 
 type Result<T> = { kind: 'committed'; value: T } | { kind: 'pending' } | { kind: 'conflict' }
-
-const { legacyHistory: _retired, ...columns } = getTableColumns(components)
 
 /** Transaction boundary for direct reference edits on server-owned canvases.
  * Keep the draft until committed. Only write through tx here, including history
@@ -93,7 +91,7 @@ async function commit<T>(
       // Lock the exact rows until the dependent writes commit. Revision alone
       // cannot distinguish a recreated definition or a blank from its fill.
       const rows = await tx
-        .select(columns)
+        .select()
         .from(components)
         .where(and(eq(components.canvasId, canvasId), inArray(components.id, ids)))
         .orderBy(components.id)

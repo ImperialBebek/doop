@@ -152,15 +152,6 @@ describe('component revisions', () => {
     expect((await loaded(canvasId))[0]!.name).toBe('Renamed')
   })
 
-  it('leaves the retired inline column alone', async () => {
-    await save(canvasId, next(next(def())))
-    const row = await database.client.query<{ history: unknown[] }>(
-      'select history from components where canvas_id = $1',
-      [canvasId],
-    )
-    expect(row.rows).toEqual([{ history: [] }])
-  })
-
   it('keeps the newest revisions and prunes the rest', async () => {
     let current = def()
     await save(canvasId, current)

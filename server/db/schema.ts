@@ -20,13 +20,7 @@ import type { ActorKind, CanvasGuide, CanvasPageInfo, FrameApproval } from '../.
 import type { FrameStatus } from '../../shared/frameStatuses.ts'
 import type { AutomationRunState, AutomationTrigger, Schedule, Step } from '../../shared/automations.ts'
 import type { StorybookRunResult, StorybookSourceComponent } from '../../shared/storybookSource.ts'
-import type {
-  ComponentCode,
-  ComponentDef,
-  ComponentProp,
-  ComponentSlot,
-  ComponentSnapshot,
-} from '../../shared/components.ts'
+import type { ComponentCode, ComponentDef, ComponentProp, ComponentSlot } from '../../shared/components.ts'
 
 /** A credential kept on a user's behalf: sealed on write and opened on read
  *  (server/ops/secretBox.ts), so call sites see plaintext and the row does not.
@@ -911,9 +905,6 @@ export const components = pgTable(
     code: jsonb('code').$type<ComponentCode>(),
     source: jsonb('source').$type<NonNullable<ComponentDef['source']>>(),
     communityOrigin: jsonb('community_origin').$type<NonNullable<ComponentDef['communityOrigin']>>(),
-    /** Retired: revisions live in `component_revisions`. Neither read nor written; kept, with
-     *  a default, so the release before this one still runs on the table. A later migration drops it. */
-    legacyHistory: jsonb('history').$type<ComponentSnapshot[]>().notNull().default([]),
     /** 'deleted' is a soft delete: the row stays, so instances keep what they were
      *  rendered from and the component can be restored */
     status: text('status').$type<'active' | 'deleted'>().notNull().default('active'),

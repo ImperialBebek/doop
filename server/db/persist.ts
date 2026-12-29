@@ -1644,9 +1644,6 @@ export interface Hydrated {
 
 const LOG_CAP = 100
 
-/* every column but the retired inline history, which is most of the table's bytes */
-const { legacyHistory: _legacyHistory, ...componentColumns } = getTableColumns(t.components)
-
 /** What boot reads: no canvas (each is read when something opens it, `store.open`), only the
  *  comments still anchored the old way. */
 export async function hydrate(): Promise<Hydrated> {
@@ -1672,11 +1669,7 @@ export async function readCanvas(canvasId: string): Promise<Canvas | undefined> 
        per canvas when something needs it (store.load) */
     db.select(frameMetaColumns).from(t.frames).where(eq(t.frames.canvasId, canvasId)),
     db.select().from(t.guidelines).where(eq(t.guidelines.canvasId, canvasId)).orderBy(t.guidelines.name),
-    db
-      .select(componentColumns)
-      .from(t.components)
-      .where(eq(t.components.canvasId, canvasId))
-      .orderBy(t.components.name),
+    db.select().from(t.components).where(eq(t.components.canvasId, canvasId)).orderBy(t.components.name),
     db
       .select()
       .from(t.designTokens)

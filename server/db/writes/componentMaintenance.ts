@@ -11,28 +11,16 @@ type Reader = Pick<Db, 'select'>
 export async function maintenanceDefinitions(db: Reader, canvasId: string, lock = false): Promise<ComponentDef[]> {
   const query = db.select().from(components).where(eq(components.canvasId, canvasId)).orderBy(components.name)
   const rows = await (lock ? query.for('share') : query)
-  return rows.map(
-    ({
-      code,
-      source,
-      communityOrigin,
-      renderRev,
-      deletedAt,
-      deletedBy,
-      legacyHistory: _old,
-      canvasId: _id,
-      ...def
-    }) => ({
-      ...def,
-      history: [],
-      ...(code ? { code } : {}),
-      ...(source ? { source } : {}),
-      ...(communityOrigin ? { communityOrigin } : {}),
-      ...(renderRev != null ? { renderRev } : {}),
-      ...(deletedAt != null ? { deletedAt } : {}),
-      ...(deletedBy != null ? { deletedBy } : {}),
-    }),
-  )
+  return rows.map(({ code, source, communityOrigin, renderRev, deletedAt, deletedBy, canvasId: _id, ...def }) => ({
+    ...def,
+    history: [],
+    ...(code ? { code } : {}),
+    ...(source ? { source } : {}),
+    ...(communityOrigin ? { communityOrigin } : {}),
+    ...(renderRev != null ? { renderRev } : {}),
+    ...(deletedAt != null ? { deletedAt } : {}),
+    ...(deletedBy != null ? { deletedBy } : {}),
+  }))
 }
 
 /** Only for a stopped writer. Do not run the ordinary save hooks or

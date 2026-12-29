@@ -37,8 +37,8 @@ change made in the database, only after a restart, and a table loaded at start g
 - **D.** So are comments, decisions, tasks, feedback, tokens, style guides, library listings and the canvas row: they
   go to Postgres with the operation that made them ([canvas-writes.md](../reference/canvas-writes.md)).
 - **E.** Folders and groups are read from Postgres.
-- **A2.** So is what a workspace pays for, from tables of its own (`server/workspaces/workspaceBilling.ts`). Left: drop
-  the old billing columns of `workspaces`, one release later.
+- **A2.** So is what a workspace pays for, from tables of its own (`server/workspaces/workspaceBilling.ts`). Left: its
+  old columns ([below](#columns-to-drop)).
 - **B.** So are comments (`server/canvas/actions/comments.ts`), decisions and suggested rules (`memory.ts` beside it).
 - **C.** So are agent tasks, cards and the feedback on them (`tasks.ts`, `cards.ts` and `feedback.ts` beside it).
 - **F, reading.** So are workspaces, their settings and their members (`server/workspaces/workspaces.ts`,
@@ -98,6 +98,17 @@ change made in the database, only after a restart, and a table loaded at start g
 | 1    | F        | it is small                                            |
 | 2    | G        | its lists do not depend on each other                  |
 | 3    | H        | holds what a canvas needs, as `heldWorkspaces.ts` does |
+
+## Columns to drop
+
+An insert names every column in `schema.ts`, used or not, so dropping one breaks the server that still runs during a
+deploy, and a rollback. It takes two releases: first out of `schema.ts`, with a migration that leaves the column in the
+database, then `DROP COLUMN`. A column without a default needs one in the first step.
+
+| Column                                                       | Now                             |
+| ------------------------------------------------------------ | ------------------------------- |
+| `components.history`                                         | out of `schema.ts` since `0093` |
+| `workspaces`, from `status` to `billingEventAt` (see `0091`) | still in `schema.ts`            |
 
 ## Queries in one place
 

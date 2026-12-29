@@ -652,6 +652,13 @@
       "when": 1798492595905,
       "tag": "0092_task_progress",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1798536639238,
+      "tag": "0093_component_history_out_of_schema",
+      "breakpoints": true
     }
   ]
 }
