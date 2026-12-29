@@ -5,7 +5,7 @@ import type { Canvas } from '../../../../shared/types.ts'
 import { hasDurableCanvasAccess } from '../../../workspaces/access.ts'
 import { captureFeature } from '../../../ops/featureEvents.ts'
 import { InputError } from '../../../http/inputError.ts'
-import { createWebhook, deleteWebhook, listCanvasWebhooks, testWebhook } from '../../../integrations/webhooks.ts'
+import { createWebhook, deleteWebhook, listWebhooks, testWebhook } from '../../../integrations/webhooks.ts'
 import type { ToolContext } from '../context.ts'
 import { err, text } from '../responses.ts'
 
@@ -98,7 +98,7 @@ export function registerWebhookTools(server: McpServer, ctx: ToolContext): void 
       const target = await hookCanvas(canvas_id)
       if ('content' in target) return target
       arrive(canvas_id, agent_name)
-      return text({ webhooks: listCanvasWebhooks(target.userId, canvas_id) })
+      return text({ webhooks: await listWebhooks(target.userId, canvas_id) })
     },
   )
 

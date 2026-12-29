@@ -16,7 +16,6 @@ change made in the database, only after a restart, and a table loaded at start g
 
 | What                         | Where                                                                   | Package |
 | ---------------------------- | ----------------------------------------------------------------------- | ------- |
-| Webhooks                     | `hooks` in `server/integrations/webhooks.ts`                            | G       |
 | Instance settings (one row)  | `server/accounts/instanceSettings.ts`                                   | G       |
 | Backgrounds                  | `catalog` in `server/assets/backgrounds.ts`                             | G       |
 | Fonts                        | `server/assets/fontLibrary.ts`; read on every frame write               | H       |
@@ -42,7 +41,8 @@ change made in the database, only after a restart, and a table loaded at start g
 - **F.** So are workspaces, their settings and their members (`server/workspaces/workspaces.ts`,
   `workspaceMembers.ts`). An open canvas holds what it needs of its workspace (`server/canvas/heldWorkspaces.ts`).
   Deleting a workspace removes all it has with its row, by foreign keys.
-- **G, in part.** So are skills and custom agents (`skills.ts` and `customAgents.ts` in `server/workspaces/`).
+- **G, in part.** So are skills and custom agents (`skills.ts` and `customAgents.ts` in `server/workspaces/`) and
+  webhooks (`server/integrations/webhooks.ts`).
 
 ## Rules for every package
 
@@ -72,8 +72,8 @@ change made in the database, only after a restart, and a table loaded at start g
 
 ### G. The small lists (small, one pull request each)
 
-- **Problem:** webhooks, instance settings and backgrounds are loaded whole at start.
-- **Do:** a query by canvas or id where they are asked for. Their writes are stored first already.
+- **Problem:** instance settings and backgrounds are loaded whole at start.
+- **Do:** a query where they are asked for. Their writes are stored first already.
 - **Tests:** the server test of each.
 
 ### H. Fonts and library components (medium)

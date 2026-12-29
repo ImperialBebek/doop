@@ -10,7 +10,7 @@ const hooks = vi.hoisted(() => ({
     info: { id: 'wh1', url: input.url, events: input.events },
     secret: 'whsec_test',
   })),
-  listCanvasWebhooks: vi.fn((_userId: string, _canvasId: string) => [] as unknown[]),
+  listWebhooks: vi.fn(async (_userId: string, _canvasId?: string) => [] as unknown[]),
   deleteWebhook: vi.fn(async (_userId: string, _id: string, _canvasId?: string) => true),
   testWebhook: vi.fn(async (_userId: string, _id: string, _canvasId?: string) => ({ ok: true, status: 200 })),
 }))
@@ -112,7 +112,7 @@ describe('webhook tools over MCP', () => {
 
   it('lists, tests and deletes only through the canvas named', async () => {
     await call(OWNER, 'list_webhooks', { canvas_id: CANVAS.id, agent_name: 'Claude' })
-    expect(hooks.listCanvasWebhooks).toHaveBeenCalledWith(OWNER, CANVAS.id)
+    expect(hooks.listWebhooks).toHaveBeenCalledWith(OWNER, CANVAS.id)
     await call(OWNER, 'test_webhook', { canvas_id: CANVAS.id, webhook_id: 'wh1', agent_name: 'Claude' })
     expect(hooks.testWebhook).toHaveBeenCalledWith(OWNER, 'wh1', CANVAS.id)
     await call(OWNER, 'delete_webhook', { canvas_id: CANVAS.id, webhook_id: 'wh1', agent_name: 'Claude' })

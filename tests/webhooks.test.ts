@@ -1,30 +1,25 @@
 import { createHmac } from 'node:crypto'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { PGlite } from '@electric-sql/pglite'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
 import { MAX_AGENT_WEBHOOKS_PER_CANVAS } from '../shared/webhooks.ts'
 import { InputError } from '../server/http/inputError.ts'
+import { NotSaved } from '../server/db/writes/notSaved.ts'
 import type { Canvas, ElementComment, Frame } from '../shared/types.ts'
 
-/* The registry writes through to the database and reads it once at boot; a
-   thenable proxy stands in so every query resolves to nothing. What leaves the
-   process — DNS and HTTP — is stubbed per test. */
+/* The hooks are rows of an embedded Postgres. What leaves the process — DNS and HTTP — is stubbed per test. */
 const mocks = vi.hoisted(() => ({
   lookup: vi.fn(async (_host: string, _opts: unknown) => [{ address: '93.184.216.34', family: 4 }]),
   fetch: vi.fn(),
   access: vi.fn((_userId: string, _canvas: unknown) => true),
-  dbError: null as Error | null,
 }))
 vi.mock('node:dns/promises', () => ({ lookup: mocks.lookup }))
-vi.mock('../server/db/index.ts', () => {
-  const chain: unknown = new Proxy(() => {}, {
-    get: (_t, prop) =>
-      prop === 'then'
-        ? (resolve: (v: unknown[]) => void, reject: (e: Error) => void) =>
-            mocks.dbError ? reject(mocks.dbError) : resolve([])
-        : () => chain,
-    apply: () => chain,
-  })
-  return { db: chain }
+const database = vi.hoisted(() => ({ client: undefined as unknown as PGlite }))
+vi.mock('../server/db/index.ts', async (original) => {
+  const { migratedPglite } = await import('./support/pgliteSnapshot.ts')
+  const { drizzle } = await import('drizzle-orm/pglite')
+  database.client = await migratedPglite()
+  return { ...(await original<object>()), db: drizzle(database.client) }
 })
 vi.mock('../server/workspaces/access.ts', () => ({
   hasDurableCanvasAccess: mocks.access,
@@ -71,16 +66,37 @@ function ok(status = 200) {
   return { ok: status < 300, status, body: { cancel: async () => {} } }
 }
 
+beforeAll(async () => {
+  for (const { id, name, ownerId } of [CANVAS, OTHER])
+    await database.client.query(
+      'insert into canvases (id, name, owner_id, created_at, updated_at) values ($1, $2, $3, 0, 0)',
+      [id, name, ownerId],
+    )
+})
+
+/** Until what an event or a retry set off is over: it takes a few queries, one after another. */
+async function settled() {
+  for (let i = 0; i < 12; i++) {
+    await database.client.query('select 1')
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+}
+
+/** Lets this much time pass, then what was due in it finish. */
+async function pass(ms: number) {
+  vi.advanceTimersByTime(ms)
+  await settled()
+}
+
 beforeEach(async () => {
-  vi.useFakeTimers()
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   vi.clearAllMocks()
   mocks.lookup.mockResolvedValue([{ address: '93.184.216.34', family: 4 }])
   mocks.access.mockReturnValue(true)
   mocks.fetch.mockResolvedValue(ok())
-  mocks.dbError = null
   vi.stubGlobal('fetch', mocks.fetch)
   unstubAllEnvs()
-  await webhooks.hydrateWebhooks() // empties the registry
+  await database.client.exec('delete from webhooks')
 })
 
 afterEach(() => {
@@ -171,23 +187,34 @@ describe('registry', () => {
     await expect(register()).rejects.toThrow(/remove one/)
   })
 
-  it('leaves memory untouched when the database write fails', async () => {
-    const { info, secret } = await register()
-    mocks.dbError = new Error('connection lost')
-    await expect(register('alice', ['comment.created'], 'https://two.example.com/')).rejects.toThrow('connection lost')
-    await expect(webhooks.updateWebhook('alice', info.id, { enabled: false })).rejects.toThrow('connection lost')
-    await expect(webhooks.deleteWebhook('alice', info.id)).rejects.toThrow('connection lost')
-    await expect(webhooks.rotateWebhookSecret('alice', info.id)).rejects.toThrow('connection lost')
-    expect(await webhooks.listWebhooks('alice')).toEqual([info])
-    mocks.dbError = null
+  it('answers from the rows in Postgres, and sends by them', async () => {
+    const { info } = await register()
+    await database.client.query(`update webhooks set url = 'https://moved.example.com/' where id = $1`, [info.id])
+    expect(await webhooks.listWebhooks('alice')).toEqual([{ ...info, url: 'https://moved.example.com/' }])
     webhooks.onCanvasEvent('c1', { type: 'comment.created', comment: COMMENT, frame: FRAME, actorKind: 'user' })
-    await vi.advanceTimersByTimeAsync(0)
-    /* the rotation that failed must not have changed the signing secret */
-    const [, init] = mocks.fetch.mock.calls[0] as [string, RequestInit]
-    const headers = init.headers as Record<string, string>
-    expect(headers['x-doop-signature']).toBe(
-      webhooks.sign(secret, Number(headers['x-doop-timestamp']), String(init.body)),
-    )
+    await pass(0)
+    expect(mocks.fetch.mock.calls.map(([u]) => u)).toEqual(['https://moved.example.com/'])
+  })
+
+  it('changes nothing when Postgres refuses, and says so', async () => {
+    const { info } = await register()
+    const rows = async () => (await database.client.query('select * from webhooks')).rows
+    const before = await rows()
+    await database.client
+      .exec(`create function refuse() returns trigger language plpgsql as $$ begin raise 'refused'; end $$;
+      create trigger refused before insert or update or delete on webhooks execute function refuse()`)
+    try {
+      for (const change of [
+        () => register('alice', ['comment.created'], 'https://two.example.com/'),
+        () => webhooks.updateWebhook('alice', info.id, { enabled: false }),
+        () => webhooks.deleteWebhook('alice', info.id),
+        () => webhooks.rotateWebhookSecret('alice', info.id),
+      ])
+        await expect(change()).rejects.toBeInstanceOf(NotSaved)
+    } finally {
+      await database.client.exec('drop trigger refused on webhooks; drop function refuse')
+    }
+    expect(await rows()).toEqual(before)
   })
 
   it('only the owner can change, rotate, test or delete a hook', async () => {
@@ -232,7 +259,7 @@ describe('delivery', () => {
   it('signs the body over the timestamp and names the event', async () => {
     const { secret } = await register()
     webhooks.onCanvasEvent('c1', { type: 'comment.created', comment: COMMENT, frame: FRAME, actorKind: 'user' })
-    await vi.advanceTimersByTimeAsync(0)
+    await pass(0)
     const { url, init, headers } = lastCall()
     expect(url).toBe('https://hooks.example.com/doop')
     expect(init.redirect).toBe('manual')
@@ -258,7 +285,7 @@ describe('delivery', () => {
     await register('bob', ['comment.created'], 'https://bob.example.com/')
     mocks.access.mockImplementation((userId) => userId === 'alice')
     webhooks.onCanvasEvent('c1', { type: 'comment.created', comment: COMMENT, frame: FRAME, actorKind: 'user' })
-    await vi.advanceTimersByTimeAsync(0)
+    await pass(0)
     expect(mocks.fetch.mock.calls.map(([u]) => u)).toEqual(['https://hooks.example.com/doop'])
   })
 
@@ -266,14 +293,14 @@ describe('delivery', () => {
     const { info } = await register()
     mocks.fetch.mockResolvedValueOnce(ok(502)).mockResolvedValueOnce(ok(204))
     webhooks.onCanvasEvent('c1', { type: 'comment.created', comment: COMMENT, frame: FRAME, actorKind: 'user' })
-    await vi.advanceTimersByTimeAsync(0)
+    await pass(0)
     expect(mocks.fetch).toHaveBeenCalledTimes(1)
     expect((await webhooks.listWebhooks('alice'))[0]).toMatchObject({
       failures: 1,
       lastStatus: 502,
       lastError: 'HTTP 502',
     })
-    await vi.advanceTimersByTimeAsync(webhooks.RETRY_DELAYS_MS[0]!)
+    await pass(webhooks.RETRY_DELAYS_MS[0]!)
     expect(mocks.fetch).toHaveBeenCalledTimes(2)
     expect((await webhooks.listWebhooks('alice'))[0]).toMatchObject({ failures: 0, lastStatus: 204, lastError: null })
     const [first, second] = mocks.fetch.mock.calls as [string, RequestInit][]
@@ -288,29 +315,64 @@ describe('delivery', () => {
       return [{ address: '93.184.216.34', family: 4 }]
     })
     webhooks.onCanvasEvent('c1', { type: 'comment.created', comment: COMMENT, frame: FRAME, actorKind: 'user' })
-    await vi.advanceTimersByTimeAsync(0)
+    await pass(0)
     expect(mocks.fetch).not.toHaveBeenCalled()
     expect((await webhooks.listWebhooks('alice'))[0]).toMatchObject({ failures: 0, lastAt: null })
+  })
+
+  it('sends to the address and with the secret the hook has after the lookup', async () => {
+    const { info } = await register()
+    let secret: string | undefined
+    mocks.lookup.mockImplementationOnce(async () => {
+      await webhooks.updateWebhook('alice', info.id, { url: 'https://moved.example.com/doop' })
+      secret = await webhooks.rotateWebhookSecret('alice', info.id)
+      mocks.lookup.mockClear()
+      return [{ address: '93.184.216.34', family: 4 }]
+    })
+    webhooks.onCanvasEvent('c1', { type: 'comment.created', comment: COMMENT, frame: FRAME, actorKind: 'user' })
+    await pass(0)
+    expect(mocks.fetch).toHaveBeenCalledTimes(1)
+    const [url, { headers, body }] = mocks.fetch.mock.calls[0]!
+    expect(url).toBe('https://moved.example.com/doop')
+    expect(mocks.lookup.mock.calls.map(([host]) => host)).toEqual(['moved.example.com'])
+    const signed = createHmac('sha256', secret!).update(`${headers['x-doop-timestamp']}.${body}`).digest('hex')
+    expect(headers['x-doop-signature']).toBe(`sha256=${signed}`)
+  })
+
+  it('sends nothing once the hook is paused while access is read', async () => {
+    const { info } = await register()
+    mocks.lookup.mockImplementationOnce(async () => {
+      mocks.access.mockImplementationOnce(() => {
+        void webhooks.updateWebhook('alice', info.id, { enabled: false })
+        return true
+      })
+      return [{ address: '93.184.216.34', family: 4 }]
+    })
+    webhooks.onCanvasEvent('c1', { type: 'comment.created', comment: COMMENT, frame: FRAME, actorKind: 'user' })
+    await pass(0)
+    expect(mocks.fetch).not.toHaveBeenCalled()
   })
 
   it('does not retry once the owner can no longer open the canvas', async () => {
     await register()
     mocks.fetch.mockResolvedValueOnce(ok(503))
     webhooks.onCanvasEvent('c1', { type: 'comment.created', comment: COMMENT, frame: FRAME, actorKind: 'user' })
-    await vi.advanceTimersByTimeAsync(0)
+    await pass(0)
     expect(mocks.fetch).toHaveBeenCalledTimes(1)
     mocks.access.mockReturnValue(false) // removed from the canvas during the back-off
-    await vi.advanceTimersByTimeAsync(webhooks.RETRY_DELAYS_MS[0]!)
+    await pass(webhooks.RETRY_DELAYS_MS[0]!)
     expect(mocks.fetch).toHaveBeenCalledTimes(1)
   })
 
-  it('records overlapping attempts in the order they started', async () => {
+  it.each([1, 0])('keeps a late failure from replacing the success of an attempt %i ms after it', async (later) => {
     const { info } = await register()
     let failLate: (v: unknown) => void = () => {}
     mocks.fetch
       .mockImplementationOnce(() => new Promise((resolve) => (failLate = resolve)))
       .mockResolvedValueOnce(ok(200))
     const slow = webhooks.testWebhook('alice', info.id)
+    await settled()
+    await pass(later)
     await webhooks.testWebhook('alice', info.id)
     expect((await webhooks.listWebhooks('alice'))[0]).toMatchObject({ failures: 0, lastStatus: 200 })
     failLate(ok(500))
@@ -326,9 +388,9 @@ describe('delivery', () => {
       frame: FRAME,
       actor: { name: 'Doop', kind: 'agent', color: '#000' },
     })
-    await vi.advanceTimersByTimeAsync(0)
-    for (const delay of webhooks.RETRY_DELAYS_MS) await vi.advanceTimersByTimeAsync(delay)
-    await vi.advanceTimersByTimeAsync(60 * 60_000)
+    await pass(0)
+    for (const delay of webhooks.RETRY_DELAYS_MS) await pass(delay)
+    await pass(60 * 60_000)
     expect(mocks.fetch).toHaveBeenCalledTimes(1 + webhooks.RETRY_DELAYS_MS.length)
     expect((await webhooks.listWebhooks('alice'))[0]?.lastError).toBe('redirects are not followed')
   })
@@ -342,7 +404,7 @@ describe('delivery', () => {
     expect(paused.lastError).toMatch(/^paused after/)
     mocks.fetch.mockClear()
     webhooks.onCanvasEvent('c1', { type: 'comment.created', comment: COMMENT, frame: FRAME, actorKind: 'user' })
-    await vi.advanceTimersByTimeAsync(0)
+    await pass(0)
     expect(mocks.fetch).not.toHaveBeenCalled()
   })
 
@@ -380,20 +442,20 @@ describe('agent hooks', () => {
     expect(info).toMatchObject({ canvasId: 'c1', canvasName: 'Landing', createdByAgent: 'Claude' })
     const { info: mine } = await register()
     expect(mine).toMatchObject({ canvasId: null, canvasName: null, createdByAgent: null })
-    expect(webhooks.listCanvasWebhooks('alice', 'c1')).toEqual([info])
-    expect(webhooks.listCanvasWebhooks('alice', 'c2')).toEqual([])
-    expect(webhooks.listCanvasWebhooks('bob', 'c1')).toEqual([])
+    expect(await webhooks.listWebhooks('alice', 'c1')).toEqual([info])
+    expect(await webhooks.listWebhooks('alice', 'c2')).toEqual([])
+    expect(await webhooks.listWebhooks('bob', 'c1')).toEqual([])
   })
 
   it('hears only from its canvas, while an account-wide hook hears from every one', async () => {
     await byAgent('c1')
     await register('alice', ['comment.created'], 'https://everywhere.example.com/')
     comment('c2')
-    await vi.advanceTimersByTimeAsync(0)
+    await pass(0)
     expect(mocks.fetch.mock.calls.map(([u]) => u)).toEqual(['https://everywhere.example.com/'])
     mocks.fetch.mockClear()
     comment('c1')
-    await vi.advanceTimersByTimeAsync(0)
+    await pass(0)
     expect(mocks.fetch.mock.calls.map(([u]) => u).sort((a, b) => a.localeCompare(b))).toEqual([
       'https://agent.example.com/',
       'https://everywhere.example.com/',

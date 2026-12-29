@@ -164,17 +164,18 @@ Events, payloads, signature check and private addresses are in [docs/webhooks.md
   (webhooks, [comment email](comments.md#comment-email), [image descriptions](fonts-and-assets.md#image-descriptions))
   are connected in `server/wiring.ts`; one that throws is logged and skipped. Only cards count as agent tasks here
   (`advanceCard`, `failCard`): status tasks opening and closing are narration, not outcomes.
-- Registry (table `webhooks`): read into memory at boot, and every settings change writes the row before memory changes.
-  Creates for one account run one at a time, so the cap holds under concurrent requests. The signing secret is sealed at
-  rest (`sealedText`) and leaves the server only on create and rotate.
+- Hooks are rows of the table `webhooks`, read when a list, an event or a retry asks for them. A change Postgres refuses
+  answers 503 `not_saved`. Creates for one account wait for each other (an advisory lock), so the cap holds under
+  concurrent requests. The signing secret is sealed at rest (`sealedText`) and leaves the server only on create and
+  rotate.
 - Delivery: each enabled hook subscribed to the event, on its canvas or account-wide, whose owner has durable access
   gets one POST with a 10 s timeout; the answer's body is never read. Access and the hook's state are read again right
   before every attempt, so a revoked member's endpoint never gets a payload queued before the revoke. Retries
   (`RETRY_DELAYS_MS`: 10 s, 1 min, 5 min) live in memory and are then dropped. There is no durable queue by design:
   hooks are for real time, and a receiver that is down for hours is the receiver's to fix.
-- Health (`last_status`, `last_at`, `last_error`, `failures`) is kept on the row. Overlapping attempts count in the
-  order they started, so a late failure cannot overwrite a newer success. `DISABLE_AFTER_FAILURES` (100) failures in a
-  row pause the hook with the reason in `last_error`, and switching it back on resets the count.
+- Health (`last_status`, `last_at`, `last_error`, `failures`) is kept on the row. `last_at` is when the attempt started,
+  and an older attempt changes nothing, so a late failure cannot overwrite a newer success. `DISABLE_AFTER_FAILURES`
+  (100) failures in a row pause the hook with the reason in `last_error`, and switching it back on resets the count.
 - Addresses are screened by syntax and by DNS lookup, when saved and before every attempt, and redirects are not
   followed, so a public URL cannot bounce the request inward.
 - Routes: `/api/webhooks` (list, create), `/api/webhooks/:id` (`PATCH` with `url`, `events` or `enabled`, `DELETE`),

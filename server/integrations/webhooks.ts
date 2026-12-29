@@ -2,12 +2,13 @@ import { env } from '../env.ts'
 import { createHmac } from 'node:crypto'
 import { lookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
-import { eq } from 'drizzle-orm'
+import { and, desc, eq, getTableColumns, gt, isNull, lt, or, sql } from 'drizzle-orm'
 import { nanoid } from 'nanoid'
 import { db } from '../db/index.ts'
-import * as writes from '../db/writes/lifecycle.ts'
-import { webhooks as table } from '../db/schema.ts'
+import { canvases, webhooks as table } from '../db/schema.ts'
 import { keep } from '../db/writes/journal.ts'
+import { mustSave } from '../db/writes/notSaved.ts'
+import { reportError } from '../ops/errorReports.ts'
 import { store } from '../canvas/store.ts'
 import { durableHolders, hasDurableCanvasAccess } from '../workspaces/access.ts'
 import { canvasLink, commentLink, frameLink, settingsLink } from '../lib/links.ts'
@@ -60,38 +61,23 @@ const TIMEOUT_MS = 10_000
 const USER_AGENT = 'doop-webhooks/1'
 const allowPrivate = () => env.WEBHOOK_ALLOW_PRIVATE_URLS
 
-interface WebhookRecord extends WebhookInfo {
-  userId: string
-  secret: string
+type WebhookRow = typeof table.$inferSelect
+
+/** A hook's row with the name of the canvas it is scoped to: null for an account-wide hook or a canvas that is gone. */
+const withCanvasName = {
+  ...getTableColumns(table),
+  canvasName: sql<string | null>`(select ${canvases.name} from ${canvases} where ${canvases.id} = ${table.canvasId})`,
 }
 
-const hooks = new Map<string, WebhookRecord>()
-
-function swallow(p: Promise<unknown>) {
-  writes.swallow(p, 'webhooks.write')
-}
-
-function info(hook: WebhookRecord): WebhookInfo {
-  const { userId: _userId, secret: _secret, ...rest } = hook
-  return { ...rest, canvasName: hook.canvasId ? (store.canvasIfLoaded(hook.canvasId)?.name ?? null) : null }
-}
-
-/** Open the canvas a hook is scoped to, for its name (`info`): one that cannot be opened now (its actor away) is
- *  shown without it, never failing the list. */
-async function openForName(canvasId: string | null): Promise<void> {
-  if (!canvasId || store.canvasIfLoaded(canvasId)) return
-  await store.open(canvasId).catch((err: unknown) => console.error(`[webhooks] canvas ${canvasId} not opened`, err))
+/** A hook as its owner and their agents see it: without the secret. */
+function info({ userId: _userId, secret: _secret, ...rest }: WebhookRow & { canvasName: string | null }): WebhookInfo {
+  return { ...rest, events: normalizeEvents(rest.events) }
 }
 
 function normalizeEvents(list: unknown): WebhookEventType[] {
   if (!Array.isArray(list)) return []
   const known = new Set<string>(WEBHOOK_EVENTS)
   return [...new Set(list.filter((e): e is WebhookEventType => typeof e === 'string' && known.has(e)))]
-}
-
-export async function hydrateWebhooks(): Promise<void> {
-  hooks.clear()
-  for (const row of await db.select().from(table)) hooks.set(row.id, { ...row, events: normalizeEvents(row.events) })
 }
 
 /* ------------------------------------------------------------------ */
@@ -179,33 +165,18 @@ export async function targetProblem(raw: string): Promise<string | null> {
 /* Registry                                                            */
 /* ------------------------------------------------------------------ */
 
-function owned(userId: string, id: string): WebhookRecord | undefined {
-  const hook = hooks.get(id)
-  return hook && hook.userId === userId ? hook : undefined
-}
+/** A hook of this account; with `canvasId`, only one scoped to that canvas: an agent's reach. */
+const owned = (userId: string, id: string, canvasId?: string) =>
+  and(eq(table.id, id), eq(table.userId, userId), canvasId === undefined ? undefined : eq(table.canvasId, canvasId))
 
-/** A hook an agent may act on: this account's, scoped to this canvas. */
-function onCanvas(userId: string, canvasId: string, id: string): WebhookRecord | undefined {
-  const hook = owned(userId, id)
-  return hook && hook.canvasId === canvasId ? hook : undefined
-}
-
-/** The account's hooks scoped to one canvas: what an agent working there (the canvas open) sees. */
-export function listCanvasWebhooks(userId: string, canvasId: string): WebhookInfo[] {
-  return ownedHooks(userId)
-    .filter((h) => h.canvasId === canvasId)
-    .map(info)
-}
-
-/** The account's hooks, with the names of the canvases they are scoped to (opened for them). */
-export async function listWebhooks(userId: string): Promise<WebhookInfo[]> {
-  const owned = ownedHooks(userId)
-  await Promise.all(owned.map((h) => openForName(h.canvasId)))
-  return owned.map(info)
-}
-
-function ownedHooks(userId: string): WebhookRecord[] {
-  return [...hooks.values()].filter((h) => h.userId === userId).sort((a, b) => b.createdAt - a.createdAt)
+/** The account's hooks, newest first; with `canvasId`, those scoped to that canvas: what an agent working there sees. */
+export async function listWebhooks(userId: string, canvasId?: string): Promise<WebhookInfo[]> {
+  const rows = await db
+    .select(withCanvasName)
+    .from(table)
+    .where(and(eq(table.userId, userId), canvasId === undefined ? undefined : eq(table.canvasId, canvasId)))
+    .orderBy(desc(table.createdAt))
+  return rows.map(info)
 }
 
 async function checkedInput(input: { url?: string; events?: unknown }) {
@@ -219,28 +190,6 @@ async function checkedInput(input: { url?: string; events?: unknown }) {
   return { url, events }
 }
 
-/* Creates for one account run one at a time: the per-account cap is checked
-   in memory, and two requests racing through the DNS check could both pass it. */
-const creating = new Map<string, Promise<unknown>>()
-function serialized<T>(key: string, work: () => Promise<T>): Promise<T> {
-  const prev = creating.get(key) ?? Promise.resolve()
-  const run = prev.then(work, work)
-  creating.set(key, run)
-  const settle = () => {
-    if (creating.get(key) === run) creating.delete(key)
-  }
-  void run.then(settle, settle)
-  return run
-}
-
-/** The secret leaves the server here and in `rotateWebhookSecret` — the
- *  settings page shows it once. Memory changes only after the row is
- *  written, here and in every other mutation below, so a failed write
- *  leaves the running server and the database agreeing. */
-export function createWebhook(userId: string, input: NewWebhook): Promise<{ info: WebhookInfo; secret: string }> {
-  return serialized(userId, () => insertWebhook(userId, input))
-}
-
 interface NewWebhook {
   url: string
   events: unknown
@@ -248,44 +197,51 @@ interface NewWebhook {
   agent?: { canvasId: string; name: string }
 }
 
-async function insertWebhook(userId: string, input: NewWebhook): Promise<{ info: WebhookInfo; secret: string }> {
-  const owned = ownedHooks(userId)
-  if (owned.length >= MAX_WEBHOOKS)
-    throw new InputError(`you can have ${MAX_WEBHOOKS} webhooks — remove one you no longer use`)
-  const agentCanvasId = input.agent?.canvasId
-  if (agentCanvasId && owned.filter((h) => h.canvasId === agentCanvasId).length >= MAX_AGENT_WEBHOOKS_PER_CANVAS)
-    throw new InputError(
-      `a canvas can have ${MAX_AGENT_WEBHOOKS_PER_CANVAS} webhooks made by agents — delete one with delete_webhook first`,
-    )
+/** The secret leaves the server here and in `rotateWebhookSecret` — the
+ *  settings page shows it once. */
+export async function createWebhook(userId: string, input: NewWebhook): Promise<{ info: WebhookInfo; secret: string }> {
   const { url, events } = await checkedInput(input)
   if (!url || !events) throw new InputError('a URL and at least one event are required')
-  const hook: WebhookRecord = {
-    id: nanoid(10),
-    userId,
-    url,
-    secret: `whsec_${nanoid(32)}`,
-    events,
-    enabled: true,
-    createdAt: Date.now(),
-    lastStatus: null,
-    lastAt: null,
-    lastError: null,
-    failures: 0,
-    canvasId: input.agent?.canvasId ?? null,
-    createdByAgent: input.agent?.name ?? null,
-  }
+  const { agent } = input
+  const secret = `whsec_${nanoid(32)}`
   keep()
-  await db.insert(table).values(hook)
-  hooks.set(hook.id, hook)
-  if (input.agent) void emailAgentWebhook(userId, hook)
-  return { info: info(hook), secret: hook.secret }
+  const hook = await mustSave(
+    'webhooks.write',
+    db.transaction(async (tx) => {
+      /* one at a time for an account, so two requests cannot both take the last place */
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`webhooks:${userId}`}))`)
+      const has = await tx.select({ canvasId: table.canvasId }).from(table).where(eq(table.userId, userId))
+      if (has.length >= MAX_WEBHOOKS)
+        throw new InputError(`you can have ${MAX_WEBHOOKS} webhooks — remove one you no longer use`)
+      if (agent && has.filter((h) => h.canvasId === agent.canvasId).length >= MAX_AGENT_WEBHOOKS_PER_CANVAS)
+        throw new InputError(
+          `a canvas can have ${MAX_AGENT_WEBHOOKS_PER_CANVAS} webhooks made by agents — delete one with delete_webhook first`,
+        )
+      const [row] = await tx
+        .insert(table)
+        .values({
+          id: nanoid(10),
+          userId,
+          url,
+          secret,
+          events,
+          createdAt: Date.now(),
+          canvasId: agent?.canvasId,
+          createdByAgent: agent?.name,
+        })
+        .returning(withCanvasName)
+      return row!
+    }),
+  )
+  if (agent) void emailAgentWebhook(hook, { id: agent.canvasId, name: hook.canvasName ?? '' })
+  return { info: info(hook), secret }
 }
 
 /** Tells the owner an agent made a hook on their account: where events now
  *  go and how to remove it, since they may not have asked for it. */
 export function agentWebhookEmail(
   person: { name: string; email: string },
-  hook: Pick<WebhookRecord, 'url' | 'events' | 'createdByAgent'>,
+  hook: Pick<WebhookRow, 'url' | 'events' | 'createdByAgent'>,
   canvas: { id: string; name: string },
 ) {
   return {
@@ -295,16 +251,14 @@ export function agentWebhookEmail(
   }
 }
 
-async function emailAgentWebhook(userId: string, hook: WebhookRecord): Promise<void> {
-  if (!mailerConfigured || !hook.canvasId) return
+async function emailAgentWebhook(hook: WebhookRow, canvas: { id: string; name: string }): Promise<void> {
+  if (!mailerConfigured) return
   try {
-    const canvas = store.canvasIfLoaded(hook.canvasId) ?? (await store.open(hook.canvasId))
     const [person] = await db
       .select({ name: authSchema.user.name, email: authSchema.user.email })
       .from(authSchema.user)
-      .where(eq(authSchema.user.id, userId))
-    if (!person || !canvas) return
-    await sendMail(agentWebhookEmail(person, hook, canvas))
+      .where(eq(authSchema.user.id, hook.userId))
+    if (person) await sendMail(agentWebhookEmail(person, hook, canvas))
   } catch (err) {
     console.error('[webhooks] agent webhook email failed', err)
   }
@@ -315,45 +269,43 @@ export async function updateWebhook(
   id: string,
   patch: { url?: string; events?: unknown; enabled?: boolean },
 ): Promise<WebhookInfo | undefined> {
-  const hook = owned(userId, id)
-  if (!hook) return undefined
   const { url, events } = await checkedInput(patch)
-  /* only the fields asked for: a delivery that pauses the hook while this
-     write is in flight must not be undone by a stale copy of its health */
-  const next: Partial<Pick<WebhookRecord, 'url' | 'events' | 'enabled' | 'failures' | 'lastError'>> = {}
-  if (url !== undefined) next.url = url
-  if (events) next.events = events
-  if (patch.enabled !== undefined) {
-    next.enabled = patch.enabled
-    /* switching a paused hook back on is a fresh start for its health */
-    if (patch.enabled) {
-      next.failures = 0
-      next.lastError = null
-    }
-  }
-  await db.update(table).set(next).where(eq(table.id, hook.id))
-  Object.assign(hook, next)
-  await openForName(hook.canvasId)
-  return info(hook)
+  const [hook] = await mustSave(
+    'webhooks.write',
+    db
+      .update(table)
+      .set({
+        url,
+        events,
+        enabled: patch.enabled,
+        /* switching a paused hook back on is a fresh start for its health */
+        ...(patch.enabled && { failures: 0, lastError: null }),
+      })
+      .where(owned(userId, id))
+      .returning(withCanvasName),
+  )
+  return hook && info(hook)
 }
 
-/** With `canvasId`, only a hook scoped to that canvas: an agent's reach. */
 export async function deleteWebhook(userId: string, id: string, canvasId?: string): Promise<boolean> {
-  const hook = canvasId === undefined ? owned(userId, id) : onCanvas(userId, canvasId, id)
-  if (!hook) return false
   keep()
-  await db.delete(table).where(eq(table.id, id))
-  hooks.delete(id)
-  return true
+  const gone = await mustSave(
+    'webhooks.write',
+    db
+      .delete(table)
+      .where(owned(userId, id, canvasId))
+      .returning({ id: table.id }),
+  )
+  return gone.length > 0
 }
 
 export async function rotateWebhookSecret(userId: string, id: string): Promise<string | undefined> {
-  const hook = owned(userId, id)
-  if (!hook) return undefined
   const secret = `whsec_${nanoid(32)}`
-  await db.update(table).set({ secret }).where(eq(table.id, id))
-  hook.secret = secret
-  return secret
+  const [hook] = await mustSave(
+    'webhooks.write',
+    db.update(table).set({ secret }).where(owned(userId, id)).returning({ id: table.id }),
+  )
+  return hook && secret
 }
 
 /* ------------------------------------------------------------------ */
@@ -447,22 +399,22 @@ function deliveryBody(canvas: Pick<Canvas, 'id' | 'name'>, event: CanvasEvent): 
 
 /** `sha256=<hex>` over `<timestamp>.<body>`: the timestamp in the signed
  *  string lets a receiver reject stale replays. */
-export function sign(secret: string, timestamp: number, body: string): string {
+function sign(secret: string, timestamp: number, body: string): string {
   return `sha256=${createHmac('sha256', secret).update(`${timestamp}.${body}`).digest('hex')}`
 }
 
-/** null = not sent and nothing to record: `stillWanted` said no after the
- *  lookup, which is where the owner may have lost the canvas meanwhile. */
+/** `current` answers the hook as it is after the lookup, or nothing when it may no longer have this:
+ *  then null, not sent and nothing to record. */
 async function post(
-  hook: WebhookRecord,
+  hook: WebhookRow,
   payload: Record<string, unknown>,
-  stillWanted: () => boolean | Promise<boolean> = () => true,
+  current: () => Promise<WebhookRow | undefined> = async () => hook,
 ): Promise<WebhookDeliveryResult | null> {
   const problem = await targetProblem(hook.url)
   if (problem) return { ok: false, status: null, error: problem }
-  let wanted: boolean
+  let now: WebhookRow | undefined
   try {
-    wanted = await stillWanted()
+    now = await current()
   } catch (error) {
     /* access could not be read just now: a failed attempt, retried like any other */
     return {
@@ -471,7 +423,9 @@ async function post(
       error: `could not check access: ${error instanceof Error ? error.message : String(error)}`,
     }
   }
-  if (!wanted) return null
+  if (!now) return null
+  /* a new address is looked up first, like any other */
+  if (now.url !== hook.url) return post(now, payload, current)
   const body = JSON.stringify(payload)
   const timestamp = Date.now()
   try {
@@ -483,7 +437,7 @@ async function post(
         'x-doop-event': String(payload.type),
         'x-doop-delivery': String(payload.id),
         'x-doop-timestamp': String(timestamp),
-        'x-doop-signature': sign(hook.secret, timestamp, body),
+        'x-doop-signature': sign(now.secret, timestamp, body),
       },
       body,
       redirect: 'manual',
@@ -504,92 +458,92 @@ async function post(
   }
 }
 
-/* Attempts to one hook can overlap (a slow failure, then a quick success);
-   only the latest-started attempt may speak for the hook's health. */
-const recorded = new Map<string, number>() // hookId -> ticket of the attempt last recorded
-let nextTicket = 0
-
-function record(hook: WebhookRecord, ticket: number, result: WebhookDeliveryResult) {
-  if (ticket < (recorded.get(hook.id) ?? -1)) return
-  recorded.set(hook.id, ticket)
-  hook.lastStatus = result.status
-  hook.lastAt = Date.now()
-  hook.lastError = result.ok ? null : (result.error ?? 'failed')
-  hook.failures = result.ok ? 0 : hook.failures + 1
-  if (!result.ok && hook.failures >= DISABLE_AFTER_FAILURES && hook.enabled) {
-    hook.enabled = false
-    hook.lastError = `paused after ${DISABLE_AFTER_FAILURES} failed deliveries in a row (last: ${hook.lastError})`
-  }
-  swallow(
-    db
-      .update(table)
-      .set({
-        lastStatus: hook.lastStatus,
-        lastAt: hook.lastAt,
-        lastError: hook.lastError,
-        failures: hook.failures,
-        enabled: hook.enabled,
-      })
-      .where(eq(table.id, hook.id)),
-  )
+/** Keep on the row how an attempt went. Attempts to one hook can overlap (a slow failure, then a quick success): only
+ *  the latest-started one may speak for the hook's health, so `lastAt` is when an attempt started. Of those started
+ *  in the same millisecond, one that got through does. One that is not stored is reported, and the delivery goes on. */
+async function record(id: string, startedAt: number, result: WebhookDeliveryResult): Promise<void> {
+  const error = result.error ?? 'failed'
+  const sameMoment = and(eq(table.lastAt, startedAt), result.ok ? undefined : gt(table.failures, 0))
+  const pauses = sql`${table.enabled} and ${table.failures} + 1 >= ${DISABLE_AFTER_FAILURES}`
+  const paused = `paused after ${DISABLE_AFTER_FAILURES} failed deliveries in a row (last: ${error})`
+  await db
+    .update(table)
+    .set({
+      lastStatus: result.status,
+      lastAt: startedAt,
+      ...(result.ok
+        ? { lastError: null, failures: 0 }
+        : {
+            lastError: sql`case when ${pauses} then ${paused} else ${error} end`,
+            failures: sql`${table.failures} + 1`,
+            enabled: sql`${table.enabled} and not (${pauses})`,
+          }),
+    })
+    .where(and(eq(table.id, id), or(isNull(table.lastAt), lt(table.lastAt, startedAt), sameMoment)))
+    .catch((err: unknown) => reportError(err, { where: 'webhooks.write' }))
 }
 
-/** Whether an event on this canvas is still this hook's to receive: not
- *  deleted or paused meanwhile, and its owner can still open the canvas.
- *  Asked right before every POST, first attempt included, and before every
- *  retry — access can go away during a DNS lookup or a back-off. */
-async function stillDeliverable(hook: WebhookRecord, canvasId: string): Promise<boolean> {
-  if (hooks.get(hook.id) !== hook || !hook.enabled) return false
+/** A hook as it is now; undefined when it was deleted or paused. */
+async function enabledHook(id: string): Promise<WebhookRow | undefined> {
+  const [hook] = await db
+    .select()
+    .from(table)
+    .where(and(eq(table.id, id), table.enabled))
+  return hook
+}
+
+/** The hook as it is now, if an event on this canvas is still its to receive: its
+ *  owner can still open the canvas, and it is not deleted or paused. Asked right
+ *  before every POST: either can change during a DNS lookup. */
+async function stillDeliverable({ id, userId }: WebhookRow, canvasId: string): Promise<WebhookRow | undefined> {
   const canvas = store.canvasIfLoaded(canvasId) ?? (await store.open(canvasId))
-  return !!canvas && (await hasDurableCanvasAccess(hook.userId, canvas)) && hooks.get(hook.id) === hook && hook.enabled
+  if (!canvas || !(await hasDurableCanvasAccess(userId, canvas))) return undefined
+  return enabledHook(id)
 }
 
 async function send(
-  hook: WebhookRecord,
+  hook: WebhookRow,
   canvasId: string,
   payload: Record<string, unknown>,
   attempt: number,
 ): Promise<void> {
-  const ticket = nextTicket++
+  const startedAt = Date.now()
   const result = await post(hook, payload, () => stillDeliverable(hook, canvasId))
   if (!result) return
-  record(hook, ticket, result)
+  await record(hook.id, startedAt, result)
   if (result.ok || attempt >= RETRY_DELAYS_MS.length) return
-  const delay = RETRY_DELAYS_MS[attempt] ?? 0
-  const timer = setTimeout(() => {
-    void stillDeliverable(hook, canvasId).then(
-      (deliverable) => (deliverable ? send(hook, canvasId, payload, attempt + 1) : undefined),
-      /* access could not be read: the attempt reads it again, and records it if it still cannot */
-      () => send(hook, canvasId, payload, attempt + 1),
-    )
-  }, delay)
-  timer.unref?.()
+  const retry = async () => {
+    /* with the URL and secret it has by then; if they can't be read, the attempt asks again and records that */
+    const now = await enabledHook(hook.id).catch(() => hook)
+    if (now) await send(now, canvasId, payload, attempt + 1)
+  }
+  setTimeout(() => void retry(), RETRY_DELAYS_MS[attempt]).unref()
 }
 
 /** The canvas event bus listener: fan an event out to every hook that
  *  subscribed to it and whose owner durably has access to the canvas. */
 export function onCanvasEvent(canvasId: string, event: CanvasEvent): void {
-  if (!hooks.size || event.type === 'asset.stored') return
+  if (event.type === 'asset.stored') return
   const canvas = store.getCanvas(canvasId)
   if (!canvas) return
-  const subscribed = [...hooks.values()].filter(
-    (h) => h.enabled && (h.canvasId === null || h.canvasId === canvasId) && h.events.includes(event.type),
-  )
-  if (!subscribed.length) return
+  /* written now: the canvas and what the event is about go on changing */
   const body = deliveryBody(canvas, event)
+  deliver(canvas, event.type, body).catch((error: unknown) => reportError(error, { where: 'webhooks.deliver' }))
+}
+
+async function deliver(canvas: Canvas, type: WebhookEventType, body: Record<string, unknown>): Promise<void> {
+  const here = or(isNull(table.canvasId), eq(table.canvasId, canvas.id))
+  const subscribed = await db
+    .select()
+    .from(table)
+    .where(and(table.enabled, here, sql`${table.events} ? ${type}`))
+  if (!subscribed.length) return
   /* their owners' access, in one read whatever their number */
-  durableHolders(
+  const holders = await durableHolders(
     subscribed.map((h) => h.userId),
     canvas,
   )
-    .then((holders) => {
-      for (const hook of subscribed) if (holders.includes(hook.userId)) void send(hook, canvasId, body, 0)
-    })
-    .catch((error: unknown) => {
-      /* each hook's attempt reads its owner's access itself, and records a failure to */
-      console.error('[webhooks] could not read who may hear an event; each hook checks on its own', error)
-      for (const hook of subscribed) void send(hook, canvasId, body, 0)
-    })
+  for (const hook of subscribed) if (holders.includes(hook.userId)) void send(hook, canvas.id, body, 0)
 }
 
 /** A synchronous `ping`, so the settings page can show whether the other
@@ -599,9 +553,12 @@ export async function testWebhook(
   id: string,
   canvasId?: string,
 ): Promise<WebhookDeliveryResult | undefined> {
-  const hook = canvasId === undefined ? owned(userId, id) : onCanvas(userId, canvasId, id)
+  const [hook] = await db
+    .select()
+    .from(table)
+    .where(owned(userId, id, canvasId))
   if (!hook) return undefined
-  const ticket = nextTicket++
+  const startedAt = Date.now()
   const result = await post(hook, {
     id: `evt_${nanoid(12)}`,
     type: 'ping',
@@ -609,6 +566,6 @@ export async function testWebhook(
     message: 'Hello from doop — this webhook is wired up.',
   })
   if (!result) return undefined
-  record(hook, ticket, result)
+  await record(hook.id, startedAt, result)
   return result
 }

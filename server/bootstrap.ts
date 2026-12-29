@@ -1,7 +1,6 @@
 import { env } from './env.ts'
 import { resumeActorCleanups } from './canvas/actor/actorBackend.ts'
 import { hydrateLibraries } from './canvas/components/componentLibrary.ts'
-import * as webhooks from './integrations/webhooks.ts'
 import { hydrateFonts } from './assets/fonts.ts'
 import { initAuth, syncAdmins } from './accounts/auth.ts'
 import { hydrateInstanceSettings } from './accounts/instanceSettings.ts'
@@ -33,7 +32,6 @@ export async function bootstrap(): Promise<persist.Hydrated> {
   const imported = firstRun && (await persist.importLegacyJson()) !== null
   if (imported) data = await persist.hydrate()
   await hydrateInstanceSettings() // the sign-in policy, read on every signup
-  await webhooks.hydrateWebhooks()
   await hydrateFonts() // before the first request: frame writes add the faces they use
   await hydrateLibraries() // and the workspace library components they name
   billing.reportBillingConfig()
