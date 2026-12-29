@@ -680,6 +680,13 @@
       "when": 1798543162508,
       "tag": "0096_account_foreign_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1798552742846,
+      "tag": "0097_canvas_workspace_foreign_keys",
+      "breakpoints": true
     }
   ]
 }

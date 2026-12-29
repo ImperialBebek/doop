@@ -67,7 +67,7 @@ export const liveActivityStarters = pgTable('live_activity_starters', {
  * in ./data) during development, a managed Postgres via DATABASE_URL in
  * production. Timestamps are epoch-ms bigints to match the in-memory types.
  * What belongs to an account or a workspace has a foreign key to it and goes
- * with it. Frames and components have none: they are written in the
+ * with it, but for canvases, which leave a workspace that is deleted. Frames and components have none: they are written in the
  * background, and the order of their rows should not matter.
  */
 
@@ -98,10 +98,10 @@ export const canvases = pgTable(
     copyCount: integer('copy_count').notNull().default(0),
     /** the shared workspace this canvas lives in; null = the owner's personal
      *  space. Every workspace member can open a workspace canvas. */
-    workspaceId: text('workspace_id'),
+    workspaceId: text('workspace_id').references(() => workspaces.id, { onDelete: 'set null' }),
     /** the folder of its workspace it is filed in (folders below); null = the
      *  workspace's top level */
-    folderId: text('folder_id'),
+    folderId: text('folder_id').references(() => folders.id, { onDelete: 'set null' }),
     /** 'actor': frames, components, their revisions and design tokens live in the canvas's
      *  actor, and this database holds none of them (server/canvas/actor/actorFrames.ts,
      *  server/canvas/actor/actorContent.ts); null: the frames, components, component_revisions and
@@ -128,6 +128,7 @@ export const canvases = pgTable(
   (t) => [
     index('canvases_owner_idx').on(t.ownerId),
     index('canvases_workspace_idx').on(t.workspaceId),
+    index('canvases_folder_idx').on(t.folderId),
     index('canvases_pending_actor_revoke_idx')
       .on(t.id)
       .where(sql`${t.pendingActorRevoke} is not null`),

@@ -110,6 +110,7 @@ describe('revoking actor access by canvas id', () => {
       const [row] = await db.select().from(t.canvases).where(eq(t.canvases.id, 'on-actor'))
       return row!.pendingActorRevoke
     }
+    await db.insert(t.workspaces).values({ id: 'team', name: 'Team', ownerId: 'ada', createdAt: 1, updatedAt: 1 })
     await db.update(t.canvases).set({ workspaceId: 'team' })
     await db
       .insert(t.canvases)

@@ -73,13 +73,6 @@ export async function holdWorkspaceRow(tx: Pick<Db, 'select'>, workspaceId: stri
   return rows.length > 0
 }
 
-/** Hold a folder's row for the transaction, so it is not deleted under a canvas being filed in it
- *  (server/workspaces/folders.ts `deleteFolder` takes the same row); one already gone fails the write. */
-export async function holdFolder(tx: Pick<Db, 'select'>, folderId: string): Promise<void> {
-  const [folder] = await tx.select({ id: t.folders.id }).from(t.folders).where(eq(t.folders.id, folderId)).for('share')
-  if (!folder) throw new Error(`folder ${folderId} is gone`)
-}
-
 /** Written with a change of who may open a canvas, for one on its actor: a fresh token until the actor has closed its
  *  sockets, so that an older confirmation cannot clear a newer one. */
 export function pendingActorRevoke() {
@@ -135,7 +128,6 @@ export async function insertCopyRows(
   design?: (tx: Pick<Db, 'insert'>) => Promise<void>,
 ): Promise<void> {
   await db.transaction(async (tx) => {
-    if (c.folderId) await holdFolder(tx, c.folderId)
     await tx.insert(t.canvases).values(insertColumns(c))
 
     await insertCopiedFrames(tx, c.frames, stored, rows)

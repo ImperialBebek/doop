@@ -1,7 +1,7 @@
 import { awaited, swallow, stopRetryDelays, writeCounts, waitForWrites } from './writes/lifecycle.ts'
 import { componentCount, componentWritePending, pendingComponentWrites } from './writes/componentQueue.ts'
 import { forgetRevisionsFiled, noteStored } from './writes/componentRows.ts'
-import { canvasColumns, holdFolder, insertColumns, insertCopiedFrames, pendingActorRevoke } from './writes/canvasRow.ts'
+import { canvasColumns, insertColumns, insertCopiedFrames, pendingActorRevoke } from './writes/canvasRow.ts'
 import type { RowBatch } from './writes/rowBatch.ts'
 import {
   queueVersionWrite,
@@ -120,7 +120,7 @@ export async function writeCanvasAccess(
   change: CanvasAccessChange,
 ): Promise<{ linkClosed: boolean; unlisted: boolean; token: string | null }> {
   return db.transaction(async (tx) => {
-    /* rows are locked workspace, folder, canvas: the order a workspace's sharing policy takes
+    /* rows are locked workspace, then canvas: the order a workspace's sharing policy takes
        its row and its canvases' in (server/workspaces/workspaces.ts `setLinkSharing`), so the two never
        wait on each other. Which workspace is read first, without a lock */
     const [filed] = await tx
@@ -136,9 +136,6 @@ export async function writeCanvasAccess(
           .where(eq(t.workspaces.id, workspaceId))
           .for('share')
       : []
-    /* a folder it is filed in is held too: one deleted meanwhile takes no canvas
-       (server/workspaces/folders.ts `deleteFolder` takes the same row) */
-    if (change.folderId) await holdFolder(tx, change.folderId)
     const [row] = await tx
       .select({ workspaceId: t.canvases.workspaceId, linkAccess: t.canvases.linkAccess })
       .from(t.canvases)
@@ -183,14 +180,11 @@ export async function claimCanvasRow(canvasId: string, ownerId: string): Promise
  *  every canvas a request can see has a row to decide its access from. */
 export function insertCanvas(c: Canvas): Promise<void> {
   noteActorSettings(c)
-  return awaited(db.transaction((tx) => insertCanvasIn(tx, c)))
+  return awaited(insertCanvasIn(db, c))
 }
 
-/** The same in the caller's transaction, beside rows of its own. A canvas made in a folder holds the
- *  folder's row as a move into it does (`writeCanvasAccess`), so one deleted since the request checked
- *  it takes no canvas. */
-export async function insertCanvasIn(tx: Pick<Db, 'select' | 'insert'>, c: Canvas): Promise<void> {
-  if (c.folderId) await holdFolder(tx, c.folderId)
+/** The same in the caller's transaction, beside rows of its own. */
+export async function insertCanvasIn(tx: Pick<Db, 'insert'>, c: Canvas): Promise<void> {
   await tx.insert(t.canvases).values(insertColumns(c))
 }
 
