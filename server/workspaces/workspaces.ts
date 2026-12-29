@@ -3,7 +3,7 @@ import { reportError } from '../ops/errorReports.ts'
 import { env } from '../env.ts'
 import express from 'express'
 import { provided, refuse, routesOn, signedIn } from '../http/apiRoute.ts'
-import { and, asc, desc, eq, inArray, isNotNull, or } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray } from 'drizzle-orm'
 import { nanoid } from 'nanoid'
 import { db } from '../db/index.ts'
 import * as t from '../db/schema.ts'
@@ -28,7 +28,8 @@ import { mailerConfigured, sendMail } from '../ops/mailer.ts'
 import { forgetWorkspaceFonts } from '../assets/fontLibrary.ts'
 import { notifyUsers } from '../http/userEvents.ts'
 import * as folders from './folders.ts'
-import { accessWrite, forgetPeopleAccess, pendingActorRevoke } from './accessReads.ts'
+import { accessWrite, forgetPeopleAccess } from './accessReads.ts'
+import { closeSharingIn, leaveWorkspaceIn } from '../db/writes/canvasRow.ts'
 import { mustSave, NotSaved } from '../db/writes/notSaved.ts'
 import { countWorkspaceCanvases } from '../canvas/canvasRows.ts'
 import { avatarUrl } from '../../shared/avatar.ts'
@@ -276,13 +277,6 @@ export function onCanvasSharingClosed(listener: (canvasId: string) => void) {
   sharingClosed = listener
 }
 
-/** What makes a canvas private: no share link, no gallery listing. */
-const PRIVATE = { linkAccess: null, publishedAt: null, description: null, category: null }
-
-/** The canvases of a workspace shared by link or listed in the gallery. */
-const sharedOrListedIn = (workspaceId: string) =>
-  and(eq(t.canvases.workspaceId, workspaceId), or(isNotNull(t.canvases.linkAccess), isNotNull(t.canvases.publishedAt)))
-
 /** Allow or stop sharing the workspace's canvases beyond the team. Stopping
  *  makes every canvas in it private at once: its share link goes back to no
  *  access and it leaves the Community gallery, so allowing sharing again
@@ -297,16 +291,15 @@ async function setLinkSharing(id: string, linkSharing: LinkSharingPolicy): Promi
     db.transaction(async (tx) => {
       await tx.update(t.workspaces).set({ linkSharing, updatedAt: Date.now() }).where(eq(t.workspaces.id, id))
       if (linkSharing === 'allowed') return undefined
-      const ids = { id: t.canvases.id }
-      const closed = await tx.update(t.canvases).set(PRIVATE).where(sharedOrListedIn(id)).returning(ids)
-      const all = await tx.select(ids).from(t.canvases).where(eq(t.canvases.workspaceId, id))
+      const closed = await closeSharingIn(tx, id)
+      const all = await tx.select({ id: t.canvases.id }).from(t.canvases).where(eq(t.canvases.workspaceId, id))
       return { closed, all }
     }),
   )
   if (!canvases) return
   /* the server's copies of every canvas of it follow, a row made private by hand included */
   const held = store.closePublicSharing(canvases.all.map((row) => row.id))
-  const closed = [...new Set([...canvases.closed.map((row) => row.id), ...held])]
+  const closed = [...new Set([...canvases.closed, ...held])]
   for (const canvasId of closed) sharingClosed(canvasId)
   revokeActorAccess(...closed)
 }
@@ -329,11 +322,7 @@ async function deleteWorkspace(id: string): Promise<void> {
       /* the workspace's row first, then its canvases': the order every access write takes them
          in (server/db/persist.ts `writeCanvasAccess`), so the two never wait on each other */
       await tx.select({ id: t.workspaces.id }).from(t.workspaces).where(eq(t.workspaces.id, id)).for('update')
-      const canvases = await tx
-        .update(t.canvases)
-        .set({ workspaceId: null, folderId: null, pendingActorRevoke: pendingActorRevoke() })
-        .where(eq(t.canvases.workspaceId, id))
-        .returning({ id: t.canvases.id, token: t.canvases.pendingActorRevoke })
+      const canvases = await leaveWorkspaceIn(tx, id)
       const people = await tx
         .delete(t.workspaceMembers)
         .where(eq(t.workspaceMembers.workspaceId, id))

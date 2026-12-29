@@ -1,7 +1,7 @@
 import { awaited, swallow, stopRetryDelays, writeCounts, waitForWrites } from './writes/lifecycle.ts'
 import { componentCount, componentWritePending, pendingComponentWrites } from './writes/componentQueue.ts'
 import { forgetRevisionsFiled, noteStored } from './writes/componentRows.ts'
-import { canvasColumns, holdFolder, insertColumns, insertCopiedFrames } from './writes/canvasRow.ts'
+import { canvasColumns, holdFolder, insertColumns, insertCopiedFrames, pendingActorRevoke } from './writes/canvasRow.ts'
 import type { RowBatch } from './writes/rowBatch.ts'
 import {
   queueVersionWrite,
@@ -38,7 +38,6 @@ import {
 } from 'drizzle-orm'
 import { answered } from './guardedPool.ts'
 import { db, type Db } from './index.ts'
-import { pendingActorRevoke } from '../workspaces/accessReads.ts'
 import { fileActorOutline } from '../canvas/actor/actorBackend.ts'
 import { noteActorCanvases } from '../canvas/actor/actorFrames.ts'
 import { backendNamed, backendOf } from '../canvas/canvasBackend.ts'

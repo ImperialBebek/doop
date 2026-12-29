@@ -3,7 +3,7 @@ import { nanoid } from 'nanoid'
 import { db, type Db } from '../db/index.ts'
 import * as t from '../db/schema.ts'
 import { accessWrite } from './accessReads.ts'
-import { holdWorkspaceRow } from '../db/writes/canvasRow.ts'
+import { holdWorkspaceRow, revokeOnActorsIn } from '../db/writes/canvasRow.ts'
 import { mustSave } from '../db/writes/notSaved.ts'
 import {
   MAX_FOLDER_DEPTH,
@@ -427,10 +427,7 @@ export async function dropMember(workspaceId: string, userId: string): Promise<v
             eq(t.folderGrants.principalId, userId),
           ),
         )
-      await tx
-        .update(t.canvases)
-        .set({ pendingActorRevoke: nanoid() })
-        .where(and(eq(t.canvases.workspaceId, workspaceId), eq(t.canvases.frameStore, 'actor')))
+      await revokeOnActorsIn(tx, eq(t.canvases.workspaceId, workspaceId))
       await tx
         .delete(t.workspaceMembers)
         .where(and(eq(t.workspaceMembers.workspaceId, workspaceId), eq(t.workspaceMembers.userId, userId)))

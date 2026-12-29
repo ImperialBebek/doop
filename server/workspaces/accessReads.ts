@@ -1,5 +1,4 @@
 import { isWidePreview, preferredPreview } from '../../shared/canvasPreview.ts'
-import { nanoid } from 'nanoid'
 import { and, desc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm'
 import { db } from '../db/index.ts'
 import { user } from '../db/authSchema.ts'
@@ -14,6 +13,7 @@ import {
   type FolderRole,
 } from '../../shared/folders.ts'
 import { isWorkspaceRole, type LinkSharingPolicy, type WorkspaceRole } from '../../shared/types.ts'
+import { revokeOnActorsIn } from '../db/writes/canvasRow.ts'
 import { keep } from '../db/writes/journal.ts'
 import { mustSave, NotSaved } from '../db/writes/notSaved.ts'
 
@@ -64,11 +64,6 @@ export interface CanvasAccess {
 }
 
 /* ---- access writes ---- */
-
-/** Written with the permission change. An older acknowledgement cannot clear a newer token. */
-export function pendingActorRevoke() {
-  return sql`case when ${t.canvases.frameStore} = 'actor' then ${nanoid()} end`
-}
 
 /** An access change that Postgres did not store: nothing changed, and the request says so. */
 export class AccessNotSaved extends NotSaved {
@@ -500,11 +495,7 @@ export function revokeActorVisits(userId: string) {
   return db.transaction(async (tx) => {
     const held = t.actorTicketHolders
     const visits = tx.select({ id: held.canvasId }).from(held).where(eq(held.userId, userId))
-    const rows = await tx
-      .update(t.canvases)
-      .set({ pendingActorRevoke: pendingActorRevoke() })
-      .where(and(eq(t.canvases.frameStore, 'actor'), inArray(t.canvases.id, visits)))
-      .returning({ id: t.canvases.id, token: t.canvases.pendingActorRevoke })
+    const rows = await revokeOnActorsIn(tx, inArray(t.canvases.id, visits))
     await tx.delete(held).where(eq(held.userId, userId))
     return rows
   })
@@ -524,13 +515,6 @@ export async function readActorRevocations(scope: readonly string[] | 'all' | 'p
     .select({ id: t.canvases.id, token: t.canvases.pendingActorRevoke })
     .from(t.canvases)
     .where(and(eq(t.canvases.frameStore, 'actor'), where))
-}
-
-export async function confirmActorRevocation(id: string, token: string) {
-  await db
-    .update(t.canvases)
-    .set({ pendingActorRevoke: null })
-    .where(and(eq(t.canvases.id, id), eq(t.canvases.pendingActorRevoke, token)))
 }
 
 /** The invites as the query lists them (JSON, parsed by the driver or not): user -> role, null for edit. */

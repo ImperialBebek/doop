@@ -9,7 +9,8 @@ import {
   setActorCanvas,
 } from '../server/canvas/actor/actorFrames.ts'
 import { store } from '../server/canvas/store.ts'
-import { confirmActorRevocation, recordActorVisitor, revokeActorVisits } from '../server/workspaces/accessReads.ts'
+import { recordActorVisitor, revokeActorVisits } from '../server/workspaces/accessReads.ts'
+import { confirmActorRevocation } from '../server/db/writes/canvasRow.ts'
 import { user } from '../server/db/authSchema.ts'
 import { dropMember } from '../server/workspaces/folders.ts'
 

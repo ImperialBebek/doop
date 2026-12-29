@@ -56,7 +56,6 @@ export const POINTING_UP = {
     'canvas/actor/actorFrames',
     'canvas/canvasBackend',
     'canvas/frames/frameHtml',
-    'workspaces/accessReads',
   ],
   'db/writes/actorFrameRows': ['canvas/actor/actorFrames', 'canvas/frames/frameHtml'],
   'db/writes/canvasRow': ['canvas/frames/frameCopies', 'canvas/frames/frameSnapshot'],
