@@ -3,6 +3,7 @@ import { and, desc, eq, sql } from 'drizzle-orm'
 import { db } from '../db/index.ts'
 import { githubConnections } from '../db/schema.ts'
 import { sanitizeSnapshotHtml } from '../imports/ingest.ts'
+import { textOf } from '../canvas/frames/storedText.ts'
 import * as githubApp from './githubApp.ts'
 import { env } from '../env.ts'
 import type { RepoManifest, RepoScreen } from '../../shared/api/github.ts'
@@ -552,5 +553,5 @@ export function markSynced(connectionId: string): void {
 
 /** Frames imported by a connection, for the import modal's per-repo count. */
 export function importedFrameCount(canvas: { frames: Frame[] }, connectionId: string): number {
-  return canvas.frames.filter((f) => githubFrameMarker(f.html)?.connectionId === connectionId).length
+  return canvas.frames.filter((f) => githubFrameMarker(textOf(f))?.connectionId === connectionId).length
 }

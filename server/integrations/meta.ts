@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 import { createAsset, fetchRemote } from '../assets/assets.ts'
 import { store } from '../canvas/store.ts'
 import { landImportFrame } from '../canvas/canvasWrites.ts'
+import { textOf } from '../canvas/frames/storedText.ts'
 import type { IntegrationsStatus } from '../../shared/api/integrations.ts'
 import type { Actor, Frame } from '../../shared/types.ts'
 import type { PullFilter } from '../../shared/automations.ts'
@@ -485,7 +486,7 @@ export async function pullCreatives(input: {
   const ads = await fetchAds(input.connection.accessToken, input.accountId, input.filter)
   const present = new Set<string>()
   for (const f of canvas.frames) {
-    const id = metaFrameMarker(f.html)
+    const id = metaFrameMarker(textOf(f))
     if (id) present.add(id)
   }
   const fresh = ads.filter((ad) => !present.has(ad.adId))

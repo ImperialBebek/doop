@@ -130,8 +130,10 @@ export function outlineKnown(frame: Frame): boolean {
 }
 
 /** The frame's text, as it is stored where memory has that, else as it is held. Reading it of a
- *  frame out of memory throws, as reading its HTML does. */
-const textOf = (frame: Frame): string => standingMap(frame)?.source ?? residentSource(frame) ?? frame.html
+ *  frame out of memory throws, as reading its HTML does. What looks through a canvas for a mark in
+ *  the frames' own text, such as where one was imported from, reads this: `html` would write out
+ *  every frame of components on the way. */
+export const textOf = (frame: Frame): string => standingMap(frame)?.source ?? residentSource(frame) ?? frame.html
 
 /** Is the component's main in this frame? Its marker is always in the frame's own text: a main is never written as a
  *  reference, and no component renders one. */

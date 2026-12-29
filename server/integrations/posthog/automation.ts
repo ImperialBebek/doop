@@ -1,4 +1,5 @@
 import { store } from '../../canvas/store.ts'
+import { textOf } from '../../canvas/frames/storedText.ts'
 import { env } from '../../env.ts'
 import { AutomationPullError } from '../automationPullError.ts'
 import type { AutomationPullResult, AutomationWatchReading } from '../../extensions.ts'
@@ -127,7 +128,7 @@ async function read(ownerId: string, url: string, days: number): Promise<PageIns
  *  under: a capture of `/pricing?utm=x` is the pricing page. */
 function importedFrameFor(frames: Frame[], page: string): Frame | undefined {
   return frames.find((frame) => {
-    const source = importedPageSource(frame.html)
+    const source = importedPageSource(textOf(frame))
     if (!source) return false
     try {
       return pageAddress(source).url === page

@@ -7,6 +7,7 @@ import {
   treeExcerpt,
 } from '../server/integrations/githubRecon.ts'
 import { wrapGeneratedHtml } from '../server/integrations/github.ts'
+import type { Frame } from '../shared/types.ts'
 
 /** The reconstruction pass's pure core: import resolution against a repo
  *  tree, and pulling the HTML document (+ declared height) out of a model
@@ -155,22 +156,25 @@ describe('repo asset references', () => {
 
 describe('nextRepoFramePosition', () => {
   const CONN = 'conn-1'
-  const marked = (x: number, y: number, width: number, height: number, conn = CONN) => ({
-    x,
-    y,
-    width,
-    height,
-    html: wrapGeneratedHtml(
-      '<html><head></head><body>x</body></html>',
-      { id: conn, repo: 'a/b', branch: 'main' },
-      {
-        kind: 'component',
-        route: 'src/Button.tsx',
-        sourcePath: 'src/Button.tsx',
-      },
-    ),
-  })
-  const plain = (x: number, y: number, width: number, height: number) => ({ x, y, width, height, html: '<p/>' })
+  const frame = (x: number, y: number, width: number, height: number, html: string) =>
+    ({ x, y, width, height, html }) as Frame
+  const marked = (x: number, y: number, width: number, height: number, conn = CONN) =>
+    frame(
+      x,
+      y,
+      width,
+      height,
+      wrapGeneratedHtml(
+        '<html><head></head><body>x</body></html>',
+        { id: conn, repo: 'a/b', branch: 'main' },
+        {
+          kind: 'component',
+          route: 'src/Button.tsx',
+          sourcePath: 'src/Button.tsx',
+        },
+      ),
+    )
+  const plain = (x: number, y: number, width: number, height: number) => frame(x, y, width, height, '<p/>')
 
   it('starts the import right of everything on the canvas, or at the origin on an empty one', () => {
     expect(nextRepoFramePosition([], CONN, 640)).toEqual({ x: 120, y: 120 })

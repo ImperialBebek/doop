@@ -1,5 +1,6 @@
 import type { Actor, Frame } from '../../shared/types.ts'
 import { runImportWrite, type CreateImportedFrame } from '../canvas/canvasWrites.ts'
+import { textOf } from '../canvas/frames/storedText.ts'
 import { importedPageSource, importPage, normalizeImportUrl, type ImportedPage } from './importer.ts'
 
 interface WebpageImportDependencies {
@@ -23,7 +24,7 @@ export interface ImportedWebpageFrame {
  *  duplicates on every stage or retry. */
 export function findImportedWebpageFrame(frames: Frame[], rawUrl: string): Frame | undefined {
   const source = normalizeImportUrl(rawUrl).href
-  return frames.find((frame) => importedPageSource(frame.html) === source)
+  return frames.find((frame) => importedPageSource(textOf(frame)) === source)
 }
 
 /** Shared agent-facing wrapper around the browser/UI importer. Keeping the
