@@ -3,6 +3,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts'))
+vi.mock('../server/workspaces/customAgents.ts', () => import('./support/shippedAgents.ts'))
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 import * as actions from '../server/canvas/actions.ts'

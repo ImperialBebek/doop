@@ -15,7 +15,9 @@ page: [INDEX.md](INDEX.md).
   agents are `AgentRole`s with `custom: true`: a fixed handle (its role id and its only @mention
   spelling) and name (its presence identity), editable color, one-liner, instructions (up to 2,000
   characters) and reviewer flag, at most 20 per scope, in `custom_agents`. `scope` is `ws:<id>` or
-  `user:<id>` in both tables (migration 0057), mirrored in memory. A workspace's rows in a table keyed this way (agents, overrides, skills) go with it by a foreign key, a person's in `purgeUserData`; `accountDeletion.test.ts` counts the drops. Instructions a team wrote (a
+  `user:<id>` in both tables. Both are read from Postgres each time a team is asked for, and a
+  change Postgres refuses answers 503 `not_saved`. A workspace's rows go with it (a foreign key),
+  a person's in `purgeUserData`. Instructions a team wrote (a
   custom agent's, a rewritten built-in's: `briefByTeam`) sit in the resident's system prompt inside
   `<role_instructions>`, under the shared rules. Every role lookup takes a `Roster`
   (`actions.canvasRoster` / `rosterFor` on the server, `useRoster` / `useCanvasRoster` in the

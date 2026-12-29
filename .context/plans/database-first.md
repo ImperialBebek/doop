@@ -14,14 +14,13 @@ change made in the database, only after a restart, and a table loaded at start g
 
 `server/bootstrap.ts` loads these, and nothing reads them again until the next restart:
 
-| What                                        | Where                                                                   | Package |
-| ------------------------------------------- | ----------------------------------------------------------------------- | ------- |
-| Custom agents, changes to the built-in ones | `server/workspaces/customAgents.ts`                                     | G       |
-| Webhooks                                    | `hooks` in `server/integrations/webhooks.ts`                            | G       |
-| Instance settings (one row)                 | `server/accounts/instanceSettings.ts`                                   | G       |
-| Backgrounds                                 | `catalog` in `server/assets/backgrounds.ts`                             | G       |
-| Fonts                                       | `server/assets/fontLibrary.ts`; read on every frame write               | H       |
-| Published library components                | `published` in `server/canvas/components/componentLibrary.ts`; the same | H       |
+| What                         | Where                                                                   | Package |
+| ---------------------------- | ----------------------------------------------------------------------- | ------- |
+| Webhooks                     | `hooks` in `server/integrations/webhooks.ts`                            | G       |
+| Instance settings (one row)  | `server/accounts/instanceSettings.ts`                                   | G       |
+| Backgrounds                  | `catalog` in `server/assets/backgrounds.ts`                             | G       |
+| Fonts                        | `server/assets/fontLibrary.ts`; read on every frame write               | H       |
+| Published library components | `published` in `server/canvas/components/componentLibrary.ts`; the same | H       |
 
 ### Belongs in memory
 
@@ -43,7 +42,7 @@ change made in the database, only after a restart, and a table loaded at start g
 - **F.** So are workspaces, their settings and their members (`server/workspaces/workspaces.ts`,
   `workspaceMembers.ts`). An open canvas holds what it needs of its workspace (`server/canvas/heldWorkspaces.ts`).
   Deleting a workspace removes all it has with its row, by foreign keys.
-- **G, in part.** So are skills (`server/workspaces/skills.ts`).
+- **G, in part.** So are skills and custom agents (`skills.ts` and `customAgents.ts` in `server/workspaces/`).
 
 ## Rules for every package
 
@@ -73,9 +72,8 @@ change made in the database, only after a restart, and a table loaded at start g
 
 ### G. The small lists (small, one pull request each)
 
-- **Problem:** custom agents, webhooks, instance settings and backgrounds are loaded whole at start.
-- **Do:** a query by scope, canvas or id where they are asked for. Their writes are stored first already.
-- **Watch:** agents are read on every comment, card and resident run, so measure one before and after.
+- **Problem:** webhooks, instance settings and backgrounds are loaded whole at start.
+- **Do:** a query by canvas or id where they are asked for. Their writes are stored first already.
 - **Tests:** the server test of each.
 
 ### H. Fonts and library components (medium)

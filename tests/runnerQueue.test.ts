@@ -5,6 +5,7 @@ import { addQueuedCard, finishCard } from './support/cards.ts'
 /* The queue mirrors into Postgres and broadcasts; this test only cares about
    which work a run claims. */
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
+vi.mock('../server/workspaces/customAgents.ts', () => import('./support/shippedAgents.ts'))
 
 const actions = await import('../server/canvas/actions.ts')
 const persist = await import('../server/db/persist.ts')

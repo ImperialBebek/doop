@@ -18,7 +18,7 @@ import {
 import { MAX_PARSE_HERE } from '../canvas/frames/frameMaps.ts'
 import { legacyFrame, legacyRestyles, type LegacyFrame } from '../canvas/frames/legacyFrames.ts'
 import { writtenFrames, type WrittenFrames } from '../canvas/frames/writeOut.ts'
-import { type Conn, room } from './rooms.ts'
+import { type Conn, openRooms, room } from './rooms.ts'
 import { send } from './delivery.ts'
 
 /* What a signed-out guest is not sent: the team's conversation (comments,
@@ -58,6 +58,7 @@ const READ_AT_JOIN: ReadonlySet<ServerMessage['type']> = new Set([
   'decision',
   'decision:deleted',
   'proposal',
+  'team',
 ])
 /** the joins reading it now, and what their rooms heard of it since they began */
 const reads = new Set<{ canvasId: string; heard: ServerMessage[] }>()
@@ -69,6 +70,18 @@ export function hearWhileReading(canvasId: string): { heard: readonly ServerMess
   reads.add(read)
   return { heard: read.heard, stop: () => void reads.delete(read) }
 }
+
+/** Send a joined socket what was heard while it was on its way. */
+export function sendMissed(ws: WebSocket, heard: readonly ServerMessage[], guest = false) {
+  for (const msg of heard) {
+    const shown = guest ? forGuest(msg) : msg
+    if (shown) send(ws, shown)
+  }
+}
+
+/** The canvases that hear of a change: the open rooms, and those whose first person is still joining. */
+export const listeningCanvases = (): Set<string> =>
+  new Set([...openRooms(), ...[...reads].map((read) => read.canvasId)])
 
 export function broadcast(canvasId: string, msg: ServerMessage, excludeClientId?: string) {
   if (READ_AT_JOIN.has(msg.type)) for (const read of reads) if (read.canvasId === canvasId) read.heard.push(msg)

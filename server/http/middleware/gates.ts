@@ -49,12 +49,13 @@ export const frame = (need: CanvasRole, { atVersion = false } = {}) => ({
 })
 
 /** A library of fonts, agents or skills: the one of the workspace `?workspace=` names, for its
- *  members, or the caller's own without it. `allowed` says whether it still is theirs to change. */
+ *  members, or the caller's own without it. */
 export const library = {
   admit: async ({ query, user }: express.Request) => {
     const { workspace } = query
     const scope = typeof workspace === 'string' && workspace ? { workspaceId: workspace } : { personal: true as const }
-    const allowed = () => canUseScope(scope, user!.id)
-    return (await allowed()) ? { scope, allowed, user: user! } : refuse(403, 'you are not a member of this workspace')
+    return (await canUseScope(scope, user!.id))
+      ? { scope, user: user! }
+      : refuse(403, 'you are not a member of this workspace')
   },
 }

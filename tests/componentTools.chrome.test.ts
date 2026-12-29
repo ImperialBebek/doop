@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /* access reads from the server's memory: there is no database here */
 vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts'))
+vi.mock('../server/workspaces/customAgents.ts', () => import('./support/shippedAgents.ts'))
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 import { buildMcpServer } from '../server/agents/mcp.ts'

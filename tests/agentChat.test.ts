@@ -5,6 +5,7 @@ import { addQueuedCard } from './support/cards.ts'
 
 /* Tasks mirror into Postgres and broadcast; these tests read what is written. */
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
+vi.mock('../server/workspaces/customAgents.ts', () => import('./support/shippedAgents.ts'))
 
 const actions = await import('../server/canvas/actions.ts')
 const persist = await import('../server/db/persist.ts')

@@ -7,6 +7,7 @@ import { decisionsOf, storedComments } from './support/persistStandIn.ts'
    persistence is stubbed. */
 /* access reads from the server's memory: there is no database here */
 vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts'))
+vi.mock('../server/workspaces/customAgents.ts', () => import('./support/shippedAgents.ts'))
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 const actions = await import('../server/canvas/actions.ts')

@@ -22,7 +22,7 @@ export async function replyInThread(
   people: readonly Mentionable[] = [],
 ): Promise<{ ok: true; reply: ElementComment } | { ok: false; error: string }> {
   /* agents' @mentions become plain names; people's stay, and are emailed */
-  const clean = withoutAgentMentions(text, actions.canvasRoster(canvasId), people).trim()
+  const clean = withoutAgentMentions(text, await actions.canvasRoster(canvasId), people).trim()
   if (!clean) return { ok: false, error: 'empty reply' }
   const found = await readComment(commentId)
   if (!found || found.canvasId !== canvasId) return { ok: false, error: 'no such comment on this canvas' }

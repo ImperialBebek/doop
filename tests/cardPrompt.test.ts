@@ -6,6 +6,7 @@ import { storeTasks } from './support/persistStandIn.ts'
 
 const spend = vi.hoisted(() => vi.fn())
 vi.mock('../server/workspaces/allowance.ts', () => ({ consumeResidentTask: spend }))
+vi.mock('../server/workspaces/customAgents.ts', () => import('./support/shippedAgents.ts'))
 vi.mock('../server/http/middleware/canvasAccess.ts', () => ({
   requireCanvas: async (_req: unknown, _res: unknown, id: string) => ({ id }),
   userActor: () => ({ name: 'Alex', kind: 'user' }),

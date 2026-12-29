@@ -4,6 +4,7 @@ import { isAgentsTask } from '../shared/agentIdentity'
 
 /* Tasks mirror into Postgres and broadcast; these tests read the log itself. */
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
+vi.mock('../server/workspaces/customAgents.ts', () => import('./support/shippedAgents.ts'))
 
 const actions = await import('../server/canvas/actions.ts')
 const persist = await import('../server/db/persist.ts')

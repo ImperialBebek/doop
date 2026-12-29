@@ -6,6 +6,7 @@ import type { AgentModel } from '../server/models/agentModel.ts'
 const mocks = vi.hoisted(() => ({ pickModel: vi.fn(), fetchRepoFile: vi.fn() }))
 
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
+vi.mock('../server/workspaces/customAgents.ts', () => import('./support/shippedAgents.ts'))
 vi.mock('../server/models/agentModel.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../server/models/agentModel.ts')>()),
   pickModel: mocks.pickModel,

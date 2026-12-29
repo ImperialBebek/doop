@@ -74,17 +74,17 @@ export async function planSubmission(
     return card?.queuedBy ? planFor(card) : undefined
   }
   await store.open(canvasId)
-  const card = promptCard(canvasId, from, input)
+  const card = await promptCard(canvasId, from, input)
   if (!card) return undefined
   const sent = (await persist.readOpenCards(canvasId)).find((other) => samePrompt(other, card))
   return sent ? planFor(sent) : { action: 'queue', card }
 }
 
-function promptCard(
+async function promptCard(
   canvasId: string,
   from: string,
   { title, agents, attachments, userId, scope, runner }: Extract<CardSubmission, { title: string }>,
-): AgentTask | undefined {
+): Promise<AgentTask | undefined> {
   const clean = title.trim().slice(0, MAX_CARD_CHARS)
   if (!clean || !store.getCanvas(canvasId)) return undefined
   const target = parseCardScope(scope, (id) => store.getFrame(id)?.canvasId === canvasId)
@@ -103,7 +103,7 @@ function promptCard(
     startedAt: Date.now(),
     queuedBy: from,
     ...(userId ? { queuedByUserId: userId } : {}),
-    pipeline: normalizePipeline(agents, canvasRoster(canvasId)),
+    pipeline: normalizePipeline(agents, await canvasRoster(canvasId)),
     stage: 0,
     ...(refs.length > 0 ? { attachments: refs } : {}),
     ...(target ? { scope: target } : {}),
@@ -134,13 +134,14 @@ export async function startSubmission(
     const { card, changed } = await reopenCard(canvasId, plan.card, from)
     return card && { action: changed ? 'retry' : 'existing', card }
   }
+  const roster = await canvasRoster(canvasId)
   let sent: AgentTask | undefined
   const [card] = await changeWork(canvasId, 'cards', (open) => {
     sent = open.find((other) => samePrompt(other, plan.card))
     return sent ? [] : [plan.card]
   })
   if (!card) return sent && { action: 'existing', card: sent }
-  const agents = pipelineOf(card).map((id) => roleName(id, canvasRoster(canvasId)))
+  const agents = pipelineOf(card).map((id) => roleName(id, roster))
   logActivity(
     canvasId,
     resolveActor({ name: from, kind: 'user' }),
@@ -342,7 +343,7 @@ export function takeQueuedCardsFor(
   const claim = { agentName, color: colorFor(agentName), claimedAt: Date.now() }
   return untilDone(async (tried) => {
     await store.open(canvasId)
-    const roster = canvasRoster(canvasId)
+    const roster = await canvasRoster(canvasId)
     const mine = (card: AgentTask) =>
       isWaitingCard(card) &&
       stageAgent(card, roster) === agentName &&
@@ -356,8 +357,9 @@ export function takeQueuedCardsFor(
  *  pipeline, or complete it if that was the last one. */
 export function advanceCard(canvasId: string, cardId: string, by: Actor): Promise<AgentTask | undefined> {
   return untilDone(async (tried) => {
-    /* the roster names the next agent */
     await store.open(canvasId)
+    /* names the next agent; read first, as nothing may fail once the card is stored */
+    const roster = await canvasRoster(canvasId)
     const next = (card: AgentTask) => {
       /* a card stopped while its run went on stays stopped */
       if (card.failedAt || card.endedAt) return undefined
@@ -370,7 +372,7 @@ export function advanceCard(canvasId: string, cardId: string, by: Actor): Promis
     /* a run that works on it hears so from the event (`watchCards` in server/agents/resident.ts) */
     if (card.endedAt) detached(() => emitEvent(canvasId, { type: 'task.completed', task: card }))
     else {
-      logActivity(canvasId, by, `handed “${card.status}” to ${stageAgent(card, canvasRoster(canvasId))}`)
+      logActivity(canvasId, by, `handed “${card.status}” to ${stageAgent(card, roster)}`)
       kickResident(canvasId)
     }
     return card

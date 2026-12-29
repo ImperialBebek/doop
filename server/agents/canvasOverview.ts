@@ -158,7 +158,7 @@ export async function canvasOverview(
   }
   const docs = store.getGuidelines(c.id)
   const library = fontsForCanvas(c)
-  const customAgents = customAgentsForCanvas(c)
+  const customAgents = await customAgentsForCanvas(c)
   const sharedLibraries = libraryCatalog(c)
   /* one pass over the canvas's frames answers for the catalog and for what was deleted */
   const placements = placementsOf(c)

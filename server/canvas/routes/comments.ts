@@ -44,7 +44,7 @@ async function post(
   const mentions = await checkCommentRecipients(canvas, text, user.id, { thread, picked })
   if (mentions === 'blocked') return refuse(403, 'This interaction is unavailable.')
   if (mentions === 'unavailable') return refuse(503, 'Could not check who this comment reaches. Try again.')
-  if (!mentionedRole(mentions.roleText, actions.canvasRoster(canvas.id))) return write(mentions)
+  if (!mentionedRole(mentions.roleText, await actions.canvasRoster(canvas.id))) return write(mentions)
   if (!(await canEditCanvas(user.id, canvas)))
     return refuse(403, 'asking an agent to change the canvas needs edit access')
   return charged(user.id, () => write(mentions))

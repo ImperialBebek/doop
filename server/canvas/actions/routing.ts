@@ -17,7 +17,7 @@ export function pipelineOf(task: AgentTask): string[] {
 
 /** The roster a canvas's work is addressed with: the built-in team plus its
  *  custom agents. */
-export function canvasRoster(canvasId: string): Roster {
+export function canvasRoster(canvasId: string): Promise<Roster> {
   return rosterFor(store.getCanvas(canvasId))
 }
 

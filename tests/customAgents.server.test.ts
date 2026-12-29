@@ -261,3 +261,43 @@ describe('built-in agents', () => {
     )
   })
 })
+
+describe('the rows in Postgres', () => {
+  it('are what the next request sees', async () => {
+    const canvas = await canvasIn(owner, workspaceId)
+    const team = async () => (await (await owner.get(`/api/canvases/${canvas.id}`)).json()).team as AgentRole[]
+    const scope = `ws:${workspaceId}`
+    await server.sql(`insert into custom_agents (id, scope, handle, name, color, blurb, brief, created_by, created_at, updated_at)
+      values ('by-hand', '${scope}', 'byhand', 'By Hand', '#112233', 'Added by hand', 'x', 'x', 1, 1)`)
+    await server.sql(`insert into agent_overrides (scope, role_id, disabled, updated_by, updated_at)
+      values ('${scope}', 'brand', true, 'x', 1)`)
+    expect(customIds(await team())).toContain('byhand')
+    expect(teamIds(await team())).not.toContain('brand')
+    expect((await mention(owner, canvas, '@byhand look')).targetAgent).toBe('By Hand')
+    await server.sql(`delete from custom_agents where id = 'by-hand'`)
+    await server.sql(`delete from agent_overrides where scope = '${scope}' and role_id = 'brand'`)
+    expect(customIds(await team())).not.toContain('byhand')
+    expect(teamIds(await team())).toContain('brand')
+  })
+
+  it('stay as they are when a change is refused, and the person hears so', async () => {
+    const q = `?workspace=${workspaceId}`
+    const tables = ['custom_agents', 'agent_overrides']
+    const rows = () => Promise.all(tables.map((table) => server.sql(`select * from ${table} order by updated_at`)))
+    const before = await rows()
+    for (const table of tables) await server.sql(`alter table ${table} add constraint refused check (false) not valid`)
+    try {
+      for (const answer of [
+        await owner.post(`/api/agents${q}`, { ...SEO, handle: 'never', name: 'Never stored' }),
+        await owner.patch(`/api/agents/voice${q}`, { blurb: 'Never stored' }),
+        await owner.patch(`/api/agents/builtin/ux${q}`, { blurb: 'Never stored' }),
+      ]) {
+        expect(answer.status).toBe(503)
+        expect(await answer.json()).toMatchObject({ code: 'not_saved' })
+      }
+    } finally {
+      for (const table of tables) await server.sql(`alter table ${table} drop constraint refused`)
+    }
+    expect(await rows()).toEqual(before)
+  })
+})

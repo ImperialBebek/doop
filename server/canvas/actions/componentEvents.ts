@@ -33,7 +33,7 @@ export function broadcastLibrary(library: Pick<Canvas, 'id' | 'workspaceId'>, ac
 export async function announceTeam(canvasId: string): Promise<void> {
   const canvas = await store.open(canvasId)
   if (!canvas) return
-  broadcast(canvas.id, { type: 'team', team: teamOfCanvas(canvas) })
+  broadcast(canvas.id, { type: 'team', team: await teamOfCanvas(canvas) })
   broadcast(canvas.id, { type: 'frame-statuses', statuses: frameStatusesFor(canvas.id) })
 }
 
@@ -50,7 +50,17 @@ export async function broadcastFrameStatuses(workspaceId: string): Promise<void>
 /** A workspace's (or a person's own) custom agents changed: every open canvas
  *  that takes its agents from there gets the new list, so its mention picker
  *  and its automation steps offer what the team now has. */
-export function broadcastCustomAgents(scope: { workspaceId: string } | { ownerId: string }) {
+export function broadcastCustomAgents(scope: { workspaceId: string } | { ownerId: string }): Promise<void> {
+  /* one after another, so a room hears two changes in the order they were stored */
+  const told = lastTold.then(() => tellTeam(scope))
+  lastTold = told.catch(() => {})
+  return told
+}
+
+let lastTold = Promise.resolve()
+
+async function tellTeam(scope: { workspaceId: string } | { ownerId: string }): Promise<void> {
+  const team = await teamOfCanvas(scope)
   for (const canvasId of openRooms()) {
     /* a room whose canvas is still being read has nothing on screen to update yet */
     const canvas = store.canvasIfLoaded(canvasId)
@@ -59,6 +69,6 @@ export function broadcastCustomAgents(scope: { workspaceId: string } | { ownerId
       'workspaceId' in scope
         ? canvas.workspaceId === scope.workspaceId
         : !canvas.workspaceId && canvas.ownerId === scope.ownerId
-    if (hears) broadcast(canvas.id, { type: 'team', team: teamOfCanvas(canvas) })
+    if (hears) broadcast(canvas.id, { type: 'team', team })
   }
 }

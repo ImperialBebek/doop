@@ -91,7 +91,7 @@ export function registerCollaborationTools(server: McpServer, ctx: ToolContext):
       if (mentions === 'unavailable') return err('could not check who this reply reaches, try again')
       /* an @mention commands the resident agent to change frames — the REST
          reply route holds comment-only visitors to the same rule */
-      const mentioned = mentionedRole(mentions.roleText, actions.canvasRoster(canvas_id))
+      const mentioned = mentionedRole(mentions.roleText, await actions.canvasRoster(canvas_id))
       if (mentioned && !(await canvasFor(canvas_id, 'edit')))
         return err('asking an agent to change the canvas needs edit access')
       const actor = actorFrom(agent_name)

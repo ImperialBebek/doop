@@ -5,6 +5,7 @@ import type { RepoScreenRef } from '../shared/types.ts'
 /* Same stubs as residentQueue.test.ts: the queue mirrors into Postgres and
    broadcasts; a unit test only cares about the cards themselves. */
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
+vi.mock('../server/workspaces/customAgents.ts', () => import('./support/shippedAgents.ts'))
 
 const actions = await import('../server/canvas/actions.ts')
 const persist = await import('../server/db/persist.ts')

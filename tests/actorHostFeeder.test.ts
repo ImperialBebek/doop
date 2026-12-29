@@ -17,6 +17,7 @@ vi.mock('../server/db/writes/actorFrameRows.ts', () => ({
   alignActorFrameRows: async () => {},
 }))
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
+vi.mock('../server/workspaces/customAgents.ts', () => import('./support/shippedAgents.ts'))
 vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 /* the open and a page read reach the actor through the generated client: the played actor */
 const current = vi.hoisted(() => ({ actor: undefined as unknown }))

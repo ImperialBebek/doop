@@ -84,7 +84,7 @@ export async function editComment(
   if (c.text.includes('@') || text.includes('@')) {
     /* Compare the written names, including repetitions. The picker ids used
        to disambiguate names when posting are never stored or re-sent. */
-    const roster = canvasRoster(c.canvasId)
+    const roster = await canvasRoster(c.canvasId)
     const names = [...people, ...roster.flatMap((role) => mentionsFor(role).map((name) => ({ id: role.id, name })))]
     /* The agent matcher also accepts spellings like @@doop. */
     const mentions = (body: string) => [
@@ -170,7 +170,7 @@ const postComment = atomic(async function postComment(
   if (!clean) return undefined
   /* @Doop, @brand, @a11y… — whichever resident agent is mentioned picks it
      up; a person's name (`@Brand Smith`) is not an agent's */
-  const mentioned = mentionedRole(mentions?.roleText ?? clean, canvasRoster(canvasId))
+  const mentioned = mentionedRole(mentions?.roleText ?? clean, await canvasRoster(canvasId))
   const posted: ElementComment = {
     id: nanoid(8),
     canvasId,
@@ -224,7 +224,7 @@ export async function takeAgentCommentsFor(
 ): Promise<ElementComment[]> {
   if (runner) return []
   return unattended(async () => {
-    const roster = canvasRoster(canvasId)
+    const roster = await canvasRoster(canvasId)
     const waiting = (await persist.readWaitingComments(canvasId)).filter(
       (c) =>
         (addressee(c.targetAgent, roster) ?? DEFAULT_ROLE_NAME) === agentName &&

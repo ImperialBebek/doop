@@ -38,6 +38,7 @@ vi.mock('../server/db/persist.ts', async () => {
   })
 })
 vi.mock('../server/canvas/distill.ts', () => ({ onDecision: () => {} }))
+vi.mock('../server/workspaces/customAgents.ts', () => import('./support/shippedAgents.ts'))
 
 const actions = await import('../server/canvas/actions.ts')
 const persist = await import('../server/db/persist.ts')

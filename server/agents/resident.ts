@@ -206,7 +206,7 @@ async function runAgent(
   stalled: Set<string>,
   watch: CardWatch,
 ): Promise<RunOutcome> {
-  const roster = actions.canvasRoster(canvasId)
+  const roster = await actions.canvasRoster(canvasId)
   /* the default agent is never switched off, but the built-in one stands in
      should a team's roster lack it */
   const role = roleByAgentName(agentName, roster) ?? roleById(DEFAULT_ROLE_ID, roster) ?? AGENT_ROLES[0]!

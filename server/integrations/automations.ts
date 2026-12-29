@@ -15,7 +15,7 @@ import { AutomationPullError } from './automationPullError.ts'
 import { extensions, type AutomationWatchReading } from '../extensions.ts'
 import { canvasesHeld } from '../workspaces/access.ts'
 import { getUserName, isBanned } from '../accounts/auth.ts'
-import { normalizePipeline, roleName } from '../../shared/agents.ts'
+import { normalizePipeline, roleName, type Roster } from '../../shared/agents.ts'
 import { rosterFor } from '../workspaces/customAgents.ts'
 import type { AgentTask } from '../../shared/types.ts'
 import { env } from '../env.ts'
@@ -200,6 +200,17 @@ function checkCanvases(reaches: Reach, steps: Step[]): string | undefined {
   return undefined
 }
 
+/** The fields with one agent for each step, of those its canvas has. A canvas the owner reaches is open
+ *  (`reachOf`); one they do not is refused by `withFields`. */
+async function withAgents(fields: AutomationFields): Promise<AutomationFields> {
+  const { steps } = fields
+  if (!steps) return fields
+  const rosters = new Map<string, Roster>()
+  for (const id of new Set(steps.map((step) => step.canvasId)))
+    rosters.set(id, await rosterFor(store.canvasIfLoaded(id)))
+  return { ...fields, steps: narrowStepRoles(steps, (id) => rosters.get(id)!) }
+}
+
 /** An automation with these fields set, over what it was. */
 function withFields(
   fields: AutomationFields,
@@ -209,9 +220,7 @@ function withFields(
   const trigger = fields.trigger ?? current?.trigger ?? { type: 'schedule' }
   if (trigger.type === 'approval' && trigger.canvasId && !reaches(trigger.canvasId))
     throw new InputError('the approval canvas is not yours')
-  /* a canvas the owner reaches is open (reachOf); one they do not is refused below */
-  const rosterOf = (canvasId: string) => rosterFor(store.canvasIfLoaded(canvasId))
-  const steps = fields.steps ? narrowStepRoles(fields.steps, rosterOf) : (current?.steps ?? [])
+  const steps = fields.steps ?? current?.steps ?? []
   const bad = checkCanvases(reaches, steps)
   if (bad) throw new InputError(bad)
   if (trigger.type === 'approval' && steps.some((s) => s.canvasId && s.canvasId !== trigger.canvasId))
@@ -229,7 +238,7 @@ export async function createAutomation(ownerId: string, fields: AutomationFields
   const { reaches, release } = await reachOf(ownerId, fields)
   let made: ReturnType<typeof withFields>
   try {
-    made = withFields(fields, reaches)
+    made = withFields(await withAgents(fields), reaches)
   } finally {
     release()
   }
@@ -250,7 +259,7 @@ export async function createAutomation(ownerId: string, fields: AutomationFields
 export async function updateAutomation(
   ownerId: string,
   id: string,
-  fields: AutomationFields,
+  asked: AutomationFields,
 ): Promise<Automation | undefined> {
   /* read, merge and write under a row lock: the next run is derived from
      the row as it is AFTER this request, never from a copy another request
@@ -261,7 +270,11 @@ export async function updateAutomation(
     .select({ steps: automations.steps, trigger: automations.trigger })
     .from(automations)
     .where(and(eq(automations.id, id), eq(automations.ownerId, ownerId)))
-  const { reaches, release } = await reachOf(ownerId, fields, stored ?? {})
+  const { reaches, release } = await reachOf(ownerId, asked, stored ?? {})
+  const fields = await withAgents(asked).catch((error: unknown) => {
+    release()
+    throw error
+  })
   const out = await db
     .transaction(async (tx) => {
       const [current] = await tx
@@ -277,7 +290,6 @@ export async function updateAutomation(
       // Even two edits in the same millisecond must invalidate a pending watch reading.
       const patch: Partial<AutomationRow> = {
         ...fields,
-        ...(fields.steps && { steps: changed.steps }),
         updatedAt: Math.max(now, current.updatedAt + 1),
         nextRunAt: scheduleNext(changed, now),
       }
@@ -466,7 +478,7 @@ async function queueAgent(
           ].join('\n')
         : ''
     /* a custom agent deleted since the step was saved hands it to the default */
-    const pipeline = normalizePipeline(step.roles, rosterFor(store.getCanvas(step.canvasId))).slice(0, 1)
+    const pipeline = normalizePipeline(step.roles, await rosterFor(store.getCanvas(step.canvasId))).slice(0, 1)
     const card: AgentTask = {
       id: nanoid(8),
       agentName: '',
@@ -584,7 +596,7 @@ export async function advanceRun(id: string): Promise<void> {
           return
         }
         state.summaries.push(
-          `Completed ${step.type === 'agent' ? step.title || roleName(step.roles[0], rosterFor(store.getCanvas(step.canvasId))) : 'design task'}`,
+          `Completed ${step.type === 'agent' ? step.title || roleName(step.roles[0], await rosterFor(store.getCanvas(step.canvasId))) : 'design task'}`,
         )
         for (const frameId of (task.frameIds ?? '').split(',').filter(Boolean)) {
           if (store.getFrame(frameId)?.canvasId === step.canvasId && state.links.length < 30)

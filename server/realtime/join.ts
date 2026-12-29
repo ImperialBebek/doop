@@ -15,14 +15,14 @@ import { canvasAccessFor, canvasRole, guestCanvasRole } from '../workspaces/acce
 import { auth } from '../accounts/auth.ts'
 import * as demo from '../canvas/demo.ts'
 import { teamOfCanvas } from '../workspaces/customAgents.ts'
-import { colorFor, type Canvas, type ClientMessage, type Presence } from '../../shared/types.ts'
+import { colorFor, type Canvas, type ClientMessage, type Presence, type ServerMessage } from '../../shared/types.ts'
 import { isActorCanvas } from '../canvas/actor/actorFrames.ts'
 import { pendingSeed } from '../canvas/actor/actorCanvases.ts'
 import { rememberTokens, type SentFrames } from '../canvas/frames/legacyFrames.ts'
 import { room, connectionFor, joinConnection, type Conn } from './rooms.ts'
 import { limitMessages, send } from './delivery.ts'
 import { joinMark } from './access.ts'
-import { guestPresence, broadcast, canvasForInit, hearWhileReading, readyFrames } from './broadcast.ts'
+import { guestPresence, broadcast, canvasForInit, hearWhileReading, readyFrames, sendMissed } from './broadcast.ts'
 import { joinPage } from './pages.ts'
 import { agentsInRoom } from './presence.ts'
 
@@ -85,9 +85,11 @@ async function joinAsGuest(
   canvas: Canvas | undefined,
   pageId: string | undefined,
   { onDemand, composes, frameViews }: Pick<Conn, 'onDemand' | 'composes' | 'frameViews'>,
+  heard: readonly ServerMessage[],
 ) {
   const changes = joinMark(canvasId)
   const role = canvas && (await guestCanvasRole(canvas))
+  const team = canvas && (await teamOfCanvas(canvas))
   if (!canvas || !role || !pageId || ws.readyState !== WebSocket.OPEN) {
     ws.close(4401, 'unauthorized')
     return
@@ -116,7 +118,7 @@ async function joinAsGuest(
       ...shown,
       role,
       landingPageId: landingPageOf(canvas),
-      team: teamOfCanvas(canvas),
+      team,
       frameStatuses: actions.frameStatusesFor(canvas.id),
     },
     loadedPageIds: opened.loadedPageIds,
@@ -135,6 +137,7 @@ async function joinAsGuest(
     serverBuild: BUILD_ID,
   })
   if (!initSent) return
+  sendMissed(ws, heard, true)
   if (!composes && !frameViews) rememberTokens(canvas)
   joinConnection({
     ws,
@@ -191,7 +194,8 @@ export async function joinRoom(
         canvas = store.getCanvas(msg.canvasId)
       }
       if (ws.readyState !== WebSocket.OPEN) return
-      await joinAsGuest(ws, msg, canvas, pageId, { onDemand, composes, frameViews })
+      reading = hearWhileReading(msg.canvasId)
+      await joinAsGuest(ws, msg, canvas, pageId, { onDemand, composes, frameViews }, reading.heard)
       return
     }
     if (!canvas) {
@@ -223,8 +227,9 @@ export async function joinRoom(
     const changes = joinMark(msg.canvasId)
     /* finished before joining, so a room broadcast cannot reach the socket ahead of init */
     reading = hearWhileReading(msg.canvasId)
-    const [{ role, approver }, tasks, feedback, comments, decisions, proposals] = await Promise.all([
+    const [{ role, approver }, team, tasks, feedback, comments, decisions, proposals] = await Promise.all([
       canvasAccessFor(session.user.id, canvas),
+      teamOfCanvas(canvas),
       persist.readTasks(msg.canvasId),
       persist.readFeedback(msg.canvasId),
       persist.readComments(msg.canvasId),
@@ -292,7 +297,7 @@ export async function joinRoom(
         role,
         approver: approver && !silent,
         landingPageId: landingPageOf(canvas),
-        team: teamOfCanvas(canvas),
+        team,
         frameStatuses: actions.frameStatusesFor(canvas.id),
       },
       loadedPageIds: opened.loadedPageIds,
@@ -311,7 +316,7 @@ export async function joinRoom(
       serverBuild: BUILD_ID,
     })
     if (!initSent) return
-    for (const missed of reading.heard) send(ws, missed)
+    sendMissed(ws, reading.heard)
     if (!composes && !frameViews) rememberTokens(canvas)
     joinConnection({
       ws,

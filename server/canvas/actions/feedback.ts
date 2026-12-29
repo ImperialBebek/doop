@@ -39,9 +39,10 @@ export const addTaskFeedback = (canvasId: string, taskId: string, from: string, 
     const clean = text.trim()
     const task = clean ? await persist.readTask(canvasId, taskId) : undefined
     if (!task) return undefined
+    const said = await feedbackOn(canvasId, task, { from, fromUserId, text: clean })
     const [feedback] = await storeNow(
       'feedback',
-      () => persist.insertFeedback(feedbackOn(canvasId, task, { from, fromUserId, text: clean })),
+      () => persist.insertFeedback(said),
       (added) => ({ type: 'feedback', feedback: added }),
     )
     if (!feedback) return undefined
@@ -62,12 +63,12 @@ export const addTaskFeedback = (canvasId: string, taskId: string, from: string, 
 /** New feedback on a task. It goes back to the agent whose work it is about, unless that was an outside agent: then it
  *  stays open to whoever shows up. It runs on what the task ran on, so a reply to a card sent to the Claude Plan stays on
  *  the Claude Plan. */
-function feedbackOn(
+async function feedbackOn(
   canvasId: string,
   task: AgentTask,
   said: { from: string; fromUserId?: string; text: string },
-): TaskFeedback {
-  const target = roleByAgentName(task.agentName, canvasRoster(canvasId))?.name
+): Promise<TaskFeedback> {
+  const target = roleByAgentName(task.agentName, await canvasRoster(canvasId))?.name
   return {
     id: nanoid(8),
     taskId: task.id,
@@ -104,7 +105,7 @@ export async function openFeedbackFor(
   runner?: string,
 ): Promise<TaskFeedback[]> {
   const waiting = await persist.readWaitingFeedback(canvasId)
-  const roster = canvasRoster(canvasId)
+  const roster = await canvasRoster(canvasId)
   const now = Date.now()
   return waiting.filter(
     (f) =>

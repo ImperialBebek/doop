@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   blockedAuthors: vi.fn(async (_recipientId: string) => new Set<string>()),
 }))
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
+vi.mock('../server/workspaces/customAgents.ts', () => import('./support/shippedAgents.ts'))
 vi.mock('../server/agents/resident.ts', () => ({ onFeedback: () => {} }))
 vi.mock('../server/ops/mailer.ts', () => ({ mailerConfigured: true, sendMail: mocks.sendMail }))
 vi.mock('../server/accounts/notificationPrefs.ts', () => ({ mailableForComments: mocks.mailable }))

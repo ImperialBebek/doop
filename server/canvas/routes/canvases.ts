@@ -169,7 +169,7 @@ export function mountCanvasRoutes(app: express.Express): void {
       role,
       approver,
       landingPageId: landingPageOf(c),
-      team: teamOfCanvas(c),
+      team: await teamOfCanvas(c),
       frameStatuses: actions.frameStatusesFor(c.id),
     })
     return SENT

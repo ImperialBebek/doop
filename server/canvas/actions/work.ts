@@ -33,7 +33,7 @@ export async function pendingWorkAgents(canvasId: string): Promise<string[]> {
   const add = (name: string) => {
     if (!names.includes(name)) names.push(name)
   }
-  const roster = canvasRoster(canvasId)
+  const roster = await canvasRoster(canvasId)
   /* oldest first so a queue is worked in the order humans filled it */
   for (const card of cards.reverse()) add(stageAgent(card, roster))
   const now = Date.now()
@@ -98,7 +98,7 @@ export async function nextWork(
     if (skip?.has(key)) return
     if (!oldest || at < oldest.at) oldest = { at, work: { payer, ...(runner ? { runner } : {}), key } }
   }
-  const roster = canvasRoster(canvasId)
+  const roster = await canvasRoster(canvasId)
   for (const card of cards) {
     if (stageAgent(card, roster) === agentName) consider(card.startedAt, card.queuedByUserId, card.runner)
   }

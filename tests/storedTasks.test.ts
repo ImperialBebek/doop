@@ -9,6 +9,7 @@ import { db } from '../server/db/index.ts'
 import * as persist from '../server/db/persist.ts'
 import { tasks as table } from '../server/db/schema.ts'
 import { transaction } from '../server/db/writes/journal.ts'
+import * as customAgents from '../server/workspaces/customAgents.ts'
 import { addQueuedCard, finishCard, retryCard } from './support/cards.ts'
 import type { AgentTask } from '../shared/types.ts'
 
@@ -210,6 +211,24 @@ it('hands a card to each agent of its pipeline in turn, and keeps the last answe
   await answer('Worded it.')
   await actions.advanceCard(canvasId, id, copy!)
   expect(await persist.readTask(canvasId, id)).toMatchObject({ endedAt: expect.any(Number), reply: 'Worded it.' })
+})
+
+it('reads the team before a card is stored, so a read that fails leaves nothing half done', async () => {
+  const unread = () => vi.spyOn(customAgents, 'rosterFor').mockRejectedValueOnce(new Error('no database'))
+  const plan = await actions.planSubmission(canvasId, 'Ada', {
+    title: 'A calmer hero',
+    agents: ['ux', 'copy'],
+    userId: 'ada',
+  })
+  if (plan?.action !== 'queue') throw new Error('the card is new')
+  unread()
+  await expect(actions.startSubmission(canvasId, 'Ada', plan)).rejects.toThrow('no database')
+  expect(await persist.readTasks(canvasId)).toEqual([])
+
+  await actions.startSubmission(canvasId, 'Ada', plan)
+  unread()
+  await expect(actions.advanceCard(canvasId, plan.card.id, doop)).rejects.toThrow('no database')
+  expect(await persist.readTask(canvasId, plan.card.id)).toMatchObject({ stage: 0 })
 })
 
 it('leaves a stopped card stopped, until it is retried', async () => {

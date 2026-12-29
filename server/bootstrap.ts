@@ -13,7 +13,6 @@ import * as backgrounds from './assets/backgrounds.ts'
 import { seed } from './canvas/seed.ts'
 import { serverTierInfo } from './models/agentModel.ts'
 import { serverImageGenEnabled } from './agents/imageGen.ts'
-import { hydrateCustomAgents } from './workspaces/customAgents.ts'
 import { featureFlags } from './accounts/featureFlags.ts'
 
 export async function bootstrap(): Promise<persist.Hydrated> {
@@ -22,7 +21,6 @@ export async function bootstrap(): Promise<persist.Hydrated> {
   await backgrounds.initBackgrounds()
   initAuth()
   await syncAdmins() // ADMIN_EMAILS -> user.role, for accounts that already exist
-  await hydrateCustomAgents() // before the logs: an interrupted claim is told apart by its agent's name
   if (env.DURABLE_ACTORS_CONTROL_PLANE_URL) await featureFlags.start() // canvas-actors: who gets an actor for the canvases they make
   /* boot reads no canvas: each is read when something opens it (store.open), and leaves memory
      again once idle */
