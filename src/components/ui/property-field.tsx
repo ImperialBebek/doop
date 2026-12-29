@@ -856,7 +856,8 @@ export function ColorPicker({
     >
       <HexColorPicker
         className="fill-picker"
-        color={shown}
+        /* never the color of the drag: a move late, it would pass for a new one and end the drag unsaved */
+        color={color}
         onChange={(hex) => {
           setEdited(null)
           if (commitOnEnd) {
