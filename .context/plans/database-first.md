@@ -41,8 +41,9 @@ change made in the database, only after a restart, and a table loaded at start g
   old columns ([below](#columns-to-drop)).
 - **B.** So are comments (`server/canvas/actions/comments.ts`), decisions and suggested rules (`memory.ts` beside it).
 - **C.** So are agent tasks, cards and the feedback on them (`tasks.ts`, `cards.ts` and `feedback.ts` beside it).
-- **F, reading.** So are workspaces, their settings and their members (`server/workspaces/workspaces.ts`,
+- **F.** So are workspaces, their settings and their members (`server/workspaces/workspaces.ts`,
   `workspaceMembers.ts`). An open canvas holds what it needs of its workspace (`server/canvas/heldWorkspaces.ts`).
+  Deleting a workspace removes all it has with its row, by foreign keys.
 
 ## Rules for every package
 
@@ -70,12 +71,6 @@ change made in the database, only after a restart, and a table loaded at start g
 
 ## Packages
 
-### F. Deleting a workspace (small)
-
-- **Problem:** its fonts, agents, skills and folders are removed after its transaction, so a failure leaves some behind.
-- **Do:** foreign keys, so Postgres removes them with the workspace.
-- **Tests:** `workspaces`.
-
 ### G. The small lists (small, one pull request each)
 
 - **Problem:** custom agents, skills, webhooks, instance settings and backgrounds are loaded whole at start.
@@ -95,9 +90,8 @@ change made in the database, only after a restart, and a table loaded at start g
 
 | Wave | Packages | Why then                                               |
 | ---- | -------- | ------------------------------------------------------ |
-| 1    | F        | it is small                                            |
-| 2    | G        | its lists do not depend on each other                  |
-| 3    | H        | holds what a canvas needs, as `heldWorkspaces.ts` does |
+| 1    | G        | its lists do not depend on each other                  |
+| 2    | H        | holds what a canvas needs, as `heldWorkspaces.ts` does |
 
 ## Columns to drop
 

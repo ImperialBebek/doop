@@ -25,9 +25,9 @@ import {
   workspaceRolesOf,
 } from './workspaceMembers.ts'
 import { mailerConfigured, sendMail } from '../ops/mailer.ts'
-import { dropWorkspaceFonts } from '../assets/fontLibrary.ts'
-import { dropWorkspaceAgents } from './customAgents.ts'
-import { dropWorkspaceSkills } from './skills.ts'
+import { forgetWorkspaceFonts } from '../assets/fontLibrary.ts'
+import { forgetWorkspaceAgents } from './customAgents.ts'
+import { forgetWorkspaceSkills } from './skills.ts'
 import { notifyUsers } from '../http/userEvents.ts'
 import * as folders from './folders.ts'
 import { accessWrite, forgetPeopleAccess, pendingActorRevoke } from './accessReads.ts'
@@ -340,7 +340,7 @@ async function deleteWorkspace(id: string): Promise<void> {
         .delete(t.workspaceMembers)
         .where(eq(t.workspaceMembers.workspaceId, id))
         .returning({ userId: t.workspaceMembers.userId })
-      await tx.delete(t.workspaceInvites).where(eq(t.workspaceInvites.workspaceId, id))
+      /* Postgres removes everything else it has with its row (`onDelete` in server/db/schema.ts) */
       await tx.delete(t.workspaces).where(eq(t.workspaces.id, id))
       return { moved: canvases, former: people.map((person) => person.userId) }
     }),
@@ -352,10 +352,9 @@ async function deleteWorkspace(id: string): Promise<void> {
      here that the server's copy files elsewhere */
   folders.accessChanged(id)
   notifyUsers(former, { type: 'canvases' })
-  await dropWorkspaceFonts(id)
-  await dropWorkspaceAgents(id)
-  await dropWorkspaceSkills(id)
-  await folders.dropWorkspace(id)
+  await forgetWorkspaceFonts(id)
+  await forgetWorkspaceAgents(id)
+  await forgetWorkspaceSkills(id)
   /* each canvas now has its owner's personal team: its open room hears it once it has been
      decided again, so a former member never does (store.onAccessChanged, server/realtime/access.ts) */
 }

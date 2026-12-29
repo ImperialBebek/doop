@@ -5,6 +5,7 @@ import { user } from '../db/authSchema.ts'
 import { notifyUsers } from '../http/userEvents.ts'
 import { avatarUrl } from '../../shared/avatar.ts'
 import { isWorkspaceRole, type WorkspaceMember, type WorkspaceRole } from '../../shared/types.ts'
+import { holdWorkspaceRow } from '../db/writes/canvasRow.ts'
 import { accessWrite } from './accessReads.ts'
 import * as folders from './folders.ts'
 import { reconcileSeats } from './workspaceBilling.ts'
@@ -105,13 +106,7 @@ interface NewMember {
 
 /** Whether they were added: not when they are in it already, nor when the workspace is gone. */
 async function insertMember(tx: Transaction, member: NewMember): Promise<boolean> {
-  /* locked until the member is stored: a workspace deleted meanwhile would leave the row behind */
-  const [workspace] = await tx
-    .select({ id: t.workspaces.id })
-    .from(t.workspaces)
-    .where(eq(t.workspaces.id, member.workspaceId))
-    .for('key share')
-  if (!workspace) return false
+  if (!(await holdWorkspaceRow(tx, member.workspaceId))) return false
   const added = await tx
     .insert(t.workspaceMembers)
     .values({ ...member, addedAt: Date.now() })

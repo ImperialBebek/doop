@@ -10,7 +10,7 @@ import { FREE_FONT_FAMILIES } from '../../shared/billing.ts'
 import { MAX_FONT_BYTES, type CustomFont, type FontFormat, type FontScope, type FontStyle } from '../../shared/fonts.ts'
 import { fontRow, rowsInScope, type FontRow, replaceFace, inScope, inLibraryOrder, removeRow } from './fontLibrary.ts'
 
-export { hydrateFonts, dropWorkspaceFonts } from './fontLibrary.ts'
+export { hydrateFonts, forgetWorkspaceFonts } from './fontLibrary.ts'
 
 /** A Free library already holds its families; the route answers 402 so the
  *  page can offer Pro. */

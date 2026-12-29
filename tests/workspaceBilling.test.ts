@@ -16,7 +16,7 @@ vi.mock('../server/db/index.ts', async () => {
 
 const sql = (text: string) => database.client.exec(text)
 
-beforeEach(() => sql('truncate workspaces, stripe_customers, stripe_subscriptions, workspace_subscriptions'))
+beforeEach(() => sql('truncate workspaces, stripe_subscriptions cascade'))
 
 it('reads what the workspace rows said once migration 0091 has copied them', async () => {
   const paid = `'team', 'year', 5, 4, 900, true`

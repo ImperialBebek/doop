@@ -85,12 +85,12 @@ function libraryOf(row: FontRow): { workspaceId: string } | { ownerId: string } 
   return row.ownerId ? { ownerId: row.ownerId } : undefined
 }
 
-/** Drop a deleted workspace's library rows (its assets stay, like any asset). */
-export async function dropWorkspaceFonts(workspaceId: string): Promise<void> {
+/** A workspace was deleted, and its library's rows with it (its assets stay, like any asset): this
+ *  server's copy follows. */
+export async function forgetWorkspaceFonts(workspaceId: string): Promise<void> {
   /* in the library's queue, after any upload already past its check; the
      workspace's members are gone by now, so later uploads are refused */
   await inLibraryOrder({ workspaceId }, '', async () => {
-    await db.delete(t.fonts).where(eq(t.fonts.workspaceId, workspaceId))
     for (const [id, row] of rows) if (row.workspaceId === workspaceId) rows.delete(id)
     noteFontLibraryChanged({ workspaceId })
   })

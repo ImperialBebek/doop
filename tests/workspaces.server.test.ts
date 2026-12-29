@@ -345,4 +345,68 @@ describe('workspaces (self-hosted, billing off)', () => {
     expect((await owner.get(`/api/canvases/${personalId}`)).status).toBe(403)
     expect((await teammate.get(`/api/canvases/${personalId}`)).status).toBe(200)
   })
+
+  it('deleting a workspace removes all it had, or nothing', async () => {
+    const { id } = await (await owner.post('/api/workspaces', { name: 'Short lived' })).json()
+    const at = (path: string) => `/api/workspaces/${id}${path}`
+    const instructions = 'Check every screen against our brand guide.'
+    const made = async (res: Response) => {
+      const answer = await res.json()
+      expect(res.status, JSON.stringify(answer)).toBe(200)
+      return answer
+    }
+    await made(await owner.post(at('/members'), { email: 'ws-mate@test.dev' }))
+    await made(await owner.post(at('/members'), { email: 'ws-nobody@test.dev' }))
+    const folder = await made(await owner.post(at('/folders'), { name: 'Campaigns' }))
+    await made(await owner.post(at('/folders'), { name: 'Spring', parentId: folder.id }))
+    const group = await made(await owner.post(at('/groups'), { name: 'Writers' }))
+    await made(await owner.put(at(`/groups/${group.id}/members/${teammateId}`), {}))
+    const grant = { principalType: 'group', principalId: group.id, role: 'edit' }
+    await made(await owner.put(at(`/folders/${folder.id}/grants`), grant))
+    const agent = { name: 'Keeper', handle: 'keeper', blurb: 'Keeps the brand', brief: instructions, color: '#112233' }
+    await made(await owner.post(`/api/agents?workspace=${id}`, agent))
+    const builtIn = (await made(await owner.get(`/api/agents/builtin?workspace=${id}`))).at(-1)
+    await made(await owner.patch(`/api/agents/builtin/${builtIn.id}?workspace=${id}`, { disabled: true }))
+    const skill = { handle: 'brand', description: 'Our brand', body: instructions }
+    await made(await owner.post(`/api/skills?workspace=${id}`, skill))
+    await server.sql(
+      `insert into fonts (id, workspace_id, family, weight, style, format, asset_id, ext, file_name, size, uploaded_by, created_at)
+       values ('short-lived', '${id}', 'Acme Sans', '400', 'normal', 'woff2', 'a', 'woff2', 'a.woff2', 1, 'x', 1)`,
+    )
+
+    const rows = async () => {
+      const [counts] = await server.sql(`select
+        (select count(*)::int from workspaces where id = '${id}') as workspaces,
+        (select count(*)::int from workspace_members where workspace_id = '${id}') as members,
+        (select count(*)::int from workspace_invites where workspace_id = '${id}') as invites,
+        (select count(*)::int from folders where workspace_id = '${id}') as folders,
+        (select count(*)::int from folder_grants where folder_id = '${folder.id}') as grants,
+        (select count(*)::int from user_groups where workspace_id = '${id}') as groups,
+        (select count(*)::int from user_group_members where group_id = '${group.id}') as "groupMembers",
+        (select count(*)::int from custom_agents where scope = 'ws:${id}') as agents,
+        (select count(*)::int from agent_overrides where scope = 'ws:${id}') as "builtIns",
+        (select count(*)::int from skills where scope = 'ws:${id}') as skills,
+        (select count(*)::int from fonts where workspace_id = '${id}') as fonts`)
+      return counts
+    }
+    const one = { workspaces: 1, invites: 1, grants: 1, groups: 1, groupMembers: 1 }
+    const all = { ...one, members: 2, folders: 2, agents: 1, builtIns: 1, skills: 1, fonts: 1 }
+    expect(await rows()).toEqual(all)
+
+    /* a row that Postgres must not lose keeps the workspace, and all it has */
+    await server.sql(`create table keeps_workspace (id text references workspaces (id))`)
+    await server.sql(`insert into keeps_workspace values ('${id}')`)
+    try {
+      const refused = await owner.delete(at(''))
+      expect(refused.status).toBe(500)
+      expect(await refused.json()).toEqual({ error: 'could not delete the workspace — try again' })
+    } finally {
+      await server.sql(`drop table keeps_workspace`)
+    }
+    expect(await rows()).toEqual(all)
+    expect((await teammate.get(at(''))).status).toBe(200)
+
+    expect((await owner.delete(at(''))).status).toBe(200)
+    expect(await rows()).toEqual(Object.fromEntries(Object.keys(all).map((table) => [table, 0])))
+  })
 })

@@ -3,6 +3,7 @@ import { nanoid } from 'nanoid'
 import { db, type Db } from '../db/index.ts'
 import * as t from '../db/schema.ts'
 import { accessWrite } from './accessReads.ts'
+import { holdWorkspaceRow } from '../db/writes/canvasRow.ts'
 import { mustSave } from '../db/writes/notSaved.ts'
 import {
   MAX_FOLDER_DEPTH,
@@ -187,6 +188,7 @@ export async function createFolder(
   }
   const made = await accessWrite(
     db.transaction(async (tx) => {
+      await holdWorkspaceRow(tx, workspaceId)
       /* its parent is held while it is made: one deleted meanwhile takes no subfolder (`deleteFolder`) */
       if (parentId) {
         const [parent] = await tx
@@ -270,7 +272,6 @@ export async function deleteFolder(folder: FolderRecord): Promise<boolean> {
         .where(eq(t.folders.parentId, folder.id))
         .limit(1)
       if (canvas || child) return false
-      await tx.delete(t.folderGrants).where(eq(t.folderGrants.folderId, folder.id))
       await tx.delete(t.folders).where(eq(t.folders.id, folder.id))
       return true
     }),
@@ -352,10 +353,10 @@ export async function renameGroup(group: GroupRecord, name: string): Promise<Gro
 export async function deleteGroup(group: GroupRecord): Promise<void> {
   await accessWrite(
     db.transaction(async (tx) => {
+      await holdWorkspaceRow(tx, group.workspaceId)
       await tx
         .delete(t.folderGrants)
         .where(and(eq(t.folderGrants.principalType, 'group'), eq(t.folderGrants.principalId, group.id)))
-      await tx.delete(t.userGroupMembers).where(eq(t.userGroupMembers.groupId, group.id))
       await tx.delete(t.userGroups).where(eq(t.userGroups.id, group.id))
     }),
   )
@@ -395,7 +396,7 @@ export async function removeGroupMember(group: GroupRecord, userId: string): Pro
   return now
 }
 
-/* ---- a member leaves, a workspace goes ---- */
+/* ---- a member leaves ---- */
 
 const foldersOfWorkspace = (tx: Pick<Db, 'select'>, workspaceId: string) =>
   tx.select({ id: t.folders.id }).from(t.folders).where(eq(t.folders.workspaceId, workspaceId))
@@ -408,6 +409,7 @@ const groupsOfWorkspace = (tx: Pick<Db, 'select'>, workspaceId: string) =>
 export async function dropMember(workspaceId: string, userId: string): Promise<void> {
   await accessWrite(
     db.transaction(async (tx) => {
+      await holdWorkspaceRow(tx, workspaceId)
       await tx
         .delete(t.userGroupMembers)
         .where(
@@ -434,14 +436,4 @@ export async function dropMember(workspaceId: string, userId: string): Promise<v
         .where(and(eq(t.workspaceMembers.workspaceId, workspaceId), eq(t.workspaceMembers.userId, userId)))
     }),
   )
-}
-
-/** A workspace was deleted: its folders, grants and groups go with it. */
-export async function dropWorkspace(workspaceId: string): Promise<void> {
-  await db.transaction(async (tx) => {
-    await tx.delete(t.folderGrants).where(inArray(t.folderGrants.folderId, foldersOfWorkspace(tx, workspaceId)))
-    await tx.delete(t.folders).where(eq(t.folders.workspaceId, workspaceId))
-    await tx.delete(t.userGroupMembers).where(inArray(t.userGroupMembers.groupId, groupsOfWorkspace(tx, workspaceId)))
-    await tx.delete(t.userGroups).where(eq(t.userGroups.workspaceId, workspaceId))
-  })
 }

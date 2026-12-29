@@ -56,7 +56,7 @@ describe('addFont', () => {
   })
 
   it('leaves no row behind when the workspace is deleted mid-upload, and refuses later uploads', async () => {
-    const { addFont, dropWorkspaceFonts, listFonts } = await import('../server/assets/fonts.ts')
+    const { addFont, forgetWorkspaceFonts, listFonts } = await import('../server/assets/fonts.ts')
     const scope = { workspaceId: 'ws1' }
     const user = { id: 'u1', name: 'U' }
     membership.member = true
@@ -64,7 +64,7 @@ describe('addFont', () => {
     const inFlight = addFont(scope, user, woff2({ family: 'Gone Sans' }), 'a.woff2')
     await Promise.resolve()
     membership.member = false // deleteWorkspace drops the members first
-    await dropWorkspaceFonts('ws1')
+    await forgetWorkspaceFonts('ws1')
     await inFlight.catch(() => {})
     expect(listFonts(scope, user.id)).toEqual([])
     await expect(addFont(scope, user, woff2({ family: 'Late Sans' }), 'b.woff2')).rejects.toThrow(/no longer exists/)

@@ -272,7 +272,9 @@ export const workspaceSubscriptions = pgTable(
 export const workspaceMembers = pgTable(
   'workspace_members',
   {
-    workspaceId: text('workspace_id').notNull(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
     userId: text('user_id').notNull(),
     /** 'owner' | 'admin' | 'member' */
     role: text('role').notNull(),
@@ -289,7 +291,9 @@ export const workspaceInvites = pgTable(
   'workspace_invites',
   {
     id: text('id').primaryKey(),
-    workspaceId: text('workspace_id').notNull(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
     email: text('email').notNull(),
     role: text('role').notNull(),
     invitedBy: text('invited_by').notNull(),
@@ -324,7 +328,9 @@ export const folders = pgTable(
   'folders',
   {
     id: text('id').primaryKey(),
-    workspaceId: text('workspace_id').notNull(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
     /** the folder it sits in; null = top level */
     parentId: text('parent_id'),
     name: text('name').notNull(),
@@ -342,7 +348,9 @@ export const folders = pgTable(
 export const folderGrants = pgTable(
   'folder_grants',
   {
-    folderId: text('folder_id').notNull(),
+    folderId: text('folder_id')
+      .notNull()
+      .references(() => folders.id, { onDelete: 'cascade' }),
     /** 'user' | 'group' */
     principalType: text('principal_type').notNull(),
     principalId: text('principal_id').notNull(),
@@ -358,7 +366,9 @@ export const userGroups = pgTable(
   'user_groups',
   {
     id: text('id').primaryKey(),
-    workspaceId: text('workspace_id').notNull(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     createdBy: text('created_by').notNull(),
     createdAt: bigint('created_at', { mode: 'number' }).notNull(),
@@ -370,7 +380,9 @@ export const userGroups = pgTable(
 export const userGroupMembers = pgTable(
   'user_group_members',
   {
-    groupId: text('group_id').notNull(),
+    groupId: text('group_id')
+      .notNull()
+      .references(() => userGroups.id, { onDelete: 'cascade' }),
     userId: text('user_id').notNull(),
     addedBy: text('added_by').notNull(),
     addedAt: bigint('added_at', { mode: 'number' }).notNull(),
@@ -782,7 +794,7 @@ export const fonts = pgTable(
   'fonts',
   {
     id: text('id').primaryKey(),
-    workspaceId: text('workspace_id'),
+    workspaceId: text('workspace_id').references(() => workspaces.id, { onDelete: 'cascade' }),
     ownerId: text('owner_id'),
     family: text('family').notNull(),
     /** a CSS font-weight: '400', or '100 900' for a variable font */
@@ -801,6 +813,13 @@ export const fonts = pgTable(
   (t) => [index('fonts_workspace_idx').on(t.workspaceId), index('fonts_owner_idx').on(t.ownerId)],
 )
 
+/** The workspace a `scope` names, null for a person's. Postgres fills it in, and removes the row with
+ *  the workspace. */
+const workspaceOfScope = () =>
+  text('workspace_id')
+    .generatedAlwaysAs(sql`case when scope like 'ws:%' then substr(scope, 4) end`)
+    .references(() => workspaces.id, { onDelete: 'cascade' })
+
 /** Custom agents (shared/customAgents.ts): specialists a workspace or a
  *  person adds to the built-in team. `scope` is 'ws:<workspaceId>' or
  *  'user:<userId>'; a handle is unique within it. */
@@ -809,6 +828,7 @@ export const customAgents = pgTable(
   {
     id: text('id').primaryKey(),
     scope: text('scope').notNull(),
+    workspaceId: workspaceOfScope(),
     handle: text('handle').notNull(),
     name: text('name').notNull(),
     color: text('color').notNull(),
@@ -822,6 +842,7 @@ export const customAgents = pgTable(
   (t) => [
     uniqueIndex('custom_agents_scope_handle_idx').on(t.scope, t.handle),
     uniqueIndex('custom_agents_scope_name_idx').on(t.scope, t.name),
+    index('custom_agents_workspace_idx').on(t.workspaceId),
   ],
 )
 
@@ -833,6 +854,7 @@ export const skills = pgTable(
   {
     id: text('id').primaryKey(),
     scope: text('scope').notNull(),
+    workspaceId: workspaceOfScope(),
     handle: text('handle').notNull(),
     description: text('description').notNull(),
     body: text('body').notNull(),
@@ -840,7 +862,10 @@ export const skills = pgTable(
     createdAt: bigint('created_at', { mode: 'number' }).notNull(),
     updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
   },
-  (t) => [uniqueIndex('skills_scope_handle_idx').on(t.scope, t.handle)],
+  (t) => [
+    uniqueIndex('skills_scope_handle_idx').on(t.scope, t.handle),
+    index('skills_workspace_idx').on(t.workspaceId),
+  ],
 )
 
 /** A workspace's or a person's changes to one built-in agent
@@ -851,6 +876,7 @@ export const agentOverrides = pgTable(
   'agent_overrides',
   {
     scope: text('scope').notNull(),
+    workspaceId: workspaceOfScope(),
     roleId: text('role_id').notNull(),
     disabled: boolean('disabled').notNull().default(false),
     color: text('color'),
@@ -860,7 +886,7 @@ export const agentOverrides = pgTable(
     updatedBy: text('updated_by').notNull(),
     updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
   },
-  (t) => [primaryKey({ columns: [t.scope, t.roleId] })],
+  (t) => [primaryKey({ columns: [t.scope, t.roleId] }), index('agent_overrides_workspace_idx').on(t.workspaceId)],
 )
 
 /** Named design docs per canvas (brand rules, style recipes) — markdown

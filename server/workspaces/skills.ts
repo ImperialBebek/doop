@@ -18,7 +18,7 @@ import { InputError } from '../http/inputError.ts'
  * turn in the scope's queue comes, since membership can end meanwhile.
  */
 
-type SkillRow = typeof t.skills.$inferSelect
+type SkillRow = Omit<typeof t.skills.$inferSelect, 'workspaceId'>
 
 const rows = new Map<string, SkillRow>()
 
@@ -134,19 +134,21 @@ export async function deleteSkill(
   })
 }
 
-/** Drop a deleted workspace's skills. */
-export async function dropWorkspaceSkills(workspaceId: string): Promise<void> {
-  await dropScope(`ws:${workspaceId}`)
+/** A workspace was deleted, and its skills' rows with it: this server's copy follows. */
+export async function forgetWorkspaceSkills(workspaceId: string): Promise<void> {
+  const key = `ws:${workspaceId}`
+  await inScopeOrder(key, async () => forgetScope(key))
 }
 
 /** Drop a deleted account's own skills. */
 export async function dropPersonalSkills(userId: string): Promise<void> {
-  await dropScope(`user:${userId}`)
-}
-
-async function dropScope(key: string): Promise<void> {
+  const key = `user:${userId}`
   await inScopeOrder(key, async () => {
     await db.delete(t.skills).where(eq(t.skills.scope, key))
-    for (const [id, row] of rows) if (row.scope === key) rows.delete(id)
+    forgetScope(key)
   })
+}
+
+function forgetScope(key: string): void {
+  for (const [id, row] of rows) if (row.scope === key) rows.delete(id)
 }

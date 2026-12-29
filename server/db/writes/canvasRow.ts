@@ -60,6 +60,18 @@ export function insertColumns(c: Canvas) {
   }
 }
 
+/** Hold a workspace's row for the transaction, so it is not deleted meanwhile; false when it is gone. A
+ *  transaction that writes more than one thing of a workspace starts with this: deleting the workspace
+ *  takes its row first too, so neither waits for rows the other has. */
+export async function holdWorkspaceRow(tx: Pick<Db, 'select'>, workspaceId: string): Promise<boolean> {
+  const rows = await tx
+    .select({ id: t.workspaces.id })
+    .from(t.workspaces)
+    .where(eq(t.workspaces.id, workspaceId))
+    .for('key share')
+  return rows.length > 0
+}
+
 /** Hold a folder's row for the transaction, so it is not deleted under a canvas being filed in it
  *  (server/workspaces/folders.ts `deleteFolder` takes the same row); one already gone fails the write. */
 export async function holdFolder(tx: Pick<Db, 'select'>, folderId: string): Promise<void> {

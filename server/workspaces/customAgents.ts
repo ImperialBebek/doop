@@ -19,8 +19,8 @@ import { InputError } from '../http/inputError.ts'
  * this module stays free of the store, which persist.ts imports it beside.
  */
 
-type AgentRow = typeof t.customAgents.$inferSelect
-type OverrideRow = typeof t.agentOverrides.$inferSelect
+type AgentRow = Omit<typeof t.customAgents.$inferSelect, 'workspaceId'>
+type OverrideRow = Omit<typeof t.agentOverrides.$inferSelect, 'workspaceId'>
 
 const rows = new Map<string, AgentRow>()
 /** by `overrideKey(scope, roleId)` */
@@ -296,21 +296,23 @@ async function removeOverride(scope: string, roleId: string): Promise<void> {
   overrides.delete(overrideKey(scope, roleId))
 }
 
-/** Drop a deleted workspace's agents. */
-export async function dropWorkspaceAgents(workspaceId: string): Promise<void> {
-  await dropScope(`ws:${workspaceId}`)
+/** A workspace was deleted, and its agents' rows with it: this server's copy follows. */
+export async function forgetWorkspaceAgents(workspaceId: string): Promise<void> {
+  const key = `ws:${workspaceId}`
+  await inScopeOrder(key, async () => forgetScope(key))
 }
 
 /** Drop a deleted account's own agents. */
 export async function dropPersonalAgents(userId: string): Promise<void> {
-  await dropScope(`user:${userId}`)
-}
-
-async function dropScope(key: string): Promise<void> {
+  const key = `user:${userId}`
   await inScopeOrder(key, async () => {
     await db.delete(t.customAgents).where(eq(t.customAgents.scope, key))
     await db.delete(t.agentOverrides).where(eq(t.agentOverrides.scope, key))
-    for (const [id, row] of rows) if (row.scope === key) rows.delete(id)
-    for (const [id, row] of overrides) if (row.scope === key) overrides.delete(id)
+    forgetScope(key)
   })
+}
+
+function forgetScope(key: string): void {
+  for (const [id, row] of rows) if (row.scope === key) rows.delete(id)
+  for (const [id, row] of overrides) if (row.scope === key) overrides.delete(id)
 }
