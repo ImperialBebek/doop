@@ -154,7 +154,9 @@ page: [INDEX.md](INDEX.md).
   looked at what it changed before it finishes. For a single standalone prompt asking only for an answer,
   review or pause, a non-reviewer can call `finish_without_changes` with its reply after reads, status updates or
   reports to Doop. An attempted edit rules this out, even if it failed. Typing “stop” queues a
-  prompt like any other. The Stop button stops the actual card. Tests: `residentChecks.test.ts`, `stopCard.test.ts`.
+  prompt like any other. The Stop button stops the actual card: a run hears of each card that ends meanwhile from the canvas's
+  events (`watchCards` in `server/agents/resident.ts`), drops its model turn once all of its cards are over, and draws no repo card
+  stopped before its turn. Tests: `residentChecks.test.ts`, `stopCard.test.ts`, `stopRepoCard.test.ts`.
 - Shared tool shapes (`server/agents/agentToolShapes.ts`): every tool both MCP agents and the resident call takes its
   parameters from one zod shape, there or beside its handler (`COMPONENT_TOOLS`). `server/agents/mcp/tools/` registers it with
   its call context (`canvas_id`, `agent_name`); the resident keeps each one in `SHARED_PARAMETERS` (`server/agents/resident/toolSchemas.ts`, typed so a

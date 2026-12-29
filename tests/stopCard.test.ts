@@ -75,6 +75,12 @@ describe('stopping a card', () => {
   })
 })
 
+/** A model turn that ends only when the run lets go of it. */
+const untilAborted = (req: AgentTurnRequest) =>
+  new Promise<never>((_, reject) => {
+    req.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+  })
+
 describe('a run whose card is stopped', () => {
   it('aborts the model turn in flight and does not complete the card', async () => {
     seed([card('c1')])
@@ -107,6 +113,45 @@ describe('a run whose card is stopped', () => {
     expect(run).toHaveBeenCalledTimes(1)
     expect(await cardById('c1')).toMatchObject({ failureReason: 'Stopped by Bob.' })
     expect((await cardById('c1')).endedAt).toBeUndefined()
+  })
+
+  it('drops the model turn when a person marks its cards done', async () => {
+    seed([card('c1'), card('c2')])
+    const run = vi.fn(untilAborted)
+    mocks.pickModel.mockResolvedValue({ provider: 'anthropic', label: 'Test', userId: 'ann', run })
+    const resident = await import('../server/agents/resident.ts')
+    resident.onFeedback(CANVAS)
+    await vi.waitUntil(() => run.mock.calls.length === 1)
+    const signal = run.mock.calls[0]![0].signal!
+
+    await actions.completeCard(CANVAS, 'c1')
+    expect(signal.aborted).toBe(false)
+    await actions.completeCard(CANVAS, 'c2')
+    expect(signal.aborted).toBe(true)
+    expect(await cardById('c2')).not.toHaveProperty('failedAt')
+  })
+
+  it('works on a card that was stopped and retried just before the run took it', async () => {
+    seed([card('c1')])
+    const run = vi.fn(untilAborted)
+    let choose = () => {}
+    const chosen = new Promise<void>((resolve) => (choose = resolve))
+    mocks.pickModel.mockImplementation(async () => {
+      await chosen
+      return { provider: 'anthropic', label: 'Test', userId: 'ann', run }
+    })
+    const resident = await import('../server/agents/resident.ts')
+    resident.onFeedback(CANVAS)
+    await vi.waitUntil(() => mocks.pickModel.mock.calls.length === 1)
+    await actions.stopCard(CANVAS, 'c1', 'Bob')
+    await actions.retryCard(CANVAS, 'c1', 'Bob')
+    choose()
+    await vi.waitUntil(() => run.mock.calls.length === 1)
+    expect(run.mock.calls[0]![0].signal!.aborted).toBe(false)
+
+    /* and one stopped after that is let go of */
+    await actions.stopCard(CANVAS, 'c1', 'Bob')
+    expect(run.mock.calls[0]![0].signal!.aborted).toBe(true)
   })
 
   it('stays stopped when Retry lands before the stopped run has let go', async () => {

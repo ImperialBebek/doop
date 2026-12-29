@@ -373,8 +373,6 @@ function failCardNow(canvasId: string, cardId: string, reason: string): AgentTas
   stored.saveTask(canvasId, card)
   broadcast(canvasId, { type: 'task', task: card })
   emitEvent(canvasId, { type: 'task.failed', task: card, reason })
-  /* a run whose every card is now failed lets go of its model call at once */
-  kickResident(canvasId, 'onCardStopped')
   return card
 }
 

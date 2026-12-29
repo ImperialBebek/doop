@@ -2,6 +2,7 @@ import { scopeTargets } from '../../shared/cardScope.ts'
 import { isAgentsTask } from '../../shared/agentIdentity.ts'
 import type Anthropic from '@anthropic-ai/sdk'
 import { store } from '../canvas/store.ts'
+import { onCanvasEvent } from '../canvas/events.ts'
 import {
   type AgentTurnRequest,
   ModelAuthError,
@@ -109,15 +110,22 @@ const MAX_SWEEP_RUNS = 24
 /* one run per canvas at a time; feedback arriving mid-run queues a re-run */
 const running = new Set<string>()
 const queued = new Set<string>()
-/* each run in flight on a canvas, as a check that aborts its model call once
-   all of its cards have been stopped */
-const stopChecks = new Map<string, Set<() => void>>()
 
-/** A card on this canvas was stopped or failed: a run left with nothing to do
- *  drops the turn it is waiting on instead of finishing it. */
-export function onCardStopped(canvasId: string) {
-  for (const check of stopChecks.get(canvasId) ?? []) check()
+/** Which cards that a run took are over since: stopped, failed or done, by a person or by the run. What ends is one
+ *  claim of a card. Retry opens the card for the next claim: the run that lost it is still letting go. */
+function watchCards(canvasId: string) {
+  const over = new Set<string>()
+  const claimOf = (card: AgentTask) => `${card.id} ${card.claimedAt}`
+  const watch = { isOver: (card: AgentTask) => over.has(claimOf(card)), changed: () => {} }
+  const end = onCanvasEvent((id, event) => {
+    if (id !== canvasId || (event.type !== 'task.failed' && event.type !== 'task.completed')) return
+    over.add(claimOf(event.task))
+    watch.changed()
+  })
+  return { watch, end }
 }
+
+type CardWatch = ReturnType<typeof watchCards>['watch']
 
 export function onFeedback(canvasId: string) {
   if (running.has(canvasId)) {
@@ -156,7 +164,9 @@ async function sweep(canvasId: string) {
     for (let i = 0; i < MAX_SWEEP_RUNS; i++) {
       const next = (await actions.pendingWorkAgents(canvasId)).find((name) => !idle.has(name))
       if (!next) break
-      const outcome = await runAgent(canvasId, next, stalled)
+      /* from before the run takes its cards, so that no stop is missed */
+      const { watch, end } = watchCards(canvasId)
+      const outcome = await runAgent(canvasId, next, stalled, watch).finally(end)
       if (outcome === 'idle') {
         idle.add(next)
         continue
@@ -190,7 +200,12 @@ const orNone = <T>(claim: Promise<T[]>): Promise<T[]> =>
  * the account behind the oldest claimable item, resolved BEFORE anything is
  * claimed so a server with no model at all leaves the queue untouched.
  */
-async function runAgent(canvasId: string, agentName: string, stalled: Set<string>): Promise<RunOutcome> {
+async function runAgent(
+  canvasId: string,
+  agentName: string,
+  stalled: Set<string>,
+  watch: CardWatch,
+): Promise<RunOutcome> {
   const roster = actions.canvasRoster(canvasId)
   /* the default agent is never switched off, but the built-in one stands in
      should a team's roster lack it */
@@ -220,7 +235,8 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
      tried again until it does (`unattended`): in an outage the run waits, since it could store
      nothing either. After any other failure that work waits, and the run goes on with the rest */
   const claimed = await orNone(actions.takeResidentFeedbackFor(canvasId, role.name, payer, runnerFilter))
-  const allCards = await orNone(actions.takeQueuedCardsFor(canvasId, role.name, payer, runnerFilter))
+  /* as they were taken: what others do to a card later is heard of, not read off it (`watchCards`) */
+  const allCards = structuredClone(await orNone(actions.takeQueuedCardsFor(canvasId, role.name, payer, runnerFilter)))
   const comments = await orNone(actions.takeAgentCommentsFor(canvasId, role.name, payer, runnerFilter))
   if (!model.userId && RESIDENT_TASK_LIMIT <= 0) {
     const reason =
@@ -240,22 +256,20 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
      repo-reading tools; only prompt cards go through the chat loop below */
   const repoCards = allCards.filter((c) => c.kind)
   const cards = allCards.filter((c) => !c.kind)
-  /* latched: Retry clears a stopped card's failure on this same object, and
-     the old run, still letting go, must not take the retried card for its own */
-  let stopped = false
-  const canceled = () => (stopped ||= cards.length > 0 && cards.every((card) => card.failedAt || card.endedAt))
+  const canceled = () => cards.length > 0 && cards.every(watch.isOver)
 
   /* presence otherwise only refreshes on tool activity, and the sweep's TTL
      is shorter than a big generation turn */
   const heartbeat = setInterval(() => actions.heartbeatAgent(canvasId, actor), 15_000)
   const abort = new AbortController()
-  const stopCheck = () => {
+  /* a run left with nothing to do drops the turn it is waiting on instead of finishing it */
+  watch.changed = () => {
     if (canceled()) abort.abort()
   }
 
   if (repoCards.length > 0) {
     try {
-      await runRepoCards(canvasId, repoCards, model, actor)
+      await runRepoCards(canvasId, repoCards, model, actor, watch.isOver)
     } catch (err) {
       /* the runner fails cards one by one; this is the backstop for a
          failure outside any card, so none stays claimed forever */
@@ -270,8 +284,6 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
     }
   }
 
-  const checks = stopChecks.get(canvasId) ?? new Set()
-  stopChecks.set(canvasId, checks.add(stopCheck))
   /* set once the run has a state: what it tells Glassray on its way out, however it ends */
   let sendSignals = () => {}
   try {
@@ -824,8 +836,6 @@ async function runAgent(canvasId: string, agentName: string, stalled: Set<string
     }
   } finally {
     sendSignals()
-    checks.delete(stopCheck)
-    if (checks.size === 0) stopChecks.delete(canvasId)
     clearInterval(heartbeat)
     /* clear the status — this completes the agent's task in the panel */
     await actions.setAgentStatus(canvasId, actor, '')

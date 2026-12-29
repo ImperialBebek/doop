@@ -109,10 +109,10 @@ export const emitEvent: typeof emitCanvasEvent = (canvasId, event) =>
 /** Work for the resident agents (a card, feedback, an @mention) is in: they hear once it is
  *  committed, and start from nothing, never inside the request that queued it. Dynamic
  *  import: resident depends on this module. No-op without an API key. */
-export function kickResident(canvasId: string, what: 'onFeedback' | 'onCardStopped' = 'onFeedback') {
+export function kickResident(canvasId: string) {
   afterCommit(() =>
     detached(() => {
-      import('../../agents/resident.ts').then((r) => r[what](canvasId)).catch(() => {})
+      import('../../agents/resident.ts').then((r) => r.onFeedback(canvasId)).catch(() => {})
     }),
   )
 }
