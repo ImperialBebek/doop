@@ -476,9 +476,6 @@ describe('MCP comment write tools over real action state', () => {
       () => {},
       () => {},
     )
-    actions.hydrateLogs({
-      tasks: new Map(),
-    })
     storedComments.length = 0
     forgetDecisions()
     vi.spyOn(store, 'getFrame').mockImplementation((id: string) => (id === FRAME.id ? FRAME : undefined))

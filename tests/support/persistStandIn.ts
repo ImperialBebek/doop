@@ -16,11 +16,12 @@ import type {
  *
  *   vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
  *
- * A test about one call replaces just that one, `persistStandIn({ saveTask: (_rows, _canvasId, task) => … })`,
- * or watches it with `vi.spyOn(persist, 'saveTask')`.
+ * A test about one call replaces just that one, `persistStandIn({ saveActivity: (_rows, _canvasId, item) => … })`,
+ * or watches it with `vi.spyOn(persist, 'changeWork')`.
  */
 
 type Persist = typeof import('../../server/db/persist.ts')
+type ChangedWork = import('../../server/db/persist.ts').ChangedWork
 
 const activity: { canvasId: string; item: ActivityItem }[] = []
 
@@ -77,29 +78,44 @@ const taskOn = (canvasId: string, id: string) =>
   structuredClone(storedTasks.find((entry) => entry.canvasId === canvasId && entry.task.id === id)?.task)
 
 /** A canvas's newest tasks as stored and its open cards, newest first. */
-const tasksOf = (canvasId: string) =>
+export const tasksOf = (canvasId: string) =>
   structuredClone(storedTasks.filter((entry) => entry.canvasId === canvasId).map((entry) => entry.task))
     .reverse()
     .sort((a, b) => b.startedAt - a.startedAt)
     .filter((task, at) => at < 100 || (task.queuedBy && !task.endedAt))
 
 function saveTask(canvasId: string, saved: AgentTask) {
-  const task = structuredClone(saved)
+  /* a field set to undefined is one the row no longer has */
+  const task = JSON.parse(JSON.stringify(saved)) as AgentTask
   const entry = storedTasks.find((stored) => stored.task.id === task.id)
   if (entry) entry.task = task
   else storedTasks.push({ canvasId, task })
 }
 
+/** Have a canvas hold exactly these tasks, given newest first as `readTasks` answers them. */
+export function storeTasks(canvasId: string, tasks: readonly AgentTask[]) {
+  const others = storedTasks.filter((entry) => entry.canvasId !== canvasId)
+  storedTasks.splice(0, Infinity, ...others)
+  for (const task of [...tasks].reverse()) saveTask(canvasId, task)
+}
+
+const openCardsOf = (canvasId: string) => tasksOf(canvasId).filter((task) => task.queuedBy && !task.endedAt)
+
 /** An agent's open tasks as stored, newest first, its cards among them. */
 const openTasksOf = (canvasId: string, agent: Parameters<Persist['hasAnnouncedTask']>[1]) =>
   tasksOf(canvasId).filter((task) => isAgentsTask(task, agent) && !task.endedAt)
 
-function changeWork(...[canvasId, of, decide]: Parameters<Persist['changeWork']>): AgentTask[] {
-  const work = of.id ? [taskOn(canvasId, of.id)].filter((task) => !!task) : openTasksOf(canvasId, of.agent!)
-  return decide(work.filter((task) => !task.queuedBy)).map((task) => {
+function workOf(canvasId: string, of: Parameters<Persist['changeWork']>[1]): AgentTask[] {
+  if (of === 'cards') return openCardsOf(canvasId)
+  return of.id ? [taskOn(canvasId, of.id)].filter((task) => !!task) : openTasksOf(canvasId, of.agent!)
+}
+
+function changeWork(...[canvasId, of, decide]: Parameters<Persist['changeWork']>): ChangedWork {
+  const stored = decide(workOf(canvasId, of)).map((task) => {
     saveTask(canvasId, task)
     return taskOn(canvasId, task.id)!
   })
+  return { stored, now: stored }
 }
 
 /** Change the stored records that are so; a field set to null is one the record no longer has. */
@@ -202,16 +218,23 @@ const standIn: Persist = {
   readProposals: none,
 
   /* tasks, feedback, comments and activity */
-  saveTask: (_rows, canvasId, task) => saveTask(canvasId, task),
   changeWork: async (...change) => changeWork(...change),
   changeWorkWith: (_rows, canvasId, of, decide, changed) => changed(changeWork(canvasId, of, decide)),
   hasAnnouncedTask: async (canvasId, agent) => openTasksOf(canvasId, agent).some((task) => !task.auto),
   readTasks: async (canvasId) => tasksOf(canvasId),
   readTask: async (canvasId, id) => taskOn(canvasId, id),
+  readOpenCards: async (canvasId) => openCardsOf(canvasId),
   taskCanvasId: async (id) => storedTasks.find((entry) => entry.task.id === id)?.canvasId,
   readAgentWork: async () => new Map(),
   canvasesWithOpenTasks: async () => new Set(),
-  canvasesWithWaitingCards: async () => new Set(),
+  canvasesWithWaitingCards: async (ids) =>
+    new Set(
+      storedTasks
+        .filter(({ canvasId }) => !ids || ids.includes(canvasId))
+        .filter(({ task }) => task.queuedBy && !task.agentName && !task.failedAt && !task.endedAt)
+        .filter(({ task }) => !task.payload?.outside)
+        .map(({ canvasId }) => canvasId),
+    ),
   canvasesWithWaitingComments: async (ids) =>
     new Set(commentsWhere((c) => COMMENT_IS.waiting!(c) && ids.includes(c.canvasId)).map((c) => c.canvasId)),
   canvasesWithWaitingFeedback: async (ids) =>

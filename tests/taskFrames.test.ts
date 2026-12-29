@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Actor } from '../shared/types'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
+import { addQueuedCard } from './support/cards.ts'
 
 /* Tasks go to Postgres and to the room; this test only cares about the
    frames a task remembers, and when it ends. */
@@ -27,9 +28,6 @@ beforeEach(() => {
     () => {},
     () => {},
   )
-  actions.hydrateLogs({
-    tasks: new Map(),
-  })
   canvasId = store.createCanvas('task frames', 'kevin').id
 })
 
@@ -107,7 +105,7 @@ describe('a claimed card next to a status task', () => {
   it('records the frame on both open tasks, not just the newest', async () => {
     /* only the role at a card's stage can claim it — that is the resident agent */
     const resident: Actor = { ...agent, name: roleName(DEFAULT_ROLE_ID) }
-    await actions.addQueuedCard(canvasId, 'build the hero', 'kevin')
+    await addQueuedCard(canvasId, 'build the hero', 'kevin')
     const [card] = await actions.takeQueuedCardsFor(canvasId, resident.name)
     expect(card?.agentName).toBe(resident.name)
     await actions.setAgentStatus(canvasId, resident, 'Working on the hero')

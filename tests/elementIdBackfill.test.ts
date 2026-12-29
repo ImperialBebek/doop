@@ -94,9 +94,6 @@ beforeEach(async () => {
   }
   store.init([canvas])
   actions.wire(broadcast, () => {})
-  actions.hydrateLogs({
-    tasks: new Map(),
-  })
   storedComments.splice(
     0,
     Infinity,

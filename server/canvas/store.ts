@@ -487,8 +487,8 @@ class Store {
     return this.lifecycle.loading(canvasId, reads ? Promise.all([content, ...reads]).then(() => undefined) : content)
   }
 
-  /** What another module keeps in memory for each open canvas (its agent tasks:
-   *  server/canvas/actions/taskLog.ts) is read with the canvas's content (`loadContent`) and let go once the
+  /** What another module keeps in memory for each open canvas (its workspace:
+   *  server/canvas/heldWorkspaces.ts) is read with the canvas's content (`loadContent`) and let go once the
    *  canvas is idle (`evictIdle`): no page in memory, nothing loading, holding or using it. */
   keepPerCanvas(kept: KeptPerCanvas) {
     this.keptPerCanvas.push(kept)
@@ -1014,7 +1014,7 @@ class Store {
     if (!canvas) return undefined
     if (htmlLoaded(frame)) return withHtml(frame, frame.html)
     /* its references are written out from the canvas's components, which must be in memory;
-       a render opens nothing else of the canvas (its tasks: `keepPerCanvas`) */
+       a render opens nothing else of the canvas (what others keep for it: `keepPerCanvas`) */
     const [html] = await Promise.all([
       backendFor(canvas).readFrameHtml(canvas.id, frameId),
       this.loadOwnContent(canvas.id),

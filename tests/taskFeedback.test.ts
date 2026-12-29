@@ -8,6 +8,7 @@ import { transaction } from '../server/db/writes/journal.ts'
 import { NotSaved } from '../server/db/writes/notSaved.ts'
 import { DEFAULT_ROLE_NAME } from '../shared/agents.ts'
 import type { ServerMessage } from '../shared/types.ts'
+import { addQueuedCard } from './support/cards.ts'
 
 /* Feedback on agent tasks against an embedded Postgres: what each change does to the row, and what the room hears. */
 vi.mock('../server/db/index.ts', async () => {
@@ -37,7 +38,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const addCard = () => actions.addQueuedCard(canvasId, 'A calmer hero', 'Ada', ['doop'], [], 'ada', undefined, runner)
+const addCard = () => addQueuedCard(canvasId, 'A calmer hero', 'Ada', ['doop'], [], 'ada', undefined, runner)
 const say = async (taskId: string, text = 'Darker') =>
   (await actions.addTaskFeedback(canvasId, taskId, 'Ada', text, 'ada'))!
 const claim = () => actions.takeResidentFeedbackFor(canvasId, DEFAULT_ROLE_NAME)

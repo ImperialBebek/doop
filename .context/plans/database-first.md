@@ -24,12 +24,6 @@ change made in the database, only after a restart, and a table loaded at start g
 | Fonts                                       | `server/assets/fontLibrary.ts`; read on every frame write               | H       |
 | Published library components                | `published` in `server/canvas/components/componentLibrary.ts`; the same | H       |
 
-### Read from memory: one canvas, while it is in use
-
-| What        | Where                              | Package |
-| ----------- | ---------------------------------- | ------- |
-| Agent tasks | `server/canvas/actions/taskLog.ts` | C       |
-
 ### Belongs in memory
 
 - The open document: a canvas's row, its frames' fields, pages, components, tokens and style guides. The renderer reads
@@ -46,7 +40,7 @@ change made in the database, only after a restart, and a table loaded at start g
 - **A2.** So is what a workspace pays for, from tables of its own (`server/workspaces/workspaceBilling.ts`). Left: drop
   the old billing columns of `workspaces`, one release later.
 - **B.** So are comments (`server/canvas/actions/comments.ts`), decisions and suggested rules (`memory.ts` beside it).
-- **C, feedback.** So is the feedback on agent tasks (`server/canvas/actions/feedback.ts`).
+- **C.** So are agent tasks, cards and the feedback on them (`tasks.ts`, `cards.ts` and `feedback.ts` beside it).
 - **F, reading.** So are workspaces, their settings and their members (`server/workspaces/workspaces.ts`,
   `workspaceMembers.ts`). An open canvas holds what it needs of its workspace (`server/canvas/heldWorkspaces.ts`).
 
@@ -76,15 +70,6 @@ change made in the database, only after a restart, and a table loaded at start g
 
 ## Packages
 
-### C. Agent tasks (large)
-
-- **Problem:** `taskLog.ts` keeps an open canvas's cards in memory to change them there, and claims are settled in memory.
-- **Done:** whoever only looks at tasks reads Postgres, and statuses and the progress of jobs are changed there.
-- **Do:** the changes of cards, as comments and feedback do them. Claiming a card is one `UPDATE … WHERE`.
-- **Files:** `server/canvas/actions/taskLog.ts`, `tasks.ts`, `cards.ts`, `work.ts`, `server/agents/resident.ts`,
-  the task part of `persist.ts`.
-- **Tests:** `tasksOnDemand`.
-
 ### F. Deleting a workspace (small)
 
 - **Problem:** its fonts, agents, skills and folders are removed after its transaction, so a failure leaves some behind.
@@ -110,7 +95,7 @@ change made in the database, only after a restart, and a table loaded at start g
 
 | Wave | Packages | Why then                                               |
 | ---- | -------- | ------------------------------------------------------ |
-| 1    | C, F     | C is the largest; F is small                           |
+| 1    | F        | it is small                                            |
 | 2    | G        | its lists do not depend on each other                  |
 | 3    | H        | holds what a canvas needs, as `heldWorkspaces.ts` does |
 

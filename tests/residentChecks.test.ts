@@ -4,6 +4,7 @@ import type { AgentTask } from '../shared/types.ts'
 import type { LocalHarnessRequest } from '../server/models/localAgentRuns.ts'
 import type { LocalAgentResult } from '../shared/localAgent.ts'
 import type { AgentTurnRequest } from '../server/models/agentModel.ts'
+import { storeTasks } from './support/persistStandIn.ts'
 
 /* What a resident run has to look at before it may finish (server/agents/changeChecks.ts), on the
    API path and on the Claude Plan's desktop harness, which learns it from tool results. */
@@ -339,9 +340,7 @@ async function runCard(model: unknown, given: Partial<AgentTask> = {}, another =
     stage: 0,
     ...given,
   }
-  actions.hydrateLogs({
-    tasks: new Map([[canvasId, another ? [card, { ...card, id: 'also', status: 'Edit the notes' }] : [card]]]),
-  })
+  storeTasks(canvasId, another ? [card, { ...card, id: `${id}-also`, status: 'Edit the notes' }] : [card])
   mocks.pickModel.mockResolvedValue(model)
   resident.onFeedback(canvasId)
   const settled = async () => (await persist.readTasks(canvasId)).find((t) => t.id === id)

@@ -15,7 +15,6 @@ import {
   colorFor,
   type Actor,
   type ActivityItem,
-  type AgentTask,
   type DesignDecision,
   type Frame,
   type ServerMessage,
@@ -74,7 +73,6 @@ function asItStands<T extends ServerMessage | CanvasEvent>(told: T): T {
 /** The database writes of the action modules: rows the operation stores as they stand at its
  *  commit, and a frame's version, written in the background after it. */
 export const stored = {
-  saveTask: (canvasId: string, task: AgentTask) => storeRow(canvasId, (rows) => persist.saveTask(rows, canvasId, task)),
   saveActivity: (canvasId: string, item: ActivityItem) =>
     storeRow(canvasId, (rows) => persist.saveActivity(rows, canvasId, item)),
   saveDecision: (canvasId: string, decision: DesignDecision) =>
@@ -121,27 +119,10 @@ export function kickResident(canvasId: string) {
    from outside (server/db/writes/journal.ts) before anything changes. Some of it is of no row (a stream, a
    reveal), and is changed by timers too, with no operation around them. */
 
-/** A record in memory (a task) is about to be changed in place: what is changed goes back if the
- *  operation is undone. The object stays the same one, since runs hold on to the cards they claimed. */
+/** A record in memory is about to be changed in place: what is changed goes back if the operation is undone. */
 export function edit<T extends object>(record: T): T {
   recordUndo(rememberFields(record))
   return record
-}
-
-/** Put a new record at the head of a canvas's log, newest first, capped. */
-export function prepend<T>(log: Map<string, T[]>, canvasId: string, record: T, cap = 100) {
-  const had = log.has(canvasId)
-  const list = log.get(canvasId) ?? []
-  let dropped: T[] = []
-  recordUndo(() => {
-    const at = list.indexOf(record)
-    if (at !== -1) list.splice(at, 1)
-    list.push(...dropped)
-    if (!had && !list.length && log.get(canvasId) === list) log.delete(canvasId)
-  })
-  list.unshift(record)
-  if (list.length > cap) dropped = list.splice(cap)
-  log.set(canvasId, list)
 }
 
 /** `map.set`, with the way back. */

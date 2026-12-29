@@ -11,6 +11,7 @@ import * as actions from '../canvas/actions.ts'
 import { runImportWrite } from '../canvas/canvasWrites.ts'
 import { unattended } from '../db/writes/journal.ts'
 import { store } from '../canvas/store.ts'
+import * as persist from '../db/persist.ts'
 import {
   fetchRepoBinary,
   fetchRepoFile,
@@ -842,13 +843,13 @@ async function landDesignSystemFromAgent(
   return landDesignSystem(canvasId, card, card.payload.repo, markdown.trim(), actor)
 }
 
-/** Store a repo's design system as its guideline and move the card on, together. */
+/** Store a repo's design system as its guideline, then move the card on. */
 async function landDesignSystem(canvasId: string, card: AgentTask, repo: string, markdown: string, actor: Actor) {
   const name = designSystemSlug(repo)
-  await unattended(async () => {
-    actions.setGuideline(canvasId, name, markdown, actor, undefined, `${repo} design system`)
-    await actions.advanceCard(canvasId, card.id, actor)
-  })
+  await unattended(async () =>
+    actions.setGuideline(canvasId, name, markdown, actor, undefined, `${repo} design system`),
+  )
+  await actions.advanceCard(canvasId, card.id, actor)
   return name
 }
 
@@ -871,10 +872,12 @@ export async function deliverRepoCard(
   actor: Actor,
   surface: 'mcp' | 'resident',
 ): Promise<{ guideline: string } | { frame: Frame }> {
-  if (delivering.has(card.id) || card.endedAt || card.failedAt)
-    throw new Error(`card ${card.id} is already delivered or being delivered`)
+  const refused = new Error(`card ${card.id} is already delivered or being delivered`)
+  if (delivering.has(card.id)) throw refused
   delivering.add(card.id)
   try {
+    const now = await persist.readTask(canvasId, card.id)
+    if (!now || now.endedAt || now.failedAt) throw refused
     if (card.kind === 'design-system') {
       if (!input.markdown?.trim()) throw new Error('a design-system card takes `markdown`')
       return { guideline: await landDesignSystemFromAgent(canvasId, card, input.markdown, actor) }

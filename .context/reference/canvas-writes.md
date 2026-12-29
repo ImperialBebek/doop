@@ -64,8 +64,8 @@ page: [INDEX.md](INDEX.md).
   - What an answer rests on: an operation that changes nothing because "it is already so", or that refuses because of
     what it finds, has read changes that may be undone. `restOn(canvasId)` makes its end wait for the commits on their
     way there and fail with them; one that changed nothing also fails when a commit there was undone while it was at
-    work. Every request with more than view access to a canvas (`checkRole`), every tool call that can write and every
-    change of the cards (`onTasks`) rests on its canvas; a read does not. An operation fails too when an earlier
+    work. Every request with more than view access to a canvas (`checkRole`) and every tool call that can write
+    rests on its canvas; a read does not. An operation fails too when an earlier
     part of it (`checkpoint()`) was undone.
   - It is undone or failed for others' changes only when nothing it was asked for stays, or whoever asked would do it a
     second time. That stays once a checkpoint of it is stored, once it is stored at once (`keep()` before the write: an

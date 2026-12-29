@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { storedComments } from './support/persistStandIn.ts'
+import { storeTasks, storedComments } from './support/persistStandIn.ts'
+import { addQueuedCard } from './support/cards.ts'
 
 /* The queue mirrors into Postgres and broadcasts; this test only cares about
    which work a run claims. */
@@ -22,47 +23,38 @@ beforeEach(async () => {
     () => {},
     () => {},
   )
-  actions.hydrateLogs({
-    tasks: new Map(),
-  })
   canvasId = store.createCanvas('runner queue', 'alice').id
   storedComments.length = 0
 })
 
 describe('a card with a runner pick', () => {
   it('carries the pick the composer sent and drops a malformed one', async () => {
-    const picked = await actions.addQueuedCard(
-      canvasId,
-      'make it red',
-      'alice',
-      ['doop'],
-      [],
-      'alice',
-      undefined,
-      chatgpt,
-    )
+    const picked = await addQueuedCard(canvasId, 'make it red', 'alice', ['doop'], [], 'alice', undefined, chatgpt)
     expect(picked?.runner).toEqual(chatgpt)
-    const junk = await actions.addQueuedCard(canvasId, 'make it blue', 'alice', ['doop'], [], 'alice', undefined, {
+    const junk = await addQueuedCard(canvasId, 'make it blue', 'alice', ['doop'], [], 'alice', undefined, {
       provider: 'server',
     })
     expect(junk?.runner).toBeUndefined()
   })
   it('is not the same card as the same prompt sent to another connection', async () => {
-    const a = await actions.addQueuedCard(canvasId, 'make it red', 'alice', ['doop'], [], 'alice', undefined, plan)
-    const b = await actions.addQueuedCard(canvasId, 'make it red', 'alice', ['doop'], [], 'alice', undefined, chatgpt)
+    const a = await addQueuedCard(canvasId, 'make it red', 'alice', ['doop'], [], 'alice', undefined, plan)
+    const b = await addQueuedCard(canvasId, 'make it red', 'alice', ['doop'], [], 'alice', undefined, chatgpt)
     expect(b?.id).not.toBe(a?.id)
   })
 })
 
 describe('claiming work per connection', () => {
   it('works the oldest card first and claims only the cards that share its pick', async () => {
-    const first = (await actions.addQueuedCard(canvasId, 'one', 'alice', ['doop'], [], 'alice', undefined, plan))!
-    const second = (await actions.addQueuedCard(canvasId, 'two', 'alice', ['doop'], [], 'alice', undefined, chatgpt))!
-    const third = (await actions.addQueuedCard(canvasId, 'three', 'alice', ['doop'], [], 'alice', undefined, plan))!
+    const first = (await addQueuedCard(canvasId, 'one', 'alice', ['doop'], [], 'alice', undefined, plan))!
+    const second = (await addQueuedCard(canvasId, 'two', 'alice', ['doop'], [], 'alice', undefined, chatgpt))!
+    const third = (await addQueuedCard(canvasId, 'three', 'alice', ['doop'], [], 'alice', undefined, plan))!
     /* cards queued in one millisecond tie on age, and a tie goes to the
        newest scanned: a step apart each, so the oldest is unambiguous */
-    first.startedAt -= 2
-    second.startedAt -= 1
+    storeTasks(canvasId, [
+      third,
+      { ...second, startedAt: third.startedAt - 1 },
+      { ...first, startedAt: third.startedAt - 2 },
+    ])
     const work = await actions.nextWork(canvasId, DOOP)
     expect(work).toMatchObject({ payer: 'alice', runner: plan })
     const key = actions.workKey('alice', plan)
@@ -76,29 +68,29 @@ describe('claiming work per connection', () => {
     ).toEqual([second.id])
   })
   it('keeps a card without a pick on the Settings default, apart from picked ones', async () => {
-    const plain = (await actions.addQueuedCard(canvasId, 'plain', 'alice', ['doop'], [], 'alice'))!
+    const plain = (await addQueuedCard(canvasId, 'plain', 'alice', ['doop'], [], 'alice'))!
     /* queued a beat earlier: two cards in one millisecond tie on age */
-    plain.startedAt -= 1
-    await actions.addQueuedCard(canvasId, 'picked', 'alice', ['doop'], [], 'alice', undefined, plan)
+    storeTasks(canvasId, [{ ...plain, startedAt: plain.startedAt - 1 }])
+    await addQueuedCard(canvasId, 'picked', 'alice', ['doop'], [], 'alice', undefined, plan)
     expect(await actions.nextWork(canvasId, DOOP)).toEqual({ payer: 'alice', key: actions.workKey('alice', undefined) })
     expect((await actions.takeQueuedCardsFor(canvasId, DOOP, 'alice', '')).map((c) => c.id)).toEqual([plain.id])
   })
   it('skips a stalled pick and goes on to the next connection', async () => {
-    await actions.addQueuedCard(canvasId, 'one', 'alice', ['doop'], [], 'alice', undefined, plan)
-    await actions.addQueuedCard(canvasId, 'two', 'alice', ['doop'], [], 'alice', undefined, chatgpt)
+    await addQueuedCard(canvasId, 'one', 'alice', ['doop'], [], 'alice', undefined, plan)
+    await addQueuedCard(canvasId, 'two', 'alice', ['doop'], [], 'alice', undefined, chatgpt)
     const skip = new Set([actions.workKey('alice', plan)])
     expect(await actions.nextWork(canvasId, DOOP, skip)).toMatchObject({ payer: 'alice', runner: chatgpt })
   })
   it('takes every card when no connection filter is given, as callers that bill but do not run do', async () => {
-    await actions.addQueuedCard(canvasId, 'one', 'alice', ['doop'], [], 'alice', undefined, plan)
-    await actions.addQueuedCard(canvasId, 'two', 'alice', ['doop'], [], 'alice')
+    await addQueuedCard(canvasId, 'one', 'alice', ['doop'], [], 'alice', undefined, plan)
+    await addQueuedCard(canvasId, 'two', 'alice', ['doop'], [], 'alice')
     expect(await actions.takeQueuedCardsFor(canvasId, DOOP, 'alice')).toHaveLength(2)
   })
 })
 
 describe('feedback and comments', () => {
   it('runs feedback on what the task it answers ran on', async () => {
-    const card = (await actions.addQueuedCard(canvasId, 'one', 'alice', ['doop'], [], 'alice', undefined, chatgpt))!
+    const card = (await addQueuedCard(canvasId, 'one', 'alice', ['doop'], [], 'alice', undefined, chatgpt))!
     await actions.takeQueuedCardsFor(canvasId, DOOP, 'alice')
     const fb = (await actions.addTaskFeedback(canvasId, card.id, 'alice', 'more blue', 'alice'))!
     expect(await actions.nextWork(canvasId, DOOP)).toMatchObject({ payer: 'alice', runner: chatgpt })
@@ -108,7 +100,7 @@ describe('feedback and comments', () => {
     ).toEqual([fb.id])
   })
   it('keeps feedback on its connection after the task leaves the history', async () => {
-    const card = (await actions.addQueuedCard(canvasId, 'one', 'alice', ['doop'], [], 'alice', undefined, chatgpt))!
+    const card = (await addQueuedCard(canvasId, 'one', 'alice', ['doop'], [], 'alice', undefined, chatgpt))!
     await actions.takeQueuedCardsFor(canvasId, DOOP, 'alice')
     const fb = (await actions.addTaskFeedback(canvasId, card.id, 'alice', 'more blue', 'alice'))!
     expect(fb.runner).toEqual(chatgpt)

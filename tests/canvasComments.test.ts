@@ -61,9 +61,6 @@ beforeEach(async () => {
   forgetDecisions()
   seen.length = 0
   actions.wire(broadcast, () => {})
-  actions.hydrateLogs({
-    tasks: new Map(),
-  })
   storedComments.length = 0
   /* in memory, as the entry point that reached it opened it */
   store.init([CANVAS])

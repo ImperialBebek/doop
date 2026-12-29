@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { AgentTask } from '../shared/types.ts'
 import type { AgentTurnRequest } from '../server/models/agentModel.ts'
+import { storeTasks } from './support/persistStandIn.ts'
 
 /* The resident agent reads PostHog with the requester's connection, whoever
    pays for the model: a free-tier run (no model account of the requester's)
@@ -48,9 +49,7 @@ function card(userId: string): AgentTask {
 
 /** Queue one card for `userId` and resolve with the tool names the model is offered. */
 async function toolsOffered(canvasId: string, userId: string): Promise<string[]> {
-  actions.hydrateLogs({
-    tasks: new Map([[canvasId, [card(userId)]]]),
-  })
+  storeTasks(canvasId, [card(userId)])
   let offered: string[] | undefined
   const run = vi.fn(async (req: AgentTurnRequest) => {
     offered = (req.tools ?? []).map((tool) => tool.name)

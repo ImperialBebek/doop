@@ -17,7 +17,6 @@ const db = vi.hoisted(() => ({
   activity: new Map<string, string[]>(),
   versions: new Map<string, FrameVersion>(),
   library: new Map<string, { canvasId: string; id: string; rev: number }>(),
-  tasks: new Map<string, { canvasId: string; row: string }>(),
   tokens: new Map<string, { canvasId: string; row: string }>(),
 }))
 
@@ -33,7 +32,6 @@ vi.mock('../server/db/persist.ts', async () =>
       void db.activity.set(canvasId, [item.id, ...(db.activity.get(canvasId) ?? [])]),
     saveFrameVersion: (version) => void db.versions.set(version.id, version),
     getFrameVersion: async (_frameId, versionId) => db.versions.get(versionId),
-    saveTask: (_rows, canvasId, task) => void db.tasks.set(task.id, { canvasId, row: JSON.stringify(task) }),
     saveComponent: (canvasId, def) =>
       void db.components.set(`${canvasId}:${def.id}`, { canvasId, id: def.id, row: JSON.stringify(def) }),
     deleteComponent: (canvasId, id) => void db.components.delete(`${canvasId}:${id}`),
@@ -79,7 +77,6 @@ vi.mock('parse5', async (original) => {
 
 import { store } from '../server/canvas/store.ts'
 import * as actions from '../server/canvas/actions.ts'
-import { tasksNow } from '../server/canvas/actions/taskLog.ts'
 import { settleIdleStreams } from '../server/canvas/canvasWrites.ts'
 import * as propagation from '../server/canvas/frames/propagation.ts'
 import { blankComponent } from '../server/canvas/components/components.ts'
@@ -101,6 +98,7 @@ import { execTool, newRunState } from '../server/agents/resident.ts'
 import { parse, runOperation, WorkBudgetError } from '../server/canvas/workBudget.ts'
 import { canvasPages } from '../shared/pages.ts'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
+import { tasksOf } from './support/persistStandIn.ts'
 import { restingHtml, wakingHtml } from '../server/canvas/frames/frameRest.ts'
 import { DOOP_ATTR } from '../shared/doopAttrs.ts'
 
@@ -229,7 +227,7 @@ function memory(canvas: Canvas) {
     pages: canvasPages(canvas),
     tokens: canvas.tokens ?? [],
     activity: [...(db.activity.get(canvas.id) ?? [])],
-    tasks: tasksNow(canvas.id).map((task) => JSON.stringify(task)),
+    tasks: tasksOf(canvas.id),
     streaming: canvas.frames.filter((frame) => actions.isFrameStreaming(frame.id)).map((frame) => frame.id),
     published: publishedOn(canvas.id).map((entry) => `${entry.id}:${entry.rev}`),
     queued: propagation.pendingFrames(canvas.id),
@@ -254,7 +252,6 @@ function stored(canvas: Canvas) {
     pages: db.pages.get(canvas.id),
     activity: [...(db.activity.get(canvas.id) ?? [])],
     published: sorted(mine(db.library).map(([, row]) => `${row.id}:${row.rev}`)),
-    tasks: sorted(mine(db.tasks).map(([, row]) => row.row)),
     tokens: sorted(mine(db.tokens).map(([, row]) => row.row)),
   }
 }
@@ -277,7 +274,6 @@ function storedFrom(canvas: Canvas): ReturnType<typeof stored> {
     pages: JSON.stringify(canvas.pages ?? null),
     activity: [...(db.activity.get(canvas.id) ?? [])],
     published: sorted(publishedOn(canvas.id).map((entry) => `${entry.id}:${entry.rev}`)),
-    tasks: sorted(tasksNow(canvas.id).map((task) => JSON.stringify(task))),
     tokens: sorted((canvas.tokens ?? []).map((token) => JSON.stringify(token))),
   }
 }

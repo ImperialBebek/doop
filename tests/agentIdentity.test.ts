@@ -26,9 +26,6 @@ beforeEach(() => {
     () => {},
     (_canvasId, agent) => touched.push({ name: agent.name, agentKey: agent.agentKey }),
   )
-  actions.hydrateLogs({
-    tasks: new Map(),
-  })
   canvasId = store.createCanvas('identity', 'kevin').id
 })
 

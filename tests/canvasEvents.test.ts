@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { storedComments } from './support/persistStandIn.ts'
+import { storeTasks, storedComments } from './support/persistStandIn.ts'
 import type { AgentTask, Frame } from '../shared/types.ts'
+import { retryCard } from './support/cards.ts'
 
 /* The event bus is what email and webhooks hang off; these tests pin down
    that every mutation that should be an event is one, after the room has
@@ -46,9 +47,7 @@ beforeEach(async () => {
     (_c, msg) => void broadcasts.push(msg.type),
     () => {},
   )
-  actions.hydrateLogs({
-    tasks: new Map([[CANVAS, [card()]]]),
-  })
+  storeTasks(CANVAS, [card()])
   storedComments.length = 0
   /* the canvas in memory, as the entry point that reached it opened it */
   store.init([{ id: CANVAS, name: 'Canvas', createdAt: 0, updatedAt: 0, frames: [] }])
@@ -95,11 +94,9 @@ describe('what is an event', () => {
     await actions.completeCard(CANVAS, 't1')
     await actions.completeCard(CANVAS, 't1')
     expect(seen.map((s) => s.event.type)).toEqual(['task.completed'])
-    actions.hydrateLogs({
-      tasks: new Map([[CANVAS, [card()]]]),
-    })
+    storeTasks(CANVAS, [card()])
     /* a card hydrated mid-flight is failed as interrupted at boot; a human retry reopens it */
-    await actions.retryCard(CANVAS, 't1', 'alice')
+    await retryCard(CANVAS, 't1', 'alice')
     await actions.failCard(CANVAS, 't1', 'rate limited')
     await actions.failCard(CANVAS, 't1', 'the runner gave up too') // a second report of the same failure
     expect(seen.filter((s) => s.event.type === 'task.failed')).toHaveLength(1)

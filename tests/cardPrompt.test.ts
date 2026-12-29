@@ -1,6 +1,8 @@
 import { MAX_CARD_TARGETS } from '../shared/cardScope.ts'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type express from 'express'
+import { addQueuedCard, retryCard } from './support/cards.ts'
+import { storeTasks } from './support/persistStandIn.ts'
 
 const spend = vi.hoisted(() => vi.fn())
 vi.mock('../server/workspaces/allowance.ts', () => ({ consumeResidentTask: spend }))
@@ -35,9 +37,6 @@ beforeEach(() => {
     () => {},
     () => {},
   )
-  actions.hydrateLogs({
-    tasks: new Map(),
-  })
   canvasId = store.createCanvas('card prompt', 'kevin').id
 })
 
@@ -95,28 +94,28 @@ describe('overlapping prompt requests', () => {
 describe('addQueuedCard', () => {
   it('keeps a prompt longer than 200 characters intact', async () => {
     expect(longPrompt.length).toBeGreaterThan(200)
-    const card = await actions.addQueuedCard(canvasId, longPrompt, 'kevin')
+    const card = await addQueuedCard(canvasId, longPrompt, 'kevin')
     expect(card?.status).toBe(longPrompt)
     expect((await persist.readTasks(canvasId))[0]?.status).toBe(longPrompt)
   })
 
   it('caps a pasted document at MAX_CARD_CHARS', async () => {
-    const card = await actions.addQueuedCard(canvasId, 'x'.repeat(actions.MAX_CARD_CHARS + 1), 'kevin')
+    const card = await addQueuedCard(canvasId, 'x'.repeat(actions.MAX_CARD_CHARS + 1), 'kevin')
     expect(card?.status.length).toBe(actions.MAX_CARD_CHARS)
   })
 
   it('treats the same long prompt queued twice as one card', async () => {
-    const first = await actions.addQueuedCard(canvasId, longPrompt, 'kevin')
-    const again = await actions.addQueuedCard(canvasId, ` ${longPrompt} `, 'kevin')
+    const first = await addQueuedCard(canvasId, longPrompt, 'kevin')
+    const again = await addQueuedCard(canvasId, ` ${longPrompt} `, 'kevin')
     expect(again?.id).toBe(first?.id)
     expect(await persist.readTasks(canvasId)).toHaveLength(1)
   })
 
   it('lets the same sender restart a failed prompt once, then start fresh after completion', async () => {
-    const send = () => actions.addQueuedCard(canvasId, 'Welcome', 'Kevin', ['doop'], [], 'owner')
+    const send = () => addQueuedCard(canvasId, 'Welcome', 'Kevin', ['doop'], [], 'owner')
     const card = (await send())!
     const claim = () => actions.takeQueuedCardsFor(canvasId, 'Doop', 'owner')
-    expect(await claim()).toEqual([card])
+    expect(await claim()).toMatchObject([{ id: card.id }])
     await actions.failCard(canvasId, card.id, 'No changes')
     expect(await claim()).toEqual([])
     const resent = await send()
@@ -124,7 +123,7 @@ describe('addQueuedCard', () => {
     expect(resent?.failedAt).toBeUndefined()
     expect(resent?.failureReason).toBeUndefined()
     expect(resent?.claimedAt).toBeUndefined()
-    expect(await claim()).toEqual([card])
+    expect(await claim()).toMatchObject([{ id: card.id }])
     await send()
     expect(await claim()).toEqual([])
     await actions.completeCard(canvasId, card.id)
@@ -132,43 +131,45 @@ describe('addQueuedCard', () => {
   })
 
   it('never retries another account’s failed prompt under the same display name', async () => {
-    const send = (user: string) => actions.addQueuedCard(canvasId, 'Welcome', 'Alex', [], [], user)
+    const send = (user: string) => addQueuedCard(canvasId, 'Welcome', 'Alex', [], [], user)
     const first = (await send('one'))!
     await actions.failCard(canvasId, first.id, 'No changes')
     expect((await send('two'))?.id).not.toBe(first.id)
-    expect(first.failureReason).toBe('No changes')
+    expect((await persist.readTask(canvasId, first.id))?.failureReason).toBe('No changes')
   })
 
   it('does not retry a subsequent failure on a delayed approval', async () => {
     const input = { title: 'Welcome', userId: 'owner' }
-    const card = (await actions.addQueuedCard(canvasId, input.title, 'Alex', [], [], input.userId))!
+    const card = (await addQueuedCard(canvasId, input.title, 'Alex', [], [], input.userId))!
     await actions.failCard(canvasId, card.id, 'First failure')
     const plan = await actions.planSubmission(canvasId, 'Alex', input)
     if (plan?.action !== 'retry') throw new Error('expected a retry')
-    await actions.retryCard(canvasId, card.id, 'Alex')
+    await retryCard(canvasId, card.id, 'Alex')
     await actions.failCard(canvasId, card.id, 'Second failure')
     // Both attempts can finish in one tick in the test. Give the second failure its own timestamp.
-    card.failedAt = plan.failedAt + 1
-    const result = await actions.startSubmission(canvasId, 'Alex', input, plan)
-    expect(result?.action).toBe('existing')
-    expect(card.failureReason).toBe('Second failure')
+    const failedAgain = (await persist.readTask(canvasId, card.id))!
+    storeTasks(canvasId, [{ ...failedAgain, failedAt: plan.card.failedAt! + 1 }])
+    expect(await actions.startSubmission(canvasId, 'Alex', plan)).toMatchObject({
+      action: 'existing',
+      card: { failureReason: 'Second failure' },
+    })
   })
 
   it('does not merge two prompts that only share their first 200 characters', async () => {
-    const a = await actions.addQueuedCard(canvasId, `${filler.repeat(3)}make it red`, 'kevin')
-    const b = await actions.addQueuedCard(canvasId, `${filler.repeat(3)}make it blue`, 'kevin')
+    const a = await addQueuedCard(canvasId, `${filler.repeat(3)}make it red`, 'kevin')
+    const b = await addQueuedCard(canvasId, `${filler.repeat(3)}make it blue`, 'kevin')
     expect(b?.id).not.toBe(a?.id)
     expect(await persist.readTasks(canvasId)).toHaveLength(2)
   })
 
   it('carries the selected frame and element as the card scope', async () => {
     const frame = store.createFrame(canvasId, { name: 'Home' }, 'kevin')!
-    const card = await actions.addQueuedCard(canvasId, 'make it bolder', 'kevin', undefined, undefined, undefined, {
+    const card = await addQueuedCard(canvasId, 'make it bolder', 'kevin', undefined, undefined, undefined, {
       frameId: frame.id,
       selector: 'aside:nth-of-type(1)',
     })
     expect(card?.scope).toEqual({ frameId: frame.id, selector: 'aside:nth-of-type(1)' })
-    const whole = await actions.addQueuedCard(canvasId, 'make it bolder', 'kevin', undefined, undefined, undefined, {
+    const whole = await addQueuedCard(canvasId, 'make it bolder', 'kevin', undefined, undefined, undefined, {
       frameId: frame.id,
       selector: '   ',
     })
@@ -180,7 +181,7 @@ describe('addQueuedCard', () => {
     const { id: frameId } = store.createFrame(canvasId, { name: 'Layers' }, 'kevin')!
     const others = Array.from({ length: MAX_CARD_TARGETS - 1 }, (_, i) => ({ frameId, selector: `#layer-${i}` }))
     const queue = async (additionalTargets: typeof others) =>
-      await actions.addQueuedCard(canvasId, 'Align the layers', 'kevin', undefined, undefined, undefined, {
+      await addQueuedCard(canvasId, 'Align the layers', 'kevin', undefined, undefined, undefined, {
         frameId,
         selector: '#last',
         additionalTargets,
@@ -193,20 +194,12 @@ describe('addQueuedCard', () => {
   it('drops a scope whose frame is not on this canvas', async () => {
     const other = store.createCanvas('elsewhere', 'kevin').id
     const foreign = store.createFrame(other, { name: 'Away' }, 'kevin')!
-    const card = await actions.addQueuedCard(canvasId, 'tidy up', 'kevin', undefined, undefined, undefined, {
+    const card = await addQueuedCard(canvasId, 'tidy up', 'kevin', undefined, undefined, undefined, {
       frameId: foreign.id,
       selector: 'div',
     })
     expect(card?.scope).toBeUndefined()
-    const junk = await actions.addQueuedCard(
-      canvasId,
-      'tidy up again',
-      'kevin',
-      undefined,
-      undefined,
-      undefined,
-      'nope',
-    )
+    const junk = await addQueuedCard(canvasId, 'tidy up again', 'kevin', undefined, undefined, undefined, 'nope')
     expect(junk?.scope).toBeUndefined()
   })
 })

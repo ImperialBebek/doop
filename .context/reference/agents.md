@@ -86,35 +86,30 @@ page: [INDEX.md](INDEX.md).
   (`persist.answerProposal`), and it stays open when its rule does not fit into the guide. Tests: `designMemory.test.ts`,
   `roomJoin.test.ts`, `decisions.browser.test.ts`.
 
-- Agent tasks (`tasks` in `server/db/persist.ts`, `server/canvas/actions/taskLog.ts`): status rows and board cards. Whoever
+- Agent tasks (`tasks` in `server/db/persist.ts`): status rows and board cards. They are never in memory. Whoever
   looks at them reads Postgres, which opens no canvas (a job that goes on to use the canvas opens it itself): a joining room, an agent's run and Live Activities take a
   canvas's newest 100 and every card still on its board however old (`persist.readTasks`), Slack, Linear and an answer to a
   task the one they name (`readTask`, `taskCanvasId`), Home each canvas's agents and open tasks (`readAgentWork`, through
   `tasks_canvas_idx (canvas_id, started_at)` and `tasks_open_idx`), and `wake` the canvases with work waiting
   (`canvasesWithWaitingCards`, `canvasesWithWaitingFeedback`). A row holds all a page shows: how far an import is, stored at
   each step, and when the run a status belongs to began.
-- What an agent says it works on (`setAgentStatus`) and a job's progress (`startProgressTask`, …) are never in memory
-  (`server/canvas/actions/tasks.ts`): a change reads the agent's open tasks, decides in plain code what they become and
-  stores that at once (`persist.changeWork`), then tells the room. Changes of one agent's work go one after the other
-  (a Postgres advisory lock), since agents send calls side by side; the embedded Postgres of the tests runs one
-  transaction at a time and cannot show a mistake there. What a frame write does to them (`recordFrameWork`: the task it
-  starts, the frame it names) goes with that write's commit, and is undone with it (`changeWorkWith`). A job's or a
-  timer's change is tried again while Postgres does not take it; a step of an import is left out instead. Tests:
-  `storedTasks.test.ts`, `presenceExpiry.test.ts`, `taskFrames.test.ts`.
-- Changes of cards are made in memory, and their rows are stored as the operation commits. A canvas's cards are in memory
-  only while it is open: its opening reads them (`store.loadContent`, through `store.keepPerCanvas(actions.logsKeeper)`
-  wired in `server/bootstrap.ts`; a frame render, `renderableFrame`, does not), and every change (`addQueuedCard`,
-  `takeQueuedCardsFor`, `failCard`, …) reads them first when they are not there, opening the canvas (`store.open`), so a job or
-  timer that names a canvas left idle works too. The synchronous readers (`…Now`) stay inside `server/canvas/actions/`. A change
-  made by a job or a timer is an operation of its own that nobody waits for (`onTasks`, through `unattended`).
-  What memory gained before a read came back is kept, the same objects. `evictTasks` drops them once the canvas has
-  no page in memory, nothing holds or uses it, nobody changed them for `CANVAS_IDLE_MS`, and no commit on the canvas is on
-  its way (`/healthz/store` counts the canvases with cards in memory, `tasks`). Boot reads none, and first settles what the
-  last process left half done in the table (`persist.settleInterruptedWork`): an open status row closes, a job it ran fails,
-  a claimed card pauses as failed, and feedback an agent had taken fails, all retryable. Tests seed a canvas's cards with
-  `hydrateLogs`. Tests: `storedTasks.test.ts`, `tasksOnDemand.server.test.ts`, `canvasOnDemandAgents.server.test.ts`
-  (decisions read again as a dropped canvas opens), `workReplyPersist.test.ts`, `liveActivityDelivery.test.ts`,
-  `approvalAutomations.test.ts` (a card stopped after the tasks were let go).
+- A change of tasks (`server/canvas/actions/tasks.ts`, `cards.ts`) names what it is about: an agent's open work, one task,
+  or the canvas's open cards. It reads those rows, decides in plain code what they become and stores that at once
+  (`persist.changeWork`), then tells the room. Changes of one agent's work go one after the other, and so do those of a
+  canvas's cards (Postgres advisory locks), since calls come side by side: a card gets one agent, and a prompt sent twice
+  one card. The embedded Postgres of the tests runs one transaction at a time and cannot show a mistake there. What a
+  frame write does to its agent's tasks (`recordFrameWork`: the task it starts, the frame it names) goes with that
+  write's commit, and is undone with it (`changeWorkWith`).
+  A change that got no answer is tried once more. It may have landed all the same: the next try asks Postgres about the
+  transaction of the last one (`Tried` in `persist.ts`), so a stop, a claim or a hand-off is done and told of once,
+  and the room is shown the task as it is by then. A
+  run's, a job's or a timer's change goes on being tried while Postgres does not take it (`untilDone`); a step of an
+  import is left out instead. Boot first settles what the last
+  process left half done (`persist.settleInterruptedWork`): an open status row closes, a job it ran fails,
+  a claimed card pauses as failed, and feedback an agent had taken fails, all retryable. Tests seed a canvas's tasks
+  with `storeTasks` (`tests/support/persistStandIn.ts`). Tests: `storedTasks.test.ts`, `presenceExpiry.test.ts`,
+  `taskFrames.test.ts`, `cardPrompt.test.ts`, `repoCards.test.ts`, `tasksOnDemand.server.test.ts`,
+  `liveActivityDelivery.test.ts`.
 
 - Feedback on a task (`server/canvas/actions/feedback.ts`, `feedback` in `server/db/persist.ts`): a person's reply to a
   task or card. It is never in memory: a joining room reads the newest 100 (`persist.readFeedback`), and an agent's write

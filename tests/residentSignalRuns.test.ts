@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, expect, it, vi } from 'vitest'
 import type { LocalHarnessRequest } from '../server/models/localAgentRuns.ts'
 import type { AgentTask, TaskFeedback } from '../shared/types.ts'
-import { storedFeedback } from './support/persistStandIn.ts'
+import { storeTasks, storedFeedback } from './support/persistStandIn.ts'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
 
 const mocks = vi.hoisted(() => ({ pickModel: vi.fn(), signal: vi.fn() }))
@@ -35,9 +35,7 @@ function start(
   feedback: TaskFeedback[],
   runHarness: (req: LocalHarnessRequest) => Promise<unknown>,
 ) {
-  actions.hydrateLogs({
-    tasks: new Map([[canvasId, tasks]]),
-  })
+  storeTasks(canvasId, tasks)
   storedFeedback.splice(0, Infinity, ...feedback)
   mocks.pickModel.mockResolvedValue({ provider: 'claude-local', label: 'Test', userId: 'ann', runHarness })
   onFeedback(canvasId)
@@ -106,7 +104,7 @@ it('reports tool failures from a stopped card without inventing a correction', a
     return { success: false, text: 'Stopped' }
   })
   await vi.waitFor(() => expect(mocks.signal).toHaveBeenCalledTimes(1))
-  expect(card.failureReason).toBe('Stopped by Ann.')
+  expect((await persist.readTask(canvasId, card.id))?.failureReason).toBe('Stopped by Ann.')
   expect(mocks.signal).toHaveBeenCalledWith(
     expect.objectContaining({ source: 'agent', kind: 'tool_failure', tool: 'mark_correction' }),
   )

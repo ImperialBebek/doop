@@ -38,9 +38,6 @@ const pricing: RepoScreenRef = {
 let canvasId: string
 
 beforeEach(() => {
-  actions.hydrateLogs({
-    tasks: new Map(),
-  })
   canvasId = store.createCanvas('repo cards', 'kevin').id
 })
 
@@ -105,28 +102,6 @@ describe('addRepoCards', () => {
     expect(claimed[0]!.kind).toBe('sketch')
     expect(claimed[0]!.payload?.screen?.sourcePath).toBe('src/ui/Button.tsx')
     expect(await actions.takeQueuedCardsFor(canvasId, AGENT, 'user-1')).toHaveLength(0)
-  })
-})
-
-describe('trimTaskLog', () => {
-  it('drops the oldest finished tasks first and never an open card', () => {
-    const now = Date.now()
-    const list = Array.from({ length: 130 }, (_, i) => ({
-      id: `t${i}`,
-      agentName: i % 3 === 0 ? '' : AGENT,
-      color: '#000',
-      status: `task ${i}`,
-      startedAt: now - i,
-      /* every third task is an open queued card; the rest are finished */
-      ...(i % 3 === 0 ? { queuedBy: 'kevin', stage: 0 } : { endedAt: now }),
-    }))
-    const trimmed = actions.trimTaskLog(list)
-    expect(trimmed).toHaveLength(100)
-    expect(trimmed.filter((t) => t.queuedBy && !t.endedAt)).toHaveLength(44)
-    /* newest first is preserved; the finished tasks that survive are the newest ones */
-    expect(trimmed[0]!.id).toBe('t0')
-    expect(trimmed.some((t) => t.id === 't128')).toBe(false)
-    expect(trimmed.some((t) => t.id === 't1')).toBe(true)
   })
 })
 

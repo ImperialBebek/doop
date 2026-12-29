@@ -169,9 +169,6 @@ describe('work addressed to an agent the canvas no longer has', () => {
   }
 
   it('goes to the default agent instead of waiting forever', async () => {
-    actions.hydrateLogs({
-      tasks: new Map(),
-    })
     storedFeedback.push({ ...reply })
     storedComments.push({ ...comment })
     expect(await actions.pendingWorkAgents(CANVAS)).toEqual([DEFAULT_ROLE_NAME])

@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentTask } from '../shared/types.ts'
 import type { AgentTurnRequest } from '../server/models/agentModel.ts'
+import { retryCard } from './support/cards.ts'
+import { storeTasks } from './support/persistStandIn.ts'
 
 const mocks = vi.hoisted(() => ({ pickModel: vi.fn() }))
 
@@ -31,9 +33,7 @@ function card(id: string): AgentTask {
 }
 
 function seed(tasks: AgentTask[]) {
-  actions.hydrateLogs({
-    tasks: new Map([[CANVAS, tasks]]),
-  })
+  storeTasks(CANVAS, tasks)
 }
 
 const cardById = async (id: string) => (await persist.readTasks(CANVAS)).find((t) => t.id === id)!
@@ -54,7 +54,7 @@ describe('stopping a card', () => {
     expect(await cardById('c1')).toMatchObject({ failureReason: 'Stopped by Bob.' })
     expect((await cardById('c1')).failedAt).toBeTypeOf('number')
 
-    await actions.retryCard(CANVAS, 'c1', 'Bob')
+    await retryCard(CANVAS, 'c1', 'Bob')
     expect((await cardById('c1')).failedAt).toBeUndefined()
     expect((await cardById('c1')).agentName).toBe('')
   })
@@ -144,7 +144,7 @@ describe('a run whose card is stopped', () => {
     resident.onFeedback(CANVAS)
     await vi.waitUntil(() => mocks.pickModel.mock.calls.length === 1)
     await actions.stopCard(CANVAS, 'c1', 'Bob')
-    await actions.retryCard(CANVAS, 'c1', 'Bob')
+    await retryCard(CANVAS, 'c1', 'Bob')
     choose()
     await vi.waitUntil(() => run.mock.calls.length === 1)
     expect(run.mock.calls[0]![0].signal!.aborted).toBe(false)
@@ -184,7 +184,7 @@ describe('a run whose card is stopped', () => {
     await running
     await actions.stopCard(CANVAS, 'c1', 'Bob')
     await vi.waitFor(() => expect(runHarness.mock.calls[0]?.[0].signal.aborted).toBe(true))
-    await actions.retryCard(CANVAS, 'c1', 'Bob')
+    await retryCard(CANVAS, 'c1', 'Bob')
     finishTool()
 
     /* the retried card is picked up afresh instead of failed by the old run */

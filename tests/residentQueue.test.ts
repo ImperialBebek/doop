@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { storedComments, storedFeedback } from './support/persistStandIn.ts'
+import { storeTasks, storedComments, storedFeedback } from './support/persistStandIn.ts'
 import type { AgentTask, ElementComment, TaskFeedback } from '../shared/types.ts'
 
 /* The queue functions mirror every claim into Postgres and broadcast it; a
@@ -63,9 +63,7 @@ function comment(id: string, userId: string, at: number): ElementComment {
 }
 
 function seed(opts: { tasks?: AgentTask[]; feedback?: TaskFeedback[]; comments?: ElementComment[] }) {
-  actions.hydrateLogs({
-    tasks: new Map([[CANVAS, opts.tasks ?? []]]),
-  })
+  storeTasks(CANVAS, opts.tasks ?? [])
   storedFeedback.splice(0, Infinity, ...(opts.feedback ?? []))
   storedComments.splice(0, Infinity, ...(opts.comments ?? []))
 }

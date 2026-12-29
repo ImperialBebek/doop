@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentTask, TaskFeedback } from '../shared/types'
 import { chatTurns } from '../src/lib/agentChat'
+import { addQueuedCard } from './support/cards.ts'
 
 /* Tasks mirror into Postgres and broadcast; these tests read what is written. */
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
@@ -26,15 +27,12 @@ beforeEach(() => {
     (_canvasId: string, msg: unknown) => sent.push(msg),
     () => {},
   )
-  actions.hydrateLogs({
-    tasks: new Map(),
-  })
   canvasId = store.createCanvas('chat', 'kevin').id
 })
 
 describe('recordWorkReply', () => {
   it('keeps the closing words and the model on the card, saves and broadcasts it', async () => {
-    const card = (await actions.addQueuedCard(canvasId, 'Make the hero bolder', 'Kevin', ['doop'], [], 'u1'))!
+    const card = (await addQueuedCard(canvasId, 'Make the hero bolder', 'Kevin', ['doop'], [], 'u1'))!
     await actions.recordWorkReply(
       canvasId,
       { cardIds: [card.id], feedbackIds: [] },
@@ -52,7 +50,7 @@ describe('recordWorkReply', () => {
   })
 
   it('answers feedback on a card too', async () => {
-    const card = (await actions.addQueuedCard(canvasId, 'Make the hero bolder', 'Kevin', ['doop'], [], 'u1'))!
+    const card = (await addQueuedCard(canvasId, 'Make the hero bolder', 'Kevin', ['doop'], [], 'u1'))!
     const fb = (await actions.addTaskFeedback(canvasId, card.id, 'Kevin', 'Now try it in blue', 'u1'))!
     await actions.recordWorkReply(
       canvasId,
@@ -65,7 +63,7 @@ describe('recordWorkReply', () => {
   })
 
   it('ignores empty words and bounds a runaway answer', async () => {
-    const card = (await actions.addQueuedCard(canvasId, 'Hero', 'Kevin', ['doop'], [], 'u1'))!
+    const card = (await addQueuedCard(canvasId, 'Hero', 'Kevin', ['doop'], [], 'u1'))!
     await actions.recordWorkReply(canvasId, { cardIds: [card.id], feedbackIds: [] }, '   ', 'Doop')
     expect((await persist.readTasks(canvasId))[0]?.reply).toBeUndefined()
     await actions.recordWorkReply(canvasId, { cardIds: [card.id], feedbackIds: [] }, 'x'.repeat(5000), 'Doop')

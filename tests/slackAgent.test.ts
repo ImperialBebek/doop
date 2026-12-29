@@ -12,6 +12,7 @@ import { slackWebhookRouter, validSignature } from '../server/integrations/slack
 import { buildPrompt, plainText, titleFor } from '../server/integrations/slack/prompt.ts'
 import { store } from '../server/canvas/store.ts'
 import * as actions from '../server/canvas/actions.ts'
+import { transaction } from '../server/db/writes/journal.ts'
 import * as persist from '../server/db/persist.ts'
 import { DEFAULT_ROLE_NAME } from '../shared/agents.ts'
 import { onFeedback } from '../server/agents/resident.ts'
@@ -271,7 +272,8 @@ describe('design jobs', () => {
     /* the agent that took the card designs one frame, a person another */
     await actions.takeQueuedCardsFor(row.canvasId!, DEFAULT_ROLE_NAME)
     const doop = actions.resolveActor({ name: DEFAULT_ROLE_NAME, kind: 'agent' })
-    const frame = actions.createFrame(row.canvasId!, { name: 'Checkout', html: '<h1>Hi</h1>' }, doop)!
+    const checkout = { name: 'Checkout', html: '<h1>Hi</h1>' }
+    const frame = (await transaction(async () => actions.createFrame(row.canvasId!, checkout, doop)))!
     const unrelated = store.createFrame(row.canvasId!, { name: 'Private notes', html: '<p>mine</p>' }, 'tester')!
     await actions.completeCard(row.canvasId!, row.taskId!)
     await leaveAlone(row.canvasId!)

@@ -2,12 +2,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { WebSocket } from 'ws'
 import type { AgentTask, TaskFeedback } from '../shared/types'
 import { Client, startServer, type Server } from './harness'
-import { until } from './support/until'
 
-/*
- * A canvas's agent tasks and feedback are not read at boot: they are read when the canvas opens,
- * after boot has settled the work the last process left half done, and let go once it is idle.
- */
+/* A canvas's agent tasks and feedback are read from the table when somebody asks for them, after boot has settled the work
+   the last process left half done. */
 
 const OLD = 1_000_000
 
@@ -29,10 +26,7 @@ function join(server: Server, client: Client, canvasId: string) {
   })
 }
 
-const tasksInMemory = async (server: Server) =>
-  ((await (await fetch(`${server.base}/healthz/store`)).json()) as { tasks: number }).tasks
-
-describe('agent tasks, read when a canvas opens', () => {
+describe('agent tasks, read from the table', () => {
   let server: Server
   let owner: Client
   let canvasId: string
@@ -56,14 +50,13 @@ describe('agent tasks, read when a canvas opens', () => {
     ])
       await first.sql(statement)
     await first.stop({ keepData: true })
-    server = await startServer({ CANVAS_IDLE_MS: '1000', RESIDENT_TASK_LIMIT: '100' }, first.dataDir)
+    server = await startServer({ RESIDENT_TASK_LIMIT: '100' }, first.dataDir)
     owner = await signIn(server, 'owner@tasks.test')
   }, 120_000)
 
   afterAll(() => server?.stop())
 
-  it('reads none at boot, and lists a closed canvas’s agents and open tasks from the table', async () => {
-    expect(await tasksInMemory(server)).toBe(0)
+  it('lists a closed canvas’s agents and open tasks', async () => {
     await server.sql(`insert into tasks (id, canvas_id, agent_name, color, status, started_at)
       values ('live', '${canvasId}', 'Cursor', '#000', 'Sketching', ${OLD * 3})`)
     const home = (await (await owner.get('/api/canvases')).json()) as {
@@ -74,7 +67,6 @@ describe('agent tasks, read when a canvas opens', () => {
     const board = home.find((canvas) => canvas.id === canvasId)!
     expect(board.agents.map((agent) => agent.name)).toEqual(['Cursor', 'Claude'])
     expect(board.activeTasks.map((task) => task.id)).toEqual(['live'])
-    expect(await tasksInMemory(server)).toBe(0)
   })
 
   it('opens with its newest tasks, every card still on the board among them, settled at boot', async () => {
@@ -88,14 +80,11 @@ describe('agent tasks, read when a canvas opens', () => {
     expect(room.feedback).toEqual([
       expect.objectContaining({ id: 'taken', failureReason: expect.stringContaining('stopped before finishing') }),
     ])
-    expect(await tasksInMemory(server)).toBe(1)
   })
 
-  it('lets them go once the canvas is idle, and reads them again for a reply to a task', async () => {
-    await until(async () => (await tasksInMemory(server)) === 0, { timeout: 20_000 })
+  it('takes a reply to an old card', async () => {
     const reply = await owner.post('/api/tasks/old-card/feedback', { text: 'Try again, calmer' })
     expect(reply.status).toBe(200)
-    expect(await tasksInMemory(server)).toBe(1)
     const room = await join(server, owner, canvasId)
     room.ws.close()
     expect(room.feedback.map((feedback) => feedback.text)).toEqual(['Try again, calmer', 'Bluer'])

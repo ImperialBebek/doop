@@ -331,27 +331,6 @@ it('stops queued design work when its workflow is deleted', async () => {
   expect(sent).toHaveLength(0)
 })
 
-it('stops queued design work when its workflow is deleted after its canvas was left alone', async () => {
-  const a = await workflow([agent(), slack()])
-  approve()
-  await tickWorkflows()
-  const run = await rawRun(a.id)
-  const taskId = run.state!.taskId!
-  /* the card waits (no desktop to run it) while the canvas is opened, then left alone */
-  await persist.readTasks(canvas.id)
-  await persist.flush((id) => store.getFrame(id))
-  actions.logsKeeper.evict(() => true)
-  expect(actions.tasksInMemory()).toBe(0)
-  /* nothing loads them by hand: a read from outside the module reads them back itself */
-  expect((await persist.readTasks(canvas.id)).some((t) => t.id === taskId)).toBe(true)
-  actions.logsKeeper.evict(() => true)
-  await deleteAutomation(owner.id, a.id)
-  expect((await persist.readTasks(canvas.id)).find((t) => t.id === taskId)?.failedAt).toBeTruthy()
-  await persist.flush((id) => store.getFrame(id))
-  const [row] = await db.select().from(tasks).where(eq(tasks.id, taskId))
-  expect(row?.failureReason).toBe('The automation was deleted')
-})
-
 it('does not dispatch work when the task allowance is unavailable', async () => {
   vi.mocked(consumeResidentTask).mockResolvedValue({ ok: false } as Awaited<ReturnType<typeof consumeResidentTask>>)
   const a = await workflow([agent(), slack()])

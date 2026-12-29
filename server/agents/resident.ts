@@ -235,8 +235,7 @@ async function runAgent(
      tried again until it does (`unattended`): in an outage the run waits, since it could store
      nothing either. After any other failure that work waits, and the run goes on with the rest */
   const claimed = await orNone(actions.takeResidentFeedbackFor(canvasId, role.name, payer, runnerFilter))
-  /* as they were taken: what others do to a card later is heard of, not read off it (`watchCards`) */
-  const allCards = structuredClone(await orNone(actions.takeQueuedCardsFor(canvasId, role.name, payer, runnerFilter)))
+  const allCards = await orNone(actions.takeQueuedCardsFor(canvasId, role.name, payer, runnerFilter))
   const comments = await orNone(actions.takeAgentCommentsFor(canvasId, role.name, payer, runnerFilter))
   if (!model.userId && RESIDENT_TASK_LIMIT <= 0) {
     const reason =

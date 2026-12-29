@@ -241,7 +241,7 @@ async function dispatch(session: Session) {
     })
     if (!committed) return
     store.init([canvas])
-    await actions.publishQueuedCard(canvas.id, card)
+    actions.publishQueuedCard(canvas.id, card)
     const [latest] = await db.select().from(linearSessions).where(eq(linearSessions.id, session.id))
     if (latest?.status !== 'running') {
       await actions.failCard(canvas.id, card.id, 'The Linear design session was stopped.')

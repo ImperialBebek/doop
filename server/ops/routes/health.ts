@@ -23,8 +23,6 @@ export function mountHealthRoutes(app: express.Express): void {
   app.get('/healthz/store', (_req, res) => {
     res.json({
       ...store.stats(),
-      /* canvases with their tasks in memory */
-      tasks: actions.tasksInMemory(),
       writeFailures: persist.writeFailureCounts(),
     })
   })

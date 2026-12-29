@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { AgentTask, Canvas } from '../shared/types.ts'
+import type { Canvas } from '../shared/types.ts'
 
 /*
  * A database a network away: a commit lands only after its round trip, so at a shutdown the rows
- * of the last operations (a canvas, its tasks) are still on their way, and the database can
+ * of the last operations (a canvas, its activity) are still on their way, and the database can
  * refuse one (`refusals`). It is an embedded one here, which says what landed.
  */
 const network = vi.hoisted(() => ({ delay: 0, refusals: 0 }))
@@ -29,18 +29,25 @@ const persist = await import('../server/db/persist.ts')
 const { storeRow, transaction, unattended } = await import('../server/db/writes/journal.ts')
 
 const canvas = { id: 'canvas-1', name: 'Pins', frames: [], createdAt: 1, updatedAt: 1 } as unknown as Canvas
-const task = { id: 'task-1', agentName: 'Ada', color: '#000', status: 'done', startedAt: 1 } as AgentTask
+const line = {
+  id: 'line-1',
+  actorName: 'Ada',
+  actorKind: 'user' as const,
+  actorColor: '#000',
+  message: 'added a pin',
+  at: 1,
+}
 /** What is stored, by id. */
 async function landed() {
   network.delay = 0
-  const idsIn = async (table: typeof t.canvases | typeof t.tasks) =>
+  const idsIn = async (table: typeof t.canvases | typeof t.activity) =>
     (await db.select({ id: table.id }).from(table)).map(({ id }) => id)
-  return [...(await idsIn(t.canvases)), ...(await idsIn(t.tasks))].sort()
+  return [...(await idsIn(t.canvases)), ...(await idsIn(t.activity))].sort()
 }
 
 beforeEach(async () => {
   Object.assign(network, { delay: 0, refusals: 0 })
-  for (const table of [t.canvases, t.tasks]) await db.delete(table)
+  for (const table of [t.canvases, t.activity]) await db.delete(table)
 })
 
 afterEach(() => {
@@ -54,23 +61,23 @@ it('gives an operation nobody waits for its next try at shutdown, instead of its
   /* no wait ends by itself */
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   network.refusals = 1
-  void unattended(async () => storeRow('canvas-1', (rows) => persist.saveTask(rows, 'canvas-1', task)))
+  void unattended(async () => storeRow('canvas-1', (rows) => persist.saveActivity(rows, 'canvas-1', line)))
   await vi.waitUntil(() => network.refusals < 1)
   expect(await landed()).toEqual([])
 
   await persist.flush(() => undefined)
 
-  expect(await landed()).toEqual(['task-1'])
+  expect(await landed()).toEqual(['line-1'])
 })
 
 it('waits at shutdown for the commits still on their way, and counts them', async () => {
   network.delay = 100
   transaction(() => storeRow('canvas-1', (rows) => persist.saveCanvas(rows, canvas)))
-  transaction(() => storeRow('canvas-1', (rows) => persist.saveTask(rows, 'canvas-1', task)))
-  transaction(() => storeRow('canvas-2', (rows) => persist.saveTask(rows, 'canvas-2', { ...task, id: 'task-2' })))
+  transaction(() => storeRow('canvas-1', (rows) => persist.saveActivity(rows, 'canvas-1', line)))
+  transaction(() => storeRow('canvas-2', (rows) => persist.saveActivity(rows, 'canvas-2', { ...line, id: 'line-2' })))
 
   const waiting = await persist.flush(() => undefined)
 
-  expect(await landed()).toEqual(['canvas-1', 'task-1', 'task-2'])
+  expect(await landed()).toEqual(['canvas-1', 'line-1', 'line-2'])
   expect(waiting).toEqual({ frames: 0, versions: 0, components: 0, background: 0, awaited: 3 })
 })
