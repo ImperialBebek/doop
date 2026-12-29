@@ -3,6 +3,7 @@ import { db, type Db } from '../db/index.ts'
 import * as t from '../db/schema.ts'
 import { noteFontLibraryChanged, type FontLibrary } from '../canvas/actor/actorEditSettings.ts'
 import type { FontScope } from '../../shared/fonts.ts'
+import type { Canvas } from '../../shared/types.ts'
 
 /**
  * Font libraries (shared/fonts.ts), read from and written to Postgres. A frame write reads the fonts of its canvas midway,
@@ -32,6 +33,15 @@ const keyOf = (library: FontLibrary) =>
 /** The library a scope names: the workspace's, or this person's own. */
 export const libraryOf = (scope: FontScope, userId: string): FontLibrary =>
   'workspaceId' in scope ? scope : { ownerId: userId }
+
+/** The library a canvas designs with: its workspace's, or its owner's own. */
+export function libraryOfCanvas({
+  workspaceId,
+  ownerId,
+}: Pick<Canvas, 'workspaceId' | 'ownerId'>): FontLibrary | undefined {
+  if (workspaceId) return { workspaceId }
+  return ownerId ? { ownerId } : undefined
+}
 
 const inLibrary = (library: FontLibrary) =>
   'workspaceId' in library

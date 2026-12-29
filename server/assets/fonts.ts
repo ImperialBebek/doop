@@ -12,11 +12,11 @@ import type { Canvas } from '../../shared/types.ts'
 import { MAX_FONT_BYTES, type CustomFont, type FontFormat, type FontScope, type FontStyle } from '../../shared/fonts.ts'
 import { db } from '../db/index.ts'
 import * as t from '../db/schema.ts'
-import type { FontLibrary } from '../canvas/actor/actorEditSettings.ts'
 import {
   heldFaces,
   inLibraryOrder,
   libraryOf,
+  libraryOfCanvas,
   readFaces,
   removeFace,
   replaceFace,
@@ -69,12 +69,6 @@ function inOrder(rows: readonly FontRow[]): CustomFont[] {
 }
 
 type Designed = Pick<Canvas, 'workspaceId' | 'ownerId'>
-
-/** The library a canvas designs with: its workspace's, or its owner's own. */
-export function libraryOfCanvas({ workspaceId, ownerId }: Designed): FontLibrary | undefined {
-  if (workspaceId) return { workspaceId }
-  return ownerId ? { ownerId } : undefined
-}
 
 /** The fonts of that library, held since the canvas was opened (server/canvas/heldFonts.ts). */
 export function fontsForCanvas(canvas: Designed): CustomFont[] {

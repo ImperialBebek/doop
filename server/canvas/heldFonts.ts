@@ -1,6 +1,5 @@
 import type { Canvas } from '../../shared/types.ts'
-import { dropLibraries, holdLibrary } from '../assets/fontLibrary.ts'
-import { libraryOfCanvas } from '../assets/fonts.ts'
+import { dropLibraries, holdLibrary, libraryOfCanvas } from '../assets/fontLibrary.ts'
 import { store } from './store.ts'
 
 /** Undefined when the fonts such a canvas designs with are in memory, else their read. */
