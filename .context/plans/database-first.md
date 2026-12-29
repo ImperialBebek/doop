@@ -104,15 +104,16 @@ database, then `DROP COLUMN`. A column without a default needs one in the first 
 
 ## Queries in one place
 
-A canvas's design is behind one interface already (`CanvasBackend` in `server/canvas/canvasBackend.ts`). Everywhere else
-some 60 server files import `server/db/index.ts` and write their own queries, so nothing says who may change a table.
+A canvas's design is behind one interface already (`CanvasBackend` in `server/canvas/canvasBackend.ts`). Of the other
+tables, most are changed in one file. The rest are not, so a rule about their rows has to be kept in several places.
 
-- **Do:** each area gets one module for its rows, the only one there that imports `db`. The rest of the area, and
-  other areas, call its functions.
-- **Held by lint:** `boundaries/server-areas` reports any other import of `db`. The files that do it today are listed
-  as exceptions, and the list only shrinks, as `POINTING_UP` does.
-- **Parts:** the rule with its list first, then one area per pull request. A package above that rewrites an area's
-  reads does this on the way, so no file is changed twice.
+- **Do:** one file changes a table, and others call its functions. Reads stay free: a join with `user` for a name is one
+  query, and a function for each would make it two.
+- **Left,** one group per pull request:
+  1. canvases and tasks that Slack, Linear and automations make themselves
+  2. the canvas row, changed from folders, workspaces and share links
+  3. members and invites, the Slack and Linear installations, a workspace's plan, avatars and image descriptions
+  4. moving a canvas to its actor and back (`canvasMoves.ts`), and `serverPropertyEdit.ts`
 
 ## Not in these packages
 

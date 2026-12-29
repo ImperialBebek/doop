@@ -1179,7 +1179,7 @@ export const backgrounds = pgTable('backgrounds', {
   createdAt: bigint('created_at', { mode: 'number' }).notNull(),
 })
 
-/** A user's connection to an outside service (Meta today). One row per
+/** A user's connection to an outside service. One row per
  *  user and provider; the token never leaves the server — API responses
  *  carry the account list and display fields only. Revocation = row
  *  deletion. Automations reference the provider, not the row, so a

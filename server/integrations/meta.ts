@@ -1,15 +1,12 @@
 import { env } from '../env.ts'
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import { and, eq } from 'drizzle-orm'
-import { nanoid } from 'nanoid'
-import { db } from '../db/index.ts'
-import { integrations } from '../db/schema.ts'
 import { createAsset, fetchRemote } from '../assets/assets.ts'
 import { store } from '../canvas/store.ts'
 import { landImportFrame } from '../canvas/canvasWrites.ts'
 import type { IntegrationsStatus } from '../../shared/api/integrations.ts'
 import type { Actor, Frame } from '../../shared/types.ts'
 import type { PullFilter } from '../../shared/automations.ts'
+import { type Connection, readConnection, removeConnection, saveConnection } from './connections.ts'
 
 /**
  * The Meta integration: a user-level OAuth connection to Meta (scope
@@ -150,11 +147,9 @@ async function fetchIdentity(token: string): Promise<{ name: string; accounts: A
 }
 
 /* ------------------------------------------------------------------ */
-/* Connection rows                                                     */
+/* The connection                                                      */
 
-export type MetaConnection = typeof integrations.$inferSelect
-
-export function connectionInfo(row: MetaConnection | undefined): Omit<IntegrationsStatus['meta'], 'enabled'> {
+export function connectionInfo(row: Connection | undefined): Omit<IntegrationsStatus['meta'], 'enabled'> {
   if (!row) return { connected: false }
   return {
     connected: true,
@@ -165,44 +160,22 @@ export function connectionInfo(row: MetaConnection | undefined): Omit<Integratio
   }
 }
 
-export async function getConnection(userId: string): Promise<MetaConnection | undefined> {
-  const [row] = await db
-    .select()
-    .from(integrations)
-    .where(and(eq(integrations.userId, userId), eq(integrations.provider, 'meta')))
-  return row ?? undefined
-}
+export const getConnection = (userId: string) => readConnection(userId, 'meta')
 
 /** Finish the OAuth round-trip: swap the code, learn who this is and which
- *  ad accounts they can read, and (re)place the one Meta row for the user. */
-export async function connect(userId: string, code: string): Promise<MetaConnection> {
+ *  ad accounts they can read, and save the connection. */
+export async function connect(userId: string, code: string): Promise<void> {
   const { token, expiresAt } = await exchangeCode(code)
   const identity = await fetchIdentity(token)
-  const now = Date.now()
-  const fresh = {
+  await saveConnection(userId, 'meta', {
     accessToken: token,
     expiresAt,
     accountName: identity.name,
     accounts: identity.accounts,
-    updatedAt: now,
-  }
-  /* one row per user and provider, enforced by the unique index: two
-     callbacks racing each other both land on the same row, last token wins */
-  const [row] = await db
-    .insert(integrations)
-    .values({ id: nanoid(8), userId, provider: 'meta', connectedAt: now, ...fresh })
-    .onConflictDoUpdate({ target: [integrations.userId, integrations.provider], set: fresh })
-    .returning()
-  return row!
+  })
 }
 
-export async function disconnect(userId: string): Promise<boolean> {
-  const gone = await db
-    .delete(integrations)
-    .where(and(eq(integrations.userId, userId), eq(integrations.provider, 'meta')))
-    .returning({ id: integrations.id })
-  return gone.length > 0
-}
+export const disconnect = (userId: string) => removeConnection(userId, 'meta')
 
 /* ------------------------------------------------------------------ */
 /* Pulling creatives                                                   */
@@ -498,7 +471,7 @@ export interface PullResult {
  *  whatever is already there. Ads already present (by marker) are skipped,
  *  so a weekly pull only adds what's new. */
 export async function pullCreatives(input: {
-  connection: MetaConnection
+  connection: Connection
   accountId: string
   filter: PullFilter
   canvasId: string
