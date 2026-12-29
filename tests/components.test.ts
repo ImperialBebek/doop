@@ -12,6 +12,7 @@ import { findComponentCandidates } from '../server/canvas/components/componentCa
 import { renderedHtml } from './rendered.ts'
 import type { Actor } from '../shared/types.ts'
 import { DOOP_ATTR } from '../shared/doopAttrs.ts'
+import { streamChunk } from './support/streamChunk.ts'
 
 const actor = { name: 'Tester', kind: 'user', color: '#000', clientId: 'x' } as unknown as Actor
 
@@ -435,12 +436,12 @@ describe('hostile markup', () => {
 })
 
 describe('streaming', () => {
-  it('renders instances chunk by chunk and settles the head at the end', () => {
+  it('renders instances chunk by chunk and settles the head at the end', async () => {
     const { def, page } = setup()
-    actions.appendFrameHtml(page.id, '<!doctype html><html><head><title>x</title></head><body>', actor, { start: true })
-    actions.appendFrameHtml(page.id, '<doop-use component="Button" label="Streamed"></doop-use>', actor)
+    await streamChunk(page.id, '<!doctype html><html><head><title>x</title></head><body>', actor, { start: true })
+    await streamChunk(page.id, '<doop-use component="Button" label="Streamed"></doop-use>', actor)
     expect(framed(page.id)).toContain('Streamed')
-    actions.appendFrameHtml(page.id, '</body></html>', actor, { done: true })
+    await streamChunk(page.id, '</body></html>', actor, { done: true })
     const html = framed(page.id)
     expect(html.indexOf(`data-doop-component-css="${def.id}"`)).toBeLessThan(html.indexOf('</head>'))
     expect(html.match(/data-doop-component-css=/g)).toHaveLength(1)

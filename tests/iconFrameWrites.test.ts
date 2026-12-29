@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Actor } from '../shared/types'
 import { DOOP_ATTR } from '../shared/doopAttrs'
+import { streamChunk } from './support/streamChunk.ts'
 
 /* Frame writes mirror into Postgres and broadcast; only the saved and sent
    HTML matter here. The stream idle sweep is a module-level interval, so the
@@ -84,13 +85,13 @@ describe('icons on frame writes', () => {
     expect(store.getFrame(frame.id)!.html).toBe(`<img src="${HOSTED}">`)
   })
 
-  it('sends viewers rewritten partials before the stream’s top settles, and stores the rewrite at the end', () => {
+  it('sends viewers rewritten partials before the stream’s top settles, and stores the rewrite at the end', async () => {
     const canvasId = store.createCanvas('icons', 'kevin').id
     const frame = actions.createFrame(canvasId, { name: 'Hero' }, agent)!
-    actions.appendFrameHtml(frame.id, `<img src="${HOTLINK}">`, agent, { start: true })
+    await streamChunk(frame.id, `<img src="${HOTLINK}">`, agent, { start: true })
     const partial = sent.filter((m) => m.frameId === frame.id).at(-1)!
     expect(partial.html).toBe(`<img src="${HOSTED}">`)
-    actions.appendFrameHtml(frame.id, '<p>done</p>', agent, { done: true })
+    await streamChunk(frame.id, '<p>done</p>', agent, { done: true })
     expect(store.getFrame(frame.id)!.html).toBe(`<img src="${HOSTED}"><p>done</p>`)
   })
 

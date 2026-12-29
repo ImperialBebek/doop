@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Actor } from '../shared/types'
+import { streamChunk } from './support/streamChunk.ts'
 
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
@@ -254,7 +255,7 @@ describe('the component system notes', () => {
     const canvasId = store.createCanvas('stream', 'kevin').id
     const frame = actions.createFrame(canvasId, { name: 'Screen', html: '' }, agent)!
     const chunk = async (html: string, flags: { start?: boolean; done?: boolean } = {}) =>
-      systemNotes(await streamChunkNotes(actions.appendFrameHtml(frame.id, html, agent, flags)!, flags))
+      systemNotes(await streamChunkNotes(await streamChunk(frame.id, html, agent, flags), flags))
     expect(
       await chunk('<!doctype html><html><head><style>body{margin:0}</style></head><body>', { start: true }),
     ).toEqual([])

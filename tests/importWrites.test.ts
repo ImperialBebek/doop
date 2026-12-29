@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Actor, ServerMessage } from '../shared/types'
+import { streamChunk } from './support/streamChunk.ts'
 
 /* persistence is not under test: what the canvas write entry does with an import's writes is.
    Frame rows are only counted, to show what an undone write never stored */
@@ -184,7 +185,7 @@ describe('the element-id backfill command', () => {
 
   it('refuses a frame that is being streamed into', async () => {
     const frame = actions.createFrame(canvasId, { name: 'Streaming', html: page }, person)!
-    actions.appendFrameHtml(frame.id, '<main><p>one</p>', person, { start: true })
+    await streamChunk(frame.id, '<main><p>one</p>', person, { start: true })
     const html = store.getFrame(frame.id)!.html
     expect(
       await runCanvasWrite(canvasId, {

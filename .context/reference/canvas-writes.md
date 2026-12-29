@@ -245,13 +245,14 @@ page: [INDEX.md](INDEX.md).
   it lacks it asks for (`needs`) and is run again with: components from the workspace library, and whether a main
   still stands in another frame, read from that frame's own text (`holdsMain`, `server/canvas/frames/storedText.ts`).
 
-  **Other jobs on large frames.** A stream into a large frame takes the same way (`server/canvas/frames/frameStream.ts`,
-  job `server/canvas/frames/frameChange/streamFrame.ts`):
-  each chunk, the last one and the settling of an idle stream are worked out in the job by the rules of
-  `shared/streamCommands.ts`, and filed by `actions.commitStreamStep`; the small ones are worked out on the request
-  thread. A chunk that is refused, or answered busy, leaves the stream open for the same chunk to come again
-  (`chunkComesAgain`). A chunk that arrives while its idle stream settles waits for that.
-  Restoring a version of a large frame, or a large version, and showing one before it is restored are jobs too
+  **Streams.** A stream takes the same way whatever the size of its frame (`server/canvas/frames/frameStream.ts`, job
+  `server/canvas/frames/frameChange/streamFrame.ts`): each chunk, the last one and the settling of an idle stream are
+  worked out in the job by the rules of `shared/streamCommands.ts`, and filed by `commitStreamStep`
+  (`server/canvas/actions/streams.ts`). A chunk that is refused, or answered busy, leaves the stream open for the same
+  chunk to come again (`chunkComesAgain`). A chunk that arrives while its idle stream settles waits for that. A test
+  that owns the clock or the random bytes runs the jobs on its own thread (`tests/support/frameJobsHere.ts`).
+
+  **Other jobs on large frames.** Restoring a version of a large frame, or a large version, and showing one before it is restored are jobs too
   (`server/canvas/frames/frameRestore.ts`, `server/canvas/frames/frameChange/restoreFrame.ts`; tests in `restoreVersions.test.ts`).
   Instances placed in a large frame, changed there, or cut loose from their component are jobs too
   (`server/canvas/frames/frameInstances.ts`, `server/canvas/frames/frameChange/changeInstances.ts`): they run the command of

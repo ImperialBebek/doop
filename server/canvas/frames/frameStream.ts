@@ -1,41 +1,32 @@
 import { isIdleStream } from '../../../shared/streamCommands.ts'
 import type { Frame } from '../../../shared/types.ts'
 import { memoryStreams } from '../actions/playback.ts'
-import { chunkComesAgain, commitStreamStep } from '../actions/streams.ts'
+import { chunkComesAgain, closeStream, commitStreamStep } from '../actions/streams.ts'
 import type { AppendFrameHtmlCommand, SettleStreamCommand } from '../canvasWrites.ts'
 import { answered } from './frameChange/answers.ts'
 import { changeFrames } from './frameChange/change.ts'
 import type { JobOutput } from './frameChange/jobs.ts'
-import { isLarge } from './frameChange/size.ts'
 import type { StreamStep } from './frameChange/streamFrame.ts'
 import { frameSnapshots } from './frameSnapshot.ts'
 import { store } from '../store.ts'
 import { wrote, type DocumentResult } from '../writeAnswers.ts'
 
 /**
- * Streams into large frames. Each step takes work on the whole document (what the canvas supplies to it, the last
- * chunk's pass over all of it), so a worker takes it (server/canvas/frames/frameChange/streamFrame.ts). A step of a small frame is
- * taken here, by the actions themselves (`here`).
+ * Streams into frames. Each step takes work on the whole document (what the canvas supplies to it, the last chunk's
+ * pass over all of it), so a worker takes it (server/canvas/frames/frameChange/streamFrame.ts).
  */
 
 type Taken = NonNullable<JobOutput<'streamFrame'>['taken']>
 type InlineChunk = Extract<Taken, { inline: unknown }>['inline']
 
-export function appendWithWorker(
+/** The next chunk of a stream into a frame. */
+export function appendChunk(
   frame: Frame,
   command: AppendFrameHtmlCommand,
-  {
-    here,
-    check,
-  }: {
-    here: () => DocumentResult
-    /** throws where the chunk must not be added to the frame as it is by now */
-    check: () => void
-  },
-): DocumentResult | Promise<DocumentResult> {
+  /** throws where the chunk must not be added to the frame as it is by now */
+  check: () => void,
+): Promise<DocumentResult> {
   const { chunk, actor, start, done } = command
-  const canvas = store.getCanvas(frame.canvasId)
-  if (!canvas || !isLarge(canvas, frame, [chunk])) return here()
   const step: StreamStep = { kind: 'chunk', actor, chunk, start, done, refuseUnclosed: actor.kind === 'agent' }
   return onWorker<DocumentResult>(frame, step, {
     filed: wrote,
@@ -48,13 +39,18 @@ export function appendWithWorker(
   })
 }
 
-/** Whether the stream was still the one found idle, and is settled now. */
-export function settleWithWorker(command: SettleStreamCommand, here: () => boolean): boolean | Promise<boolean> {
-  const frame = store.getFrame(command.frameId)
-  const canvas = frame && store.getCanvas(frame.canvasId)
-  const stream = memoryStreams.stream(command.frameId)
-  if (!canvas || !isIdleStream(stream, command.lastActivity) || !isLarge(canvas, frame, [])) return here()
-  return onWorker(frame, { kind: 'settle', actor: stream.actor }, { filed: () => true, refused: here, gone: here })
+/** Settle an idle stream: its frame's whole-document pass (a component change skipped while it streamed, the
+ *  stylesheets, a main written in it) and its close, as one piece of work, so a refusal part of the way leaves the
+ *  frame, its components and the room as they were. Only the stream that was found idle: one that has received a chunk
+ *  since, or been begun again, is left open (false). */
+export function settleStream({ frameId, lastActivity }: SettleStreamCommand): boolean | Promise<boolean> {
+  const stream = memoryStreams.stream(frameId)
+  if (!isIdleStream(stream, lastActivity)) return false
+  const frame = store.getFrame(frameId)
+  /* the stream of a frame that is gone only closes */
+  const gone = () => closeStream(frameId, lastActivity)
+  if (!frame) return gone()
+  return onWorker(frame, { kind: 'settle', actor: stream.actor }, { filed: () => true, refused: () => false, gone })
 }
 
 interface Answers<Result> {

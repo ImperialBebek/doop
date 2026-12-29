@@ -3,6 +3,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ContentProbe } from '../server/render/screenshot.ts'
 import type { Frame } from '../shared/types.ts'
+import { streamChunk } from './support/streamChunk.ts'
 
 /* fit_to_content (#532): a frame sized to its content, measured in the
    server's Chromium. Writes persist like any canvas change; only the frame
@@ -239,7 +240,7 @@ describe('fit_to_content refusals', () => {
 
   it('refuses a frame an agent is still streaming into', async () => {
     const frame = frameWith('')
-    actions.appendFrameHtml(frame.id, doc(block(500)), agent(), { start: true })
+    await streamChunk(frame.id, doc(block(500)), agent(), { start: true })
     const result = await fit(frame)
     expect(result.isError).toBe(true)
     expect(texts(result)).toContain('still streaming')
@@ -336,7 +337,7 @@ describe('fit_to_content around the measure', () => {
 
   it('sends a frame mid-stream healed when only its details change', async () => {
     const frame = frameWith('')
-    actions.appendFrameHtml(frame.id, doc(block(100)).replace('</body>', '<script>let half ='), agent(), {
+    await streamChunk(frame.id, doc(block(100)).replace('</body>', '<script>let half ='), agent(), {
       start: true,
     })
     const renaming = sent.length

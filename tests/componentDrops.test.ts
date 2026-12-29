@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Actor } from '../shared/types'
+import { streamChunk } from './support/streamChunk.ts'
 
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
@@ -86,12 +87,12 @@ describe('a <doop-use> that would render nothing', () => {
   it('leaves an open one alone mid-stream, until the stream is done', async () => {
     const canvasId = await canvasWith({ Header: '<header class="hd"><b data-doop-prop="brand">Keep</b></header>' })
     const frame = actions.createFrame(canvasId, { name: 'Stream' }, agent)!
-    actions.appendFrameHtml(frame.id, '<html><head></head><body><doop-use component="Header" brand="Acme">', agent, {
+    await streamChunk(frame.id, '<html><head></head><body><doop-use component="Header" brand="Acme">', agent, {
       start: true,
     })
     expect(store.getFrame(frame.id)!.html).toContain('<doop-use component="Header"')
     expect(componentWriteNotes(store.getFrame(frame.id)!)).toEqual([])
-    actions.appendFrameHtml(frame.id, '</doop-use></body></html>', agent, { done: true })
+    await streamChunk(frame.id, '</doop-use></body></html>', agent, { done: true })
     expect(store.getFrame(frame.id)!.html).toContain('>Acme</b>')
     expect(componentWriteNotes(store.getFrame(frame.id)!)).toEqual([])
   })
@@ -127,10 +128,10 @@ describe('a <doop-use> that would render nothing', () => {
     const def = store.getComponents(canvasId).find((component) => component.name === 'Badge')!
     store.saveComponent(canvasId, { ...def, template: '' })
     const frame = actions.createFrame(canvasId, { name: 'Stream' }, agent)!
-    actions.appendFrameHtml(frame.id, '<html><head></head><body><doop-use component="Badge"></doop-use>', agent, {
+    await streamChunk(frame.id, '<html><head></head><body><doop-use component="Badge"></doop-use>', agent, {
       start: true,
     })
-    actions.appendFrameHtml(frame.id, '</body></html>', agent, { done: true })
+    await streamChunk(frame.id, '</body></html>', agent, { done: true })
     expect(componentWriteNotes(store.getFrame(frame.id)!)).toEqual([
       expect.stringContaining('component “Badge” has no markup in its main'),
     ])

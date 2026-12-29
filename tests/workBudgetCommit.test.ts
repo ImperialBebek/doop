@@ -55,6 +55,11 @@ vi.mock('../server/workspaces/workspaces.ts', async (original) => ({
   mayPublishLibrary: async () => true,
 }))
 
+/* the clock and the parser below are the test's: they reach no worker */
+vi.mock('../server/canvas/frames/frameThread.ts', async (original) =>
+  (await import('./support/frameJobsHere.ts')).frameJobsHere(await original()),
+)
+
 /* A clock the test owns, and a parser that can be made slow on its Nth call: the Nth parse of
    an operation then costs more than the whole time budget, wherever in the operation it falls. */
 const slow = vi.hoisted(() => ({ parses: 0, at: 0, offset: 0 }))
@@ -101,6 +106,7 @@ import { stubEnv, unstubAllEnvs } from './envStub.ts'
 import { tasksOf } from './support/persistStandIn.ts'
 import { restingHtml, wakingHtml } from '../server/canvas/frames/frameRest.ts'
 import { DOOP_ATTR } from '../shared/doopAttrs.ts'
+import { streamChunk } from './support/streamChunk.ts'
 
 /** The modelled database's own parsing (a row made compact, a row read back) is not part of
  *  the operation under test: it is not counted, and never the parse that is made slow. */
@@ -411,20 +417,20 @@ const OPERATIONS: Record<string, Case> = {
   /* ---- streams ---- */
   'a stream chunk that uses a canvas component': {
     run: ({ page }) =>
-      actions.appendFrameHtml(page.id, `${STREAM_HEAD}<doop-use component="Button"></doop-use>`, actor, {
+      streamChunk(page.id, `${STREAM_HEAD}<doop-use component="Button"></doop-use>`, actor, {
         start: true,
       }),
   },
   'a stream chunk that takes up a library component': {
     run: ({ page }) =>
-      actions.appendFrameHtml(page.id, `${STREAM_HEAD}<doop-use component="Badge"></doop-use>`, actor, {
+      streamChunk(page.id, `${STREAM_HEAD}<doop-use component="Badge"></doop-use>`, actor, {
         start: true,
       }),
   },
   'the last chunk of a stream, taking up a library component': {
-    prepare: ({ page }) => actions.appendFrameHtml(page.id, STREAM_HEAD, actor, { start: true }),
+    prepare: ({ page }) => streamChunk(page.id, STREAM_HEAD, actor, { start: true }),
     run: ({ page }) =>
-      actions.appendFrameHtml(
+      streamChunk(
         page.id,
         '<doop-use component="Badge"></doop-use><doop-use component="Button"></doop-use></body></html>',
         actor,
@@ -433,15 +439,14 @@ const OPERATIONS: Record<string, Case> = {
   },
   'the last chunk of a stream that wrote a main': {
     prepare: ({ mainFrame }) =>
-      actions.appendFrameHtml(mainFrame.id, framed(mainFrame.id).replace('</body></html>', ''), actor, {
+      streamChunk(mainFrame.id, framed(mainFrame.id).replace('</body></html>', ''), actor, {
         start: true,
       }),
-    run: ({ mainFrame }) =>
-      actions.appendFrameHtml(mainFrame.id, '<p>and more</p></body></html>', actor, { done: true }),
+    run: ({ mainFrame }) => streamChunk(mainFrame.id, '<p>and more</p></body></html>', actor, { done: true }),
   },
   'a stream nobody closed, settled when it goes idle': {
     prepare: ({ page }) =>
-      actions.appendFrameHtml(
+      streamChunk(
         page.id,
         `${STREAM_HEAD}<doop-use component="Badge"></doop-use><doop-use component="Button"></doop-use>`,
         actor,

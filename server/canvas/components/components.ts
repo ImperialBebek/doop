@@ -121,16 +121,6 @@ export function prepareFrameDocument(
   return pipeline.prepareFrameDocument(writeStoreFor(canvas.id), frameId, incoming, by, priorHtml, finish, options)
 }
 
-/** One chunk of a live stream: components render as they arrive (shared/framePipeline.ts). */
-export function prepareChunk(
-  canvas: Canvas,
-  chunk: string,
-  soFar: string,
-  by: string,
-): { html: string; issues: ComponentIssue[]; adopted: ComponentDef[] } {
-  return pipeline.prepareChunk(writeStoreFor(canvas.id), chunk, soFar, by)
-}
-
 /** A blank component, before its main has been written: the first prepare fills it in. */
 export function blankComponent(input: Parameters<typeof pipeline.blankComponent>[1]): ComponentDef {
   return pipeline.blankComponent(newComponentId, input)

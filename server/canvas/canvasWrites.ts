@@ -47,7 +47,7 @@ import {
 } from './frames/frameComponents.ts'
 import { changeWithWorker, detachWithWorker, insertWithWorker } from './frames/frameInstances.ts'
 import { restoreWithWorker } from './frames/frameRestore.ts'
-import { appendWithWorker, settleWithWorker } from './frames/frameStream.ts'
+import { appendChunk, settleStream } from './frames/frameStream.ts'
 import { inOrder, writesAhead } from './frames/frameChange/order.ts'
 import { onlyInPlace } from './frames/frameChange/place.ts'
 import { frameAssets, INLINE_REFUSAL } from './frames/frameAssets.ts'
@@ -55,7 +55,6 @@ import { refuseOverTyping } from './frames/frameInUse.ts'
 import { FRAME_CHANGED, FrameVersionConflict, WriteRefusedError } from '../lib/writeRefusal.ts'
 import * as propagation from './frames/propagation.ts'
 import { newInlineData, type Existing, type Surface } from '../../shared/inlineData.ts'
-import { chunkInlineData } from '../../shared/streamCommands.ts'
 import { componentMarkup, componentUpdateFields, storedHtmlOf, submittedText } from './frames/inlineData.ts'
 import { storable } from '../../shared/storableText.ts'
 import { detached, inTransaction, transaction } from '../db/writes/journal.ts'
@@ -65,7 +64,6 @@ import { runOperation, WorkBudgetError } from './workBudget.ts'
 import {
   answerWrite,
   toResult,
-  wrote,
   type DetailsResult,
   type DocumentResult,
   type InlineRefusal,
@@ -273,7 +271,7 @@ export type CopyPageCommand = {
   actor: Actor
 }
 
-/** The next chunk of a stream into a frame (actions.appendFrameHtml): `start` begins it,
+/** The next chunk of a stream into a frame (server/canvas/frames/frameStream.ts): `start` begins it,
  *  replacing the design, `done` ends and settles it. Refused when the chunk
  *  adds inline data, read joined to the end of the stream so far (`appendLocally`). */
 export type AppendFrameHtmlCommand = {
@@ -288,7 +286,7 @@ export type AppendFrameHtmlCommand = {
   inline?: Surface
 }
 
-/** An idle stream settled: its frame's whole-document pass and its close (actions.settleStream).
+/** An idle stream settled: its frame's whole-document pass and its close (server/canvas/frames/frameStream.ts).
  *  `lastActivity`: when the stream was found idle, it had last received a chunk then; one that
  *  has received one since, or been begun again, is left open (answered false). */
 export type SettleStreamCommand = { type: 'settle-stream'; frameId: string; lastActivity: number }
@@ -640,8 +638,7 @@ const local = {
   'edit-frame-html': documentLocally,
   'edit-element': documentLocally,
   'append-frame-html': (_canvasId, command) => appendLocally(command),
-  'settle-stream': (_canvasId, command) =>
-    settleWithWorker(command, () => actions.settleStream(command.frameId, command.lastActivity)),
+  'settle-stream': (_canvasId, command) => settleStream(command),
   'close-stream': (_canvasId, command) => actions.closeStream(command.frameId, command.lastActivity),
   'create-tokens': tokensLocally,
   'set-tokens': tokensLocally,
@@ -984,24 +981,12 @@ function seeded(ids: CommandIds | undefined): CommandIds {
   return { ...ids, seed: ids?.seed ?? newIdSeed() }
 }
 
-/** A stream's chunk: the inline-data check the MCP tool made, then the append. */
+/** A stream's chunk. */
 function appendLocally(command: AppendFrameHtmlCommand): DocumentResult | Promise<DocumentResult> {
   const frame = store.getFrame(command.frameId)
   if (!frame) return undefined
   const { canvasId } = frame
-  return appendWithWorker(frame, command, {
-    here: () => appendInline(command),
-    check: () => checkCommand(canvasId, command),
-  })
-}
-
-function appendInline({ frameId, chunk, actor, start, done }: AppendFrameHtmlCommand): DocumentResult {
-  const frame = store.getFrame(frameId)
-  if (!frame) return undefined
-  /* the submitted text, joined to the end of its stream so far (shared/streamCommands.ts) */
-  const inline = chunkInlineData(chunk, { start, stream: actions.streamState(frameId), html: frame.html })
-  if (inline) return { ok: false, refusal: { kind: 'inline', ...inline } }
-  return wrote(actions.appendFrameHtml(frameId, chunk, actor, { start, done }))
+  return appendChunk(frame, command, () => checkCommand(canvasId, command))
 }
 
 /* ------------------------------------------------------------------ */

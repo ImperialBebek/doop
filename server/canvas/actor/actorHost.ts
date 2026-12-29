@@ -840,9 +840,9 @@ async function replacedOf(canvasId: string, revision: number, entries: Entry[]):
   return kept
 }
 
-/** A stream's step (a chunk, a settle, a close) as `appendFrameHtml`, `settleStream` and
- *  `closeStream` file theirs: its frame's new document when it wrote one, and the server's
- *  copy of the stream as the actor left it (actions.adoptStreamWrite). */
+/** A stream's step (a chunk, a settle, a close), filed as the server's own steps are: its frame's
+ *  new document when it wrote one, and the server's copy of the stream as the actor left it
+ *  (actions.adoptStreamWrite). */
 function fileStreamStep(canvasId: string, how: Filing, entry: Entry | undefined, html: string | undefined) {
   const { frameId, step, started, done, applied, record } = how.stream!
   /* not the stream found idle (a chunk came since): it stays open, nothing is filed */

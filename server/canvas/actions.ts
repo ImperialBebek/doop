@@ -131,7 +131,7 @@ export {
   carryLibraryTokens,
 } from './actions/components.ts'
 export { propagationPending, queuePropagation, propagateIntoFrame } from './actions/propagation.ts'
-export { adoptStreamWrite, settleStream, closeStream, appendFrameHtml } from './actions/streams.ts'
+export { adoptStreamWrite, closeStream } from './actions/streams.ts'
 export { adoptRestoredVersion, type RestoredFrame, restoreFrameVersion } from './actions/restore.ts'
 export { rerenderFromActor } from './actions/actorFrames.ts'
 export { createFrame, updateFrame } from './actions/frames.ts'

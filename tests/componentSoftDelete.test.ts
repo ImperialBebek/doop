@@ -33,6 +33,7 @@ import { DEFAULT_ROLE_ID, roleName } from '../shared/agents.ts'
 import { renderedHtml } from './rendered.ts'
 import type { Actor } from '../shared/types.ts'
 import { DOOP_ATTR } from '../shared/doopAttrs.ts'
+import { streamChunk } from './support/streamChunk.ts'
 
 const OWNER = 'owner-soft-delete'
 const actor = { name: 'Tester', kind: 'user', color: '#000', clientId: 'x' } as unknown as Actor
@@ -414,7 +415,7 @@ describe('detaching every instance', () => {
     await propagation.whenIdle()
     const agent = actions.resolveActor({ name: 'Streamer', kind: 'agent' })
     const streaming = frames[0]!
-    actions.appendFrameHtml(
+    await streamChunk(
       streaming.id,
       '<!doctype html><html><head></head><body><doop-use component="Button" label="Streamed"></doop-use>',
       agent,
@@ -443,7 +444,7 @@ describe('detaching every instance', () => {
     expect(visits).toBeLessThanOrEqual(settled + 1)
     expect(visits).toBeLessThan(60)
 
-    actions.appendFrameHtml(streaming.id, '<p>last</p></body></html>', agent, { done: true })
+    await streamChunk(streaming.id, '<p>last</p></body></html>', agent, { done: true })
     await propagation.whenIdle()
     expect(framed(streaming.id)).not.toContain(` ${DOOP_ATTR.instance}="${button.id}"`)
     expect(framed(streaming.id)).toContain(`data-doop-detached-from="${button.id}.`)
@@ -457,7 +458,7 @@ describe('detaching every instance', () => {
     await propagation.whenIdle()
     const agent = actions.resolveActor({ name: 'Streamer', kind: 'agent' })
     const streaming = frames[0]!
-    actions.appendFrameHtml(
+    await streamChunk(
       streaming.id,
       '<!doctype html><html><head></head><body><doop-use component="Button" label="Left"></doop-use></body></html>',
       agent,

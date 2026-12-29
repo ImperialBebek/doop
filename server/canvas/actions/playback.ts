@@ -28,7 +28,7 @@ import { endAutoTask } from './tasks.ts'
 /** A stream as the server keeps it (shared/streamCommands.ts `StreamRecord`): the actor is
  *  who the room hears of. Replaced whole on every change, never edited in place. On an actor
  *  canvas it is a copy of the stream its actor keeps (the actor's row is the stream). */
-export type StreamState = StreamRecord<Actor>
+type StreamState = StreamRecord<Actor>
 
 const streams = new Map<string, StreamState>() // frameId -> state
 

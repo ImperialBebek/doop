@@ -26,6 +26,10 @@ import { stubEnv, unstubAllEnvs } from './envStub.ts'
 /* access reads from the server's memory: there is no database here */
 vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts'))
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
+/* the random bytes are the test's (`sameRandomBytes`): they reach no worker */
+vi.mock('../server/canvas/frames/frameThread.ts', async (original) =>
+  (await import('./support/frameJobsHere.ts')).frameJobsHere(await original()),
+)
 vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 /* a workspace is its id here, on a plan with a library unless a test lapses it (`onPlan`) */
 const plan = vi.hoisted(() => ({ active: true }))

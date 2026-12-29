@@ -20,6 +20,7 @@ import { RetryLaterError } from '../server/lib/retryLater.ts'
 import { WriteRefusedError } from '../server/lib/writeRefusal.ts'
 import type { Actor, Frame, ServerMessage } from '../shared/types'
 import { DOOP_ATTR } from '../shared/doopAttrs.ts'
+import { streamChunk } from './support/streamChunk.ts'
 
 const APPROVED = DEFAULT_FRAME_STATUSES.find((s) => s.category === 'approved')!
 
@@ -185,15 +186,14 @@ describe('browser saves', () => {
     expect(frame).toMatchObject({ name: 'Screen', html: doc('last'), x: 2 })
   })
 
-  it('does not overwrite a stream started during preparation or resurrect a deleted frame', async () => {
+  it('leaves a stream started during preparation to follow it, and does not resurrect a deleted frame', async () => {
     const frame = screen()
-    const pending = save(frame, { html: large('stale') })
-    const queued = save(frame, { html: doc('also stale') })
-    actions.appendFrameHtml(frame.id, '<html><body>live', agent, { start: true })
-    await Promise.all([pending, queued].map((write) => expect(write).rejects.toBeInstanceOf(FrameVersionConflict)))
-    expect(frame.html).toContain('live')
+    const saves = [save(frame, { html: large('first') }), save(frame, { html: doc('second') })]
+    await streamChunk(frame.id, '<html><body>live', agent, { start: true })
+    await Promise.all(saves)
+    expect(frame.html).toBe('<html><body>live')
     expect(actions.isFrameMidStream(frame.id)).toBe(true)
-    actions.appendFrameHtml(frame.id, '</body></html>', agent, { done: true })
+    await streamChunk(frame.id, '</body></html>', agent, { done: true })
 
     const gone = save(frame, { html: large('gone') })
     actions.deleteFrame(frame.id, user)
@@ -710,13 +710,13 @@ describe('large direct HTML edits', () => {
     expect(frame.html).toBe(prior)
   })
 
-  it('respects a different agent starting a stream while the worker runs', async () => {
+  it('is not written over a stream another agent starts while the worker runs', async () => {
     const frame = large()
     const pending = edit(frame)
-    actions.appendFrameHtml(frame.id, '<html><body><p>first</p>', { ...agent, name: 'Other' }, { start: true })
-    await expect(pending).rejects.toThrow('Other is streaming')
-    expect(frame.html).toContain('first')
-    actions.appendFrameHtml(frame.id, '</body></html>', { ...agent, name: 'Other' }, { done: true })
+    await streamChunk(frame.id, '<html><body><p>first</p>', { ...agent, name: 'Other' }, { start: true })
+    await pending
+    expect(frame.html).toBe('<html><body><p>first</p>')
+    await streamChunk(frame.id, '</body></html>', { ...agent, name: 'Other' }, { done: true })
   })
 
   it('refuses a worker result over the operation budget without writing', async () => {
@@ -1225,7 +1225,7 @@ describe('streams through the canvas write entry', () => {
 
   it('settles an idle stream through the entry, and closes one whose settling is refused', async () => {
     const settledFrame = actions.createFrame(canvasId, { name: 'Idle' }, agent)!
-    actions.appendFrameHtml(settledFrame.id, '<!doctype html><html><head></head><body><p>half', agent, { start: true })
+    await streamChunk(settledFrame.id, '<!doctype html><html><head></head><body><p>half', agent, { start: true })
     sent = []
     await settleIdleStreams(Date.now() + 60_000)
     expect(actions.isFrameMidStream(settledFrame.id)).toBe(false)
@@ -1237,7 +1237,7 @@ describe('streams through the canvas write entry', () => {
     const main = actions.createFrame(canvasId, { name: 'Pill main', html: '' }, user)!
     actions.updateFrame(main.id, { html: doc(`<div class="pill" ${DOOP_ATTR.component}="${def.id}">Old</div>`) }, user)
     const refusedFrame = actions.createFrame(canvasId, { name: 'Too heavy' }, agent)!
-    actions.appendFrameHtml(refusedFrame.id, doc(`<doop-use component="${def.id}"></doop-use>`), agent, {
+    await streamChunk(refusedFrame.id, doc(`<doop-use component="${def.id}"></doop-use>`), agent, {
       start: true,
     })
     updateComponent(canvasId, def.id, { html: `<div class="pill">Fresh</div>` }, user)
@@ -1307,44 +1307,25 @@ describe('streams into large frames', () => {
     })
   }
 
-  it('leaves what a stream taken on this thread leaves, and shows the room the same', async () => {
-    const chunks = [
-      `${opening}<style>p{color:var(--ink)}</style><p>One</p>${filler}`,
-      `<doop-use component="${badge}"></doop-use><doop-use component="Nobody"></doop-use><script>half(`,
-      ')</script><p>Two</p>',
-      '</main></body></html>',
-    ]
-    const steps = chunks.map((chunk, i) => [chunk, { start: i === 0, done: i === chunks.length - 1 }] as const)
-    async function outcome(take: (frame: Frame, ...step: (typeof steps)[number]) => unknown) {
-      const frame = screen()
-      sent = []
-      const room = canvasId
-      actions.wire(
-        (to, message) => void (to === room && sent.push(message)),
-        () => {},
-      )
-      for (const step of steps) await take(frame, ...step)
-      const told = sent.map((message) =>
-        'frame' in message ? { type: message.type, html: message.frame?.html } : message,
-      )
-      const issues = actions.takeComponentIssues(frame.id)
-      const open = actions.isFrameMidStream(frame.id)
-      /* ids and times are each stream's own */
-      return JSON.stringify({ html: frame.html, by: frame.updatedBy, told, issues, open }, null, 1)
-        .replaceAll(frame.id, 'FRAME')
-        .replace(/(data-doop-(?:id|part-key|key)=\\?")[\w-]+/g, '$1ID')
-        .replace(/"(id|at|createdAt|updatedAt|startedAt|endedAt)": ("[^"]*"|\d+)/g, '"$1": 0')
-    }
-    const here = await outcome((frame, chunk, opts) => actions.appendFrameHtml(frame.id, chunk, agent, opts))
-    expect(run).not.toHaveBeenCalled()
+  it('shows the room each chunk fit to paint, as the worker made it', async () => {
+    const frame = screen()
+    sent = []
     vi.mocked(healPartialHtml).mockClear()
-    const away = await outcome((frame, chunk, opts) => append(frame, chunk, opts))
-    /* that takes a search of the whole document, which the worker makes */
+    await append(frame, `${opening}<p>One</p>`, { start: true })
+    await append(
+      frame,
+      `<doop-use component="${badge}"></doop-use><doop-use component="Nobody"></doop-use><script>half(`,
+    )
+    const lastShown = () => sent.filter((message) => message.type === 'frame:updated').at(-1)
+    const shown = lastShown()
+    expect(shown).toMatchObject({ frame: { html: expect.stringContaining('class="badge"') } })
+    expect(shown).not.toMatchObject({ frame: { html: expect.stringContaining('half(') } })
+    expect(frame.html).toContain('half(')
+    await append(frame, ')</script><p>Two</p></main></body></html>', { done: true })
+    expect(lastShown()).toMatchObject({ frame: { html: frame.html } })
+    expect(actions.takeComponentIssues(frame.id)).toMatchObject([{ code: 'unknown_component' }])
+    /* that takes a search of the whole document */
     expect(healPartialHtml).not.toHaveBeenCalled()
-    /* one more than the chunks: the name no component has is asked for */
-    expect(run.mock.calls.map(([task]) => (task as { job: string }).job)).toEqual(Array(5).fill('streamFrame'))
-    expect(away).toBe(here)
-    expect(here).toContain('unknown_component')
   })
 
   it('refuses a last chunk that leaves a tag open, and takes it when it comes again', async () => {
@@ -1436,13 +1417,13 @@ describe('streams into large frames', () => {
 
 describe('settling idle streams', () => {
   /** A stream whose settling rewrites its frame: it uses a component that changed since. */
-  function streamBehindItsComponent(name: string) {
+  async function streamBehindItsComponent(name: string) {
     const def = blankComponent({ name, by: 'Tester', props: [] })
     store.saveComponent(canvasId, def)
     const main = actions.createFrame(canvasId, { name: `${name} main`, html: '' }, user)!
     actions.updateFrame(main.id, { html: doc(`<div class="pill" ${DOOP_ATTR.component}="${def.id}">Old</div>`) }, user)
     const frame = actions.createFrame(canvasId, { name: `${name} page` }, agent)!
-    actions.appendFrameHtml(frame.id, doc(`<doop-use component="${def.id}"></doop-use>`), agent, { start: true })
+    await streamChunk(frame.id, doc(`<doop-use component="${def.id}"></doop-use>`), agent, { start: true })
     updateComponent(canvasId, def.id, { html: `<div class="pill">Fresh</div>` }, user)
     return frame
   }
@@ -1451,15 +1432,16 @@ describe('settling idle streams', () => {
     const first = actions.createFrame(canvasId, { name: 'First' }, agent)!
     const second = actions.createFrame(canvasId, { name: 'Second' }, agent)!
     for (const frame of [first, second])
-      actions.appendFrameHtml(frame.id, '<!doctype html><html><head></head><body><p>half', agent, { start: true })
+      await streamChunk(frame.id, '<!doctype html><html><head></head><body><p>half', agent, { start: true })
     /* the chunk below must not share a millisecond with the streams' last activity: move the clock on */
     vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 5 })
     try {
       const pass = settleIdleStreams(Date.now() + 60_000)
-      /* the first is settled by now (the local host writes when called); the pass awaits it */
-      expect(actions.isFrameMidStream(first.id)).toBe(false)
-      actions.appendFrameHtml(second.id, '<p>more</p>', agent)
+      /* the pass is still at the first: a worker has it */
+      expect(actions.isFrameMidStream(first.id)).toBe(true)
+      await streamChunk(second.id, '<p>more</p>', agent)
       await pass
+      expect(actions.isFrameMidStream(first.id)).toBe(false)
       expect(actions.isFrameMidStream(second.id)).toBe(true)
       expect(store.getFrame(second.id)?.html).toContain('<p>more</p>')
     } finally {
@@ -1468,7 +1450,7 @@ describe('settling idle streams', () => {
   })
 
   it('retries a failing settle after 1 s and 5 s, then closes the stream, saying so', async () => {
-    const frame = streamBehindItsComponent('Failing')
+    const frame = await streamBehindItsComponent('Failing')
     const html = store.getFrame(frame.id)!.html
     const fails = vi.spyOn(store, 'keepFrame').mockImplementation(() => {
       throw new Error('storage refused')
@@ -1510,7 +1492,7 @@ describe('settling idle streams', () => {
   })
 
   it('forgets a failed settle once its stream has closed another way', async () => {
-    const frame = streamBehindItsComponent('Forgotten')
+    const frame = await streamBehindItsComponent('Forgotten')
     const fails = vi.spyOn(store, 'keepFrame').mockImplementationOnce(() => {
       throw new Error('storage refused')
     })
@@ -1520,14 +1502,14 @@ describe('settling idle streams', () => {
     logged.mockRestore()
     expect(settleRetriesPending()).toBe(1)
     /* the agent sends its last chunk after all */
-    actions.appendFrameHtml(frame.id, '</body></html>', agent, { done: true })
+    await streamChunk(frame.id, '</body></html>', agent, { done: true })
     expect(actions.isFrameMidStream(frame.id)).toBe(false)
     await settleIdleStreams(Date.now() + 60_000)
     expect(settleRetriesPending()).toBe(0)
   })
 
   it('never rejects: a throw while closing, or anywhere in a pass, is logged, and the next pass runs', async () => {
-    const frame = streamBehindItsComponent('Throwing')
+    const frame = await streamBehindItsComponent('Throwing')
     const refuses = vi.spyOn(store, 'keepFrame').mockImplementationOnce(() => {
       throw new WorkBudgetError('settle', canvasId, 'bytes')
     })
@@ -1541,7 +1523,7 @@ describe('settling idle streams', () => {
     expect(logged.mock.calls.some(([line]) => String(line).includes('could not close'))).toBe(true)
 
     /* a throw outside the close (here the budget line itself): the pass's guard catches it */
-    const other = streamBehindItsComponent('Throwing again')
+    const other = await streamBehindItsComponent('Throwing again')
     const refusesAgain = vi.spyOn(store, 'keepFrame').mockImplementationOnce(() => {
       throw new WorkBudgetError('settle', canvasId, 'bytes')
     })
@@ -1603,9 +1585,9 @@ describe('an agent’s write into a frame another agent streams into', () => {
   })
 
   /** A frame the first agent has streamed this much into, and `idle` ms gone by since. */
-  function streamed(html: string, idle: number) {
+  async function streamed(html: string, idle: number) {
     const frame = actions.createFrame(canvasId, { name: 'Live' }, user)!
-    actions.appendFrameHtml(frame.id, opening + html, agent, { start: true })
+    await streamChunk(frame.id, opening + html, agent, { start: true })
     vi.setSystemTime(Date.now() + idle)
     return frame
   }
@@ -1615,7 +1597,7 @@ describe('an agent’s write into a frame another agent streams into', () => {
     ['a whole save', send('save')],
     ['an instance placed', place],
   ])('refuses %s while chunks may still come', async (_what, writes) => {
-    const frame = streamed('<p>Rest</p>', 29_000)
+    const frame = await streamed('<p>Rest</p>', 29_000)
     const { html } = frame
     await expect(writes(frame)).rejects.toThrow('Doop is streaming this frame')
     expect(frame.html).toBe(html)
@@ -1635,7 +1617,7 @@ describe('an agent’s write into a frame another agent streams into', () => {
     /** What the write leaves, the ids it mints set aside. */
     async function outcome(settle: () => unknown) {
       /* the stream left a component tag open, which is not for the other agent to close */
-      const frame = streamed(`${more}<doop-use component="Card"><p>Rest</p>`, 31_000)
+      const frame = await streamed(`${more}<doop-use component="Card"><p>Rest</p>`, 31_000)
       await settle()
       await writes(frame)
       expect(actions.isFrameMidStream(frame.id)).toBe(false)
@@ -1648,7 +1630,7 @@ describe('an agent’s write into a frame another agent streams into', () => {
   })
 
   it('puts a design in an abandoned stream’s place at the version it was made for', async () => {
-    const frame = streamed('<doop-use component="Card"><p>Rest</p>', 31_000)
+    const frame = await streamed('<doop-use component="Card"><p>Rest</p>', 31_000)
     const { updatedAt: ifUpdatedAt } = frame
     await runCanvasWrite(canvasId, { ...write.design, frameId: frame.id, ifUpdatedAt, actor: codex })
     expect(frame.html).toContain('<h1>Edited</h1>')
@@ -1658,7 +1640,7 @@ describe('an agent’s write into a frame another agent streams into', () => {
   it('changes a component once when the stream was into its main’s frame, though the write is sent twice', async () => {
     const card = store.getComponents(canvasId)[0]!
     const main = store.getFrame(card.mainFrameId!)!
-    actions.appendFrameHtml(main.id, main.html.replace('</body></html>', ''), agent, { start: true })
+    await streamChunk(main.id, main.html.replace('</body></html>', ''), agent, { start: true })
     vi.setSystemTime(Date.now() + 31_000)
     const input = { html: '<b class="card">Fresh</b>' }
     await runCanvasWrite(canvasId, { type: 'update-component', component: 'Card', input, actor: codex })
@@ -1668,7 +1650,7 @@ describe('an agent’s write into a frame another agent streams into', () => {
   })
 
   it('closes a stream that cannot be settled, and takes the write all the same', async () => {
-    const frame = streamed('<doop-use component="Card"></doop-use>', 0)
+    const frame = await streamed('<doop-use component="Card"></doop-use>', 0)
     updateComponent(canvasId, 'Card', { html: '<b class="card">Fresh</b>' }, user)
     vi.setSystemTime(Date.now() + 31_000)
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -1716,7 +1698,7 @@ describe('design tokens through the canvas write entry', () => {
       expect(run).toHaveBeenCalledOnce()
       expect(names()).toEqual([ink.name])
       transaction(() => store.rerenderFrame(frame.id, frame.html.replace('old', 'live')))
-      actions.appendFrameHtml(streaming.id, '<html><body><p style="color:var(--color-ink)">partial', agent, {
+      await streamChunk(streaming.id, '<html><body><p style="color:var(--color-ink)">partial', agent, {
         start: true,
       })
       await rename
@@ -1724,7 +1706,7 @@ describe('design tokens through the canvas write entry', () => {
       expect(frame.html).toContain('var(--text)')
       expect(unchanged.html).toContain('var(--text)')
       expect(streaming.html).toContain('var(--color-ink)')
-      actions.appendFrameHtml(streaming.id, '</p></body></html>', agent, { done: true })
+      await streamChunk(streaming.id, '</p></body></html>', agent, { done: true })
       expect(streaming.html).toContain('var(--text)')
     } finally {
       run.mockRestore()

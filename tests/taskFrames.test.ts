@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Actor } from '../shared/types'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
 import { addQueuedCard } from './support/cards.ts'
+import { streamChunk } from './support/streamChunk.ts'
 
 /* Tasks go to Postgres and to the room; this test only cares about the
    frames a task remembers, and when it ends. */
@@ -52,11 +53,11 @@ describe('task frames', () => {
   it('infers one task for a whole stream, starting with the first chunk', async () => {
     const frame = actions.createFrame(canvasId, { name: 'Hero' }, agent)!
     expect(await persist.readTasks(canvasId)).toHaveLength(0)
-    actions.appendFrameHtml(frame.id, '<p>Hi</p>', agent, { start: true })
+    await streamChunk(frame.id, '<p>Hi</p>', agent, { start: true })
     const [task] = await persist.readTasks(canvasId)
     expect(task).toMatchObject({ auto: true, status: 'Designing “Hero”', frameIds: [frame.id] })
     expect(task?.endedAt).toBeUndefined()
-    actions.appendFrameHtml(frame.id, '<p>Bye</p>', agent, { done: true })
+    await streamChunk(frame.id, '<p>Bye</p>', agent, { done: true })
     expect(await persist.readTasks(canvasId)).toMatchObject([{ id: task!.id, endedAt: expect.any(Number) }])
   })
 
@@ -90,7 +91,7 @@ describe('task frames', () => {
   it('a streamed frame lands on the open task too', async () => {
     await actions.setAgentStatus(canvasId, agent, 'Streaming')
     const frame = actions.createFrame(canvasId, { name: 'Stream' }, agent)!
-    actions.appendFrameHtml(frame.id, '<section>one</section>', agent, { start: true })
+    await streamChunk(frame.id, '<section>one</section>', agent, { start: true })
     expect((await persist.readTasks(canvasId))[0]?.frameIds).toEqual([frame.id])
   })
 

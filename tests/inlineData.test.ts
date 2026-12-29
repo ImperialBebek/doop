@@ -2,6 +2,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CustomFont } from '../shared/fonts'
+import { streamChunk } from './support/streamChunk.ts'
 
 /* access reads from the server's memory: there is no database here */
 vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts'))
@@ -533,7 +534,7 @@ describe('over MCP', () => {
     await call('create_frame', { canvas_id: canvasId, name: 'Stream', html: doc('') })
     const frameId = frames().find((frame) => frame.name === 'Stream')!.id
     const person = actions.resolveActor({ name: 'Kevin', kind: 'user' })
-    actions.appendFrameHtml(frameId, openCardDoc, person, { start: true, done: true })
+    await streamChunk(frameId, openCardDoc, person, { start: true, done: true })
     expect(actions.isFrameMidStream(frameId)).toBe(false)
     expect(actions.takeComponentIssues(frameId).map((issue) => issue.code)).toContain('unclosed_use')
   })

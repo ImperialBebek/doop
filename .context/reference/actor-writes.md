@@ -110,9 +110,8 @@ page: [INDEX.md](INDEX.md).
   `needs`.
 
   Streams: the actor's `streams` row is the stream; the command goes without the server's copy (`stream`
-  and the settings' `streams` left out), and each step is filed by `actions.adoptStreamWrite` as `appendFrameHtml`,
-  `settleStream` and `closeStream` file theirs (history by burst, the room shown each chunk healed, the badge, task
-  and activity lines), keeping a server copy of the stream as the actor left it, which the idle clock, the
+  and the settings' `streams` left out), and each step is filed by `actions.adoptStreamWrite` as the server's
+  own steps are (history by burst, the room shown each chunk healed, the badge, task and activity lines), keeping a server copy of the stream as the actor left it, which the idle clock, the
   server's, and `isFrameStreaming` read; `finishStream` on an actor canvas only drops that copy and tells
   the room. A restart loses these copies, so the clock never comes to a stream left open in the actor: the frame's
   next write closes it, an agent's once it is abandoned ([canvas-writes.md](canvas-writes.md)). A version restore

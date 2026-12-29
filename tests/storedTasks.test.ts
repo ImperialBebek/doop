@@ -12,6 +12,7 @@ import { transaction } from '../server/db/writes/journal.ts'
 import * as customAgents from '../server/workspaces/customAgents.ts'
 import { addQueuedCard, finishCard, retryCard } from './support/cards.ts'
 import type { AgentTask } from '../shared/types.ts'
+import { streamChunk } from './support/streamChunk.ts'
 
 /* Agent tasks against an embedded Postgres: whoever looks at them reads what the last change stored. */
 vi.mock('../server/db/index.ts', async () => {
@@ -147,7 +148,7 @@ it('starts one task, and tells the room, when the answer to it got lost', async 
 it('starts and ends the task of a frame streamed in one operation', async () => {
   await transaction(async () => {
     const frame = actions.createFrame(canvasId, { name: 'Hero' }, claude('ada'))!
-    actions.appendFrameHtml(frame.id, '<p>Hi</p>', claude('ada'), { start: true, done: true })
+    await streamChunk(frame.id, '<p>Hi</p>', claude('ada'), { start: true, done: true })
   })
   expect(await shown()).toEqual([['Designing “Hero”', true]])
 })

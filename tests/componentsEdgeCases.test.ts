@@ -27,6 +27,7 @@ import type { CustomFont } from '../shared/fonts.ts'
 import { renderedHtml } from './rendered.ts'
 import type { Actor } from '../shared/types.ts'
 import { DOOP_ATTR } from '../shared/doopAttrs.ts'
+import { streamChunk } from './support/streamChunk.ts'
 
 const actor = { name: 'Tester', kind: 'user', color: '#000', clientId: 'x' } as unknown as Actor
 
@@ -644,7 +645,7 @@ describe('components edge cases', () => {
       (id) => `<div class="pill" ${DOOP_ATTR.component}="${id}">Old</div>`,
     )
     const page = actions.createFrame(canvasId, { name: 'Page', html: '' }, actor)!
-    actions.appendFrameHtml(page.id, doc(`<doop-use component="${def.id}"></doop-use>`), actor, { start: true })
+    await streamChunk(page.id, doc(`<doop-use component="${def.id}"></doop-use>`), actor, { start: true })
     updateComponent(canvasId, def.id, { html: `<div class="pill">Fresh</div>` }, actor)
     expect(store.getFrame(page.id)!.html).not.toContain('Fresh')
     await settleIdleStreams(Date.now() + 60_000)

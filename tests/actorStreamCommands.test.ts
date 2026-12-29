@@ -16,6 +16,10 @@ import { actorDatabase, sqliteUnavailable } from './actorSqlite.ts'
 import { filedVersions } from './support/persistStandIn.ts'
 
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
+/* the random bytes are the test's (`sameRandomBytes`): they reach no worker */
+vi.mock('../server/canvas/frames/frameThread.ts', async (original) =>
+  (await import('./support/frameJobsHere.ts')).frameJobsHere(await original()),
+)
 /* the canvas's font library: one family of its own */
 const FONTS = vi.hoisted((): CustomFont[] => [
   {
@@ -189,7 +193,10 @@ function expectSameFrame(run: Run, frameId: string) {
   if (!run.actor.ok) return
   const frame = frameOf(frameId)
   expect(run.actor.frame?.html).toBe(frame.html)
-  expect(fieldsOf(run.actor.frame!)).toEqual(fieldsOf(frame))
+  const { updatedAt, ...fields } = fieldsOf(frame)
+  expect(fieldsOf(run.actor.frame!)).toEqual({ ...fields, updatedAt: expect.any(Number) })
+  /* the last chunk and a close that changes it are one write on the server and two in the actor, a stamp apart */
+  expect([0, 1]).toContain(run.actor.frame!.updatedAt - updatedAt)
   if (run.actor.stored !== null) expect(run.actor.stored).toBe(restingHtml(frame.html, defs()))
   expect(run.actor.stream).toEqual(streamNow(frameId))
   const ids = run.saved.map((def) => def.id)
@@ -321,11 +328,8 @@ describe.skipIf(!!sqliteUnavailable)('a stream command run by the server and as 
   it('expands a component instance as it arrives, and settles a main written in the stream', async () => {
     const id = newFrame('Instances')
     expectSameFrame(await chunk(id, OPEN, { start: true }), id)
-    const use = await chunk(
-      id,
-      '<doop-use component="Badge" label="Live"></doop-use><doop-use component="Nope"></doop-use>',
-    )
-    expectSameFrame(use, id)
+    expectSameFrame(await chunk(id, '<doop-use component="Badge" label="Live"></doop-use>'), id)
+    expectSameFrame(await chunk(id, '<doop-use component="Nope"></doop-use>'), id)
     expect(streamNow(id)?.issues.map((issue) => issue.code)).toContain('unknown_component')
     expect(frameOf(id).html).toContain(`data-doop-instance="${badge.id}`)
     const done = await chunk(id, '</body></html>', { done: true })
