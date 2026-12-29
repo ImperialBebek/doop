@@ -6,8 +6,10 @@ import {
   drag,
   drawingPage,
   holdReplies,
+  layerFrame,
   page,
   patchRequests,
+  rectangle,
   saved,
   seedFrames,
   visibleDrawing,
@@ -160,6 +162,30 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     )
     await iframe.waitForFunction((zoom) => devicePixelRatio === zoom, { timeout: 3000 }, MAX_ZOOM)
     expect(await iframe.evaluate(() => innerWidth)).toBe(frame!.width)
+  })
+
+  it('takes a press on a frame while the sharper stage is swapped in', async (ctx) => {
+    if (!(await page.evaluate(() => 'startViewTransition' in document.body))) ctx.skip()
+    const source = layerFrame(rectangle)
+    await seedFrames([source, { ...source, id: 'other', name: 'Other', x: 850 }])
+    await visibleDrawing('Layers', '#rect')
+    /* the swap stays at the picture of the old stage, during which Chromium finds nothing inside it and paints nothing:
+       no wait here may need an animation frame */
+    const box = await page.evaluate(async () => {
+      window.drawingHarness.selectFrames(['layers', 'other'])
+      const stage = document.querySelector<HTMLElement & Pick<Document, 'startViewTransition'>>('.stage')!
+      const start = stage.startViewTransition.bind(stage)
+      await new Promise<void>((held) => {
+        stage.startViewTransition = () => start(() => new Promise<void>(() => held()))
+        window.drawingHarness.viewport({ x: 40, y: 20, zoom: 1 })
+      })
+      const { x, y } = document.querySelector('iframe[title="Layers"]')!.getBoundingClientRect()
+      return { x, y }
+    })
+    await page.mouse.click(box.x + 90, box.y + 90)
+    await expect
+      .poll(() => page.evaluate(() => window.drawingHarness.state()))
+      .toMatchObject({ selectedIds: ['layers'], selectedElement: { frameId: 'layers', selector: '#rect' } })
   })
 
   it('discards a late readiness reply after zooming back out', async (ctx) => {

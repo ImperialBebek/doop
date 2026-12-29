@@ -165,7 +165,8 @@ page: [INDEX.md](INDEX.md).
   On browsers with scoped view transitions, each affected frame answers `doop:zoom-ready` after
   two recent animation callbacks. This avoids starting a capture while Chrome is still drawing
   a large overview. A 64 ms snapshot of the clipped stage covers the density change in either
-  direction. Moving the camera cancels the wait or snapshot. Without scoped transitions or after
+  direction. Moving the camera cancels the wait or snapshot. While Chrome takes the snapshot it finds nothing inside the
+  stage, so a press then ends the swap and is passed on to what is under it. Without scoped transitions or after
   a 150 ms readiness timeout the editor changes density directly. Tests in `frameEdge.browser.test.ts`,
   `parkedFrames.browser.test.ts` and `drawingGeometry.browser.test.ts` cover these paths.
   Other engines lay the world out at CSS zoom k and transform it by `scale(zoom / k)`.
