@@ -46,7 +46,7 @@ import {
   updateComponent,
 } from './frames/frameComponents.ts'
 import { changeInstances, detachInFrame, insertInstance } from './frames/frameInstances.ts'
-import { restoreWithWorker } from './frames/frameRestore.ts'
+import { restoreVersion } from './frames/frameRestore.ts'
 import { appendChunk, settleStream } from './frames/frameStream.ts'
 import { inOrder, writesAhead, type Turn } from './frames/frameChange/order.ts'
 import { onlyInPlace } from './frames/frameChange/place.ts'
@@ -648,7 +648,7 @@ const local = {
   'set-approval': detailsLocally,
   'agent-approval': detailsLocally,
   'delete-frame': detailsLocally,
-  'restore-version': (_canvasId, command) => restoreWithWorker(command),
+  'restore-version': (_canvasId, command) => restoreVersion(command),
   'stamp-element-id': (canvasId, command) =>
     actions.ensureElementId(command.frameId, command.selector, command.by, command.like, command.elementId, {
       typist: command.typist,

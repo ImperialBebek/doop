@@ -9,7 +9,6 @@ import type { StackWrite } from '../../../shared/frameStack.ts'
 import { canvasPages, pageFrames } from '../../../shared/pages.ts'
 import type { Actor, Frame } from '../../../shared/types.ts'
 import { writeStoreFor } from '../components/components.ts'
-import { stampAll, stampOne } from '../frames/frameChange/stampElement.ts'
 import { frameFields } from '../frames/frameHtml.ts'
 import { atomic } from '../../db/writes/journal.ts'
 import { store } from '../store.ts'
@@ -23,7 +22,9 @@ import { frameStatusesFor } from './frameStatuses.ts'
 export function detailsStoreOf(canvasId: string, how: FrameFiling): FrameWriteStore & FrameDetailsStore {
   const { actor } = how
   const canvas = () => store.getCanvas(canvasId)!
-  const htmlOf = (frameId: string) => store.getFrame(frameId)!.html
+  const notMade = (): never => {
+    throw new Error('A stamp was asked for that no worker had made')
+  }
   return {
     ...writeStoreFor(canvasId),
     /* how a row is stored is worked out as it is written (server/db/persist.ts) */
@@ -35,8 +36,8 @@ export function detailsStoreOf(canvasId: string, how: FrameFiling): FrameWriteSt
     pages: () => canvasPages(canvas()).map((page) => page.id),
     pageFrames: (pageId) => pageFrames(canvas(), pageId),
     stackedFrameIds: () => canvas().frames.map((frame) => frame.id),
-    stampElement: (frameId, request) => stampOne(htmlOf(frameId), request),
-    stampElements: (frameId, selectors, ids) => stampAll(htmlOf(frameId), selectors, ids),
+    stampElement: notMade,
+    stampElements: notMade,
     updateFrame: (fields, written) => void fileFrame({ fields, html: written?.html, map: written?.map }, how),
     deleteFrame: (frameId) => void fileDeletion(frameId, actor),
     saveComponent(def) {
@@ -46,7 +47,7 @@ export function detailsStoreOf(canvasId: string, how: FrameFiling): FrameWriteSt
   }
 }
 
-/** Stamps a worker worked out, in place of parsing the frame here. */
+/** Stamps, as a worker worked them out (server/canvas/frames/frameChange/stampElement.ts). */
 export type StampsMade = Partial<Pick<FrameDetailsStore, 'stampElement' | 'stampElements'>>
 
 /** Run a command about a frame's details on the canvas as the server keeps it. */

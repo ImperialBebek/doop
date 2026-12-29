@@ -5,14 +5,13 @@ import * as persist from '../../db/persist.ts'
 import { answered } from './frameChange/answers.ts'
 import { changeFrames } from './frameChange/change.ts'
 import { jobOutput, laneOf } from './frameChange/run.ts'
-import { isLarge } from './frameChange/size.ts'
-import { composedHtml, resourcesOf } from './frameCompose.ts'
+import { resourcesOf } from './frameCompose.ts'
 import { frameSnapshots } from './frameSnapshot.ts'
 import { store } from '../store.ts'
 
-/** Put a frame back to one of its recorded versions, worked out on a worker (server/canvas/frames/frameChange/restoreFrame.ts) where
- *  the frame or the version is large. `null`: the frame has no such version. */
-export async function restoreWithWorker({
+/** Put a frame back to one of its recorded versions, worked out on a worker
+ *  (server/canvas/frames/frameChange/restoreFrame.ts). `null`: the frame has no such version. */
+export async function restoreVersion({
   frameId,
   versionId,
   actor,
@@ -20,9 +19,8 @@ export async function restoreWithWorker({
   const version = await persist.getFrameVersion(frameId, versionId)
   if (!version) return null
   const frame = store.getFrame(frameId)
-  const canvas = frame && store.getCanvas(frame.canvasId)
-  if (!canvas || !isLarge(canvas, frame, [version.html])) return restoreFrameVersion(frameId, version, actor)
-  const { id: canvasId } = canvas
+  if (!frame) return undefined
+  const { canvasId } = frame
   return changeFrames<'restoreFrame', RestoredFrame | undefined>({
     canvasId,
     frameId,
@@ -48,7 +46,5 @@ export async function versionAsShown({ id: frameId, canvasId }: Frame, version: 
   await store.loadRevisions(canvasId)
   const canvas = store.getCanvas(canvasId)
   if (!canvas) return version
-  const input = { canvasId, frameId, version, resources: resourcesOf(canvas) }
-  if (isLarge(canvas, undefined, [version])) return jobOutput(canvasId, 'showVersion', input, 'editor')
-  return composedHtml(canvasId, store.wakeHtml(canvasId, version, frameId))
+  return jobOutput(canvasId, 'showVersion', { canvasId, frameId, version, resources: resourcesOf(canvas) }, 'editor')
 }

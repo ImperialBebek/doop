@@ -151,7 +151,8 @@ describe.each(['the server', 'its actor'])('on a canvas that %s writes', (writer
       meanwhile = () => (other = detached(() => changeOnItsWay(canvasId)))
       vi.spyOn(persist, 'saveFrameNow').mockImplementationOnce(async () => meanwhile())
       const asked = ask()
-      await vi.waitUntil(() => other)
+      /* a worker finds the element first, and may have to start */
+      await vi.waitUntil(() => other, { timeout: 10_000 })
       await other!.refuse()
       expect(await asked).toMatchObject({ status: 200 })
       expect(frame.html).toMatch(/<h1 data-doop-id="\w+">Launch<\/h1>/)

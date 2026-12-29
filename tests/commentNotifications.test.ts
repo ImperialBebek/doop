@@ -18,6 +18,10 @@ const mocks = vi.hoisted(() => ({
 }))
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 vi.mock('../server/workspaces/customAgents.ts', () => import('./support/shippedAgents.ts'))
+/* the clock is the test's own, which would stop the worker after every test */
+vi.mock('../server/canvas/frames/frameThread.ts', async (original) =>
+  (await import('./support/frameJobsHere.ts')).frameJobsHere(await original()),
+)
 vi.mock('../server/agents/resident.ts', () => ({ onFeedback: () => {} }))
 vi.mock('../server/ops/mailer.ts', () => ({ mailerConfigured: true, sendMail: mocks.sendMail }))
 vi.mock('../server/accounts/notificationPrefs.ts', () => ({ mailableForComments: mocks.mailable }))
@@ -111,7 +115,9 @@ beforeEach(async () => {
   vi.spyOn(store, 'keepFrame').mockImplementation((frame, fields, { html = frame.html } = {}) =>
     Object.assign(frame, fields, { html }),
   )
-  vi.spyOn(store, 'getCanvas').mockImplementation((id) => (id === CANVAS.id ? { ...CANVAS, pages: PAGES } : undefined))
+  const canvas = { ...CANVAS, pages: PAGES }
+  vi.spyOn(store, 'getCanvas').mockImplementation((id) => (id === CANVAS.id ? canvas : undefined))
+  vi.spyOn(store, 'canvasIfLoaded').mockImplementation((id) => store.getCanvas(id))
   /* an open answers the canvas as the test holds it (getCanvas, re-spied by some tests) */
   vi.spyOn(store, 'open').mockImplementation(async (id) => store.getCanvas(id))
   unsubscribe = events.onCanvasEvent(notify.onCanvasEvent)

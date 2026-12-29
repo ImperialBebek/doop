@@ -21,7 +21,7 @@ export function restoreFrame(input: RestoreInput) {
   return workerOperation('restore frame version', canvasId, () => {
     const prior = documentOf(canvasId, document)
     const restore = onCopy(input, (snapshot, saved) => {
-      /* what waking it mints is the restore's own (shared/frameWake.ts `ReadIds`) */
+      /* what waking it mints is the restore's own, as on a canvas actor (shared/frameWake.ts `ReadIds`) */
       const html = wakeFrame(canvasId, frameId, version, defs, undefined, { ownIds: true })
       const edit = { saved, ...prepareOnCopy(snapshot, supplies, { frameId, html, prior, by }) }
       return { edit, unchanged: html === prior }

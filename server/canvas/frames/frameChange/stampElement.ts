@@ -15,12 +15,12 @@ interface Read {
 /** These parse with parse5 itself, off the work budget (shared/elementIds.ts), so the guard is told here. */
 const noteParse = (html: string) => noteFrameWork('parsed', html.length, currentOperation()?.name)
 
-export function stampOne(html: string, request: StampRequest) {
+function stampOne(html: string, request: StampRequest) {
   noteParse(html)
   return elementIds.stampOne(html, request)
 }
 
-export function stampAll(html: string, selectors: readonly string[], ids?: readonly string[]) {
+function stampAll(html: string, selectors: readonly string[], ids?: readonly string[]) {
   noteParse(html)
   return elementIds.stampAll(html, selectors, ids)
 }
@@ -45,7 +45,7 @@ export function stampElements({
   })
 }
 
-export function hasElement(html: string, id: string): boolean {
+function hasElement(html: string, id: string): boolean {
   noteParse(html)
   return elementIds.hasElementId(html, id)
 }

@@ -270,7 +270,7 @@ page: [INDEX.md](INDEX.md).
   start over. Two frames do not wait for each other, and token writes wait for nobody. Tests in `frameComponents.test.ts`
   and `canvasWrites.test.ts`.
 
-  **Other jobs on large frames.** Restoring a version of a large frame, or a large version, and showing one before it is restored are jobs too
+  **Other jobs.** Restoring a version of a frame, and showing one before it is restored, are jobs too
   (`server/canvas/frames/frameRestore.ts`, `server/canvas/frames/frameChange/restoreFrame.ts`; tests in `restoreVersions.test.ts`).
   A guarded property edit of a large frame (a property, a part, a detach or a slot reset in the editor) has its own
   transaction (`commitServerPropertyEdit`). Two jobs run before that takes its locks (`server/canvas/frames/frameChange/editProperty.ts`):
@@ -279,7 +279,7 @@ page: [INDEX.md](INDEX.md).
   is refused once the frame's
   document has changed since it was submitted, in the queue or on the worker (`onlyInPlace`,
   `server/canvas/frames/frameChange/place.ts`). The editor first waits for its own saves of the frame (`whenFrameSaved`).
-  An element's id is stamped into a large frame, or looked for in one, by a job too (`server/canvas/actions/annotations.ts`,
+  An element's id is stamped into a frame, or looked for in one, by a job too (`server/canvas/actions/annotations.ts`,
   `server/canvas/frames/frameElement.ts`, `server/canvas/frames/frameChange/stampElement.ts`): for a comment, a link to an element, a layer export
   and the boot backfill, which sends a large frame's comments a few at a time. A job that had to write the frame out
   answers its HTML as `prior`, and `changeFrames` keeps it for whoever reads the frame next.

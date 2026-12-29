@@ -220,15 +220,21 @@ describe('stamping an element for a new comment', () => {
   })
 
   it('hands a second request for the same element the id only once the first write has landed', async () => {
-    let release = () => {}
+    let release: (() => void) | undefined
     mocks.duringFrameWrite = () => new Promise<void>((resolve) => (release = resolve))
     const first = actions.ensureElementId('f1', 'body > p:nth-of-type(1)', 'bob')
+    await vi.waitUntil(() => release, { timeout: 10_000 })
+    const run = vi.spyOn(Piscina.prototype, 'run')
+    onTestFinished(() => run.mockRestore())
     const second = actions.ensureElementId('f1', 'body > p:nth-of-type(1)', 'bob')
     let answered = false
     void second.then(() => (answered = true))
-    for (let i = 0; i < 5; i++) await Promise.resolve()
+    /* the worker has found the id in the frame, and the first write is still out */
+    await vi.waitUntil(() => run.mock.results.length)
+    await run.mock.results[0]!.value
+    await new Promise((resolve) => setImmediate(resolve))
     expect(answered).toBe(false)
-    release()
+    release!()
     const [a, b] = await Promise.all([first, second])
     expect(b?.id).toBe(a?.id)
     expect(writes).toEqual(['frame:f1'])
@@ -265,8 +271,8 @@ describe('stamping an element for a new comment', () => {
   })
 })
 
-describe('an element of a large frame, which a worker reads', () => {
-  const FILLER = 'plain text '.repeat(3500)
+describe('an element of a frame, which a worker reads', () => {
+  const FILLER = 'plain text'
   const user = { name: 'carol', kind: 'user', color: '#000' } as const
   let run: MockInstance<typeof Piscina.prototype.run>
 
@@ -358,7 +364,7 @@ describe('an element of a large frame, which a worker reads', () => {
   })
 
   it('is stamped by the backfill, a few to a write where the frame is very large', async () => {
-    actions.updateFrame('f1', { html: `<h1>Hi</h1><p>One</p><p>Two</p>${FILLER.repeat(30)}` }, user)
+    actions.updateFrame('f1', { html: `<h1>Hi</h1><p>One</p><p>Two</p>${'plain text '.repeat(105_000)}` }, user)
     const counts = await actions.backfillElementIds([
       legacy('k1', 'body > p:nth-of-type(1)'),
       legacy('k2', 'body > p:nth-of-type(2)'),

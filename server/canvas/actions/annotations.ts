@@ -9,7 +9,6 @@ import { MAX_ELEMENT_SELECTOR_CHARS, MAX_STAMPS_PER_WRITE } from '../../../share
 import { stampRequestOf, type FrameMetaOutcome } from '../../../shared/frameMetaCommands.ts'
 import type { Actor, Frame } from '../../../shared/types.ts'
 import { changeFrames } from '../frames/frameChange/change.ts'
-import { isLargeFrame } from '../frames/frameChange/size.ts'
 import { frameHoldsElement } from '../frames/frameElement.ts'
 import { loadedHtmlLength } from '../frames/frameHtml.ts'
 import { frameSnapshots } from '../frames/frameSnapshot.ts'
@@ -88,7 +87,7 @@ export async function ensureElementId(
     if (stamped && outcome.wrote) detached(() => tellFrame(stamped.frame, actor))
     return stamped
   }
-  if (streaming || !isLargeFrame(frame)) return run()
+  if (streaming) return run()
   return changeFrames<'stampElement', Promise<StampedFrame | undefined>>({
     canvasId,
     frameId,
@@ -288,7 +287,7 @@ export async function stampElementIds(
   const command = { type: 'stamp-element-ids' as const, frameId, selectors, ids, streaming }
   const how = { actor: resolveActor({ name: updatedBy, kind: 'user' }), kind: 'annotation' as const }
   const run = (stamps?: StampsMade) => runFrameDetails(canvasId, command, how, stamps)
-  if (streaming || !isLargeFrame(frame)) return run()
+  if (streaming) return run()
   return changeFrames<'stampElements', FrameMetaOutcome | undefined>({
     canvasId,
     frameId,

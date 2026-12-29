@@ -98,6 +98,7 @@ import { restingHtml, wakingHtml } from '../server/canvas/frames/frameRest.ts'
 import { DOOP_ATTR } from '../shared/doopAttrs.ts'
 import { streamChunk } from './support/streamChunk.ts'
 import { changeInstances, insertInstance } from '../server/canvas/frames/frameInstances.ts'
+import { restoreVersion } from '../server/canvas/frames/frameRestore.ts'
 import {
   createComponentFromElement,
   createComponentFromHtml,
@@ -409,7 +410,13 @@ const OPERATIONS: Record<string, Case> = {
   },
   'restoring a frame version': {
     prepare: replaced,
-    run: ({ page }, version) => actions.restoreFrameVersion(page.id, version as FrameVersion, actor),
+    run: ({ page }, version) =>
+      restoreVersion({
+        type: 'restore-version',
+        frameId: page.id,
+        versionId: (version as FrameVersion).id,
+        actor,
+      }),
   },
   /* ---- streams ---- */
   'a stream chunk that uses a canvas component': {
