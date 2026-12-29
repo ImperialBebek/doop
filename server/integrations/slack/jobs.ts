@@ -2,7 +2,7 @@ import { and, eq, inArray, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-o
 import { nanoid } from 'nanoid'
 import { z } from 'zod'
 import { db, type Db } from '../../db/index.ts'
-import { canvases, tasks, slackInstallations, slackSessions } from '../../db/schema.ts'
+import { slackInstallations, slackSessions } from '../../db/schema.ts'
 import { isBanned } from '../../accounts/auth.ts'
 import { store } from '../../canvas/store.ts'
 import * as actions from '../../canvas/actions.ts'
@@ -294,27 +294,8 @@ async function dispatch(session: Session) {
         .where(and(eq(slackSessions.id, session.id), eq(slackSessions.status, 'preparing')))
         .returning()
       if (!updated.length) return false
-      if (!existing) {
-        await tx.insert(canvases).values({
-          id: canvas.id,
-          name: canvas.name,
-          ownerId: session.userId,
-          createdAt: now,
-          updatedAt: now,
-        })
-      }
-      await tx.insert(tasks).values({
-        id: card.id,
-        agentName: card.agentName,
-        color: card.color,
-        status: card.status,
-        startedAt: card.startedAt,
-        queuedBy: card.queuedBy,
-        queuedByUserId: card.queuedByUserId,
-        stage: card.stage,
-        canvasId: canvas.id,
-        pipeline: DEFAULT_ROLE_ID,
-      })
+      if (!existing) await persist.insertCanvasIn(tx, canvas)
+      await persist.insertCardIn(tx, canvas.id, card)
       return true
     })
     if (!committed) return
@@ -438,11 +419,7 @@ async function cancelStoredSessions(tx: Pick<Db, 'update'>, teamId: string, reas
     .where(and(eq(slackSessions.teamId, teamId), inArray(slackSessions.status, active)))
     .returning()
   const ids = rows.flatMap((row) => (row.taskId ? [row.taskId] : []))
-  if (ids.length)
-    await tx
-      .update(tasks)
-      .set({ failedAt: Date.now(), failureReason: reason })
-      .where(and(inArray(tasks.id, ids), isNull(tasks.endedAt)))
+  await persist.failCardsIn(tx, ids, reason)
   return rows
 }
 

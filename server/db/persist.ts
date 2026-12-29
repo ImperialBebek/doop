@@ -184,18 +184,15 @@ export async function claimCanvasRow(canvasId: string, ownerId: string): Promise
  *  every canvas a request can see has a row to decide its access from. */
 export function insertCanvas(c: Canvas): Promise<void> {
   noteActorSettings(c)
-  return awaited(insertCanvasRow(insertColumns(c)))
+  return awaited(db.transaction((tx) => insertCanvasIn(tx, c)))
 }
 
-/* a canvas made in a folder holds the folder's row as a move into it does (`writeCanvasAccess`),
-   so one deleted since the request checked it takes no canvas */
-async function insertCanvasRow(row: ReturnType<typeof insertColumns>): Promise<void> {
-  const { folderId } = row
-  if (!folderId) return void (await db.insert(t.canvases).values(row))
-  await db.transaction(async (tx) => {
-    await holdFolder(tx, folderId)
-    await tx.insert(t.canvases).values(row)
-  })
+/** The same in the caller's transaction, beside rows of its own. A canvas made in a folder holds the
+ *  folder's row as a move into it does (`writeCanvasAccess`), so one deleted since the request checked
+ *  it takes no canvas. */
+export async function insertCanvasIn(tx: Pick<Db, 'select' | 'insert'>, c: Canvas): Promise<void> {
+  if (c.folderId) await holdFolder(tx, c.folderId)
+  await tx.insert(t.canvases).values(insertColumns(c))
 }
 
 /** List a canvas in the Community gallery or describe it again (keeping its first listing date),
@@ -953,6 +950,19 @@ async function changeWorkIn(
   }
   tried.tasks = changed
   return { stored: changed, now: changed }
+}
+
+/** Store a new card in the caller's transaction, beside the row that waits for it (Slack, Linear, automations). */
+export async function insertCardIn(tx: Pick<Db, 'insert'>, canvasId: string, card: AgentTask): Promise<void> {
+  await tx.insert(t.tasks).values(storable(taskRow(canvasId, card)))
+}
+
+/** Fail the cards among these that are still open, in the caller's transaction. */
+export async function failCardsIn(tx: Pick<Db, 'update'>, ids: string[], failureReason: string): Promise<void> {
+  await tx
+    .update(t.tasks)
+    .set({ failedAt: Date.now(), failureReason })
+    .where(and(inArray(t.tasks.id, ids), isNull(t.tasks.endedAt)))
 }
 
 async function landed(tx: WorkTx, transaction: string): Promise<boolean> {

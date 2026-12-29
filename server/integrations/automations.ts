@@ -7,6 +7,7 @@ import { nanoid } from 'nanoid'
 import { db } from '../db/index.ts'
 import { automationApprovals, automationRuns, automations, tasks } from '../db/schema.ts'
 import { detached } from '../db/writes/journal.ts'
+import * as persist from '../db/persist.ts'
 import { NO_PAGES, store } from '../canvas/store.ts'
 import * as actions from '../canvas/actions.ts'
 import * as allowance from '../workspaces/allowance.ts'
@@ -512,18 +513,7 @@ async function queueAgent(
         )
         .returning({ id: automationRuns.id })
       if (!updated.length) throw new StepError('The automation was stopped')
-      await tx.insert(tasks).values({
-        id: card.id,
-        canvasId: step.canvasId,
-        agentName: card.agentName,
-        color: card.color,
-        status: card.status,
-        startedAt: card.startedAt,
-        queuedBy: card.queuedBy,
-        queuedByUserId: row.ownerId,
-        pipeline: pipeline.join(','),
-        stage: 0,
-      })
+      await persist.insertCardIn(tx, step.canvasId, card)
     })
     committed = true
     actions.publishQueuedCard(step.canvasId, card)

@@ -1,10 +1,10 @@
 import { env } from '../../env.ts'
 import { randomUUID } from 'node:crypto'
-import { and, eq, inArray, isNull, lt, lte, or } from 'drizzle-orm'
+import { and, eq, inArray, lt, lte, or } from 'drizzle-orm'
 import { nanoid } from 'nanoid'
 import { z } from 'zod'
 import { db, type Db } from '../../db/index.ts'
-import { canvases, tasks, linearInstallations, linearSessions } from '../../db/schema.ts'
+import { linearInstallations, linearSessions } from '../../db/schema.ts'
 import { isBanned } from '../../accounts/auth.ts'
 import { store } from '../../canvas/store.ts'
 import * as actions from '../../canvas/actions.ts'
@@ -218,25 +218,8 @@ async function dispatch(session: Session) {
         .where(and(eq(linearSessions.id, session.id), eq(linearSessions.status, 'preparing')))
         .returning()
       if (!updated.length) return false
-      await tx.insert(canvases).values({
-        id: canvas.id,
-        name: canvas.name,
-        ownerId: session.userId,
-        createdAt: now,
-        updatedAt: now,
-      })
-      await tx.insert(tasks).values({
-        id: card.id,
-        agentName: card.agentName,
-        color: card.color,
-        status: card.status,
-        startedAt: card.startedAt,
-        queuedBy: card.queuedBy,
-        queuedByUserId: card.queuedByUserId,
-        stage: card.stage,
-        canvasId: canvas.id,
-        pipeline: DEFAULT_ROLE_ID,
-      })
+      await persist.insertCanvasIn(tx, canvas)
+      await persist.insertCardIn(tx, canvas.id, card)
       return true
     })
     if (!committed) return
@@ -375,11 +358,7 @@ async function cancelStoredSessions(tx: Pick<Db, 'update'>, organizationId: stri
     )
     .returning()
   const ids = rows.flatMap((row) => (row.taskId ? [row.taskId] : []))
-  if (ids.length)
-    await tx
-      .update(tasks)
-      .set({ failedAt: Date.now(), failureReason: reason })
-      .where(and(inArray(tasks.id, ids), isNull(tasks.endedAt)))
+  await persist.failCardsIn(tx, ids, reason)
   return rows
 }
 
