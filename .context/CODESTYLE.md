@@ -45,6 +45,13 @@ oxfmt (`.oxfmtrc.jsonc`): no semicolons, single quotes, print width 120, trailin
 dependency. Delete what it finds. What it can't see, or is kept on purpose, goes in `knip.jsonc` with its reason, or
 gets a `@public` JSDoc tag saying why.
 
+## Replacing code
+
+- A change removes what it replaces, in the same PR: the old path, its flag, its tests and its docs. What an older
+  server or stored data still needs stays, with a comment on when it can go.
+- A `refactor` PR gives its product code lines added and removed (no tests, docs or generated files) in the description,
+  and says why if they grew.
+
 ## Isolated functions
 
 - A function handed to a browser page (`page.evaluate(fn)`, `evaluateOnNewDocument`, `waitForFunction`, `$eval`) is
