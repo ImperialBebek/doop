@@ -15,6 +15,8 @@ import { noteActorCanvasOpened, pendingSeed, seedNewActorCanvas } from './actor/
 import { actorFeeding, applyCommittedWrite, catchUpTo, runOnActor } from './actor/actorHost.ts'
 import { onActorMade, onActorOpened } from './actor/actorLoad.ts'
 import { wireEditSettings } from './actor/actorEditSettings.ts'
+import { heldFaces } from '../assets/fontLibrary.ts'
+import { libraryOfCanvas } from '../assets/fonts.ts'
 import { requireFeeder } from './actor/actorWriters.ts'
 import { deliverBrowserCommit, editPropertyThroughActor, editThroughActor } from './actor/actorBrowserEdits.ts'
 import { browserEditSettingsFor } from './actor/actorDryRun.ts'
@@ -1203,13 +1205,14 @@ export function wireCanvasWrites() {
   wireEditSettings({
     settings: (canvasId) => {
       const canvas = store.canvasIfLoaded(canvasId)
-      return canvas ? browserEditSettingsFor(canvas) : undefined
+      const library = canvas && libraryOfCanvas(canvas)
+      /* sent once its fonts are read (`noteFontLibraryChanged`), never without them */
+      return canvas && (!library || heldFaces(library)) ? browserEditSettingsFor(canvas) : undefined
     },
     onActor: isActorCanvas,
     library: (canvasId) => {
       const canvas = store.canvasIfLoaded(canvasId)
-      if (canvas?.workspaceId) return { workspaceId: canvas.workspaceId }
-      return canvas?.ownerId ? { ownerId: canvas.ownerId } : undefined
+      return canvas && libraryOfCanvas(canvas)
     },
   })
   /* an actor canvas's committed writes from its socket, through the same feeder: a browser's

@@ -16,7 +16,6 @@ change made in the database, only after a restart, and a table loaded at start g
 
 | What                         | Where                                                                   | Package |
 | ---------------------------- | ----------------------------------------------------------------------- | ------- |
-| Fonts                        | `server/assets/fontLibrary.ts`; read on every frame write               | H       |
 | Published library components | `published` in `server/canvas/components/componentLibrary.ts`; the same | H       |
 
 ### Belongs in memory
@@ -69,13 +68,13 @@ change made in the database, only after a restart, and a table loaded at start g
 
 ## Package left
 
-### H. Fonts and library components (medium)
+### H. Library components (medium)
 
-- **Problem:** the same, but a frame write reads them midway, where it cannot wait.
+- **Problem:** the same, but a frame write reads them midway, where it cannot wait. Fonts, the other half of this
+  package, are read from Postgres and held for open canvases (`server/canvas/heldFonts.ts`).
 - **Do:** hold what a canvas's workspace has with the canvas, read when it opens and again after a change, as its
-  folders are (`loadWorkspaceFolders`). A canvas outside a workspace uses its owner's own fonts (`fontsForCanvas`):
-  hold those the same way.
-- **Tests:** `workspaceLibrary`, `libraryPlan`, the font tests, and one for the fonts of a personal canvas.
+  folders are (`holdWorkspace`).
+- **Tests:** `workspaceLibrary`, `libraryPlan`.
 
 ## Columns to drop
 

@@ -51,6 +51,16 @@ it('throws on a lookup of a canvas nothing opened, and answers none for one with
   expect(store.componentsIfLoaded('missing')).toBeUndefined()
 })
 
+it('has what is kept for a canvas read for its other readers, although it is in memory already', async () => {
+  await store.open('kept-source')
+  const load = vi.fn<(canvasId: string) => Promise<void> | undefined>()
+  store.keepPerCanvas({ load, evict() {} })
+  load.mockReturnValueOnce(Promise.reject(new Error('Postgres is away')))
+  await expect(store.loadOthers(['kept-source'], { tolerant: false })).rejects.toThrow('Postgres is away')
+  await store.loadOthers(['kept-source'], { tolerant: false })
+  expect(load.mock.calls).toEqual([['kept-source'], ['kept-source']])
+})
+
 it('drops an idle canvas kept on an actor once its feeder has nothing left to apply', async () => {
   let feeding = true
   store.keepActorCanvasWhile(() => feeding)

@@ -1,4 +1,5 @@
 import { contentReachOf, openWorkspaceLibraries } from './canvas/components/componentLibrary.ts'
+import { fontsInUse } from './canvas/heldFonts.ts'
 import { workspacesInUse } from './canvas/heldWorkspaces.ts'
 import { store } from './canvas/store.ts'
 import * as actions from './canvas/actions.ts'
@@ -40,6 +41,8 @@ export function wireServices(): void {
   store.setContentReach(contentReachOf, openWorkspaceLibraries)
   /* and which of them serve it goes by its workspace's folders and plan, held with its frame statuses */
   store.keepPerCanvas(workspacesInUse)
+  /* and the fonts its frames name */
+  store.keepPerCanvas(fontsInUse)
   /* frames rest as references into their canvas's components (server/canvas/frames/frameRest.ts); a canvas
      on an actor keeps its frames' HTML there, rendered, and is stored as given */
   persist.restFramesThrough((canvasId) => {

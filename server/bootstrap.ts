@@ -1,7 +1,6 @@
 import { env } from './env.ts'
 import { resumeActorCleanups } from './canvas/actor/actorBackend.ts'
 import { hydrateLibraries } from './canvas/components/componentLibrary.ts'
-import { hydrateFonts } from './assets/fonts.ts'
 import { initAuth, syncAdmins } from './accounts/auth.ts'
 import * as billing from './workspaces/billing.ts'
 import { reportMissingKey } from './workspaces/workspaceBilling.ts'
@@ -30,8 +29,7 @@ export async function bootstrap(): Promise<persist.Hydrated> {
   const firstRun = !(await persist.anyCanvas())
   const imported = firstRun && (await persist.importLegacyJson()) !== null
   if (imported) data = await persist.hydrate()
-  await hydrateFonts() // before the first request: frame writes add the faces they use
-  await hydrateLibraries() // and the workspace library components they name
+  await hydrateLibraries() // before the first request: frame writes read the workspace library components they name
   billing.reportBillingConfig()
   await reportMissingKey()
   /* before any canvas's tasks are read: what the last process left half done ends visibly */

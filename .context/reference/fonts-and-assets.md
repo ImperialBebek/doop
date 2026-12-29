@@ -18,7 +18,9 @@ page: [INDEX.md](INDEX.md).
   It uses zlib for WOFF and brotli for WOFF2, with no font library dependency. Decompression is
   bounded before it starts (1 MB per metadata table, 48 MB for a WOFF2 stream). Bytes are an ordinary `/a/`
   asset, so removing a font never breaks a frame that loads it; re-uploading a face replaces it
-  (writes queue per library, so racing uploads of one face leave one row).
+  (writes queue per library, so racing uploads of one face leave one row). Libraries are read from Postgres; a frame
+  write cannot wait for that, so the library a canvas designs with is read when the canvas opens and held while one is
+  in memory (`server/canvas/heldFonts.ts`): read again after 10 s and by every change, before it is answered.
   A frame stays self-contained: `withFontFaces` adds the `@font-face` rules for the library
   families its CSS names to one `<style data-doop-fonts>` block in its own HTML (only adds, never
   removes). `actions.createFrame` / `updateFrame` / every append chunk run it on every write
