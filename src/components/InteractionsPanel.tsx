@@ -17,6 +17,7 @@ import {
   type ProtoTrigger,
 } from '../../shared/prototype'
 import { useStore } from '../lib/store'
+import { tellEditFailed } from '../lib/tellEditFailed'
 import { isLayerLocked } from '../lib/layerEdits'
 import { elementInteractions, saveInteractions, setFlowStart } from '../lib/prototype'
 import { inspectElement } from '../lib/frameBridge'
@@ -89,7 +90,7 @@ export function InteractionsPanel({ frame, selector }: { frame: Frame; selector:
 
   function save(next: Interaction[]) {
     const live = useStore.getState().canvas?.frames.find((f) => f.id === frame.id) ?? frame
-    if (!saveInteractions(live, selector, next)) useStore.getState().pushNotice(t('inspector.layerNotEditable'))
+    if (!saveInteractions(live, selector, next)) tellEditFailed(t('inspector.layerNotEditable'), { frameId: frame.id })
   }
 
   const firstTarget = targets[0]?.value

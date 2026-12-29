@@ -45,6 +45,7 @@ import {
 import { useT } from '../lib/i18n'
 import { isLayerLocked } from '../lib/layerEdits'
 import { canEditOpenCanvas, useStore } from '../lib/store'
+import { tellEditFailed } from '../lib/tellEditFailed'
 import { ConfirmDialog } from './ui/alert-dialog'
 import { Button } from './ui/button'
 import { IconButton } from './ui/icon-button'
@@ -817,9 +818,13 @@ function MainControls({ frame, context }: { frame: Frame; context: Extract<Compo
   const save = () => {
     if (description === def.description) return
     trackComponentInteraction('edit_description')
-    api
-      .updateComponent(frame.canvasId, def.id, { description })
-      .catch(() => useStore.getState().pushNotice(t('components.descriptionFailed')))
+    api.updateComponent(frame.canvasId, def.id, { description }).catch((error: unknown) =>
+      tellEditFailed(t('components.descriptionFailed'), {
+        error,
+        canvasId: frame.canvasId,
+        says: t('components.descriptionFailed'),
+      }),
+    )
   }
   return (
     <div className="flex flex-col gap-2.5">

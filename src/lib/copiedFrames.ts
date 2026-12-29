@@ -7,6 +7,7 @@ import { frameHtmlReady } from './pages'
 import { loadFramePages } from './ws'
 import { isConflict } from './history/entries'
 import { useStore } from './store'
+import { tellEditFailed } from './tellEditFailed'
 
 export interface FrameRequest {
   canvasId: string
@@ -44,7 +45,9 @@ export async function relinkCopies(copies: Copy[]) {
   const failure = results.find((result) => result.status === 'rejected')
   if (failure) {
     console.error('Saving copied prototype links failed', failure.reason)
-    if (!session.disposed) useStore.getState().pushNotice(t('inspector.saveFailed'))
+    const what = t('inspector.saveFailed')
+    const { canvasId } = session
+    tellEditFailed(what, { error: failure.reason, canvasId, says: what, shown: !session.disposed })
   }
   return { ids, saved, retryHtml, failed: !!failure }
 }

@@ -11,6 +11,7 @@ import { readingOrder } from '../../../shared/frameOrder'
 import { normalizeRotation } from '../../../shared/frameRotation'
 import { t } from '../i18n'
 import { canEditOpenCanvas, pickedSelectors, useStore } from '../store'
+import { tellEditFailed } from '../tellEditFailed'
 import { currentPageCanvas } from '../pages'
 import { LAYER_TEXT_PROPERTIES } from '../richText'
 import { commitFrameBatch } from '../frameMutations'
@@ -277,7 +278,7 @@ export function groupSelection(kind: 'group' | 'frame'): boolean {
 function unchangedFrame(picked: Frame): Frame | null {
   const live = useStore.getState().canvas?.frames.find((f) => f.id === picked.id)
   if (live && live.html === picked.html && !live.locked) return live
-  notice(t('actions.frameChanged'))
+  tellEditFailed(t('actions.frameChanged'), { frameId: picked.id, canvasId: picked.canvasId })
   return null
 }
 
@@ -472,7 +473,7 @@ async function groupPlaced(p: Picked, name: string, flex: boolean): Promise<bool
           }),
         })
   if (!grouped) {
-    notice(t('actions.groupFailed'))
+    tellEditFailed(t('actions.groupFailed'), { frameId: live.id })
     return true
   }
   saveFrameHtml(live, grouped.html)
@@ -535,7 +536,7 @@ async function groupKeepingLayout(p: Picked, name: string) {
   if (await placed) return
   const style = await flow
   if (style === null) {
-    notice(t('actions.groupGridFailed'))
+    tellEditFailed(t('actions.groupGridFailed'), { frameId: p.frame.id, canvasId: p.frame.canvasId })
     return
   }
   /* the picked paths are positions: if the frame changed while its layout
@@ -544,7 +545,7 @@ async function groupKeepingLayout(p: Picked, name: string) {
   if (!live) return
   const grouped = groupElements(live.html, p.selectors, { name, style })
   if (!grouped) {
-    notice(t('actions.groupFailed'))
+    tellEditFailed(t('actions.groupFailed'), { frameId: live.id })
     return
   }
   saveFrameHtml(live, grouped.html)
@@ -567,7 +568,7 @@ export function ungroupSelection(): boolean {
 async function ungroupKeepingPlaces(p: Picked) {
   const placements = await freedPlacements(p.frame, p.selectors)
   if (!placements) {
-    notice(t('actions.ungroupFailed'))
+    tellEditFailed(t('actions.ungroupFailed'), { frameId: p.frame.id, canvasId: p.frame.canvasId })
     return
   }
   /* the layers were measured while the frame could change */
@@ -575,7 +576,7 @@ async function ungroupKeepingPlaces(p: Picked) {
   if (!live) return
   const freed = ungroupElements(live.html, p.selectors, placements)
   if (!freed) {
-    notice(t('actions.ungroupFailed'))
+    tellEditFailed(t('actions.ungroupFailed'), { frameId: p.frame.id, canvasId: p.frame.canvasId })
     return
   }
   saveFrameHtml(live, freed.html)
@@ -660,7 +661,7 @@ export async function addAutoLayout(): Promise<boolean> {
     childStyle: { [lead]: '0px', [trail]: '0px' },
   })
   if (!grouped) {
-    notice(t('actions.groupFailed'))
+    tellEditFailed(t('actions.groupFailed'), { frameId: live.id })
     return true
   }
   saveFrameHtml(live, grouped.html)

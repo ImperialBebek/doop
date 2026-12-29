@@ -246,13 +246,25 @@ Events, payloads, signature check and private addresses are in [docs/webhooks.md
     the helper sends again itself), an aborted request or one made offline; the same method, route and status
     once a minute. The caller still gets the same `ApiError`. Render errors and uncaught errors are posthog-js's
     own `$exception` events (`captureCaughtError`, the exception autocapture).
+  - Edits that did not go through: `edit_failed`, every one, however often (`src/lib/editFailures.ts`; `posthog.ts` is
+    its sink). It covers what `api_request_failed` leaves out: a 4xx (`frame not found`, a conflict, a locked frame), an
+    edit the app refused before any request, and one nobody was told about. `what` could not be done, `reason` (the
+    server's words or the error's), `status` and `request` (`PATCH /api/frames/:id`) when the server refused it,
+    `canvas_id`, `frame_id`, `frame_here` (false for a save to a frame already deleted here) and `shown` (whether the
+    person was told). Names are quoted in `what` and `reason`, and everything from the first quote to the last is sent
+    as `“…”`; no frame HTML is sent. `what` is in the person's language, so group by `status`, `request` or `reason`.
+    An edit's failure is told with `tellEditFailed` (`src/lib/tellEditFailed.ts`: the notice and the report), never
+    `pushNotice`. An `error` comes with the `canvasId` the edit was made on, since another canvas can be open by then,
+    and for a person who has left pass `shown: false` rather than return before the report. `noteEditFailed` reports
+    what has no notice (a double-click on text in a frame with a script, a dropped undo step). `editFailures.test.ts`
+    fails for a `pushNotice` that shows a failed edit.
   - `routePattern` (`shared/routePattern.ts`) reads a path against the routes `shared/api` defines and the list of
     the others in `shared/pathPattern.ts`, by position: a segment that is a fixed word at that place is kept,
     any other is `:id`, whatever it looks like (an agent or skill handle, a token or guideline name are ordinary
     words). A path that is on neither fails safe: only words the routes use are kept, so it reports its name as
     `:id`. A path without a definition, and a router mount, go in the list; `routePattern.fast.test.ts` reads the
     `/api/…` literals out of `src/` and the `.use('/…')` mounts out of `server/` and fails for one that is missing.
-  - Tests: `errorReports.test.ts`, `routePattern.fast.test.ts`, `apiFailures.test.ts`, the log and route cases in
+  - Tests: `errorReports.test.ts`, `routePattern.fast.test.ts`, `apiFailures.test.ts`, `editFailures.test.ts`, the log and route cases in
     `routeRejections.test.ts`.
 - Which client: web events carry posthog-js's `$os`; the desktop shell registers `desktop_app`,
   `desktop_app_platform` (`macos` / `windows` / `linux`) and `desktop_app_version` on every event

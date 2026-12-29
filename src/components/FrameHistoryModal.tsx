@@ -3,6 +3,7 @@ import type { Frame, FrameVersion, FrameVersionInfo } from '../../shared/types'
 import { api, errorMessage } from '../lib/api'
 import { recordUpdate } from '../lib/history'
 import { canEditOpenCanvas, useStore } from '../lib/store'
+import { noteEditFailed } from '../lib/tellEditFailed'
 import { timeAgo } from '../lib/time'
 import { AgentIcon } from './AgentIcon'
 import { Badge } from './ui/badge'
@@ -70,6 +71,12 @@ export function FrameHistoryModal({ frame, onClose }: { frame: Frame; onClose: (
       onClose()
     } catch (err) {
       setError(errorMessage(err, t('panels.historyRestoreFailed')))
+      noteEditFailed(t('panels.historyRestoreFailed'), {
+        error: err,
+        frameId: frame.id,
+        canvasId: frame.canvasId,
+        shown: true,
+      })
       setBusy(false)
     }
   }

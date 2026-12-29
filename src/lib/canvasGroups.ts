@@ -9,9 +9,10 @@ import { prepareCaptureStyles, captureLoadFailed } from './captureStyleAssets'
 import type { Frame } from '../../shared/types'
 import { stackOf, sortByStack } from '../../shared/frameStack'
 import { frameConflict } from './frameMutations'
-import { api, errorMessage } from './api'
+import { api } from './api'
 import { currentPageCanvas } from './pages'
 import { useStore } from './store'
+import { tellEditFailed } from './tellEditFailed'
 import { dropEntry, keepShell, noteSaved, recordShellRewrite, trackSave, type HistoryEntry } from './history'
 import { buildLayerTree, elementHtml, placeElement, setElementsHidden, type LayerNode } from './layers'
 import { isStackLocked, standaloneDocument, standaloneSelector } from './layerEdits'
@@ -30,7 +31,6 @@ interface Box {
 
 type ShellPatch = Pick<Frame, 'html' | 'name' | 'x' | 'y' | 'width' | 'height' | 'hidden'>
 
-const notice = (text: string) => useStore.getState().pushNotice(text)
 const round2 = (n: number) => Math.round(n * 100) / 100
 const pct = (n: number, of: number) => `${round2((n / of) * 100)}%`
 
@@ -124,7 +124,7 @@ export function groupCanvasShapes(shapes: Frame[], name: string): boolean {
           if (shapes.every((shape) => current?.find((f) => f.id === shape.id) === shape))
             groupCanvasShapes(shapes, name)
         })
-        .catch(captureLoadFailed),
+        .catch((error: unknown) => captureLoadFailed(error, shapes[0]!.canvasId)),
     )
     return true
   }
@@ -133,7 +133,7 @@ export function groupCanvasShapes(shapes: Frame[], name: string): boolean {
   if (!host || !others.length) return false
   const keeps = others.find((f) => hasComments(f.id) || holdsMain(f.html))
   if (keeps) {
-    notice(`“${keeps.name}” has comments or a component main, so it can only be grouped as the frontmost shape`)
+    tellEditFailed(`“${keeps.name}” has comments or a component main, so it can only be grouped as the frontmost shape`)
     return false
   }
   const x = Math.min(...shapes.map((f) => f.x))
@@ -145,7 +145,7 @@ export function groupCanvasShapes(shapes: Frame[], name: string): boolean {
     height: Math.max(1, Math.max(...shapes.map((f) => f.y + f.height)) - y),
   }
   if ((box.x !== host.x || box.y !== host.y) && hasFramePins(host.id)) {
-    notice(`“${host.name}” ${FRAME_PINS}`)
+    tellEditFailed(`“${host.name}” ${FRAME_PINS}`)
     return false
   }
   const group = document.createElement('div')
@@ -162,7 +162,7 @@ export function groupCanvasShapes(shapes: Frame[], name: string): boolean {
     const el = found && elementOf(scopeMarkup(found.html, scope))
     const at = el && boxIn(el, shape)
     if (!found || !el || !at) {
-      notice(`“${shape.name}” is placed in a way a group can’t keep yet`)
+      tellEditFailed(`“${shape.name}” is placed in a way a group can’t keep yet`)
       return false
     }
     /* where it showed, in percentages of the group: its own box inside its
@@ -176,7 +176,7 @@ export function groupCanvasShapes(shapes: Frame[], name: string): boolean {
     if (shape.name !== found.node.label) el.setAttribute(DOOP_ATTR.name, shape.name)
     const moved = placeElement(html, { selector: groupPath, place: 'inside' }, el.outerHTML)
     if (!moved) {
-      notice(`Couldn’t group “${shape.name}”`)
+      tellEditFailed(`Couldn’t group “${shape.name}”`)
       return false
     }
     /* each shape's own CSS in its own sheet, renamed with any id it had to
@@ -231,7 +231,7 @@ async function saveGroup(
     if (remote?.id === host.id) s.upsertFrame(remote)
     else restore(host)
     for (const f of others) restore(f)
-    s.pushNotice(errorMessage(err, 'Couldn’t group the shapes'))
+    tellEditFailed('Couldn’t group the shapes', { error: err, frameId: host.id, canvasId: host.canvasId })
     return
   }
   let html = patch.html
@@ -247,11 +247,17 @@ async function saveGroup(
         noteSaved(entry, saved)
         useStore.getState().patchFrameLocal(host.id, { html })
         keepShell(entry, f.id, { html })
-        notice(`“${f.name}” changed while grouping and stayed out of the group`)
+        tellEditFailed(`“${f.name}” changed while grouping and stayed out of the group`, {
+          frameId: f.id,
+          canvasId: f.canvasId,
+        })
       } catch {
         /* the group was saved again meanwhile: it may still hold the copy */
         keepShell(entry, f.id, {})
-        notice(`“${f.name}” changed while grouping; check the group for a second copy`)
+        tellEditFailed(`“${f.name}” changed while grouping; check the group for a second copy`, {
+          frameId: f.id,
+          canvasId: f.canvasId,
+        })
       }
     }
   }
@@ -413,12 +419,18 @@ export async function saveWrappedShells(
           keepShell(entry, f.id, { html })
         }
         useStore.getState().patchFrameLocal(frame.id, { html })
-        notice(`“${f.name}” changed while the frame drew around it, so it stayed on the canvas`)
+        tellEditFailed(`“${f.name}” changed while the frame drew around it, so it stayed on the canvas`, {
+          frameId: f.id,
+          canvasId: f.canvasId,
+        })
       } catch {
         /* the frame was saved again meanwhile: it may still hold the copy */
         if (session.disposed) continue
         if (entry) keepShell(entry, f.id, {})
-        notice(`“${f.name}” changed while the frame drew; check the frame for a second copy`)
+        tellEditFailed(`“${f.name}” changed while the frame drew; check the frame for a second copy`, {
+          frameId: f.id,
+          canvasId: f.canvasId,
+        })
       }
     }
   }
@@ -452,7 +464,7 @@ export function ungroupCanvasGroup(host: Frame): Promise<boolean> {
   const { activePageId, selectedIds } = useStore.getState()
   const split = () => splitGroup(host, activePageId, selectedIds)
   const ready = prepareCaptureStyles(host.html)
-  const run = ready ? ready.then(split).catch(captureLoadFailed) : split()
+  const run = ready ? ready.then(split).catch((error: unknown) => captureLoadFailed(error, host.canvasId)) : split()
   trackSave(run)
   return run
 }
@@ -468,7 +480,7 @@ async function splitGroup(
   const doc = new DOMParser().parseFromString(host.html, 'text/html')
   const wrapper = doc.body.querySelector(`:scope > [${DOOP_ATTR.drawing}]`)
   if (host.rotation || transformed(wrapper)) {
-    notice('A turned or flipped group can’t be ungrouped on the canvas yet')
+    tellEditFailed('A turned or flipped group can’t be ungrouped on the canvas yet')
     return false
   }
   const commented = new Set(
@@ -480,7 +492,7 @@ async function splitGroup(
   /* the wrapper goes, and a comment on it would lose its element */
   const wrapperId = wrapper?.getAttribute(DOOP_ATTR.id)
   if (wrapperId && commented.has(wrapperId)) {
-    notice(`“${host.name}” has comments on the group itself, which would lose their place`)
+    tellEditFailed(`“${host.name}” has comments on the group itself, which would lose their place`)
     return false
   }
   /* a hidden group, or a group in a hidden frame, splits into hidden shapes */
@@ -497,7 +509,7 @@ async function splitGroup(
         live.matches(COMPONENT_MAIN) ||
         live.querySelector(COMPONENT_MAIN)
       ) {
-        notice(`“${node.label}” has comments or a component main; only the frontmost layer can keep them`)
+        tellEditFailed(`“${node.label}” has comments or a component main; only the frontmost layer can keep them`)
         return false
       }
     }
@@ -505,7 +517,7 @@ async function splitGroup(
     const el = elementOf(scopeMarkup(markup, scope))
     const at = el && boxIn(el, host)
     if (!el || !at) {
-      notice(`“${node.label}” is placed in a way that can’t be ungrouped on the canvas yet`)
+      tellEditFailed(`“${node.label}” is placed in a way that can’t be ungrouped on the canvas yet`)
       return false
     }
     const ownHidden = el.hasAttribute(DOOP_ATTR.hidden)
@@ -529,7 +541,7 @@ async function splitGroup(
   const rest = parts.slice(0, -1)
   const moves = Math.round(front.box.x) !== host.x || Math.round(front.box.y) !== host.y
   if (moves && hasFramePins(host.id)) {
-    notice(`“${host.name}” ${FRAME_PINS}`)
+    tellEditFailed(`“${host.name}” ${FRAME_PINS}`)
     return false
   }
   /* the new shapes go just behind the frame, in the group's order */
@@ -559,8 +571,9 @@ async function splitGroup(
   const live = useStore.getState().canvas?.frames.find((f) => f.id === host.id)
   const html = shellOf(front)
   if (created.length !== rest.length || !html || live?.html !== started.html || live.updatedAt !== started.updatedAt) {
-    notice(
+    tellEditFailed(
       created.length !== rest.length ? 'Couldn’t ungroup the shapes' : 'The group changed meanwhile; it stays as it is',
+      { frameId: host.id, canvasId: host.canvasId },
     )
     for (const f of created) trackSave(api.deleteFrame(f.id, f.updatedAt).catch(() => undefined))
     return false
@@ -598,7 +611,7 @@ async function splitGroup(
           s.removeFrame(f.id)
           trackSave(api.deleteFrame(f.id, f.updatedAt).catch(() => s.upsertFrame(f)))
         }
-        s.pushNotice(errorMessage(err, 'Couldn’t ungroup the shapes'))
+        tellEditFailed('Couldn’t ungroup the shapes', { error: err, frameId: host.id, canvasId: host.canvasId })
       },
     ),
   )

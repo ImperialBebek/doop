@@ -6,6 +6,7 @@ import { replaceElementImage, type ElementInfo, type StylePatch } from '../lib/f
 import { imageShellBox, parseObjectViewBox } from '../lib/imageCrop'
 import { isLayerLocked } from '../lib/layerEdits'
 import { useStore } from '../lib/store'
+import { tellEditFailed } from '../lib/tellEditFailed'
 import { Button } from './ui/button'
 import { ArrowRightIcon, LinkIcon, UploadIcon, XIcon } from './ui/icons'
 import { Input } from './ui/input'
@@ -315,7 +316,7 @@ export function ImageSettings({ canvasId, src, disabled, onPick, onClear, childr
     } catch (err) {
       const message = errorMessage(err, err instanceof Error ? err.message : t('inspector.imageReplaceFailed'))
       setError(message)
-      useStore.getState().pushNotice(message)
+      tellEditFailed(t('inspector.imageReplaceFailed'), { error: err, canvasId, says: message })
     } finally {
       setBusy(null)
     }

@@ -4,6 +4,7 @@ import type { Frame } from '../../shared/types'
 import { api } from './api'
 import { createFrameCopies, discardCopies, type FrameRequest } from './copiedFrames'
 import { useStore } from './store'
+import { tellEditFailed } from './tellEditFailed'
 import { useCamera } from './camera'
 import { frameHtmlReady } from './pages'
 import { t } from './i18n'
@@ -445,7 +446,7 @@ async function importIncoming(
     if (upload) throw upload.reason instanceof Error ? upload.reason : new Error(String(upload.reason))
     throw new Error('Couldn’t add the files.')
   }
-  if (error) useStore.getState().pushNotice(error)
+  if (error) tellEditFailed(error, { canvasId })
   return { landed, pdfPages, frameIds: created.map((frame) => frame.id) }
 }
 

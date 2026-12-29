@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { canEditOpenCanvas, useStore } from '../lib/store'
+import { noteEditFailed } from '../lib/tellEditFailed'
 import { trackComponentInteraction } from '../lib/componentEvents'
 import {
   COMPONENT_DRAG_TYPE,
@@ -70,6 +71,7 @@ export function useCanvasDrop(canvasId: string, setToast: (message: string | nul
       if (!hasIncoming(incoming)) return
       dropFiles(canvasId, incoming, { x: e.clientX, y: e.clientY }).catch((err: Error) => {
         setToast(translate('canvas.dropImageFailed', { error: err.message }))
+        noteEditFailed('Couldn’t add the dropped files', { error: err, canvasId, shown: true })
         window.setTimeout(() => setToast(null), 4000)
       })
     }

@@ -1,12 +1,13 @@
 import { editorSession, type EditorSession } from './editorSession'
 import { prepareCaptureStyles } from './captureStyleAssets'
 import type { Frame } from '../../shared/types'
-import { api, errorMessage } from './api'
+import { api } from './api'
 import { commitVersionedFrame } from './frameMutations'
 import { recordCreate, recordFrameAround, trackSave } from './history'
 import { framedShapesDocument, saveWrappedShells, shapesInside } from './canvasGroups'
 import { currentPageCanvas } from './pages'
 import { useStore } from './store'
+import { tellEditFailed } from './tellEditFailed'
 import { bodyPlacementOrigin } from './frameBridge'
 import { currentPaper } from './paper'
 import type { ResolvedTheme } from './theme'
@@ -215,7 +216,6 @@ export function saveDrawing(
   // Read now, not when the queue reaches this save: the ink matches the paper the person drew on.
   const ink = drawingInk(target, currentPaper(target.pageId).tone)
   const save = async (session: EditorSession) => {
-    const s = useStore.getState()
     // This gesture is complete. Navigation only cancels drafts; queued saves
     // still belong to their recorded canvas/page, not the current viewport.
     if (target.frameId) {
@@ -230,7 +230,11 @@ export function saveDrawing(
       const canvas = !session.disposed && live?.id === target.canvasId ? live : await api.getCanvas(target.canvasId)
       const frame = canvas.frames.find((f) => f.id === target.frameId)
       if (!frame || frame.locked || frame.hidden) {
-        if (!session.disposed) s.pushNotice('Couldn’t add the drawing: its frame was deleted, locked, or hidden.')
+        tellEditFailed('Couldn’t add the drawing: its frame was deleted, locked, or hidden.', {
+          frameId: target.frameId,
+          canvasId: target.canvasId,
+          shown: !session.disposed,
+        })
         return
       }
       const doc = new DOMParser().parseFromString(frame.html, 'text/html')
@@ -296,7 +300,7 @@ export function saveDrawing(
           store.upsertFrame(frame)
           for (const f of wrapped.shapes) store.removeFrame(f.id)
           if (store.activePageId === target.pageId) store.select(frame.id)
-          for (const skip of skipped) store.pushNotice(skip.reason)
+          for (const skip of skipped) tellEditFailed(skip.reason, { frameId: skip.frame.id })
         }
         /* awaited inside the queue, not tracked beside it: the next
            queued drawing must read the frame after a kept shell's copy
@@ -308,7 +312,7 @@ export function saveDrawing(
       const store = useStore.getState()
       recordCreate(frame)
       store.upsertFrame(frame)
-      for (const skip of skipped) store.pushNotice(skip.reason)
+      for (const skip of skipped) tellEditFailed(skip.reason, { frameId: skip.frame.id })
       if (store.activePageId === target.pageId) store.select(frame.id)
     }
   }
@@ -331,8 +335,8 @@ export function queueDrawingSave(
   const pending = prior
     .then(() => save(session))
     .catch((err: unknown) => {
-      if (session.disposed || useStore.getState().canvas?.id !== canvasId) return
-      useStore.getState().pushNotice(errorMessage(err, fallback))
+      const shown = !session.disposed && useStore.getState().canvas?.id === canvasId
+      tellEditFailed(fallback, { error: err, canvasId, shown })
     })
     .finally(() => {
       if (drawingTails.get(canvasId) === pending) drawingTails.delete(canvasId)

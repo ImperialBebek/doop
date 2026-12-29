@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { CommunityComponent, ComponentLibrary } from '../../shared/api/components'
-import { api, noticeFailure } from '../lib/api'
+import { api } from '../lib/api'
 import { trackComponentInteraction } from '../lib/componentEvents'
 import { useT } from '../lib/i18n'
 import { useStore } from '../lib/store'
+import { tellEditFailed } from '../lib/tellEditFailed'
 import { timeAgo } from '../lib/time'
 import { cn } from '@/lib/utils'
 import { ComponentThumb } from './ComponentThumb'
@@ -60,7 +61,7 @@ export function ImportBrowser({
       .catch((error: unknown) => {
         if (closed) return
         setSources([])
-        noticeFailure(t('components.importFailed'))(error)
+        tellEditFailed(t('components.importFailed'), { error, canvasId })
       })
     return () => {
       closed = true
@@ -74,7 +75,7 @@ export function ImportBrowser({
       const details = await api.communityComponents(canvasId, source.id)
       setPicking({ ...source, ...details })
     } catch (error) {
-      noticeFailure(t('components.importFailed'))(error)
+      tellEditFailed(t('components.importFailed'), { error, canvasId })
     } finally {
       setLoading(false)
     }

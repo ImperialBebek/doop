@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useRef, useState } from 'react'
 import { activeComponents, type WireComponentDef } from '../../shared/components'
-import { api, noticeFailure } from '../lib/api'
+import { api } from '../lib/api'
 import { trackComponentInteraction } from '../lib/componentEvents'
 import { COMPONENT_DRAG_TYPE, goToMain, placeComponent, removeComponent, renameComponent } from '../lib/components'
 import { useT } from '../lib/i18n'
@@ -8,6 +8,7 @@ import type { useCanvasLibrary } from '../lib/library'
 import { useLibraryResume } from '../lib/libraryResume'
 import { cn } from '@/lib/utils'
 import { canEditOpenCanvas, useStore } from '../lib/store'
+import { tellEditFailed } from '../lib/tellEditFailed'
 import { ImportBrowser } from './ComponentImport'
 import { ComponentThumb, usePreviewStamp } from './ComponentThumb'
 import { LibraryNotices, LibrarySection, LibraryUpgradeFlow, PublishLibraryDialog } from './LibrarySection'
@@ -157,7 +158,7 @@ export function ComponentsPanel({ shared }: { shared: ReturnType<typeof useCanva
               .getState()
               .pushNotice(updated ? t('components.pulled', { name: def.name }) : t('components.upToDate')),
           )
-          .catch(noticeFailure(t('components.pullFailed')))
+          .catch((error: unknown) => tellEditFailed(t('components.pullFailed'), { error, canvasId }))
         return
       case 'delete':
         return setConfirmDelete(def)

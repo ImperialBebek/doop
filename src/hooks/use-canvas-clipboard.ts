@@ -1,6 +1,7 @@
 import { isWebCapture, pasteWebCapture } from '../lib/webCapture'
 import { useEffect } from 'react'
 import { canEditOpenCanvas, pickedSelectors, useStore } from '../lib/store'
+import { noteEditFailed } from '../lib/tellEditFailed'
 import { isMenuTarget, isTypingTarget } from '../lib/keys'
 import {
   copyFrames,
@@ -84,6 +85,7 @@ export function useCanvasClipboard(canvasId: string, setToast: (message: string 
         e.preventDefault()
         void pasteWebCapture(canvasId, captureText).catch((error: Error) => {
           setToast(error.message)
+          noteEditFailed('Couldn’t paste the web capture', { error, canvasId, shown: true })
           window.setTimeout(() => setToast(null), 4000)
         })
         return
@@ -94,6 +96,7 @@ export function useCanvasClipboard(canvasId: string, setToast: (message: string 
         e.preventDefault()
         pasteFilesCentered(canvasId, incoming).catch((err: Error) => {
           setToast(translate('canvas.pasteImageFailed', { error: err.message }))
+          noteEditFailed('Couldn’t paste the files', { error: err, canvasId, shown: true })
           window.setTimeout(() => setToast(null), 4000)
         })
       } else {

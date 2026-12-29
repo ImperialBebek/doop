@@ -1,10 +1,11 @@
 import { beginMutation } from './editorMutation'
 import { editorSession } from './editorSession'
 import type { Frame } from '../../shared/types'
-import { api, ApiError, errorMessage } from './api'
+import { api, ApiError } from './api'
 import { dropFrameUpdate, recordUpdate, recordUpdates, trackSave, type FrameUpdate } from './history'
 import { t } from './i18n'
 import { useStore } from './store'
+import { tellEditFailed } from './tellEditFailed'
 import { watchFrameFlags } from './theirSaves'
 
 /** Ordinary edits keep their optimistic value on failure. A late rollback of
@@ -16,7 +17,7 @@ function persist(changes: FrameUpdate[]) {
     /* A straight frame stores no rotation. JSON would drop an undefined field. */
     const patch = 'rotation' in after && after.rotation === undefined ? { ...after, rotation: 0 } : after
     mutation.submit(api.updateFrame(frameId, patch), {
-      failure: (error) => errorMessage(error, t('inspector.saveFailed')),
+      failure: { what: t('inspector.saveFailed'), frameId },
     })
   }
 }
@@ -109,6 +110,8 @@ export function commitFrameFlag(
       const active = !session.disposed && state.canvas?.id === frame.canvasId
       const current = state.canvas?.frames.find((f) => f.id === frame.id)
       const newer = current && current.updatedAt > queue.version
+      const isOurs = pendingFlags.get(id) === queue
+      const stands = active && isOurs && !!current && !newer && current[key] === latest.value
       while (queue.writes.length && queue.writes[0]!.result !== 'pending') {
         const next = queue.writes.shift()!
         if (next.result === 'failed') {
@@ -124,11 +127,12 @@ export function commitFrameFlag(
         queue.confirmedAt = next.savedAt ?? queue.confirmedAt
       }
       if (!queue.writes.length) queue.room.stop()
-      if (pendingFlags.get(id) !== queue) return
-      if (!queue.writes.length) pendingFlags.delete(id)
-      if (!active || !current || newer || current[key] !== latest.value) return
-      if (write === latest && result === 'failed') state.pushNotice(errorMessage(error, failure(frame)))
-      if (!queue.writes.length && latest.value !== queue.confirmed) {
+      if (isOurs && !queue.writes.length) pendingFlags.delete(id)
+      if (result === 'failed') {
+        const { id: frameId, canvasId } = frame
+        tellEditFailed(failure(frame), { error, frameId, canvasId, shown: stands && write === latest })
+      }
+      if (stands && !queue.writes.length && latest.value !== queue.confirmed) {
         state.patchFrameLocal(frame.id, { [key]: queue.confirmed })
       }
     }

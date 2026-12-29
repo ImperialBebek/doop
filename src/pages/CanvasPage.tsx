@@ -12,7 +12,8 @@ import { setActionHost, type ActionHost } from '../lib/actions/registry'
 import { presentStartFrame } from '../lib/present'
 import { hideUiHinted } from '../lib/hideUi'
 import { connect, disconnect, sendWs } from '../lib/ws'
-import { api, createCanvasBeside, errorMessage } from '../lib/api'
+import { api, createCanvasBeside } from '../lib/api'
+import { noteEditFailed, tellEditFailed } from '../lib/tellEditFailed'
 import { navigate } from '../lib/navigate'
 import { DoopMark } from '../components/Logo'
 import { BarPill, TopBar, TopBarTitle, barPillIconBtn, barPrimaryBtn, barPrimaryCompactBtn } from '../components/TopBar'
@@ -1099,9 +1100,10 @@ export function CanvasPage({
           e.target.value = ''
           const incoming = splitIncoming(files)
           if (!hasIncoming(incoming)) return
-          pasteFilesCentered(canvasId, incoming).catch((err: Error) =>
-            showToast(translate('canvas.pasteImageFailed', { error: err.message })),
-          )
+          pasteFilesCentered(canvasId, incoming).catch((err: Error) => {
+            showToast(translate('canvas.pasteImageFailed', { error: err.message }))
+            noteEditFailed('Couldn’t place the files', { error: err, canvasId, shown: true })
+          })
         }}
       />
       {showShare && (
@@ -1304,7 +1306,7 @@ function CanvasName({ readOnly }: { readOnly: boolean }) {
               /* the name on screen is what was saved: put the saved one back, unless it was renamed again */
               const now = useStore.getState()
               if (now.canvas?.id === id && now.canvas.name === next) now.renameCanvasLocal(track.name)
-              now.pushNotice(errorMessage(err, translate('home.renameFailed')))
+              tellEditFailed(translate('home.renameFailed'), { error: err, canvasId: id })
             },
           )
           .finally(() => track.pending--)

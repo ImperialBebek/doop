@@ -67,6 +67,8 @@ export class ApiError extends Error {
   body: Record<string, unknown>
   /** seconds the server asked to wait before trying again (`Retry-After`), when it said */
   retryAfterS?: number
+  /** the request it answered, for a report: its method and its path, with `:id` for each value in it */
+  request?: string
   constructor(status: number, text: string, retryAfterS?: number) {
     super(`${status} ${text}`)
     this.status = status
@@ -119,7 +121,11 @@ export async function req<T>(url: string, init?: RequestInit, route?: string): P
     ...init,
   }
   const res = await reportedFetch(url, asked, route)
-  if (!res.ok) throw new ApiError(res.status, await res.text(), retryAfterOf(res))
+  if (!res.ok) {
+    const error = new ApiError(res.status, await res.text(), retryAfterOf(res))
+    error.request = `${(asked.method ?? 'GET').toUpperCase()} ${route ?? routeOf(url)}`
+    throw error
+  }
   return res.status === 204 ? (undefined as T) : res.json()
 }
 

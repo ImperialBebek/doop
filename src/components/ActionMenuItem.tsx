@@ -7,6 +7,7 @@ import { useT } from '../lib/i18n'
 import { moveFramesToPage } from '../lib/pageEdits'
 import { beginMutation } from '../lib/editorMutation'
 import { canEditOpenCanvas, useStore } from '../lib/store'
+import { tellEditFailed } from '../lib/tellEditFailed'
 import { ContextMenuItem, ContextMenuSub, ContextMenuSubContent, ContextMenuSubTrigger } from './ui/context-menu'
 import { MenuHint } from './ui/menu'
 
@@ -60,8 +61,9 @@ export function MoveToPageMenu({ frames }: { frames: readonly Frame[] }) {
       canvas,
       movable.map((f) => f.id),
       pageId,
-    ).catch(() => {
-      if (isCurrent()) useStore.getState().pushNotice(t('panels.pagesMoveFailed'))
+    ).catch((error: unknown) => {
+      const says = t('panels.pagesMoveFailed')
+      tellEditFailed(says, { error, canvasId: canvas.id, says, shown: isCurrent() })
     })
   }
   return (

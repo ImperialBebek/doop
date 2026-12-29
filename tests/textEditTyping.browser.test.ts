@@ -153,6 +153,25 @@ describe.skipIf(!findBrowserPath())('typing into text opened by a double-click',
     expect(await page.evaluate(() => window.canvasPageHarness.tool())).toBe('select')
   })
 
+  it('reports a double-click on text that does not open because the frame has a script', async () => {
+    const scripted = FRAME.html.replace('Edit me</p>', 'Scripted</p><script>void 0</script>')
+    await page.evaluate((html) => window.canvasPageHarness.patchFrame('frame', { html }), scripted)
+    await shown('Card', 'Scripted')
+    await frameBarrier(page, 'iframe[title="Card"]')
+    const at = await textPoint('Card', 70, 62)
+    await page.mouse.click(at.x, at.y, { count: 2 })
+    await page.waitForFunction(() => window.canvasPageHarness.editFailures.length)
+    expect(await page.evaluate(() => window.canvasPageHarness.editFailures)).toEqual([
+      {
+        what: 'Text not opened: its frame has a script',
+        canvas_id: 'c',
+        frame_id: 'frame',
+        frame_here: true,
+        shown: false,
+      },
+    ])
+  })
+
   it('types over the selected text inside a frame instead of running shortcuts', async () => {
     const doc = await doubleClickAndType('Card', 'Edit me', await textPoint('Card', 70, 62), 'rect')
     expect(await doc.$eval('#copy', (p) => p.textContent)).toBe('rect')

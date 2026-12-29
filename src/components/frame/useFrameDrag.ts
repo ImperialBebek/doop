@@ -30,6 +30,7 @@ import { framePageId } from '../../../shared/pages'
 import { currentPageCanvas } from '../../lib/pages'
 import { snapFrame } from '../../lib/snap'
 import { useStore } from '../../lib/store'
+import { tellEditFailed } from '../../lib/tellEditFailed'
 import { throttle } from '../../lib/throttle'
 import { sendWs } from '../../lib/ws'
 import { designOffset } from './coordinates'
@@ -400,7 +401,13 @@ export function useFrameDrag({
             })
             .catch((err: unknown) => {
               useStore.getState().patchFrameLocal(frame.id, orig)
-              useStore.getState().pushNotice(err instanceof Error ? err.message : translate('stage.moveElementFailed'))
+              const what = translate('stage.moveElementFailed')
+              tellEditFailed(what, {
+                error: err,
+                frameId: frame.id,
+                canvasId: frame.canvasId,
+                says: err instanceof Error ? err.message : what,
+              })
             })
           dropPick()
           return

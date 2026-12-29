@@ -20,6 +20,7 @@ import {
   stampElement,
 } from '../layers'
 import { useStore } from '../store'
+import { tellEditFailed } from '../tellEditFailed'
 import { loadFramePages, rereadFrame } from '../ws'
 import {
   isConflict,
@@ -197,7 +198,7 @@ export async function applyElement(e: Command<'element'>, direction: Direction) 
     element.unnamed = { selector: named.selector, version: frame.updatedAt }
   }
   const change = rewriteElement(source, elementId, html)
-  if (typeof change === 'string' || !sameText(change.before, was)) return changedSince(direction)
+  if (typeof change === 'string' || !sameText(change.before, was)) return changedSince(direction, frameId)
   useStore.getState().patchFrameLocal(frameId, { html: change.html })
   try {
     await saveElement(element, { html, was })
@@ -205,13 +206,13 @@ export async function applyElement(e: Command<'element'>, direction: Direction) 
     if (session.disposed) return null
     rereadFrame(frameId)
     if (!isConflict(error)) throw error
-    return changedSince(direction)
+    return changedSince(direction, frameId)
   }
   return e
 }
 
-function changedSince(direction: Direction) {
-  useStore.getState().pushNotice(t(direction === 'undo' ? 'stage.undoTextChanged' : 'stage.redoTextChanged'))
+function changedSince(direction: Direction, frameId: string) {
+  tellEditFailed(t(direction === 'undo' ? 'stage.undoTextChanged' : 'stage.redoTextChanged'), { frameId })
   return null
 }
 

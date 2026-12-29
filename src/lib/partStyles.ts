@@ -13,6 +13,7 @@ import { t } from './i18n'
 import { isLayerLocked } from './layerTargets'
 import { partDraftKey, savePartStyles } from './propertyEdits'
 import { canEditOpenCanvas, useStore } from './store'
+import { tellEditFailed } from './tellEditFailed'
 
 // The Layers panel treats an SVG as one layer. Its visible paint lives
 // on keyed descendants. Capture their own assignments with the layer's
@@ -122,7 +123,7 @@ export function localStyleRows(layer: SelectedPart) {
 }
 
 function unavailable() {
-  useStore.getState().pushNotice(t('components.styleUnavailable'))
+  tellEditFailed(t('components.styleUnavailable'))
 }
 
 /** Only send specific declarations. A clear removes an authored inline

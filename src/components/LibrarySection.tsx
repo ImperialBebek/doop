@@ -10,6 +10,7 @@ import { dismissUpsell, libraryAttention, upsellVisible } from '../lib/library'
 import { rememberLibraryResume } from '../lib/libraryResume'
 import { posthog } from '../lib/posthog'
 import { useStore } from '../lib/store'
+import { tellEditFailed } from '../lib/tellEditFailed'
 import { ComponentThumb } from './ComponentThumb'
 import { UpdateEverywhereButton } from './LibraryUpdateEverywhere'
 import { CreateWorkspaceModal, MoveCanvasModal, UpgradeModal } from './WorkspaceModals'
@@ -58,7 +59,7 @@ function LibraryCard({
       useStore.getState().setComponentLocal(def.id, def)
       await placeComponent(def)
     } catch (error) {
-      notice(errorMessage(error, t('components.importFailed')))
+      tellEditFailed(t('components.importFailed'), { error, canvasId })
     } finally {
       setBusy(false)
     }
@@ -135,7 +136,7 @@ export function LibraryNotices({
       for (const update of updates) await api.syncComponent(canvasId, update.id)
       notice(t('components.libraryUpdated', { count: updates.length }))
     } catch (error) {
-      notice(errorMessage(error, t('components.libraryUpdateFailed')))
+      tellEditFailed(t('components.libraryUpdateFailed'), { error, canvasId })
     } finally {
       setBusy(false)
     }

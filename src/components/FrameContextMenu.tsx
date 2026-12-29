@@ -9,6 +9,7 @@ import { getExportSettings } from '../lib/exportSettings'
 import { deleteFramesTracked } from '../lib/history'
 import { cutFrames, setFramesHidden, setFramesLocked } from '../lib/layerEdits'
 import { canApproveOpenCanvas, canEditOpenCanvas, useStore } from '../lib/store'
+import { tellEditFailed } from '../lib/tellEditFailed'
 import { setFramesStatus, useFrameStatuses } from '../lib/frameApproval'
 import { frameStatusOf, isSignOff, type FrameStatus } from '../../shared/frameStatuses'
 import { StatusDot } from './FrameApproval'
@@ -56,7 +57,7 @@ async function setThumbnail(frame: Frame, picked: boolean) {
     const current = useStore.getState()
     if (current.canvas?.id === frame.canvasId && (current.canvas.thumbnailFrameId ?? null) === next)
       current.setThumbnailLocal(before)
-    s.pushNotice(errorMessage(err, translate('stage.thumbnailFailed')))
+    tellEditFailed(translate('stage.thumbnailFailed'), { error: err, frameId: frame.id, canvasId: frame.canvasId })
   }
 }
 

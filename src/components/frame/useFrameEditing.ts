@@ -4,6 +4,7 @@ import type { FrameSession } from '../../lib/frameSession'
 import { linkedLayers } from '../../lib/layerTargets'
 import { loadPathEdit, type PathEditSource } from '../../lib/pathEditing'
 import { canEditOpenCanvas, pickedIn, useStore } from '../../lib/store'
+import { noteEditFailed } from '../../lib/tellEditFailed'
 import { setOpenTextEdit, setTextEditor } from '../../lib/textToolTarget'
 import type { Tool } from '../../lib/tools'
 import type { useElementMove } from '../ElementMove'
@@ -107,6 +108,9 @@ export function useFrameEditing({
     if (!standing(turn)) return
     if (crop) openShape({ crop })
     else if (canEdit) await enterEdit(turn, 'x' in where ? where : undefined)
+    /* nothing opens and nothing says why, whatever is under the pointer */
+    else if (session.state.getState().shown?.scripted)
+      noteEditFailed('Text not opened: its frame has a script', { frameId: frame.id })
   }
 
   const cropRequest = useStore((s) => (s.cropRequest?.frameId === frame.id ? s.cropRequest : null))
@@ -133,7 +137,9 @@ export function useFrameEditing({
   async function enterEdit(turn: AbortSignal, at?: Point, caret = false) {
     /* A text without an id is known by where it stands, so the document shown has to be the frame as it is now. A newer
        one is posted here and ends the turn. */
-    if (!(await session.show()) || turn.aborted || editableHtml() === undefined) return
+    if (!(await session.show()) || turn.aborted) return
+    if (editableHtml() === undefined)
+      return noteEditFailed('Text not opened: its frame is loading, locked or hidden', { frameId: frame.id })
     useStore.getState().select(frame.id)
     clearHover()
     /* A fast double-click can precede the single click's answer. Ask for its element now, so the properties panel opens

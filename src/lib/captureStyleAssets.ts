@@ -1,4 +1,4 @@
-import { useStore } from './store'
+import { tellEditFailed } from './tellEditFailed'
 /** Uploaded capture CSS is immutable. Only read editor-owned asset URLs from
  * a captured document, with the same authority as a public asset request. */
 let sheets = new Map<string, CSSStyleSheet>()
@@ -77,8 +77,9 @@ export function prepareCaptureStyles(...sources: string[]): Promise<void> | unde
   if (requests.size) return Promise.all(requests).then(() => {})
 }
 
-export function captureLoadFailed(): false {
-  useStore.getState().pushNotice('Could not load the captured layer styles. Please try again.')
+/** The edit of a frame waited for its styles, and they did not come. */
+export function captureLoadFailed(error: unknown, canvasId: string, shown = true): false {
+  tellEditFailed('Could not load the captured layer styles. Please try again.', { error, canvasId, shown })
   return false
 }
 

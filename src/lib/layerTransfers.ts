@@ -1,6 +1,6 @@
 import type { Frame } from '../../shared/types'
 import type { StackWrite } from '../../shared/frameStack'
-import { api, errorMessage } from './api'
+import { api } from './api'
 import { captureLoadFailed, prepareCaptureStyles } from './captureStyleAssets'
 import { beginMutation } from './editorMutation'
 import { inspectElement } from './frameBridge'
@@ -31,6 +31,7 @@ import {
   type DropTarget,
 } from './layers'
 import { useStore } from './store'
+import { noteEditFailed, tellEditFailed } from './tellEditFailed'
 import { carriedCss, newScope, renameInCss, scopeMarkup, withCarriedCss } from './styleCarry'
 
 /** Room for a new frame at `index` of a page's back-to-front order: the
@@ -78,7 +79,7 @@ function move(sources: Source[], over: Frame, target: DropTarget, mode: 'single'
     void mutation.track(
       ready.then(
         () => mutation.current() && move(sources, over, target, mode),
-        () => mutation.current() && captureLoadFailed(),
+        (error: unknown) => captureLoadFailed(error, over.canvasId, mutation.current()),
       ),
     )
     return true
@@ -145,14 +146,19 @@ function move(sources: Source[], over: Frame, target: DropTarget, mode: 'single'
     try {
       saved = await api.updateFrame(destAfter.id, { html }, destAfter.updatedAt)
     } catch (error) {
-      if (!mutation.current()) return
-      dropEntry(entry)
-      const state = useStore.getState()
-      const remote = frameConflict(error)
-      restore(over, html, remote)
-      for (const src of srcs) restore(src.before, src.emptied)
+      const shown = mutation.current()
+      if (shown) {
+        dropEntry(entry)
+        restore(over, html, frameConflict(error))
+        for (const src of srcs) restore(src.before, src.emptied)
+      }
       const what = mode === 'single' ? 'the layer' : 'the layers'
-      state.pushNotice(errorMessage(error, `Couldn’t move ${what} to “${over.name}”`))
+      tellEditFailed(`Couldn’t move ${what} to “${over.name}”`, {
+        error,
+        frameId: over.id,
+        canvasId: over.canvasId,
+        shown,
+      })
       return
     }
     await Promise.allSettled(srcs.map((src) => removeSource(src, saved)))
@@ -164,6 +170,8 @@ function move(sources: Source[], over: Frame, target: DropTarget, mode: 'single'
       if (src.shell) await api.deleteFrame(source.id, source.updatedAt)
       else await api.updateFrame(source.id, { html: src.emptied! }, source.updatedAt)
     } catch (error) {
+      const shown = mutation.current()
+      const failed = { error, frameId: source.id, canvasId: source.canvasId, shown }
       const remote = frameConflict(error)
       // Another save may already include the removal. Keep the only copy,
       // and never undo the other editor's version of the source.
@@ -173,28 +181,26 @@ function move(sources: Source[], over: Frame, target: DropTarget, mode: 'single'
           : []
       const moved = fates.length > 0 && !fates.includes('kept')
       if (mode === 'group' || moved) {
-        if (!mutation.current()) return
-        dropTransferSource(entry, source.id)
-        restore(source, src.emptied, remote)
-        if (!moved || fates.includes('unsure'))
-          useStore
-            .getState()
-            .pushNotice(
-              mode === 'single'
-                ? changedDuringMove(source)
-                : `“${source.name}” changed while the layers moved; check it for a second copy`,
-            )
-        return
+        if (shown) {
+          dropTransferSource(entry, source.id)
+          restore(source, src.emptied, remote)
+        }
+        if (moved && !fates.includes('unsure')) return
+        const says =
+          mode === 'single'
+            ? changedDuringMove(source)
+            : `“${source.name}” changed while the layers moved; check it for a second copy`
+        return tellEditFailed(says, { ...failed, says })
       }
 
       // For one layer the destination can be rolled back whole. Guard the
       // compensating write so a later edit to the destination wins.
-      if (mutation.current()) {
+      if (shown) {
         dropEntry(entry)
         restore(source, src.emptied, remote)
         restore(over, html)
-        useStore.getState().pushNotice(errorMessage(error, `Couldn’t move the layer to “${over.name}”`))
       }
+      tellEditFailed(`Couldn’t move the layer to “${over.name}”`, failed)
       try {
         await api.updateFrame(over.id, { html: over.html }, saved.updatedAt)
       } catch (restoreError) {
@@ -252,8 +258,8 @@ export async function detachLayer(pressed: Frame, selector: string, room?: Stack
   async function start() {
     try {
       await prepareCaptureStyles(pressed.html)
-    } catch {
-      return mutation.current() && captureLoadFailed()
+    } catch (error) {
+      return captureLoadFailed(error, pressed.canvasId, mutation.current())
     }
     return mutation.current() && lift(pressed, selector, mutation, room)
   }
@@ -303,7 +309,12 @@ async function lift(
       z: room?.z,
     })
   } catch (err) {
-    if (mutation.current()) useStore.getState().pushNotice(errorMessage(err, 'Couldn’t move the layer onto the canvas'))
+    tellEditFailed('Couldn’t move the layer onto the canvas', {
+      error: err,
+      frameId: source.id,
+      canvasId: source.canvasId,
+      shown: mutation.current(),
+    })
     return false
   }
   const store = useStore.getState()
@@ -315,7 +326,7 @@ async function lift(
   /* the source may have been edited while the frame was created: that
      edit wins, and the copy just made goes away again */
   if (!unchanged()) {
-    store.pushNotice(`“${source.name}” changed during the move; the layer stayed where it was`)
+    tellEditFailed(`“${source.name}” changed during the move; the layer stayed where it was`, { frameId: source.id })
     void mutation.track(dropCreated(created, mutation.current))
     return false
   }
@@ -340,21 +351,24 @@ async function lift(
       const s = useStore.getState()
       const remote = frameConflict(err)
       const fate = remote?.id === source.id ? elementFate(source.html, remote.html, selector) : null
+      const what = `Couldn’t take the layer out of “${source.name}”`
+      const failed = { error: err, frameId: source.id, canvasId: source.canvasId }
       if (!mutation.current()) {
-        if (!fate || fate === 'kept') await dropCreated(created, mutation.current)
-        return
+        if (fate && fate !== 'kept') return
+        noteEditFailed(what, failed)
+        return dropCreated(created, mutation.current)
       }
       if (remote && fate && fate !== 'kept') {
         keepTransferDestination(entry)
         restore(source, emptied, remote)
-        if (fate === 'unsure') s.pushNotice(changedDuringMove(source))
+        if (fate === 'unsure') tellEditFailed(changedDuringMove(source), { frameId: source.id })
         return
       }
       dropEntry(entry)
       /* the lift is off, but the room made for it was saved: undoable alone */
       if (room?.stack) recordStack(source.canvasId, room.stack.before, room.stack.after)
       restore(source, emptied, remote)
-      s.pushNotice(errorMessage(err, `Couldn’t take the layer out of “${source.name}”`))
+      tellEditFailed(what, failed)
       s.removeFrame(created.id)
       await dropCreated(created, mutation.current)
     }),

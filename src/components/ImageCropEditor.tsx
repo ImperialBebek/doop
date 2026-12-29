@@ -28,6 +28,7 @@ import {
 } from '../lib/imageCrop'
 import { isTypingTarget } from '../lib/keys'
 import { useStore } from '../lib/store'
+import { tellEditFailed } from '../lib/tellEditFailed'
 import { useCamera } from '../lib/camera'
 import { Button } from './ui/button'
 import { Slider } from './ui/slider'
@@ -236,7 +237,7 @@ export function ImageCropEditor({
     try {
       const latest = useStore.getState().canvas?.frames.find((f) => f.id === frame.id)
       if (!latest || latest.locked || latest.hidden || latest.html !== initial.initialHtml) {
-        useStore.getState().pushNotice(t('inspector.imageDesignChanged'))
+        tellEditFailed(t('inspector.imageDesignChanged'), { frameId: frame.id, canvasId: frame.canvasId })
         return
       }
       if (initial.kind === 'shell') {
@@ -255,7 +256,7 @@ export function ImageCropEditor({
         const live = await requestFrame(frame.id, 'doop:image-crop-target', { selector: initial.selector })
         const hit = live?.hit
         if (!hit || hit.kind !== initial.runtimeKind || hit.src !== initial.src) {
-          useStore.getState().pushNotice(t('inspector.imageDesignChanged'))
+          tellEditFailed(t('inspector.imageDesignChanged'), { frameId: frame.id, canvasId: frame.canvasId })
           return
         }
         const patch = cropToStylePatch(
@@ -270,7 +271,12 @@ export function ImageCropEditor({
       }
     } catch (err) {
       console.error(err)
-      useStore.getState().pushNotice(t('stage.cropSaveFailed'))
+      tellEditFailed(t('stage.cropSaveFailed'), {
+        error: err,
+        frameId: frame.id,
+        canvasId: frame.canvasId,
+        says: t('stage.cropSaveFailed'),
+      })
     } finally {
       await requestFrame(frame.id, 'doop:crop-editing', { selector: null })
       onClose()

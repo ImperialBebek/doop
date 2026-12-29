@@ -1,6 +1,5 @@
 import { newInlineData } from '../../shared/inlineData'
 import type { NamedText, TextMarkup } from '../frame-runtime/protocol'
-import { errorMessage } from './api'
 import { withUsedFonts } from './customFonts'
 import { beginMutation } from './editorMutation'
 import { saveElement, type ElementSave, type FrameElement } from './elementSaves'
@@ -10,6 +9,7 @@ import { isConflict } from './history/entries'
 import { t } from './i18n'
 import { rewriteElement, sameBody, sameDocument, sameText, stampElement } from './layers'
 import { useStore } from './store'
+import { tellEditFailed } from './tellEditFailed'
 import { rereadFrame, sendWs } from './ws'
 
 /* Typing in a frame's text. The text is saved by itself, by its `data-doop-id`, so what others change in the rest of
@@ -128,7 +128,7 @@ export function saveText(
      as it was sent. */
   if (typeof change === 'object' && (holdsFile(change.before) || holdsFile(change.after))) return 'whole'
   if (edit) edit.text = text
-  if (text.lost) return void tellUnsaved()
+  if (text.lost) return void tellUnsaved(frameId)
   /* the server says whether it is */
   if (change === 'gone') return void save(edit, text, { html: markup })
   const { html, before, after } = change
@@ -150,25 +150,26 @@ export function takesDocument(frameId: string, before: string | undefined): bool
   /* a font just chosen is linked in the frame before it is in the document shown */
   const isFrame = (html: string) => sameDocument(html, frame.html) || sameDocument(withUsedFonts(html), frame.html)
   if (before !== undefined && !isUnread(frameId) && isFrame(before)) return true
-  tellUnsaved()
+  tellUnsaved(frameId)
   return false
 }
 
 function save(edit: TextEdit | undefined, text: OpenText, change?: Omit<ElementSave, 'replaced'>) {
   const mutation = beginMutation()
-  const stillHere = (tell: () => void) => mutation.current() && tell()
-  const saved = saveElement(text, change && { ...change, replaced: () => stillHere(tellReplaced) }).catch(
-    (error: unknown) => {
-      if (!isConflict(error)) throw error
-      stillHere(() => {
-        rereadFrame(text.frameId)
-        lose(text)
-        if (change) tellUnsaved()
-      })
-    },
-  )
+  const { frameId } = text
+  const replaced = () => mutation.current() && tellReplaced()
+  const saved = saveElement(text, change && { ...change, replaced }).catch((error: unknown) => {
+    if (!isConflict(error)) throw error
+    if (!mutation.current()) {
+      if (change) throw error
+      return
+    }
+    rereadFrame(frameId)
+    lose(text)
+    if (change) tellUnsaved(frameId, error)
+  })
   if (edit) edit.saved = saved.catch(() => {})
-  mutation.submit(saved, { failure: (error) => errorMessage(error, t('inspector.saveFailed')) })
+  mutation.submit(saved, { failure: { what: t('inspector.saveFailed'), frameId } })
 }
 
 function lose(text: OpenText) {
@@ -176,5 +177,11 @@ function lose(text: OpenText) {
   dropElementSteps(text.frameId, text.id)
 }
 
-const tellUnsaved = () => useStore.getState().pushNotice(t('stage.editNotSaved'))
+const tellUnsaved = (frameId: string, error?: unknown) =>
+  tellEditFailed(t('stage.editNotSaved'), {
+    error,
+    frameId,
+    canvasId: useStore.getState().canvas?.id,
+    says: t('stage.editNotSaved'),
+  })
 const tellReplaced = () => useStore.getState().pushNotice(t('stage.textReplaced'))

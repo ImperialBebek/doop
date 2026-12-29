@@ -2,6 +2,7 @@ import { useLayoutEffect, type CSSProperties } from 'react'
 import { canvasPages } from '../../shared/pages'
 import { pageBackground } from '../../shared/pageBackground'
 import { useStore } from '../lib/store'
+import { tellEditFailed } from '../lib/tellEditFailed'
 import { setPageBackground } from '../lib/pageEdits'
 import { beginMutation } from '../lib/editorMutation'
 import { cn } from '../lib/utils'
@@ -38,8 +39,9 @@ export function PagePanel({
     const { current: isCurrent } = beginMutation(canvas.id)
     try {
       await setPageBackground(canvas, page.id, color)
-    } catch {
-      if (isCurrent()) useStore.getState().pushNotice(t('inspector.pageBackgroundFailed'))
+    } catch (error) {
+      const what = t('inspector.pageBackgroundFailed')
+      tellEditFailed(what, { error, canvasId: canvas.id, says: what, shown: isCurrent() })
     }
   }
 

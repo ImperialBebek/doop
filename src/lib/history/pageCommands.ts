@@ -4,6 +4,7 @@ import type { ClientCanvas, CanvasGuide, CanvasPageInfo } from '../../../shared/
 import { api } from '../api'
 import { editorSession } from '../editorSession'
 import { useStore } from '../store'
+import { tellEditFailed } from '../tellEditFailed'
 import type { Command, Direction } from './entries'
 
 /** The guides on `canvas` that a page list of `next` would remove with
@@ -58,17 +59,19 @@ async function restoreBackgrounds(canvasId: string, remembered: CanvasPageInfo[]
   const current = useStore.getState()
   /* the canvas was left (or revisited, under a fresh history) meanwhile:
      whatever it shows now is that visit's, not this restore's */
-  if (current.canvas?.id !== canvasId || session.disposed) return
-  for (const { id, background } of failed) {
-    const page = canvasPages(current.canvas).find((p) => p.id === id)
+  const canvas = !session.disposed && current.canvas?.id === canvasId ? current.canvas : null
+  for (const { id, background } of canvas ? failed : []) {
+    const page = canvas && canvasPages(canvas).find((p) => p.id === id)
     if (page && pageBackground(page) === background) current.setPageBackgroundLocal(id, null)
   }
   const reason = results.find((r): r is PromiseRejectedResult => r.status === 'rejected')?.reason
-  current.pushNotice(
-    `${failed.length === 1 ? 'A page’s background' : `${failed.length} pages’ backgrounds`} could not be put back: ${
-      reason instanceof Error ? reason.message : 'request failed'
-    }`,
-  )
+  const what = `${failed.length === 1 ? 'A page’s background' : `${failed.length} pages’ backgrounds`} could not be put back`
+  tellEditFailed(what, {
+    error: reason,
+    canvasId,
+    says: `${what}: ${reason instanceof Error ? reason.message : 'request failed'}`,
+    shown: !!canvas,
+  })
 }
 
 /* Put back the remembered guides of pages that just came back, those not
@@ -85,14 +88,15 @@ async function restoreGuides(canvasId: string, guides: CanvasGuide[], restored: 
     }),
   )
   const failed = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected')
-  const s = useStore.getState()
-  if (session.disposed || !failed.length || s.canvas?.id !== canvasId) return
+  if (!failed.length) return
   const reason = failed[0]!.reason
-  s.pushNotice(
-    `${failed.length === 1 ? 'A guide' : `${failed.length} guides`} could not be put back: ${
-      reason instanceof Error ? reason.message : 'the save failed.'
-    }`,
-  )
+  const what = `${failed.length === 1 ? 'A guide' : `${failed.length} guides`} could not be put back`
+  tellEditFailed(what, {
+    error: reason,
+    canvasId,
+    says: `${what}: ${reason instanceof Error ? reason.message : 'the save failed.'}`,
+    shown: !session.disposed && useStore.getState().canvas?.id === canvasId,
+  })
 }
 
 export async function applyPages(e: Command<'pages'>, direction: Direction) {
