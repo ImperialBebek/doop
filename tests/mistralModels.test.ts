@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { db } from '../server/db/index.ts'
 import { modelAccounts as accounts } from '../server/db/schema.ts'
+import { addPeople } from './support/people.ts'
 
 vi.mock('../server/db/index.ts', async () => {
   const { migratedPglite } = await import('./support/pgliteSnapshot.ts')
@@ -45,6 +46,7 @@ const stored = async () => (await getAccount('alice', 'mistral-sub'))!
 
 beforeEach(async () => {
   generation++
+  await addPeople('alice')
   await db.insert(accounts).values({
     userId: 'alice',
     kind: 'mistral-sub',

@@ -23,6 +23,7 @@ import {
 import { saveImageDescriptionMode } from '../server/assets/imageDescriptionPrefs.ts'
 import { store } from '../server/canvas/store.ts'
 import type { AgentTurnRequest } from '../server/models/agentModel.ts'
+import { addPeople } from './support/people.ts'
 
 /**
  * Image descriptions (.context/reference/fonts-and-assets.md): a stored image
@@ -78,6 +79,8 @@ const answer = (text: string) => ({ content: [{ type: 'text' as const, text }], 
 
 let png: Buffer
 beforeAll(async () => {
+  await addPeople('picky', 'quiet', 'uploader-off', 'server-uploader', 'server-owner', 'withdrawing-owner')
+  await addPeople('deleted-owner', 'multi-default', 'owner-off')
   png = await sharp({ create: { width: 3000, height: 1200, channels: 3, background: '#4080ff' } })
     .png()
     .toBuffer()

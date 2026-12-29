@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { db } from '../server/db/index.ts'
 import { modelAccounts } from '../server/db/schema.ts'
+import { addPeople } from './support/people.ts'
 
 /* the real schema on an in-memory database: a refresh reads the stored row
    and writes the new pair, or drops a refused one, back onto it */
@@ -17,6 +18,7 @@ type ModelAccount = import('../server/models/modelAccounts.ts').ModelAccount
 
 /* Alice's ChatGPT connection, its access token long expired */
 beforeEach(async () => {
+  await addPeople('alice')
   await db.insert(modelAccounts).values({
     userId: 'alice',
     kind: 'chatgpt',

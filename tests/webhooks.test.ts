@@ -6,6 +6,7 @@ import { MAX_AGENT_WEBHOOKS_PER_CANVAS } from '../shared/webhooks.ts'
 import { InputError } from '../server/http/inputError.ts'
 import { NotSaved } from '../server/db/writes/notSaved.ts'
 import type { Canvas, ElementComment, Frame } from '../shared/types.ts'
+import { addPeople } from './support/people.ts'
 
 /* The hooks are rows of an embedded Postgres. What leaves the process — DNS and HTTP — is stubbed per test. */
 const mocks = vi.hoisted(() => ({
@@ -67,6 +68,7 @@ function ok(status = 200) {
 }
 
 beforeAll(async () => {
+  await addPeople('alice', 'bob')
   for (const { id, name, ownerId } of [CANVAS, OTHER])
     await database.client.query(
       'insert into canvases (id, name, owner_id, created_at, updated_at) values ($1, $2, $3, 0, 0)',

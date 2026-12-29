@@ -121,7 +121,10 @@ beforeAll(async () => {
     () => {},
   )
   persist.restFramesThrough((id) => (store.getCanvas(id) ? store.getComponents(id) : undefined))
-  await db.insert(user).values({ id: 'mia', name: 'Mia', email: 'mia@doop.test' })
+  await db.insert(user).values([
+    { id: 'ada', name: 'Ada', email: 'ada@doop.test' },
+    { id: 'mia', name: 'Mia', email: 'mia@doop.test' },
+  ])
 
   const storeRows = RowBatch.prototype.store
   vi.spyOn(RowBatch.prototype, 'store').mockImplementation(async function (this: InstanceType<typeof RowBatch>) {

@@ -75,6 +75,9 @@ describe('sealed columns', () => {
   beforeAll(async () => {
     client = await migratedPglite()
     db = drizzle(client, { schema }) as unknown as Db
+    await client.query(
+      `insert into "user" (id, name, email) select id, id, id || '@doop.test' from unnest(array['u1', 'legacy', 'owner']) as id`,
+    )
   }, 60_000)
   afterAll(() => client.close())
 

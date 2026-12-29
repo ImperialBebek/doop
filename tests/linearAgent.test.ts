@@ -24,6 +24,7 @@ import { consumeResidentTask } from '../server/workspaces/allowance.ts'
 import { isBanned } from '../server/accounts/auth.ts'
 import { finishCard } from './support/cards.ts'
 import type { z } from 'zod'
+import { addPeople } from './support/people.ts'
 
 vi.mock('../server/db/index.ts', async () => {
   // Real Postgres semantics, without starting a model or hitting Linear.
@@ -78,6 +79,7 @@ async function session() {
 }
 
 beforeAll(async () => {
+  await addPeople(userId, 'stranger')
   const app = express()
   app.use('/webhooks/linear', linearWebhookRouter())
   webhookServer = app.listen(0)

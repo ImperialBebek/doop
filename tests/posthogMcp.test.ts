@@ -9,6 +9,7 @@ import { apiBaseFrom, listProjects } from '../server/integrations/posthog/client
 import { connect } from '../server/integrations/posthog/connection.ts'
 import { pageAddress } from '../server/integrations/posthog/insights.ts'
 import { buildMcpServer } from '../server/agents/mcp.ts'
+import { addPeople } from './support/people.ts'
 
 vi.mock('../server/db/index.ts', async () => {
   const { migratedPglite } = await import('./support/pgliteSnapshot.ts')
@@ -49,6 +50,7 @@ function answer(query: string): unknown[][] {
 }
 
 beforeAll(async () => {
+  await addPeople('alice')
   upstream = createServer((req, res) => {
     if (req.headers.authorization === 'Bearer redirect' && !req.url?.includes('redirected')) {
       res.writeHead(302, { Location: '/api/organizations/redirected' })

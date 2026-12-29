@@ -32,10 +32,16 @@ const sealedText = customType<{ data: string; driverData: string }>({
   fromDriver: (value) => open(value),
 })
 
+/** The account a row belongs to: Postgres deletes the row with it. */
+const ownedBy = (column: string) =>
+  text(column)
+    .notNull()
+    .references(() => user.id, { onDelete: 'cascade' })
+
 /** ActivityKit tokens are delivery secrets: never return them through read APIs. */
 export const liveActivities = pgTable('live_activities', {
   id: text('id').primaryKey(),
-  userId: text('user_id').notNull(),
+  userId: ownedBy('user_id'),
   canvasId: text('canvas_id').notNull(),
   token: text('token').notNull().unique(),
   environment: text('environment').notNull(),
@@ -49,7 +55,7 @@ export const liveActivities = pgTable('live_activities', {
  *  belongs to, app open or not. Delivery secrets like the update tokens above. */
 export const liveActivityStarters = pgTable('live_activity_starters', {
   token: text('token').primaryKey(),
-  userId: text('user_id').notNull(),
+  userId: ownedBy('user_id'),
   environment: text('environment').notNull(),
   /** the server origin string the app uses, echoed into the activity's attributes */
   origin: text('origin').notNull(),
@@ -60,8 +66,9 @@ export const liveActivityStarters = pgTable('live_activity_starters', {
  * One Postgres-dialect schema for every environment: PGlite (embedded, file
  * in ./data) during development, a managed Postgres via DATABASE_URL in
  * production. Timestamps are epoch-ms bigints to match the in-memory types.
- * No FK constraints — frames and components are written in the background,
- * so we don't want ordering between them and the other rows to matter.
+ * What belongs to an account or a workspace has a foreign key to it and goes
+ * with it. Frames and components have none: they are written in the
+ * background, and the order of their rows should not matter.
  */
 
 export const canvases = pgTable(
@@ -147,7 +154,7 @@ export const featureFlags = pgTable(
   'feature_flags',
   {
     flag: text('flag').notNull(),
-    userId: text('user_id').notNull(),
+    userId: ownedBy('user_id'),
     createdAt: bigint('created_at', { mode: 'number' }).notNull(),
   },
   (t) => [primaryKey({ columns: [t.flag, t.userId] })],
@@ -570,7 +577,7 @@ export const agentKeys = pgTable(
     id: text('id').primaryKey(),
     /** sha256 hex of the full secret; the secret itself is never stored */
     secretHash: text('secret_hash').notNull(),
-    userId: text('user_id').notNull(),
+    userId: ownedBy('user_id'),
     name: text('name').notNull(),
     start: text('start').notNull(),
     createdAt: bigint('created_at', { mode: 'number' }).notNull(),
@@ -1094,7 +1101,7 @@ export const activity = pgTable(
 
 /* free-tier metering: how many resident-team tasks each user has initiated */
 export const residentUsage = pgTable('resident_usage', {
-  userId: text('user_id').primaryKey(),
+  userId: ownedBy('user_id').primaryKey(),
   used: integer('used').notNull().default(0),
   updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
 })
@@ -1110,7 +1117,7 @@ export const residentUsage = pgTable('resident_usage', {
 export const modelAccounts = pgTable(
   'model_accounts',
   {
-    userId: text('user_id').notNull(),
+    userId: ownedBy('user_id'),
     /** 'chatgpt' (subscription, OAuth) | 'openai-key' | 'anthropic-key' | 'openrouter-key' | 'gemini-key' | 'deepseek-key' | 'kimi-key' | 'kimi-code' | 'mistral-key' | 'custom:<id>' */
     kind: text('kind').notNull(),
     /** off keeps the credential but takes the account out of the composer and the default */
@@ -1145,7 +1152,7 @@ export const modelAccounts = pgTable(
  *  runs on: an account kind or 'claude-local'. A provider that is no longer
  *  connected or switched on is skipped, and the fallback order applies. */
 export const agentDefaults = pgTable('agent_defaults', {
-  userId: text('user_id').primaryKey(),
+  userId: ownedBy('user_id').primaryKey(),
   provider: text('provider').notNull(),
   updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
 })
@@ -1181,7 +1188,7 @@ export const integrations = pgTable(
   'integrations',
   {
     id: text('id').primaryKey(),
-    userId: text('user_id').notNull(),
+    userId: ownedBy('user_id'),
     /** The connection provider. */
     provider: text('provider').notNull(),
     accessToken: sealedText('access_token').notNull(),
@@ -1210,7 +1217,7 @@ export const automations = pgTable(
   'automations',
   {
     id: text('id').primaryKey(),
-    ownerId: text('owner_id').notNull(),
+    ownerId: ownedBy('owner_id'),
     name: text('name').notNull(),
     enabled: boolean('enabled').notNull().default(true),
     schedule: jsonb('schedule').$type<Schedule>().notNull(),
@@ -1230,7 +1237,9 @@ export const automationRuns = pgTable(
   'automation_runs',
   {
     id: text('id').primaryKey(),
-    automationId: text('automation_id').notNull(),
+    automationId: text('automation_id')
+      .notNull()
+      .references(() => automations.id, { onDelete: 'cascade' }),
     startedAt: bigint('started_at', { mode: 'number' }).notNull(),
     endedAt: bigint('ended_at', { mode: 'number' }),
     /** 'running' | 'ok' | 'failed' */
@@ -1250,7 +1259,9 @@ export const automationRuns = pgTable(
 export const automationApprovals = pgTable(
   'automation_approvals',
   {
-    automationId: text('automation_id').notNull(),
+    automationId: text('automation_id')
+      .notNull()
+      .references(() => automations.id, { onDelete: 'cascade' }),
     frameId: text('frame_id').notNull(),
     approvedAt: bigint('approved_at', { mode: 'number' }).notNull(),
   },
@@ -1259,7 +1270,7 @@ export const automationApprovals = pgTable(
 
 /** Local execution preference; Claude credentials never leave the desktop. */
 export const localAgentPreferences = pgTable('local_agent_preferences', {
-  userId: text('user_id').primaryKey(),
+  userId: ownedBy('user_id').primaryKey(),
   enabled: boolean('enabled').notNull().default(false),
   model: text('model').notNull().default('default'),
   /** `claude --effort`; null = the CLI's own setting */
@@ -1268,7 +1279,7 @@ export const localAgentPreferences = pgTable('local_agent_preferences', {
 
 /** One row per account after the onboarding survey was answered or skipped. */
 export const onboardingProfiles = pgTable('onboarding_profiles', {
-  userId: text('user_id').primaryKey(),
+  userId: ownedBy('user_id').primaryKey(),
   role: text('role'),
   intent: text('intent'),
   completedAt: bigint('completed_at', { mode: 'number' }).notNull(),
@@ -1281,7 +1292,7 @@ export const onboardingProfiles = pgTable('onboarding_profiles', {
 export const cliAgentPreferences = pgTable(
   'cli_agent_preferences',
   {
-    userId: text('user_id').notNull(),
+    userId: ownedBy('user_id'),
     agent: text('agent').notNull(),
     enabled: boolean('enabled').notNull().default(false),
     model: text('model').notNull().default('default'),
@@ -1294,7 +1305,7 @@ export const cliAgentPreferences = pgTable(
  *  email is opt-out, so the person who shared a review link hears about the
  *  feedback without first finding a setting. */
 export const notificationPrefs = pgTable('notification_prefs', {
-  userId: text('user_id').primaryKey(),
+  userId: ownedBy('user_id').primaryKey(),
   commentEmails: boolean('comment_emails').notNull().default(true),
   updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
 })
@@ -1303,7 +1314,7 @@ export const notificationPrefs = pgTable('notification_prefs', {
  *  description for agents (shared/imageDescriptions.ts). No row = `account`:
  *  the owner's connected model account, else the server tier. */
 export const imageDescriptionPrefs = pgTable('image_description_prefs', {
-  userId: text('user_id').primaryKey(),
+  userId: ownedBy('user_id').primaryKey(),
   mode: text('mode').notNull().default('account'),
   updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
 })
@@ -1316,7 +1327,7 @@ export const webhooks = pgTable(
   'webhooks',
   {
     id: text('id').primaryKey(),
-    userId: text('user_id').notNull(),
+    userId: ownedBy('user_id'),
     url: text('url').notNull(),
     secret: sealedText('secret').notNull(),
     /** subscribed event names (shared/webhooks.ts WEBHOOK_EVENTS) */
@@ -1341,7 +1352,7 @@ export const webhooks = pgTable(
  *  model_accounts because a server-tier user (no account row) still picks
  *  among the server-enabled image models. */
 export const imagePrefs = pgTable('image_prefs', {
-  userId: text('user_id').primaryKey(),
+  userId: ownedBy('user_id').primaryKey(),
   model: text('model').notNull(),
   updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
 })
@@ -1349,7 +1360,7 @@ export const imagePrefs = pgTable('image_prefs', {
 /** One app-actor installation per Linear workspace, billed to its installer. */
 export const linearInstallations = pgTable('linear_installations', {
   organizationId: text('organization_id').primaryKey(),
-  userId: text('user_id').notNull().unique(),
+  userId: ownedBy('user_id').unique(),
   appUserId: text('app_user_id').notNull(),
   name: text('name').notNull(),
   accessToken: sealedText('access_token').notNull(),
@@ -1360,7 +1371,7 @@ export const linearInstallations = pgTable('linear_installations', {
 
 export const linearOAuthStates = pgTable('linear_oauth_states', {
   hash: text('hash').primaryKey(),
-  userId: text('user_id').notNull(),
+  userId: ownedBy('user_id'),
   verifier: text('verifier').notNull(),
   expiresAt: bigint('expires_at', { mode: 'number' }).notNull(),
 })
@@ -1371,7 +1382,7 @@ export const linearSessions = pgTable(
   {
     id: text('id').primaryKey(),
     organizationId: text('organization_id').notNull(),
-    userId: text('user_id').notNull(),
+    userId: ownedBy('user_id'),
     issueId: text('issue_id'),
     title: text('title').notNull(),
     prompt: text('prompt').notNull(),
@@ -1388,13 +1399,13 @@ export const linearSessions = pgTable(
     createdAt: bigint('created_at', { mode: 'number' }).notNull(),
     updatedAt: bigint('updated_at', { mode: 'number' }).notNull(),
   },
-  (t) => [index('linear_sessions_status_idx').on(t.status)],
+  (t) => [index('linear_sessions_status_idx').on(t.status), index('linear_sessions_user_idx').on(t.userId)],
 )
 
 /** One bot installation per Slack workspace, billed to its Doop installer. */
 export const slackInstallations = pgTable('slack_installations', {
   teamId: text('team_id').primaryKey(),
-  userId: text('user_id').notNull().unique(),
+  userId: ownedBy('user_id').unique(),
   botUserId: text('bot_user_id').notNull(),
   name: text('name').notNull(),
   botToken: sealedText('bot_token').notNull(),
@@ -1403,7 +1414,7 @@ export const slackInstallations = pgTable('slack_installations', {
 
 export const slackOAuthStates = pgTable('slack_oauth_states', {
   hash: text('hash').primaryKey(),
-  userId: text('user_id').notNull(),
+  userId: ownedBy('user_id'),
   expiresAt: bigint('expires_at', { mode: 'number' }).notNull(),
 })
 
@@ -1415,7 +1426,7 @@ export const slackSessions = pgTable(
   {
     id: text('id').primaryKey(),
     teamId: text('team_id').notNull(),
-    userId: text('user_id').notNull(),
+    userId: ownedBy('user_id'),
     channelId: text('channel_id').notNull(),
     /** the thread Doop answers in; a slash command has none until Doop posts */
     threadTs: text('thread_ts'),
@@ -1442,6 +1453,7 @@ export const slackSessions = pgTable(
   (t) => [
     index('slack_sessions_status_idx').on(t.status),
     index('slack_sessions_thread_idx').on(t.teamId, t.channelId, t.threadTs),
+    index('slack_sessions_user_idx').on(t.userId),
   ],
 )
 
@@ -1461,9 +1473,10 @@ export const agentFeedback = pgTable(
     agentName: text('agent_name'),
     client: text('client'),
     canvasId: text('canvas_id'),
-    userId: text('user_id'),
+    /** cleared with the account: the report stays */
+    userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
   },
-  (t) => [index('agent_feedback_at_idx').on(t.at)],
+  (t) => [index('agent_feedback_at_idx').on(t.at), index('agent_feedback_user_idx').on(t.userId)],
 )
 
 /** The instance's sign-in policy (shared/instanceSettings.ts): one row, id

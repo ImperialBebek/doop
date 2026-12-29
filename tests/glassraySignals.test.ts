@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
 import { buildMcpServer } from '../server/agents/mcp.ts'
+import { addPeople } from './support/people.ts'
 
 // Keep the real wrapper, including its batching, span and signal filters.
 // Capture the exact request bodies in memory without a network connection.
@@ -42,6 +43,7 @@ beforeEach(({ onTestFinished }) => {
 })
 
 async function connect() {
+  await addPeople('same-owner')
   const server = buildMcpServer('Test Owner', 'same-owner', 'same-client')
   server.registerTool(
     'preview_probe',

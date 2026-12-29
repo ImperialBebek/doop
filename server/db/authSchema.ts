@@ -71,7 +71,7 @@ export const legacyOauthApplication = pgTable('oauth_application', {
   redirectUrls: text('redirect_urls').notNull(),
   type: text('type').notNull(),
   disabled: boolean('disabled').default(false),
-  userId: text('user_id'),
+  userId: text('user_id').references(() => user.id, { onDelete: 'cascade' }),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 })
@@ -84,7 +84,7 @@ export const legacyOauthAccessToken = pgTable('oauth_access_token', {
   accessTokenExpiresAt: timestamp('access_token_expires_at'),
   refreshTokenExpiresAt: timestamp('refresh_token_expires_at'),
   clientId: text('client_id').notNull(),
-  userId: text('user_id'),
+  userId: text('user_id').references(() => user.id, { onDelete: 'cascade' }),
   scopes: text('scopes').notNull(),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
@@ -94,7 +94,9 @@ export const legacyOauthAccessToken = pgTable('oauth_access_token', {
 export const legacyOauthConsent = pgTable('oauth_consent', {
   id: text('id').primaryKey(),
   clientId: text('client_id').notNull(),
-  userId: text('user_id').notNull(),
+  userId: text('user_id')
+    .notNull()
+    .references(() => user.id, { onDelete: 'cascade' }),
   scopes: text('scopes').notNull(),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),

@@ -28,6 +28,7 @@ import { isBanned } from '../server/accounts/auth.ts'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
 import type { Automation, Step } from '../shared/automations.ts'
 import type { Canvas, Frame } from '../shared/types.ts'
+import { addPeople } from './support/people.ts'
 
 const sqlQueries = vi.hoisted(() => [] as string[])
 
@@ -75,6 +76,7 @@ beforeEach(async () => {
   stubEnv('BETTER_AUTH_URL', 'https://doop.example')
   canvas = store.createCanvas('Campaign', owner.id)
   source = store.createFrame(canvas.id, { name: 'Approved creative', html: '<h1>Spring sale</h1>' }, owner.name)!
+  await addPeople(owner.id, 'someone-else')
   await db.insert(integrations).values({
     id: 'linear-owner',
     userId: owner.id,

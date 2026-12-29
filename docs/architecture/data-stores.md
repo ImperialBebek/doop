@@ -188,6 +188,7 @@ comments, tasks and the rest.
 | Uploads                             | Never deleted                                                             |
 
 Deleting a canvas removes its rows, thumbnails and actor; its uploads stay. Deleting an account deletes the canvases
-only it could reach and takes it off shared ones; its uploads and some per-person rows stay.
+only it could reach, takes it off shared ones and removes what is its alone (keys, connections, webhooks,
+automations, preferences); its uploads stay.
 
 Tables are defined in the drizzle schema under `server/db/`.

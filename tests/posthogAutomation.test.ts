@@ -34,6 +34,7 @@ import {
   type PostHogWatchTrigger,
 } from '../shared/posthogAutomation.ts'
 import type { Canvas } from '../shared/types.ts'
+import { addPeople } from './support/people.ts'
 
 vi.mock('../server/db/index.ts', async () => {
   const { migratedPglite } = await import('./support/pgliteSnapshot.ts')
@@ -114,6 +115,7 @@ beforeAll(async () => {
 }, 30_000)
 
 beforeEach(async () => {
+  await addPeople(owner.id)
   stubEnv('POSTHOG_ALLOW_PRIVATE_HOSTS', 'true')
   stubEnv('BETTER_AUTH_URL', 'https://doop.example')
   await db.delete(tasks)

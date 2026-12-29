@@ -1,4 +1,4 @@
-import { and, count, desc, eq, ilike, inArray, lt, or, type SQL } from 'drizzle-orm'
+import { and, count, desc, eq, ilike, inArray, lt, or, sql, type SQL } from 'drizzle-orm'
 import { nanoid } from 'nanoid'
 import { db } from '../db/index.ts'
 import { agentFeedback } from '../db/schema.ts'
@@ -77,7 +77,9 @@ export async function recordAgentFeedback(input: AgentFeedbackInput): Promise<Re
     userId: input.userId ?? null,
   }
   keep()
-  await db.insert(agentFeedback).values(row)
+  /* the Doop Agent reports as the canvas's owner, whose account may be gone: then the report has none */
+  const account = sql`(select ${authSchema.user.id} from ${authSchema.user} where ${authSchema.user.id} = ${row.userId})`
+  await db.insert(agentFeedback).values({ ...row, userId: account })
   agentReport({
     kind: row.category,
     sentiment: signalSentiment(input.kind, row.category),

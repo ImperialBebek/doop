@@ -180,6 +180,64 @@ it('deletes the canvases and invites of an account as the database has them, row
   expect(await server.sql(`select canvas_id from canvas_members where user_id = '${leavingId}'`)).toEqual([])
 })
 
+it('deletes what an account made for itself, while a canvas it shared goes on', async () => {
+  const leaving = await new Client(server).signUp('leaving-rows@test.dev', 'Leaving')
+  const leavingId = (await (await leaving.get('/api/me')).json()).id
+  const { id: shared } = await (await leaving.post('/api/canvases', { name: 'Goes on' })).json()
+  const made = async (path: string, body: unknown) => {
+    const answer = await leaving.post(path, body)
+    expect(answer.status).toBe(200)
+    return answer.json()
+  }
+  await made(`/api/canvases/${shared}/members`, { email: 'access-db-owner@test.dev' })
+  await made('/api/agent-keys', { name: 'laptop' })
+  await server.sql(
+    `insert into webhooks (id, user_id, url, secret, events, created_at)
+     values ('left-hook', '${leavingId}', 'https://hooks.example.com/', 'sealed', '[]', 0)`,
+  )
+  const step = { type: 'agent', prompt: 'Review it', roles: ['ux'], canvasId: shared }
+  const automation = await made('/api/automations', { name: 'Weekly', steps: [step] })
+  /* a run of it with its card at work: the test server has no model to start one */
+  await server.sql(
+    `insert into tasks (id, canvas_id, agent_name, color, status, started_at, queued_by, queued_by_user_id, pipeline, stage)
+     values ('left-card', '${shared}', 'Doop', '#0177d3', 'Review it', 1, 'Weekly', '${leavingId}', 'ux', 0)`,
+  )
+  const state = { stepIndex: 0, steps: automation.steps, taskId: 'left-card', sources: [], links: [], summaries: [] }
+  await server.sql(
+    `insert into automation_runs (id, automation_id, started_at, status, state)
+     values ('left-run', '${automation.id}', 1, 'running', '${JSON.stringify(state)}')`,
+  )
+  const card = () =>
+    server.sql(
+      `select ended_at is null and failed_at is null as open, failure_reason from tasks where canvas_id = '${shared}'`,
+    )
+  expect(await card()).toMatchObject([{ open: true }])
+  await server.sql(
+    `insert into model_accounts (user_id, kind, api_key, connected_at, updated_at)
+     values ('${leavingId}', 'openai-key', 'sealed', 0, 0)`,
+  )
+  await server.sql(
+    `insert into agent_feedback (id, at, kind, source, category, message, user_id)
+     values ('left-report', 0, 'issue', 'mcp', 'bug', 'It broke', '${leavingId}')`,
+  )
+
+  expect((await leaving.post('/api/auth/delete-user', { password: 'password12345' })).status).toBe(200)
+
+  const left = await server.sql(
+    `select (select count(*)::int from agent_keys where user_id = '${leavingId}') as keys,
+            (select count(*)::int from webhooks where user_id = '${leavingId}') as webhooks,
+            (select count(*)::int from model_accounts where user_id = '${leavingId}') as accounts,
+            (select count(*)::int from automations where owner_id = '${leavingId}') as automations,
+            (select count(*)::int from automation_runs where automation_id = '${automation.id}') as runs`,
+  )
+  expect(left).toEqual([{ keys: 0, webhooks: 0, accounts: 0, automations: 0, runs: 0 }])
+  expect(await server.sql("select message, user_id from agent_feedback where id = 'left-report'")).toEqual([
+    { message: 'It broke', user_id: null },
+  ])
+  expect(await card()).toEqual([{ open: false, failure_reason: 'The automation was deleted' }])
+  expect((await owner.get(`/api/canvases/${shared}`)).status).toBe(200)
+})
+
 it('answers an error and leaves access as it was when the database refuses the change', async () => {
   const refused = (await (await owner.post('/api/canvases', { name: 'Refused' })).json()).id
   /* the server is shared with other files (sharedServer()): only this canvas refuses, and the

@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { createAgentKey } from '../server/accounts/agentKeys.ts'
 import { extensions } from '../server/extensions.ts'
 import { capture } from '../server/ops/analytics.ts'
+import { addPeople } from './support/people.ts'
 
 vi.mock('../server/db/index.ts', async () => {
   const { migratedPglite } = await import('./support/pgliteSnapshot.ts')
@@ -12,6 +13,7 @@ vi.mock('../server/db/index.ts', async () => {
 vi.mock('../server/ops/analytics.ts', () => ({ capture: vi.fn() }))
 
 it('only reports an issued key when configured, without any key material', async () => {
+  await addPeople('u1')
   const before = extensions.splice(0)
   try {
     expect(await createAgentKey('u1', 'first')).not.toBeNull()
