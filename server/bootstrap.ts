@@ -7,7 +7,7 @@ import * as billing from './workspaces/billing.ts'
 import { reportMissingKey } from './workspaces/workspaceBilling.ts'
 import { initDb } from './db/index.ts'
 import * as persist from './db/persist.ts'
-import * as backgrounds from './assets/backgrounds.ts'
+import { seedBackgrounds } from './assets/backgrounds.ts'
 import { seed } from './canvas/seed.ts'
 import { serverTierInfo } from './models/agentModel.ts'
 import { serverImageGenEnabled } from './agents/imageGen.ts'
@@ -16,7 +16,7 @@ import { featureFlags } from './accounts/featureFlags.ts'
 export async function bootstrap(): Promise<persist.Hydrated> {
   /* boot: connect the DB, hydrate memory, import pre-DB store.json once */
   await initDb()
-  await backgrounds.initBackgrounds()
+  await seedBackgrounds()
   initAuth()
   await syncAdmins() // ADMIN_EMAILS -> user.role, for accounts that already exist
   if (env.DURABLE_ACTORS_CONTROL_PLANE_URL) await featureFlags.start() // canvas-actors: who gets an actor for the canvases they make

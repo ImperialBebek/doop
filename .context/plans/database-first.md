@@ -16,7 +16,6 @@ change made in the database, only after a restart, and a table loaded at start g
 
 | What                         | Where                                                                   | Package |
 | ---------------------------- | ----------------------------------------------------------------------- | ------- |
-| Backgrounds                  | `catalog` in `server/assets/backgrounds.ts`                             | G       |
 | Fonts                        | `server/assets/fontLibrary.ts`; read on every frame write               | H       |
 | Published library components | `published` in `server/canvas/components/componentLibrary.ts`; the same | H       |
 
@@ -40,8 +39,9 @@ change made in the database, only after a restart, and a table loaded at start g
 - **F.** So are workspaces, their settings and their members (`server/workspaces/workspaces.ts`,
   `workspaceMembers.ts`). An open canvas holds what it needs of its workspace (`server/canvas/heldWorkspaces.ts`).
   Deleting a workspace removes all it has with its row, by foreign keys.
-- **G, in part.** So are skills and custom agents (`skills.ts` and `customAgents.ts` in `server/workspaces/`),
-  webhooks (`server/integrations/webhooks.ts`) and the instance settings (`server/accounts/instanceSettings.ts`).
+- **G.** So are skills and custom agents (`skills.ts` and `customAgents.ts` in `server/workspaces/`), webhooks
+  (`server/integrations/webhooks.ts`), the instance settings (`server/accounts/instanceSettings.ts`) and backgrounds
+  (`server/assets/backgrounds.ts`).
 
 ## Rules for every package
 
@@ -67,13 +67,7 @@ change made in the database, only after a restart, and a table loaded at start g
 - The matching `reference/` page describes the new way.
 - All checks green, `addons / combined` included: the add-ons may use what the package changes.
 
-## Packages
-
-### G. The small lists (small, one pull request each)
-
-- **Problem:** backgrounds are loaded whole at start.
-- **Do:** a query where they are asked for. Their writes are stored first already.
-- **Tests:** the server test of each.
+## Package left
 
 ### H. Fonts and library components (medium)
 
@@ -82,13 +76,6 @@ change made in the database, only after a restart, and a table loaded at start g
   folders are (`loadWorkspaceFolders`). A canvas outside a workspace uses its owner's own fonts (`fontsForCanvas`):
   hold those the same way.
 - **Tests:** `workspaceLibrary`, `libraryPlan`, the font tests, and one for the fonts of a personal canvas.
-
-## Order
-
-| Wave | Packages | Why then                                               |
-| ---- | -------- | ------------------------------------------------------ |
-| 1    | G        | its lists do not depend on each other                  |
-| 2    | H        | holds what a canvas needs, as `heldWorkspaces.ts` does |
 
 ## Columns to drop
 

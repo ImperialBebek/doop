@@ -72,8 +72,8 @@ async function importOne(file: string, opts: Options): Promise<void> {
 async function main() {
   const opts = parseArgs(process.argv.slice(2))
   await initDb()
-  await backgrounds.initBackgrounds()
-  const known = new Set(backgrounds.listBackgrounds().map((e) => e.source))
+  await backgrounds.seedBackgrounds()
+  const known = await backgrounds.knownSources()
 
   const files = readdirSync(opts.folder)
     .filter((f) => /\.(png|jpe?g|webp)$/i.test(f))
@@ -98,7 +98,7 @@ async function main() {
     }
   }
   await Promise.all(Array.from({ length: CONCURRENCY }, worker))
-  console.log(`done: ${backgrounds.listBackgrounds().length} in the library, ${failed} failed`)
+  console.log(`done: ${(await backgrounds.knownSources()).size} in the library, ${failed} failed`)
   process.exit(0)
 }
 

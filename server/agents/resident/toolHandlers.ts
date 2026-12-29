@@ -448,15 +448,11 @@ export async function runResidentTool(
         ])
       }
       case 'list_backgrounds': {
-        if (!backgrounds.backgroundsEnabled())
-          return fail(
-            'the background library is empty on this server — draw the background as layered CSS gradients instead',
-          )
         const raw = block.input as { query?: string; tone?: string; style?: string; slot?: string; count?: number }
         const query = String(raw.query || '').trim() || undefined
         const pick = <T extends string>(list: readonly T[], v: unknown): T | undefined =>
           list.includes(v as T) ? (v as T) : undefined
-        const listing = backgrounds.browseBackgrounds(
+        const listing = await backgrounds.browseBackgrounds(
           {
             query,
             tone: pick(backgrounds.BACKGROUND_TONES, raw.tone),
@@ -466,6 +462,10 @@ export async function runResidentTool(
           },
           env.BETTER_AUTH_URL,
         )
+        if (!listing)
+          return fail(
+            'the background library is empty on this server — draw the background as layered CSS gradients instead',
+          )
         const { results } = listing
         if (results.length === 0)
           return ok('no backgrounds match the tone/style/slot filters you set — drop one and call again')

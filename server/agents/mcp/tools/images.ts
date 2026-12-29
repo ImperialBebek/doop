@@ -142,12 +142,12 @@ export function registerImageTools(server: McpServer, ctx: ToolContext): void {
       },
     },
     async ({ query, tone, style, slot, count, canvas_id, agent_name }) => {
-      if (!backgrounds.backgroundsEnabled())
-        return err(
-          'the background library is empty on this server — draw the background as CSS (layered radial-gradients with a grain overlay) instead',
-        )
       try {
-        const listing = backgrounds.browseBackgrounds({ query, tone, style, slot, count }, env.BETTER_AUTH_URL)
+        const listing = await backgrounds.browseBackgrounds({ query, tone, style, slot, count }, env.BETTER_AUTH_URL)
+        if (!listing)
+          return err(
+            'the background library is empty on this server — draw the background as CSS (layered radial-gradients with a grain overlay) instead',
+          )
         const { results } = listing
         if (results.length === 0)
           return text({

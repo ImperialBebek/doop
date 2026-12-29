@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import Anthropic from '@anthropic-ai/sdk'
+import { desc, eq } from 'drizzle-orm'
 import { nanoid } from 'nanoid'
 import sharp from 'sharp'
 import { db } from '../db/index.ts'
@@ -24,9 +25,8 @@ import * as storage from './storage.ts'
  * itself from server/assets/backgrounds.json when its table is empty — the rows
  * for the images doop.design hosts, so BACKGROUNDS_ORIGIN can borrow them.
  *
- * Search is a plain in-memory scorer over a cached copy of the table: a few
- * hundred entries do not need an index, and the cache is refreshed on every
- * write, so search stays synchronous and cheap.
+ * Search reads the enabled rows and scores them here: a few hundred entries
+ * do not need an index.
  */
 
 export const BACKGROUND_TONES = ['light', 'dark'] as const
@@ -104,10 +104,8 @@ const TAGGING_MODEL = 'claude-opus-5-5'
 const SEED_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)), 'backgrounds.json')
 
 /* ------------------------------------------------------------------ */
-/* Catalog cache                                                        */
+/* Catalog                                                              */
 /* ------------------------------------------------------------------ */
-
-let catalog: BackgroundEntry[] = []
 
 function fromRow(row: typeof t.backgrounds.$inferSelect): BackgroundEntry {
   return {
@@ -147,19 +145,12 @@ function toRow(entry: BackgroundEntry): typeof t.backgrounds.$inferInsert {
   }
 }
 
-async function reload(): Promise<void> {
-  const rows = await db.select().from(t.backgrounds)
-  catalog = rows.map(fromRow).sort((a, b) => b.created_at - a.created_at)
-}
-
-/** Load the table into the cache; seed it from backgrounds.json when empty. */
-export async function initBackgrounds(): Promise<void> {
-  await reload()
-  if (catalog.length > 0 || !existsSync(SEED_PATH)) return
+/** Fill an empty table from backgrounds.json. */
+export async function seedBackgrounds(): Promise<void> {
+  if ((await db.$count(t.backgrounds)) || !existsSync(SEED_PATH)) return
   const seed = parseSeed(readFileSync(SEED_PATH, 'utf8'))
   if (seed.length === 0) return
   await db.insert(t.backgrounds).values(seed.map(toRow))
-  await reload()
   console.log(`⟡ seeded ${seed.length} backgrounds`)
 }
 
@@ -174,17 +165,10 @@ function parseSeed(json: string): BackgroundEntry[] {
   })) as BackgroundEntry[]
 }
 
-/** Test seam: replace the cache without touching the database. */
-export function setCatalogForTests(entries: BackgroundEntry[]): void {
-  catalog = entries
-}
-
-export function listBackgrounds(): BackgroundEntry[] {
-  return catalog
-}
-
-export function backgroundsEnabled(): boolean {
-  return catalog.some((e) => e.enabled)
+/** The sha1 of every image in the library, by which one is imported only once. */
+export async function knownSources(): Promise<Set<string>> {
+  const rows = await db.select({ source: t.backgrounds.source }).from(t.backgrounds)
+  return new Set(rows.map((row) => row.source))
 }
 
 /* ------------------------------------------------------------------ */
@@ -403,23 +387,34 @@ function spreadByStyle(entries: BackgroundEntry[]): BackgroundEntry[] {
   return out
 }
 
-/** A page of the library for the agent to judge by eye. Explicit filters
- *  narrow; query words only reorder; matched entries lead, the rest are
+/** A page of the library for the agent to judge by eye; undefined when the library is empty. */
+export async function browseBackgrounds(
+  opts: BrowseOptions,
+  publicOrigin: string,
+): Promise<BackgroundListing | undefined> {
+  const { enabled, createdAt } = t.backgrounds
+  const library = await db.select().from(t.backgrounds).where(eq(enabled, true)).orderBy(desc(createdAt))
+  return library.length ? pickBackgrounds(library.map(fromRow), opts, publicOrigin) : undefined
+}
+
+/** Explicit filters narrow; query words only reorder; matched entries lead, the rest are
  *  spread across styles. Never empty unless a filter excludes everything. */
-export function browseBackgrounds(opts: BrowseOptions, publicOrigin: string): BackgroundListing {
+export function pickBackgrounds(
+  library: BackgroundEntry[],
+  opts: BrowseOptions,
+  publicOrigin: string,
+): BackgroundListing {
   const count = Math.max(1, Math.min(opts.count ?? DEFAULT_COUNT, MAX_COUNT))
   const words = tokens(opts.query ?? '')
   const hint = hints(words)
   const slotForCss = opts.slot ?? hint.slot
 
-  const pool = catalog
-    .filter((e) => e.enabled)
-    .filter(
-      (e) =>
-        (!opts.tone || e.tone === opts.tone) &&
-        (!opts.style || e.style === opts.style) &&
-        (!opts.slot || e.slots.includes(opts.slot)),
-    )
+  const pool = library.filter(
+    (e) =>
+      (!opts.tone || e.tone === opts.tone) &&
+      (!opts.style || e.style === opts.style) &&
+      (!opts.slot || e.slots.includes(opts.slot)),
+  )
   const scored = pool.map((entry) => {
     const matched = score(entry, words)
     const boost =
@@ -655,8 +650,8 @@ export type CreateOutcome =
  *  reported, not re-added. */
 export async function createBackground(bytes: Buffer, opts: CreateOptions = {}): Promise<CreateOutcome> {
   const prepared = await prepareImage(bytes)
-  const existing = catalog.find((e) => e.source === prepared.source)
-  if (existing) return { status: 'duplicate', entry: existing }
+  const [existing] = await db.select().from(t.backgrounds).where(eq(t.backgrounds.source, prepared.source))
+  if (existing) return { status: 'duplicate', entry: fromRow(existing) }
 
   let tags = opts.tags
   let tagged: 'given' | 'model' | 'none' = tags ? 'given' : 'none'
@@ -684,6 +679,5 @@ export async function createBackground(bytes: Buffer, opts: CreateOptions = {}):
   await storage.putObject(displayKey(entry.id), prepared.display, 'image/webp')
   await storage.putObject(thumbKey(entry.id), prepared.thumb, 'image/webp')
   await db.insert(t.backgrounds).values(toRow(entry))
-  await reload()
   return { status: 'created', entry, tagged, error }
 }

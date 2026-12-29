@@ -1,16 +1,20 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
-import {
-  fetchThumb,
-  keyForFile,
-  normalizeTags,
-  browseBackgrounds,
-  setCatalogForTests,
-  type BackgroundEntry,
-} from '../server/assets/backgrounds.ts'
-import { buildMcpServer } from '../server/agents/mcp.ts'
+import type { BackgroundEntry, BrowseOptions } from '../server/assets/backgrounds.ts'
+
+vi.mock('../server/db/index.ts', async (original) => {
+  const { migratedPglite } = await import('./support/pgliteSnapshot.ts')
+  const { drizzle } = await import('drizzle-orm/pglite')
+  return { ...(await original<object>()), db: drizzle(await migratedPglite()) }
+})
+
+const { db } = await import('../server/db/index.ts')
+const { backgrounds } = await import('../server/db/schema.ts')
+const { browseBackgrounds, fetchThumb, keyForFile, knownSources, normalizeTags, pickBackgrounds, seedBackgrounds } =
+  await import('../server/assets/backgrounds.ts')
+const { buildMcpServer } = await import('../server/agents/mcp.ts')
 
 const entry = (over: Partial<BackgroundEntry> & Pick<BackgroundEntry, 'id'>): BackgroundEntry => ({
   source: over.id,
@@ -61,35 +65,42 @@ const CATALOG: BackgroundEntry[] = [
 
 const ORIGIN = 'https://doop.test'
 
-describe('browseBackgrounds', () => {
-  afterEach(() => setCatalogForTests([]))
+const store = (...entries: BackgroundEntry[]) =>
+  db.insert(backgrounds).values(
+    entries.map(({ avg_color, text_zone, created_at, ...rest }) => ({
+      ...rest,
+      avgColor: avg_color,
+      textZone: text_zone,
+      createdAt: created_at,
+    })),
+  )
+
+beforeEach(async () => void (await db.delete(backgrounds)))
+
+describe('picking backgrounds', () => {
+  const browse = (opts: BrowseOptions, library = CATALOG) => pickBackgrounds(library, opts, ORIGIN)
 
   it('ranks by query words across tags, style and description', () => {
-    setCatalogForTests(CATALOG)
-    expect(browseBackgrounds({ query: 'warm sunset' }, ORIGIN).results[0]?.id).toBe('sunset')
+    expect(browse({ query: 'warm sunset' }).results[0]?.id).toBe('sunset')
   })
 
   it('ranks tone, style and slot words in the query first without filtering on them', () => {
-    setCatalogForTests(CATALOG)
-    const ids = browseBackgrounds({ query: 'dark aurora hero' }, ORIGIN).results.map((r) => r.id)
+    const ids = browse({ query: 'dark aurora hero' }).results.map((r) => r.id)
     expect(ids[0]).toBe('tealaurora')
   })
 
   it('applies explicit filters over query hints', () => {
-    setCatalogForTests(CATALOG)
-    const ids = browseBackgrounds({ query: 'calm', tone: 'light', slot: 'card' }, ORIGIN).results.map((r) => r.id)
+    const ids = browse({ query: 'calm', tone: 'light', slot: 'card' }).results.map((r) => r.id)
     expect(ids).toEqual(['pastelmesh'])
   })
 
   it('returns a spread of styles for a filter-only query', () => {
-    setCatalogForTests(CATALOG)
-    const styles = browseBackgrounds({ tone: 'dark' }, ORIGIN).results.map((r) => r.style)
+    const styles = browse({ tone: 'dark' }).results.map((r) => r.style)
     expect(new Set(styles).size).toBe(styles.length)
   })
 
   it('builds urls on the public origin and a scrim that fades toward the text zone', () => {
-    setCatalogForTests(CATALOG)
-    const r = browseBackgrounds({ query: 'purple' }, ORIGIN).results[0]!
+    const r = browse({ query: 'purple' }).results[0]!
     expect(r.image_url).toBe(`${ORIGIN}/bg/purpleglow.webp`)
     expect(r.thumb_url).toBe(`${ORIGIN}/bg/purpleglow-t.webp`)
     expect(r.css).toContain('to right')
@@ -97,37 +108,28 @@ describe('browseBackgrounds', () => {
     expect(r.css).toContain(r.image_url)
   })
 
-  it('never returns a disabled background', () => {
-    setCatalogForTests([...CATALOG, entry({ id: 'hidden', tags: ['zebra'], enabled: false })])
-    const disabledOnly = browseBackgrounds({ query: 'zebra' }, ORIGIN)
-    expect(disabledOnly.results.map((r) => r.id)).not.toContain('hidden')
-  })
-
   it('caps count at 24 and defaults to 12', () => {
-    setCatalogForTests(CATALOG)
     const many = Array.from({ length: 40 }, (_, i) => entry({ id: `bg${i}`, style: i % 2 ? 'glow' : 'mesh' }))
-    setCatalogForTests(many)
-    expect(browseBackgrounds({ count: 50 }, ORIGIN).results.length).toBe(24)
-    const page = browseBackgrounds({}, ORIGIN).results
+    expect(browse({ count: 50 }, many).results.length).toBe(24)
+    const page = browse({}, many).results
     expect(page.length).toBe(12)
     /* round-robin across styles, not twelve of one look */
     expect(page.slice(0, 4).map((r) => r.style)).toEqual(['mesh', 'glow', 'mesh', 'glow'])
   })
 
   it('never comes back empty: unmatched words return a spread, flagged as not hinted', () => {
-    setCatalogForTests(CATALOG)
-    const miss = browseBackgrounds({ query: 'xylophone quantum' }, ORIGIN)
+    const miss = browse({ query: 'xylophone quantum' })
     expect(miss.hinted).toBe(false)
     expect(miss.results.length).toBeGreaterThan(0)
     /* a tone word on its own is a ranking hint, not a match */
-    const hint = browseBackgrounds({ query: 'light xylophone' }, ORIGIN)
+    const hint = browse({ query: 'light xylophone' })
     expect(hint.hinted).toBe(false)
     expect(hint.results[0]?.tone).toBe('light')
-    expect(browseBackgrounds({ query: 'teal' }, ORIGIN).hinted).toBe(true)
+    expect(browse({ query: 'teal' }).hinted).toBe(true)
   })
 
   it('reaches tags through designer synonyms', () => {
-    setCatalogForTests([
+    const library = [
       ...CATALOG,
       entry({
         id: 'greypeak',
@@ -136,15 +138,14 @@ describe('browseBackgrounds', () => {
         tags: ['grey', 'monochrome', 'minimal', 'editorial'],
         description: 'Black fabric peak on light grey, monochrome',
       }),
-    ])
-    const hit = browseBackgrounds({ query: 'silver architectural' }, ORIGIN)
+    ]
+    const hit = browse({ query: 'silver architectural' }, library)
     expect(hit.hinted).toBe(true)
     expect(hit.results[0]?.id).toBe('greypeak')
   })
 
   it('only explicit filters can empty the result', () => {
-    setCatalogForTests(CATALOG)
-    expect(browseBackgrounds({ query: 'anything', style: 'grain' }, ORIGIN).results).toEqual([])
+    expect(browse({ query: 'anything', style: 'grain' }).results).toEqual([])
   })
 })
 
@@ -157,11 +158,29 @@ describe('/bg key mapping', () => {
   })
 })
 
-describe('list_backgrounds MCP tool', () => {
-  afterEach(() => setCatalogForTests([]))
+describe('the library in Postgres', () => {
+  const ids = async () => (await browseBackgrounds({}, ORIGIN))?.results.map((r) => r.id)
 
+  it('is read by each request, without the images that are off', async () => {
+    expect(await ids()).toBeUndefined()
+    await store(entry({ id: 'on' }), entry({ id: 'off', enabled: false }))
+    expect(await ids()).toEqual(['on'])
+    await db.delete(backgrounds)
+    expect(await ids()).toBeUndefined()
+  })
+
+  it('starts with the images doop.design hosts, once', async () => {
+    await seedBackgrounds()
+    const seeded = (await knownSources()).size
+    expect(seeded).toBeGreaterThan(100)
+    await seedBackgrounds()
+    expect(await db.$count(backgrounds)).toBe(seeded)
+  })
+})
+
+describe('list_backgrounds MCP tool', () => {
   it('is registered, filters by enum, and returns css with the results', async () => {
-    setCatalogForTests(CATALOG)
+    await store(...CATALOG)
     const server = buildMcpServer('Test Owner', 'test-owner-id')
     const client = new Client({ name: 'doop-backgrounds-test', version: '1.0.0' })
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
@@ -200,7 +219,6 @@ describe('list_backgrounds MCP tool', () => {
   })
 
   it('tells the agent to draw CSS when the library is empty', async () => {
-    setCatalogForTests([])
     const server = buildMcpServer('Test Owner', 'test-owner-id')
     const client = new Client({ name: 'doop-backgrounds-test', version: '1.0.0' })
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
