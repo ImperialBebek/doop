@@ -1,5 +1,6 @@
 import { store } from '../../canvas/store.ts'
-import { textOf } from '../../canvas/frames/storedText.ts'
+import { pageIn } from '../../canvas/frames/importMarker.ts'
+import { frameImportedFrom } from '../../canvas/frames/storedText.ts'
 import { env } from '../../env.ts'
 import { AutomationPullError } from '../automationPullError.ts'
 import type { AutomationPullResult, AutomationWatchReading } from '../../extensions.ts'
@@ -11,7 +12,6 @@ import {
   type PostHogPullStep,
   type PostHogWatchTrigger,
 } from '../../../shared/posthogAutomation.ts'
-import { importedPageSource } from '../../../shared/importSource.ts'
 import type { Frame } from '../../../shared/types.ts'
 import { PostHogError } from './client.ts'
 import { getConnection, type PostHogConnection } from './connection.ts'
@@ -128,7 +128,7 @@ async function read(ownerId: string, url: string, days: number): Promise<PageIns
  *  under: a capture of `/pricing?utm=x` is the pricing page. */
 function importedFrameFor(frames: Frame[], page: string): Frame | undefined {
   return frames.find((frame) => {
-    const source = importedPageSource(textOf(frame))
+    const source = pageIn(frameImportedFrom(frame))
     if (!source) return false
     try {
       return pageAddress(source).url === page

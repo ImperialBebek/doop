@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import {
-  detectFramework,
-  detectScreens,
-  githubFrameMarker,
-  matchSelection,
-  wrapRepoHtml,
-} from '../server/integrations/github.ts'
+import { detectFramework, detectScreens, matchSelection, wrapRepoHtml } from '../server/integrations/github.ts'
+import { importedFromIn } from '../server/canvas/frames/importMarker.ts'
 
 /**
  * The GitHub import source's pure core: screen enumeration from framework
@@ -99,7 +94,7 @@ describe('provenance marker', () => {
       conn,
       screen,
     )
-    expect(githubFrameMarker(html)).toEqual({ connectionId: 'c1', ...screen })
+    expect(importedFromIn(html)).toBe('github:c1')
     expect(html).not.toContain('<script')
     expect(html).not.toContain('onload')
     expect(html).toContain('Content-Security-Policy')
@@ -120,8 +115,8 @@ describe('provenance marker', () => {
     )
   })
 
-  it('returns undefined for unmarked frames', () => {
-    expect(githubFrameMarker('<html><body>plain</body></html>')).toBeUndefined()
+  it('says nothing of a frame that was not imported', () => {
+    expect(importedFromIn('<html><body>plain</body></html>')).toBe('')
   })
 
   it('escapes the branch and directory inside the base href', () => {
@@ -190,6 +185,7 @@ import { createServer, type Server as HttpServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll } from 'vitest'
 import { Client, startServer, type Server } from './harness.ts'
+import { until } from './support/until.ts'
 
 let server: Server
 
@@ -283,6 +279,23 @@ describe('github connect by link', () => {
     const after = await list()
     expect(after).toHaveLength(before.length)
     expect(again.id).toBe(before.find((conn) => conn.id === again.id)?.id)
+  })
+
+  it('counts the frames of a connection on a canvas that is out of memory', async () => {
+    const list = async () =>
+      (await (await owner.get(`/api/canvases/${canvasId}/github`)).json()) as { id: string; frames: number }[]
+    const [conn] = await list()
+    const html = wrapRepoHtml(
+      '<html><head></head><body>hi</body></html>',
+      { id: conn!.id, repo: 'acme/app', branch: 'main' },
+      { kind: 'page', route: '/', sourcePath: 'index.html' },
+    )
+    expect(conn!.frames).toBe(0)
+    for (const body of [html, html, '<p>Drawn here</p>'])
+      expect((await owner.post(`/api/canvases/${canvasId}/frames`, { name: 'Screen', html: body })).status).toBe(200)
+    await linked.settleWrites()
+    await until(() => linked.dropIdle(canvasId), { interval: 50, what: 'the canvas to leave memory' })
+    expect((await list()).find(({ id }) => id === conn!.id)?.frames).toBe(2)
   })
 
   it('finds a branch with a slash in a folder link', async () => {

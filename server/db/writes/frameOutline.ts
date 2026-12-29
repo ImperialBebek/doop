@@ -4,7 +4,7 @@ import { db } from '../index.ts'
 import { componentRefs, frames } from '../schema.ts'
 
 /** The columns of a frame's row that say what its HTML does, for the row at version `at`. */
-export function outlineColumns({ length, colors, fonts, syncMarker }: FrameOutline, at: number) {
+export function outlineColumns({ length, colors, fonts, syncMarker, importedFrom }: FrameOutline, at: number) {
   return {
     outlineAt: at,
     htmlLength: length,
@@ -12,6 +12,7 @@ export function outlineColumns({ length, colors, fonts, syncMarker }: FrameOutli
     /* half a surrogate pair and a NUL: jsonb and text would refuse the whole row */
     fonts: fonts.map((font) => font.replace(/\p{Surrogate}|\0/gu, '')),
     syncMarker: syncMarker?.includes('\0') ? null : (syncMarker ?? null),
+    importedFrom: importedFrom?.includes('\0') ? null : (importedFrom ?? null),
   }
 }
 
@@ -61,6 +62,7 @@ export async function readOutlines(canvasId: string): Promise<Map<string, FrameO
       colors: frames.colors,
       fonts: frames.fonts,
       syncMarker: frames.syncMarker,
+      importedFrom: frames.importedFrom,
       placed: sql<Record<string, number> | null>`(
         SELECT jsonb_object_agg(${componentRefs.componentId}, ${componentRefs.placed})
         FROM ${componentRefs} WHERE ${componentRefs.frameId} = ${frames.id})`,
@@ -68,7 +70,7 @@ export async function readOutlines(canvasId: string): Promise<Map<string, FrameO
     .from(frames)
     .where(and(eq(frames.canvasId, canvasId), isNotNull(frames.outlineAt)))
   return new Map(
-    rows.map(({ id, at, length, colors, fonts, syncMarker, placed }) => [
+    rows.map(({ id, at, length, colors, fonts, syncMarker, importedFrom, placed }) => [
       id,
       {
         at: at ?? 0,
@@ -77,6 +79,7 @@ export async function readOutlines(canvasId: string): Promise<Map<string, FrameO
         colors: colors ?? [],
         fonts: fonts ?? [],
         ...(syncMarker === null ? {} : { syncMarker }),
+        ...(importedFrom === null ? {} : { importedFrom }),
       },
     ]),
   )

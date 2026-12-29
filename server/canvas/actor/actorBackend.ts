@@ -129,7 +129,8 @@ async function writeFrameRow(f: Frame, _mustLand: boolean, saves: FrameSaves): P
   saves.stored(generation)
   if (html === undefined) return
   await syncAssetRefs(f, html)
-  if (!outline) await fileActorOutline(f, html, row.updatedAt)
+  /* or what it says was written by a release that did not note where the frame was imported from */
+  if (outline?.importedFrom === undefined) await fileActorOutline(f, html, row.updatedAt)
 }
 
 /** File what a frame uses, whose row is written. `html` is the frame as it renders; its actor

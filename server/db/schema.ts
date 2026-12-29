@@ -436,7 +436,7 @@ export const frames = pgTable(
     rotation: doublePrecision('rotation'),
     approval: jsonb('approval').$type<FrameApproval>(),
     /** What the frame's stored HTML says of it, written with it (server/canvas/frames/storedText.ts): its length
-     *  (0 for a blank one), its own colors and fonts, the page it is synced from. True, with its
+     *  (0 for a blank one), its own colors and fonts, the page it is synced from, where it was imported from. True, with its
      *  `component_refs`, while `outline_at` is `updated_at`: a frame saved by a release without
      *  these moves only the second. Null: not known until the frame's next save. */
     outlineAt: bigint('outline_at', { mode: 'number' }),
@@ -444,6 +444,9 @@ export const frames = pgTable(
     colors: jsonb('colors').$type<string[]>(),
     fonts: jsonb('fonts').$type<string[]>(),
     syncMarker: text('sync_marker'),
+    /** `github:<connection id>`, `meta:<ad id>` or `web:<address>` (server/canvas/frames/importMarker.ts), '' for a
+     *  frame that was not imported. Null: last saved by a release without the column, so its HTML has to say. */
+    importedFrom: text('imported_from'),
   },
   (t) => [index('frames_canvas_idx').on(t.canvasId)],
 )

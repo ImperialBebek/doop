@@ -1,7 +1,8 @@
 import type { Actor, Frame } from '../../shared/types.ts'
 import { runImportWrite, type CreateImportedFrame } from '../canvas/canvasWrites.ts'
-import { textOf } from '../canvas/frames/storedText.ts'
-import { importedPageSource, importPage, normalizeImportUrl, type ImportedPage } from './importer.ts'
+import { fromPage } from '../canvas/frames/importMarker.ts'
+import { frameImportedFrom } from '../canvas/frames/storedText.ts'
+import { importPage, normalizeImportUrl, type ImportedPage } from './importer.ts'
 
 interface WebpageImportDependencies {
   importPage: typeof importPage
@@ -23,8 +24,8 @@ export interface ImportedWebpageFrame {
  *  stages use this to reuse source material instead of adding megabyte-scale
  *  duplicates on every stage or retry. */
 export function findImportedWebpageFrame(frames: Frame[], rawUrl: string): Frame | undefined {
-  const source = normalizeImportUrl(rawUrl).href
-  return frames.find((frame) => importedPageSource(textOf(frame)) === source)
+  const source = fromPage(normalizeImportUrl(rawUrl).href)
+  return frames.find((frame) => frameImportedFrom(frame) === source)
 }
 
 /** Shared agent-facing wrapper around the browser/UI importer. Keeping the

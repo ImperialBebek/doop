@@ -344,7 +344,7 @@ page: [INDEX.md](INDEX.md).
   rebuild (it read all frame HTML on every boot), and a ref a failed write left behind is put right by the
   frame's next save. Tests: `lazyFrameHtml.test.ts`,
   `lazyFrameHtml.server.test.ts` (a restart, then REST, the room, MCP and an idle drop), `pageLoading.server.test.ts`.
-- What a frame uses (`component_refs`, and `outline_at`, `html_length`, `colors`, `fonts`, `sync_marker` on `frames`;
+- What a frame uses (`component_refs`, and `outline_at`, `html_length`, `colors`, `fonts`, `sync_marker`, `imported_from` on `frames`;
   `server/canvas/frames/storedText.ts` works them out, `server/db/writes/frameOutline.ts` writes them): how many instances of each
   component a frame's stored text places, and what else a list says of a frame. Written in the statement that writes the
   frame's HTML (`writeOutlined`), in a guarded property edit's transaction and in a conversion's. What a component is
@@ -354,9 +354,10 @@ page: [INDEX.md](INDEX.md).
   the lists, and reads the HTML of the frames whose row does not say, and of no other. It writes nothing. An actor
   canvas's rows get them right after the frame's row, from its text as the actor stores it (`fileActorOutline`); a
   frame out of memory keeps them through a move, and has them worked out with its `asset_refs` after a change of its HTML
-  (`server/canvas/actor/actorRefs.ts`). The mark an import leaves in a frame (GitHub, Meta ads, a website) has no column:
-  what looks for it through a canvas reads the frames' stored text (`textOf`), not `html`, which would write out every large
-  frame of components. Tests: `componentRefs.test.ts`, `lazyFrameHtml.test.ts`, `canvasActors.server.test.ts`, `importMarkers.test.ts`.
+  (`server/canvas/actor/actorRefs.ts`). `imported_from` is where an import brought the
+  frame in from, by the mark it leaves in the head (`server/canvas/frames/importMarker.ts`): `''` for a frame not imported, null until
+  its next save for one last saved before the column. `frameImportedFrom` answers from it, else from the stored text, and never
+  reads `html`, which would write out every large frame of components on a canvas; `loadImportedFrom` has it at hand. Tests: `componentRefs.test.ts`, `lazyFrameHtml.test.ts`, `canvasActors.server.test.ts`, `importMarkers.test.ts`.
 - Canvases in memory (`server/canvas/store.ts`, `server/db/persist.ts` `readCanvas`): `store.open(canvasId)` is how an
   entry point reaches a canvas: it answers the canvas with its metadata, frames (without HTML), members, components,
   tokens and guidelines in memory, reading them from the database when they are not there (one read

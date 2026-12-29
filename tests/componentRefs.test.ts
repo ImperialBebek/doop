@@ -18,14 +18,14 @@ const { componentRefs, frames } = await import('../server/db/schema.ts')
 const persist = await import('../server/db/persist.ts')
 const { store } = await import('../server/canvas/store.ts')
 const { htmlLoaded } = await import('../server/canvas/frames/frameHtml.ts')
-const { loadOutlines } = await import('../server/canvas/frames/frameOutlines.ts')
+const { loadImportedFrom, loadOutlines } = await import('../server/canvas/frames/frameOutlines.ts')
 const { placementsOf } = await import('../server/canvas/components/componentPlacements.ts')
 const { canvasOverview } = await import('../server/agents/canvasOverview.ts')
 const { componentDetail, deletedComponentsInUse } = await import('../server/canvas/components/componentActions.ts')
 const { previewOf } = await import('../server/agents/chatgptApp.ts')
 const { onOperation } = await import('../server/canvas/workBudget.ts')
 const { setActorCanvas } = await import('../server/canvas/actor/actorCanvasRegistry.ts')
-const { frameStyle, noteUndescribed } = await import('../server/canvas/frames/storedText.ts')
+const { frameImportedFrom, frameStyle, noteUndescribed } = await import('../server/canvas/frames/storedText.ts')
 const { styleIn } = await import('../server/canvas/frames/authoredCss.ts')
 
 /* as server/wiring.ts has it */
@@ -339,10 +339,44 @@ it('has the colors at hand when the tokens that stood for them are gone', async 
   expect(loaded(canvasId)).toEqual([])
 })
 
+it('notes where a frame was imported from, and reads the HTML of those alone whose row does not say', async () => {
+  const mark = (name: string, content: string) =>
+    `<html><head><meta name="${name}" content="${encodeURIComponent(content)}"></head><body><doop-use component="cbutton001"></doop-use></body></html>`
+  const { canvasId, ids } = await coldCanvas({
+    Screen: mark('doop-github-screen', 'conn|page|/pricing|src/pricing.tsx'),
+    Ad: mark('doop-meta-ad', '42'),
+    Page: mark('doop-import-source', 'https://example.com/a?b=c'),
+    Drawn: '<p>Drawn here</p>',
+  })
+  const from = async () =>
+    Object.fromEntries(
+      (await db.select().from(frames).where(eq(frames.canvasId, canvasId))).map((row) => [row.name, row.importedFrom]),
+    )
+  const said = { Screen: 'github:conn', Ad: 'meta:42', Page: 'web:https://example.com/a?b=c', Drawn: '' }
+  const answered = () =>
+    Object.fromEntries(store.getCanvas(canvasId)!.frames.map((frame) => [frame.name, frameImportedFrom(frame)]))
+  expect(await from()).toEqual(said)
+  await loadImportedFrom(canvasId)
+  expect(answered()).toEqual(said)
+  expect(loaded(canvasId)).toEqual([])
+
+  /* saved last by a release without the column */
+  const screen = ids['Screen' as Name]
+  await db.update(frames).set({ importedFrom: null }).where(eq(frames.id, screen))
+  await restart(canvasId)
+  await loadImportedFrom(canvasId)
+  expect(answered()).toEqual(said)
+  expect(loaded(canvasId)).toEqual(['Screen'])
+  /* and its next save says so, a move as well */
+  await save(screen, { x: 40 })
+  expect(await from()).toEqual(said)
+})
+
 it('saves a frame whatever its text holds', async () => {
   const many = Array.from({ length: 3000 }, (_, i) => `.c${i}{color:#${i.toString(16).padStart(6, '0')}}`).join('')
   const { canvasId } = await coldCanvas({
     Marker: '<html><head><meta name="doop-sync-page" content="key%2Fa%00b"></head><body>x</body></html>',
+    Imported: '<html><head><meta name="doop-import-source" content="https%3A%2F%2Fa%00b"></head><body>x</body></html>',
     Font: `<style>h1{font-family:'Half\ud83d Sans'}</style><h1>x</h1>`,
     Escaped: `<p><doop-use component="cbutton001" overrides='{"root":{"style":{"font-family":"Set\\u0000 Sans"}}}'></doop-use></p>`,
     Colorful: `<style>${many}</style>`,
@@ -352,10 +386,32 @@ it('saves a frame whatever its text holds', async () => {
   expect(rows.every((row) => row.outlineAt === row.updatedAt)).toBe(true)
   const byName = new Map(rows.map((row) => [row.name, row]))
   expect(byName.get('Marker')?.syncMarker).toBeNull()
+  expect(byName.get('Imported')?.importedFrom).toBeNull()
   expect(byName.get('Font')?.fonts).toEqual(['Half Sans'])
   expect(byName.get('Escaped')?.fonts).toEqual(['Set Sans'])
   expect(byName.get('Colorful')?.colors).toHaveLength(256)
   expect(await refsOf(canvasId)).toEqual({ Escaped: { cbutton001: 1 } })
+})
+
+it('notes where an actor’s frame saved before the column was imported from when it is moved', async () => {
+  const { canvasId, ids } = await coldCanvas({
+    Ad: '<html><head><meta name="doop-meta-ad" content="42"></head><body><doop-use component="cbutton001"></doop-use></body></html>',
+  })
+  const id = ids['Ad' as Name]
+  await db.update(frames).set({ importedFrom: null }).where(eq(frames.id, id))
+  await restart(canvasId)
+  await loadImportedFrom(canvasId)
+  expect(loaded(canvasId)).toEqual(['Ad'])
+  setActorCanvas(canvasId, true)
+  try {
+    const frame = store.getFrame(id)!
+    Object.assign(frame, { x: 40, updatedAt: frame.updatedAt + 1 })
+    await persist.saveFrameNow(frame)
+    const [row] = await db.select().from(frames).where(eq(frames.id, id))
+    expect(row).toMatchObject({ x: 40, outlineAt: frame.updatedAt, importedFrom: 'meta:42' })
+  } finally {
+    setActorCanvas(canvasId, false)
+  }
 })
 
 it('keeps what an actor’s frame out of memory uses through a move, and not through a change of its HTML', async () => {

@@ -3,7 +3,8 @@ import { and, desc, eq, sql } from 'drizzle-orm'
 import { db } from '../db/index.ts'
 import { githubConnections } from '../db/schema.ts'
 import { sanitizeSnapshotHtml } from '../imports/ingest.ts'
-import { textOf } from '../canvas/frames/storedText.ts'
+import { fromGithub, GITHUB_META } from '../canvas/frames/importMarker.ts'
+import { frameImportedFrom } from '../canvas/frames/storedText.ts'
 import * as githubApp from './githubApp.ts'
 import { env } from '../env.ts'
 import type { RepoManifest, RepoScreen } from '../../shared/api/github.ts'
@@ -22,9 +23,10 @@ import { placeInHead } from '../../shared/htmlSlots.ts'
  * and logged-in screens to the design-sync snippet.
  *
  * Provenance follows the design-sync pattern: a marker meta stamped into the
- * frame HTML (`doop-github-screen`), no frame column. The marker carries the
- * connection's id — never the token — so frame HTML stays safe to read for
- * everyone on the canvas.
+ * frame HTML (`doop-github-screen`), which every save of the frame notes in its
+ * row (`frames.imported_from`, server/canvas/frames/importMarker.ts). The marker
+ * carries the connection's id — never the token — so frame HTML stays safe to
+ * read for everyone on the canvas.
  */
 
 export interface GithubConnection {
@@ -424,8 +426,6 @@ export async function fetchRepoFile(conn: GithubConnection, path: string): Promi
 /* ------------------------------------------------------------------ */
 /* Marker + frame HTML                                                 */
 
-const GITHUB_META = 'doop-github-screen'
-
 /** Same lockdown the importer and ingest stamp on their snapshots. */
 const SNAPSHOT_CSP = [
   "default-src 'none'",
@@ -440,27 +440,6 @@ const SNAPSHOT_CSP = [
   'font-src data: http: https:',
   'media-src data: blob: http: https:',
 ].join('; ')
-
-export interface GithubMarker {
-  connectionId: string
-  kind: ScreenKind
-  route: string
-  sourcePath: string
-}
-
-/** Which connection/screen a frame came from, or undefined. The marker holds
- *  the connection's public id — the token never appears in frame HTML. */
-export function githubFrameMarker(html: string): GithubMarker | undefined {
-  const encoded = html.match(new RegExp(`<meta\\s+name=["']${GITHUB_META}["']\\s+content=["']([^"']+)["']`, 'i'))?.[1]
-  if (!encoded) return undefined
-  try {
-    const [connectionId, kind, route, sourcePath] = decodeURIComponent(encoded).split('|')
-    if (!connectionId || !kind || !route) return undefined
-    return { connectionId, kind: kind as ScreenKind, route, sourcePath: sourcePath ?? '' }
-  } catch {
-    return undefined
-  }
-}
 
 function markerMeta(connId: string, screen: { kind: ScreenKind; route: string; sourcePath: string }): string {
   const content = encodeURIComponent([connId, screen.kind, screen.route, screen.sourcePath].join('|'))
@@ -553,5 +532,5 @@ export function markSynced(connectionId: string): void {
 
 /** Frames imported by a connection, for the import modal's per-repo count. */
 export function importedFrameCount(canvas: { frames: Frame[] }, connectionId: string): number {
-  return canvas.frames.filter((f) => githubFrameMarker(textOf(f))?.connectionId === connectionId).length
+  return canvas.frames.filter((f) => frameImportedFrom(f) === fromGithub(connectionId)).length
 }

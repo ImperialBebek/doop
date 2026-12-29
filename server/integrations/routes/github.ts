@@ -10,7 +10,8 @@ import { readConnections } from '../../models/agentDefaults.ts'
 import { redirect, refuse, routesOn, signedIn } from '../../http/apiRoute.ts'
 import { messageOf } from '../../http/http.ts'
 import { localAgentRuns } from '../../models/localAgentRuns.ts'
-import { durableCanvas } from '../../http/middleware/gates.ts'
+import { durableCanvas, durableCanvasContent } from '../../http/middleware/gates.ts'
+import { loadImportedFrom } from '../../canvas/frames/frameOutlines.ts'
 import { takeImportSlot, TOO_MANY_IMPORTS } from '../../imports/routes/imports.ts'
 
 const NOT_CONFIGURED = refuse(400, 'the GitHub App is not configured')
@@ -25,9 +26,11 @@ const infoOf = (canvas: Canvas, connection: github.GithubConnection) => ({
 export function mountGithubRoutes(app: express.Express): void {
   const on = routesOn(app)
 
-  on('GET /api/canvases/:id/github', durableCanvas, async ({ canvas }) =>
-    (await github.listConnections(canvas.id)).map((connection) => infoOf(canvas, connection)),
-  )
+  on('GET /api/canvases/:id/github', durableCanvasContent, async ({ canvas }) => {
+    const connections = await github.listConnections(canvas.id)
+    if (connections.length) await loadImportedFrom(canvas.id)
+    return connections.map((connection) => infoOf(canvas, connection))
+  })
 
   on('POST /api/canvases/:id/github', durableCanvas, async ({ canvas, user, body: { pass, ...input } }) => {
     try {

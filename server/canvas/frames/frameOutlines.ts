@@ -1,6 +1,6 @@
 import { readOutlines } from '../../db/writes/frameOutline.ts'
 import { store } from '../store.ts'
-import { frameStyle, keepOutline, outlineKnown, placedIn } from './storedText.ts'
+import { frameStyle, importedFromKnown, keepOutline, outlineKnown, placedIn } from './storedText.ts'
 
 /** How long reading frames' text may keep the thread before others get a turn. */
 const SLICE_MS = 8
@@ -33,4 +33,17 @@ export async function loadOutlines(canvasId: string): Promise<void> {
     placedIn(frame, canvas.components ?? [])
     if (!canvas.tokens?.length) frameStyle(frame)
   }
+}
+
+/** Have where the canvas's frames were imported from at hand (`frameImportedFrom`): from their rows, and from the
+ *  HTML of those alone whose row does not say. */
+export async function loadImportedFrom(canvasId: string): Promise<void> {
+  await loadOutlines(canvasId)
+  const missing = store.getCanvas(canvasId)?.frames.filter((frame) => !importedFromKnown(frame)) ?? []
+  if (missing.length)
+    await store.loadPages(
+      canvasId,
+      [],
+      missing.map((frame) => frame.id),
+    )
 }

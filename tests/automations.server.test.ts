@@ -16,12 +16,12 @@ import {
   creativeHtml,
   frameHeight,
   imageHeight,
-  metaFrameMarker,
   signState,
   toCreative,
   toCreatives,
   verifyState,
 } from '../server/integrations/meta.ts'
+import { importedFromIn } from '../server/canvas/frames/importMarker.ts'
 
 /* ------------------------------------------------------------------ */
 /* Pure: schedule math                                                 */
@@ -239,7 +239,7 @@ describe('meta', () => {
       },
       null,
     )
-    expect(metaFrameMarker(html)).toBe('42')
+    expect(importedFromIn(html)).toBe('meta:42')
     expect(html).toContain('A &lt;b&gt;')
     expect(html).not.toContain('<b>')
   })

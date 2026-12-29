@@ -6,6 +6,7 @@ import { styleIn } from './authoredCss.ts'
 import { htmlKey, htmlLoaded, residentSource } from './frameHtml.ts'
 import { standingMap } from './frameMaps.ts'
 import { recordUndo } from '../../db/writes/journal.ts'
+import { importedFromIn } from './importMarker.ts'
 import { syncMarkerIn } from './syncMarker.ts'
 import { runOperation } from '../workBudget.ts'
 
@@ -24,13 +25,22 @@ export interface FrameOutline {
   fonts: readonly string[]
   /** `<sync key id>/<page>` (server/canvas/frames/syncMarker.ts) */
   syncMarker?: string
+  /** where it was imported from (server/canvas/frames/importMarker.ts), '' if it was not; missing where its row was
+   *  last written by a release that did not say */
+  importedFrom?: string
 }
 
 /** More values than this describe no style, and a row is no place for them. */
 const MAX_VALUES = 256
 
 export function outlineIn(text: string, defs: readonly ComponentDef[]): FrameOutline {
-  return { length: lengthOf(text), placed: placedCounts(text, defs), ...ownStyle(text), syncMarker: syncMarkerIn(text) }
+  return {
+    length: lengthOf(text),
+    placed: placedCounts(text, defs),
+    ...ownStyle(text),
+    syncMarker: syncMarkerIn(text),
+    importedFrom: importedFromIn(text),
+  }
 }
 
 const lengthOf = (text: string) => (text.trim() ? text.length : 0)
@@ -93,7 +103,7 @@ export function outlineToFile(
 ): FrameOutline | undefined {
   const filed = filedOutline(frame)
   /* the same HTML is stored as other text once one of its components is deleted */
-  if (filed?.length === lengthOf(text)) return filed
+  if (filed?.length === lengthOf(text)) return { ...filed, importedFrom: filed.importedFrom ?? importedFromIn(text) }
   if (!defs && NAMES_COMPONENT.test(text)) return undefined
   try {
     /* its own work: the edit that caused the save has been answered (db/writes/restingHtml.ts `atRest`) */
@@ -130,17 +140,15 @@ export function outlineKnown(frame: Frame): boolean {
 }
 
 /** The frame's text, as it is stored where memory has that, else as it is held. Reading it of a
- *  frame out of memory throws, as reading its HTML does. What looks through a canvas for a mark in
- *  the frames' own text, such as where one was imported from, reads this: `html` would write out
- *  every frame of components on the way. */
-export const textOf = (frame: Frame): string => standingMap(frame)?.source ?? residentSource(frame) ?? frame.html
+ *  frame out of memory throws, as reading its HTML does. */
+const textOf = (frame: Frame): string => standingMap(frame)?.source ?? residentSource(frame) ?? frame.html
 
 /** Is the component's main in this frame? Its marker is always in the frame's own text: a main is never written as a
  *  reference, and no component renders one. */
 export const holdsMain = (frame: Frame, componentId: string): boolean =>
   textOf(frame).includes(`${DOOP_ATTR.component}="${componentId}"`)
 
-function part<K extends 'length' | 'placed' | 'colors' | 'fonts'>(
+function part<K extends 'length' | 'placed' | 'colors' | 'fonts' | 'importedFrom'>(
   frame: Frame,
   name: K,
   read: (text: string) => NonNullable<Known[K]>,
@@ -176,3 +184,11 @@ export function frameSyncMarker(frame: Frame): string | undefined {
   if (entry?.syncMarker !== undefined) return entry.syncMarker ?? undefined
   return syncMarkerIn(textOf(frame))
 }
+
+/** Where the frame was imported from, '' if it was not. Asked of every frame of a canvas, so it never reads `html`,
+ *  which would write out each large frame of components on the way. */
+export const frameImportedFrom = (frame: Frame): string => part(frame, 'importedFrom', importedFromIn)
+
+/** Can `frameImportedFrom` answer: does the frame's row say, or is its text here to read? */
+export const importedFromKnown = (frame: Frame): boolean =>
+  htmlLoaded(frame) || knownOf(frame)?.importedFrom !== undefined
