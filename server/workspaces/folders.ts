@@ -3,7 +3,7 @@ import { nanoid } from 'nanoid'
 import { db, type Db } from '../db/index.ts'
 import * as t from '../db/schema.ts'
 import { accessWrite } from './accessReads.ts'
-import { holdWorkspaceRow, revokeOnActorsIn } from '../db/writes/canvasRow.ts'
+import { holdWorkspaceRow } from '../db/writes/canvasRow.ts'
 import { mustSave } from '../db/writes/notSaved.ts'
 import {
   MAX_FOLDER_DEPTH,
@@ -404,33 +404,23 @@ const foldersOfWorkspace = (tx: Pick<Db, 'select'>, workspaceId: string) =>
 const groupsOfWorkspace = (tx: Pick<Db, 'select'>, workspaceId: string) =>
   tx.select({ id: t.userGroups.id }).from(t.userGroups).where(eq(t.userGroups.workspaceId, workspaceId))
 
-/** Remove grants and membership together. A failed cleanup leaves the
- *  membership in place so removal can be retried without reviving old grants. */
-export async function dropMember(workspaceId: string, userId: string): Promise<void> {
-  await accessWrite(
-    db.transaction(async (tx) => {
-      await holdWorkspaceRow(tx, workspaceId)
-      await tx
-        .delete(t.userGroupMembers)
-        .where(
-          and(
-            inArray(t.userGroupMembers.groupId, groupsOfWorkspace(tx, workspaceId)),
-            eq(t.userGroupMembers.userId, userId),
-          ),
-        )
-      await tx
-        .delete(t.folderGrants)
-        .where(
-          and(
-            inArray(t.folderGrants.folderId, foldersOfWorkspace(tx, workspaceId)),
-            eq(t.folderGrants.principalType, 'user'),
-            eq(t.folderGrants.principalId, userId),
-          ),
-        )
-      await revokeOnActorsIn(tx, eq(t.canvases.workspaceId, workspaceId))
-      await tx
-        .delete(t.workspaceMembers)
-        .where(and(eq(t.workspaceMembers.workspaceId, workspaceId), eq(t.workspaceMembers.userId, userId)))
-    }),
-  )
+/** Take a person who leaves the workspace out of its groups and folder grants. */
+export async function dropPersonIn(tx: Pick<Db, 'select' | 'delete'>, workspaceId: string, userId: string) {
+  await tx
+    .delete(t.userGroupMembers)
+    .where(
+      and(
+        inArray(t.userGroupMembers.groupId, groupsOfWorkspace(tx, workspaceId)),
+        eq(t.userGroupMembers.userId, userId),
+      ),
+    )
+  await tx
+    .delete(t.folderGrants)
+    .where(
+      and(
+        inArray(t.folderGrants.folderId, foldersOfWorkspace(tx, workspaceId)),
+        eq(t.folderGrants.principalType, 'user'),
+        eq(t.folderGrants.principalId, userId),
+      ),
+    )
 }

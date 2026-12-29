@@ -1,18 +1,19 @@
-import { and, asc, eq } from 'drizzle-orm'
-import { db } from '../db/index.ts'
+import { and, asc, desc, eq } from 'drizzle-orm'
+import { nanoid } from 'nanoid'
+import { db, type Db } from '../db/index.ts'
 import * as t from '../db/schema.ts'
 import { user } from '../db/authSchema.ts'
 import { notifyUsers } from '../http/userEvents.ts'
 import { avatarUrl } from '../../shared/avatar.ts'
-import { isWorkspaceRole, type WorkspaceMember, type WorkspaceRole } from '../../shared/types.ts'
-import { holdWorkspaceRow } from '../db/writes/canvasRow.ts'
+import { isWorkspaceRole, type WorkspaceInvite, type WorkspaceMember, type WorkspaceRole } from '../../shared/types.ts'
+import { holdWorkspaceRow, revokeOnActorsIn } from '../db/writes/canvasRow.ts'
 import { accessWrite } from './accessReads.ts'
 import * as folders from './folders.ts'
 import { reconcileSeats } from './workspaceBilling.ts'
 
 /**
- * Who is in a workspace and in which role: the rows of `workspace_members`, read from Postgres each time it is asked, so
- * nothing of it is in memory. Who may open a canvas reads the same rows with the folders and their grants
+ * Who is in a workspace and in which role, and who is invited to it: the rows of `workspace_members` and
+ * `workspace_invites`, read from Postgres each time it is asked, so nothing of it is in memory. Who may open a canvas reads the same rows with the folders and their grants
  * (server/workspaces/accessReads.ts).
  *
  * Every change is stored before anything answers, and one that is not rejects with `AccessNotSaved`.
@@ -52,8 +53,8 @@ export async function workspaceRolesOf(userId: string): Promise<Map<string, Work
 }
 
 /** Every member of a workspace: the people a workspace canvas is shared with. */
-export async function workspaceMemberIds(workspaceId: string): Promise<string[]> {
-  const rows = await db
+export async function workspaceMemberIds(workspaceId: string, tx: Pick<Db, 'select'> = db): Promise<string[]> {
+  const rows = await tx
     .select({ userId: t.workspaceMembers.userId })
     .from(t.workspaceMembers)
     .where(eq(t.workspaceMembers.workspaceId, workspaceId))
@@ -83,6 +84,27 @@ export async function listMembers(workspaceId: string): Promise<WorkspaceMember[
     .sort((a, b) => RANK[b.role] - RANK[a.role] || a.addedAt - b.addedAt)
 }
 
+/** Who is invited and has not joined, the newest first. */
+export async function listInvites(workspaceId: string): Promise<WorkspaceInvite[]> {
+  const rows = await db
+    .select({
+      id: t.workspaceInvites.id,
+      email: t.workspaceInvites.email,
+      role: t.workspaceInvites.role,
+      invitedByName: user.name,
+      createdAt: t.workspaceInvites.createdAt,
+    })
+    .from(t.workspaceInvites)
+    .leftJoin(user, eq(user.id, t.workspaceInvites.invitedBy))
+    .where(eq(t.workspaceInvites.workspaceId, workspaceId))
+    .orderBy(desc(t.workspaceInvites.createdAt))
+  return rows.map((row) => ({
+    ...row,
+    role: isWorkspaceRole(row.role) ? row.role : 'member',
+    invitedByName: row.invitedByName ?? 'someone',
+  }))
+}
+
 /** Have the open pages of everyone in the workspace fetch their canvases again. A ping only, so one that cannot be sent
  *  is logged: a page fetches them on every reconnect too. */
 export async function tellMembers(workspaceId: string): Promise<void> {
@@ -105,7 +127,7 @@ interface NewMember {
 }
 
 /** Whether they were added: not when they are in it already, nor when the workspace is gone. */
-async function insertMember(tx: Transaction, member: NewMember): Promise<boolean> {
+export async function insertMember(tx: Transaction, member: NewMember): Promise<boolean> {
   if (!(await holdWorkspaceRow(tx, member.workspaceId))) return false
   const added = await tx
     .insert(t.workspaceMembers)
@@ -131,6 +153,29 @@ export async function addMember(
   const added = await accessWrite(db.transaction((tx) => insertMember(tx, { workspaceId, userId, role, addedBy })))
   if (added) memberAdded(workspaceId)
   return added
+}
+
+/** Invite an address without an account. Inviting it again changes the role it is offered. */
+export async function createInvite(workspaceId: string, email: string, role: WorkspaceRole, invitedBy: string) {
+  const invite = { id: nanoid(12), workspaceId, email, role, invitedBy, createdAt: Date.now() }
+  await accessWrite(
+    db
+      .insert(t.workspaceInvites)
+      .values(invite)
+      .onConflictDoUpdate({
+        target: [t.workspaceInvites.workspaceId, t.workspaceInvites.email],
+        set: { role, invitedBy, createdAt: invite.createdAt },
+      }),
+  )
+  return invite
+}
+
+export async function deleteInvite(workspaceId: string, id: string): Promise<void> {
+  await accessWrite(
+    db
+      .delete(t.workspaceInvites)
+      .where(and(eq(t.workspaceInvites.workspaceId, workspaceId), eq(t.workspaceInvites.id, id))),
+  )
 }
 
 /** Turn an invite into a membership: the member row and the invite's
@@ -166,10 +211,18 @@ export async function setRole(workspaceId: string, userId: string, role: Workspa
   return true
 }
 
-/** False when they are not in the workspace. Their folder grants and group memberships there go with them. */
+/** False when they are not in the workspace. Their folder grants and group memberships there go with them, or, when that
+ *  fails, they stay a member and can be removed again. */
 export async function removeMember(workspaceId: string, userId: string): Promise<boolean> {
   if (!(await isWorkspaceMember(workspaceId, userId))) return false
-  await folders.dropMember(workspaceId, userId)
+  await accessWrite(
+    db.transaction(async (tx) => {
+      await holdWorkspaceRow(tx, workspaceId)
+      await folders.dropPersonIn(tx, workspaceId, userId)
+      await revokeOnActorsIn(tx, eq(t.canvases.workspaceId, workspaceId))
+      await tx.delete(t.workspaceMembers).where(membership(workspaceId, userId))
+    }),
+  )
   /* Recheck open rooms and close the workspace's actor sockets. */
   folders.accessChanged(workspaceId)
   reconcileSeats(workspaceId)

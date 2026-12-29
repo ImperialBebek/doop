@@ -409,4 +409,35 @@ describe('workspaces (self-hosted, billing off)', () => {
     expect((await owner.delete(at(''))).status).toBe(200)
     expect(await rows()).toEqual(Object.fromEntries(Object.keys(all).map((table) => [table, 0])))
   })
+
+  it('leaves an invite as it was when Postgres refuses to change it', async () => {
+    const id = (await (await owner.post('/api/workspaces', { name: 'Refused' })).json()).id as string
+    const at = (path: string) => `/api/workspaces/${id}${path}`
+    const invited = async () => (await (await owner.get(at(''))).json()).invites as { id: string }[]
+    await owner.post(at('/members'), { email: 'kept@test.dev', role: 'member' })
+    const before = await invited()
+    expect(before).toMatchObject([{ email: 'kept@test.dev', role: 'member' }])
+
+    await server.sql(
+      `create function refuse_invites() returns trigger language plpgsql as $$ begin raise exception 'refused'; end $$`,
+    )
+    await server.sql(
+      `create trigger refuse_invites before insert or update or delete on workspace_invites execute function refuse_invites()`,
+    )
+    try {
+      for (const refused of [
+        await owner.post(at('/members'), { email: 'new@test.dev' }),
+        await owner.post(at('/members'), { email: 'kept@test.dev', role: 'admin' }),
+        await owner.delete(at(`/invites/${before[0]!.id}`)),
+      ]) {
+        expect(refused.status).toBe(503)
+        expect(await refused.json()).toMatchObject({ code: 'access_not_saved' })
+      }
+    } finally {
+      await server.sql(`drop function refuse_invites cascade`)
+    }
+    expect(await invited()).toEqual(before)
+    expect((await owner.delete(at(`/invites/${before[0]!.id}`))).status).toBe(200)
+    expect(await invited()).toEqual([])
+  })
 })

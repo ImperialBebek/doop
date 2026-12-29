@@ -95,8 +95,8 @@ tables, most are changed in one file. The rest are not, so a rule about their ro
 
 - **Do:** one file changes a table, and others call its functions. Reads stay free: a join with `user` for a name is one
   query, and a function for each would make it two.
-- **Left:** members and invites, the Slack and Linear installations, a workspace's plan, avatars and image descriptions.
-- **Left out:** moving a canvas to its actor and back (`canvasMoves.ts`), and `serverPropertyEdit.ts`.
+- **Left out:** moving a canvas to its actor and back (`canvasMoves.ts`), and `serverPropertyEdit.ts`. The Slack and
+  Linear installations, a workspace's plan, avatars and image descriptions change what is theirs in one place already.
 
 ## Not in these packages
 
