@@ -48,7 +48,7 @@ export const changeInstances = ({
 }) =>
   onFrame(input, (host) => {
     const changed = changeInstancesIn(host, input.frame.id, changes, detachComponents)
-    const instances = view ? optional(() => describeInstances(changed.frame.html, contextFor(host))) : undefined
+    const instances = view ? describeInstances(changed.frame.html, contextFor(host)) : undefined
     return { ...changed, instances }
   })
 

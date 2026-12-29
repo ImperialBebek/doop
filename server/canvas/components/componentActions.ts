@@ -1,5 +1,4 @@
 import { htmlComponentRuntime } from '../../../shared/htmlComponentRuntime.ts'
-import { isApproved } from '../../../shared/frameStatuses.ts'
 import {
   USE_TAG,
   activeComponents,
@@ -19,8 +18,6 @@ import {
   type CreateFromHtml,
   type CreateResult,
   type DeleteResult,
-  type InsertInput,
-  type InstanceChange,
   type RestoreResult,
   type UpdateInput,
   type UpdateResult,
@@ -55,8 +52,7 @@ import * as propagation from '../frames/propagation.ts'
 import { WorkBudgetError } from '../workBudget.ts'
 import { afterCommit, atomic } from '../../db/writes/journal.ts'
 import { NOT_PLACED, placementsOf } from './componentPlacements.ts'
-import { instancesOf, usageOf } from './componentUsage.ts'
-import { RetryLaterError } from '../../lib/retryLater.ts'
+import { usageOf } from './componentUsage.ts'
 import { store } from '../store.ts'
 import { readAgentFrame } from '../frames/framePatch.ts'
 import { mayPublishLibrary } from '../../workspaces/workspaces.ts'
@@ -443,27 +439,6 @@ export function restoreComponentVersion(
   return withStore(canvasId, actor, ids, (host) => commands.restoreComponentVersionIn(host, ref, rev))
 }
 
-export const insertInstance = atomic(function insertInstance(
-  canvasId: string,
-  input: InsertInput,
-  actor: Actor,
-  ids?: commands.CommandIds,
-): { frame: Frame; instanceId: string } {
-  return withStore(canvasId, actor, ids, (host) => commands.insertInstanceIn(host, input))
-})
-
-/** One frame write however many instances change, so the whole batch is one undo step. */
-export const changeInstances = atomic(function changeInstances(
-  canvasId: string,
-  frameId: string,
-  changes: InstanceChange[],
-  actor: Actor,
-  ids?: commands.CommandIds,
-  detachComponents?: readonly string[],
-): { frame: Frame; missing: string[]; detached?: number } {
-  return withStore(canvasId, actor, ids, (host) => commands.changeInstancesIn(host, frameId, changes, detachComponents))
-})
-
 /** Delete a component, softly (shared/componentCommands.ts `deleteComponentIn`): no frame is
  *  written and its instances keep their look. restoreComponent undoes it; cutting the instances
  *  loose is its own act (detachAllInstances). */
@@ -515,56 +490,6 @@ export function detachAllInstances(canvasId: string, ref: string, actor: Actor):
     frameIds: usage.instances ? usage.frames.map((frame) => frame.id) : [],
   }
 }
-
-type Detached = Pick<ReturnType<typeof changeInstances>, 'frame' | 'detached'>
-
-/** One frame's turn in the detach queue: an ordinary write, so history is filed, sign-off on
- *  an approved frame goes back to review and the room sees it. `detach` cuts the instances of
- *  these components loose, on this thread when it is left out. */
-export async function detachInFrame(
-  canvasId: string,
-  frameId: string,
-  componentIds: string[],
-  actor: Actor,
-  turn?: propagation.FrameTurn,
-  detach: (componentIds: string[]) => Detached | Promise<Detached> = (ids) =>
-    changeInstances(canvasId, frameId, [], actor, undefined, ids),
-): Promise<propagation.FrameOutcome> {
-  turn?.signal.throwIfAborted()
-  const canvas = store.getCanvas(canvasId)
-  const frame = store.getFrame(frameId)
-  if (!canvas || !frame || frame.canvasId !== canvasId) return {}
-  /* a frame an agent is streaming into is not rewritten under it. The request is kept until
-     the stream closes (actions.finishStream resumes it), not dropped and not retried meanwhile */
-  if (actions.isFrameMidStream(frameId)) return { defer: true }
-  const used = componentIds.filter((id) => instancesOf(canvas, frame, id))
-  if (!used.length) return {}
-  const approvalLost = isApproved(frame.approval)
-  try {
-    const { frame: updated, detached } = await detach(used)
-    if (!detached) return {}
-    return { count: detached, touched: { id: updated.id, name: updated.name, approvalLost } }
-  } catch (error) {
-    if (error instanceof RetryLaterError) return { requeue: true }
-    throw error
-  }
-}
-
-function detachDrained(canvasId: string, report: propagation.DrainReport, actor: Actor) {
-  if (!report.count) return
-  const names = report.components.flatMap((id) => {
-    const def = store.getComponents(canvasId).find((candidate) => candidate.id === id)
-    return def ? [`“${def.name}”`] : []
-  })
-  const frames = report.frames.length
-  actions.logComponent(
-    canvasId,
-    actor,
-    `detached ${report.count} instance${report.count === 1 ? '' : 's'} of ${names.join(', ')} in ${frames} frame${frames === 1 ? '' : 's'}; ${report.count === 1 ? 'it keeps its' : 'they keep their'} look as plain markup`,
-  )
-}
-
-propagation.registerFrameTask('detach', { frame: detachInFrame, drained: detachDrained })
 
 /* ------------------------------------------------------------------ */
 /* Libraries: another canvas's component, pulled in on request.         */

@@ -34,9 +34,10 @@ vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 
 const actions = await import('../server/canvas/actions.ts')
 const { store } = await import('../server/canvas/store.ts')
+const { changeInstances } = await import('../server/canvas/frames/frameInstances.ts')
 const propagation = await import('../server/canvas/frames/propagation.ts')
 const { prepareFrameHtml } = await import('../server/canvas/components/components.ts')
-const { changeInstances, createComponentFromHtml, deleteComponent, detachAllInstances, updateComponent } =
+const { createComponentFromHtml, deleteComponent, detachAllInstances, updateComponent } =
   await import('../server/canvas/components/componentActions.ts')
 const { sourceHtml, stampRender } = await import('../server/canvas/frames/frameCompose.ts')
 const { forgetKeptReferences, restingHtml, wakingHtml } = await import('../server/canvas/frames/frameRest.ts')
@@ -154,7 +155,7 @@ describe('a frame at rest', () => {
     expect(stored).toContain('<script>const text = \'<doop-use component="Button"></doop-use>\'</script>')
   })
 
-  it('keeps overrides of every kind: a prop, a part’s style and attribute, a hidden part, rewritten children', () => {
+  it('keeps overrides of every kind: a prop, a part’s style and attribute, a hidden part, rewritten children', async () => {
     const { canvas, frame } = setup()
     const page = frame(
       '<doop-use component="Button" label="A"></doop-use><doop-use component="Button"></doop-use><doop-use component="Card"></doop-use>',
@@ -165,10 +166,9 @@ describe('a frame at rest', () => {
       (match) => match[1]!,
     )
     const [rootPart, labelPart, iconPart] = parts
-    changeInstances(
-      canvas.id,
-      page.id,
-      [
+    await changeInstances(canvas.id, {
+      frameId: page.id,
+      changes: [
         {
           instanceId: first!,
           props: { label: 'Changed' },
@@ -179,8 +179,8 @@ describe('a frame at rest', () => {
         },
         { instanceId: second!, overrides: { [labelPart!]: { style: { 'font-weight': '600' } } } },
       ],
-      human,
-    )
+      actor: human,
+    })
     /* rewritten children: an `html` override on that one element */
     const card = def(canvas.id, 'Card')
     actions.updateFrame(
@@ -197,12 +197,16 @@ describe('a frame at rest', () => {
     expect(awake(canvas.id, stored)).not.toMatch(new RegExp(`${first}"[^>]*>.*?class="ico"[^<]*<\\/i>.*?${second}`))
   })
 
-  it('keeps slot content, nested instances with their derived ids, and an override inside a nested one', () => {
+  it('keeps slot content, nested instances with their derived ids, and an override inside a nested one', async () => {
     const { canvas, frame } = setup()
     const page = frame('<doop-use component="Card" title="T"><ul><li>one</li></ul></doop-use>')
     const button = def(canvas.id, 'Button')
     const nestedId = instanceIds(html(page.id), button.id)[0]!
-    changeInstances(canvas.id, page.id, [{ instanceId: nestedId, props: { label: 'Nested changed' } }], human)
+    await changeInstances(canvas.id, {
+      frameId: page.id,
+      changes: [{ instanceId: nestedId, props: { label: 'Nested changed' } }],
+      actor: human,
+    })
     expect(html(page.id)).toContain('Nested changed')
     const stored = expectLossless(page.id)
     /* the nested instance is the template's: its id is not stored, and comes back the same */
@@ -306,11 +310,15 @@ describe('a frame at rest', () => {
     )
   })
 
-  it('leaves a detached element and its frozen stylesheet as they are', () => {
+  it('leaves a detached element and its frozen stylesheet as they are', async () => {
     const { canvas, frame } = setup()
     const page = frame('<doop-use component="Button" label="Kept"></doop-use><doop-use component="Button"></doop-use>')
     const [first] = instanceIds(html(page.id), def(canvas.id, 'Button').id)
-    changeInstances(canvas.id, page.id, [{ instanceId: first!, detach: true }], human)
+    await changeInstances(canvas.id, {
+      frameId: page.id,
+      changes: [{ instanceId: first!, detach: true }],
+      actor: human,
+    })
     expect(html(page.id)).toContain(DOOP_ATTR.detachedFrom)
     const stored = expectLossless(page.id)
     expect(stored).toContain(DOOP_ATTR.detachedFrom)
@@ -321,7 +329,11 @@ describe('a frame at rest', () => {
     const { canvas, frame } = setup()
     const page = frame('<doop-use component="Button" label="A"></doop-use><doop-use component="Card"></doop-use>')
     const [first] = instanceIds(html(page.id), def(canvas.id, 'Button').id)
-    changeInstances(canvas.id, page.id, [{ instanceId: first!, props: { label: 'Mine' } }], human)
+    await changeInstances(canvas.id, {
+      frameId: page.id,
+      changes: [{ instanceId: first!, props: { label: 'Mine' } }],
+      actor: human,
+    })
     const storedBefore = atRest(page.id)
     const renderedBefore = html(page.id)
 
@@ -399,17 +411,28 @@ describe('the round trip, for frames made at random through the real write paths
       )
       for (const instanceId of ids) {
         const roll = next()
-        if (roll < 0.25) changeInstances(canvas.id, page.id, [{ instanceId, props: { label: pick(words) } }], human)
+        if (roll < 0.25)
+          await changeInstances(canvas.id, {
+            frameId: page.id,
+            changes: [{ instanceId, props: { label: pick(words) } }],
+            actor: human,
+          })
         else if (roll < 0.45)
-          changeInstances(
-            canvas.id,
-            page.id,
-            [{ instanceId, overrides: { [pick(parts)]: { style: { color: 'red' }, attrs: { title: pick(words) } } } }],
-            human,
-          )
+          await changeInstances(canvas.id, {
+            frameId: page.id,
+            changes: [
+              { instanceId, overrides: { [pick(parts)]: { style: { color: 'red' }, attrs: { title: pick(words) } } } },
+            ],
+            actor: human,
+          })
         else if (roll < 0.55)
-          changeInstances(canvas.id, page.id, [{ instanceId, overrides: { [parts[2]!]: { hidden: true } } }], human)
-        else if (roll < 0.6) changeInstances(canvas.id, page.id, [{ instanceId, detach: true }], human)
+          await changeInstances(canvas.id, {
+            frameId: page.id,
+            changes: [{ instanceId, overrides: { [parts[2]!]: { hidden: true } } }],
+            actor: human,
+          })
+        else if (roll < 0.6)
+          await changeInstances(canvas.id, { frameId: page.id, changes: [{ instanceId, detach: true }], actor: human })
       }
       /* an inline edit in the editor: the document comes back with something changed inside */
       if (next() < 0.5)

@@ -87,13 +87,11 @@ import * as propagation from '../server/canvas/frames/propagation.ts'
 import { blankComponent } from '../server/canvas/components/components.ts'
 import { publishedOn, publishLibrary } from '../server/canvas/components/componentLibrary.ts'
 import {
-  changeInstances,
   createComponentFromElement,
   createComponentFromHtml,
   deleteComponent,
   detachAllInstances,
   importComponent,
-  insertInstance,
   restoreComponent,
   updateComponent,
 } from '../server/canvas/components/componentActions.ts'
@@ -107,6 +105,7 @@ import { tasksOf } from './support/persistStandIn.ts'
 import { restingHtml, wakingHtml } from '../server/canvas/frames/frameRest.ts'
 import { DOOP_ATTR } from '../shared/doopAttrs.ts'
 import { streamChunk } from './support/streamChunk.ts'
+import { changeInstances, insertInstance } from '../server/canvas/frames/frameInstances.ts'
 
 /** The modelled database's own parsing (a row made compact, a row read back) is not part of
  *  the operation under test: it is not counted, and never the parse that is made slow. */
@@ -607,7 +606,11 @@ const OPERATIONS: Record<string, Case> = {
   },
   'update_instances (the function)': {
     run: ({ canvas, page }) =>
-      changeInstances(canvas.id, page.id, [{ instanceId: 'inst01', props: { label: 'Stop' } }], actor),
+      changeInstances(canvas.id, {
+        frameId: page.id,
+        changes: [{ instanceId: 'inst01', props: { label: 'Stop' } }],
+        actor,
+      }),
   },
   restore_component: {
     prepare: ({ canvas }) => deleteComponent(canvas.id, 'Button', actor),
@@ -852,10 +855,10 @@ describe('a refusal while a main is being updated', () => {
   })
 })
 
-describe('work that is optional once a change has landed', () => {
-  it('applies an instance change even when reading the instances back does not fit', async () => {
+describe('a refusal once part of the work is done', () => {
+  it('changes no instance when reading the instances back does not fit, and says so', async () => {
     ownClock()
-    let applied = 0
+    let refused = 0
     for (let at = 1; at <= 30; at++) {
       const { canvas, page } = await setup()
       await propagation.whenIdle()
@@ -871,14 +874,11 @@ describe('work that is optional once a change has landed', () => {
       )
       slow.at = 0
       await propagation.whenIdle()
-      const changed = framed(page.id).includes('Stop')
-      expect(outcome.ok, `parse ${at}`).toBe(changed)
-      if (outcome.ok && !(outcome.result.data as { instances?: unknown }).instances) {
-        applied += 1
-        expect(outcome.result.note).toContain('get_frame')
-      }
+      expect(outcome.ok, `parse ${at}`).toBe(framed(page.id).includes('Stop'))
+      if (outcome.ok) expect((outcome.result.data as { instances?: unknown }).instances).toHaveLength(1)
+      else refused += 1
     }
-    expect(applied).toBeGreaterThan(0)
+    expect(refused).toBeGreaterThan(0)
   })
 
   it('keeps what an import had brought up to date when a later component is refused, and says so', async () => {

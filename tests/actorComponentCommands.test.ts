@@ -15,6 +15,10 @@ import { actorDatabase, sqliteUnavailable } from './actorSqlite.ts'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
 
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
+/* the random bytes and the settings are the test's: they reach no worker */
+vi.mock('../server/canvas/frames/frameThread.ts', async (original) =>
+  (await import('./support/frameJobsHere.ts')).frameJobsHere(await original()),
+)
 const FONTS = vi.hoisted((): CustomFont[] => [])
 vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => FONTS }))
 

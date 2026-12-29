@@ -7,12 +7,13 @@ import * as actions from '../server/canvas/actions.ts'
 import * as propagation from '../server/canvas/frames/propagation.ts'
 import { blankComponent, contextFor } from '../server/canvas/components/components.ts'
 import { compactDocument } from '../server/canvas/components/componentEngine.ts'
-import { changeInstances, instancesIn } from '../server/canvas/components/componentActions.ts'
+import { instancesIn } from '../server/canvas/components/componentActions.ts'
 import { findComponentCandidates } from '../server/canvas/components/componentCandidates.ts'
 import { renderedHtml } from './rendered.ts'
 import type { Actor } from '../shared/types.ts'
 import { DOOP_ATTR } from '../shared/doopAttrs.ts'
 import { streamChunk } from './support/streamChunk.ts'
+import { changeInstances } from '../server/canvas/frames/frameInstances.ts'
 
 const actor = { name: 'Tester', kind: 'user', color: '#000', clientId: 'x' } as unknown as Actor
 
@@ -84,7 +85,7 @@ describe('a main element', () => {
 })
 
 describe('<doop-use>', () => {
-  it('assigns a repeated occurrence a fresh ID on write, keeping both values and the original anchor', () => {
+  it('assigns a repeated occurrence a fresh ID on write, keeping both values and the original anchor', async () => {
     const { canvas, page } = setup()
     const html = doc(
       '<doop-use component="Button" id="abc123" label="One"></doop-use><doop-use component="Button" id="abc123" label="Two"></doop-use>',
@@ -94,21 +95,25 @@ describe('<doop-use>', () => {
     const before = ids()
     expect(before).toEqual(['abc123', expect.stringMatching(/^[a-z0-9]{6}$/)])
     expect(before[1]).not.toBe('abc123')
-    changeInstances(canvas.id, page.id, [{ instanceId: before[1]!, props: { label: 'Three' } }], actor)
+    await changeInstances(canvas.id, {
+      frameId: page.id,
+      changes: [{ instanceId: before[1]!, props: { label: 'Three' } }],
+      actor,
+    })
     expect(ids()).toEqual(before)
     expect(framed(page.id)).toContain('>One</span>')
     expect(framed(page.id)).toContain('>Three</span>')
   })
 
-  it('rejects an ambiguous target in a preexisting row without writing either copy', () => {
+  it('rejects an ambiguous target in a preexisting row without writing either copy', async () => {
     const { canvas, page } = setup()
     actions.updateFrame(page.id, { html: doc('<doop-use component="Button" id="abc123"></doop-use>') }, actor)
     const copy = /<button[\s\S]*<\/button>/.exec(framed(page.id))![0]
     const held = doc(copy + copy)
     store.updateFrame(page.id, { html: held }, 'Tester')
-    expect(() => changeInstances(canvas.id, page.id, [{ instanceId: 'abc123', detach: true }], actor)).toThrow(
-      /Multiple instances/,
-    )
+    await expect(
+      changeInstances(canvas.id, { frameId: page.id, changes: [{ instanceId: 'abc123', detach: true }], actor }),
+    ).rejects.toThrow(/Multiple instances/)
     expect(store.getFrame(page.id)!.html).toBe(held)
   })
 

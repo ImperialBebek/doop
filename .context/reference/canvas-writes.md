@@ -252,12 +252,13 @@ page: [INDEX.md](INDEX.md).
   chunk to come again (`chunkComesAgain`). A chunk that arrives while its idle stream settles waits for that. A test
   that owns the clock or the random bytes runs the jobs on its own thread (`tests/support/frameJobsHere.ts`).
 
+  **Instances.** Placed in a frame, changed there, or cut loose from their component, they are jobs whatever the frame's
+  size (`server/canvas/frames/frameInstances.ts`, `server/canvas/frames/frameChange/changeInstances.ts`), which run the
+  command of `shared/componentCommands.ts` on the job's copy of the canvas. A frame whose turn in the detach queue was
+  overtaken by another write has its turn again later. Tests in `frameInstances.test.ts`.
+
   **Other jobs on large frames.** Restoring a version of a large frame, or a large version, and showing one before it is restored are jobs too
   (`server/canvas/frames/frameRestore.ts`, `server/canvas/frames/frameChange/restoreFrame.ts`; tests in `restoreVersions.test.ts`).
-  Instances placed in a large frame, changed there, or cut loose from their component are jobs too
-  (`server/canvas/frames/frameInstances.ts`, `server/canvas/frames/frameChange/changeInstances.ts`): they run the command of
-  `shared/componentCommands.ts` on the job's copy of the canvas. A frame whose turn in the detach queue was overtaken
-  by another write has its turn again later. Tests in `frameInstances.test.ts`.
   A guarded property edit of a large frame (a property, a part, a detach or a slot reset in the editor) has its own
   transaction (`commitServerPropertyEdit`). Two jobs run before that takes its locks (`server/canvas/frames/frameChange/editProperty.ts`):
   one works out the change to the source, and one the frame's new HTML where the frame's map cannot place the change.

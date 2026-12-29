@@ -45,7 +45,7 @@ import {
   undeleteComponentWithWorker,
   updateComponentWithWorker,
 } from './frames/frameComponents.ts'
-import { changeWithWorker, detachWithWorker, insertWithWorker } from './frames/frameInstances.ts'
+import { changeInstances, detachInFrame, insertInstance } from './frames/frameInstances.ts'
 import { restoreWithWorker } from './frames/frameRestore.ts'
 import { appendChunk, settleStream } from './frames/frameStream.ts'
 import { inOrder, writesAhead } from './frames/frameChange/order.ts'
@@ -378,12 +378,12 @@ export type RestoreComponentVersionCommand = {
   ids?: CommandIds
 }
 
-/** An instance of a component placed in a frame (componentActions.insertInstance). */
+/** An instance of a component placed in a frame (frameInstances.insertInstance). */
 export type InsertInstanceCommand = { type: 'insert-instance'; input: InsertInput; actor: Actor; ids?: CommandIds }
 
 /** Instances in one frame changed in one step: props, overrides, resets, detaching
- *  (componentActions.changeInstances). With `view`, answers the frame's instances too, read
- *  in the write's own step (`undefined` when that is over the work budget). */
+ *  (frameInstances.changeInstances). With `view`, answers the frame's instances too, read
+ *  in the write's own step. */
 export type ChangeInstancesCommand = {
   type: 'change-instances'
   frameId: string
@@ -410,7 +410,7 @@ export type PropagateFrameCommand = {
   actor: Actor
 }
 
-/** One frame's turn in the detach queue (componentActions.detachInFrame): every instance of
+/** One frame's turn in the detach queue (frameInstances.detachInFrame): every instance of
  *  these components in it becomes plain markup that keeps its look; a frame mid-stream is
  *  deferred until its stream closes. */
 export type DetachFrameCommand = {
@@ -619,11 +619,11 @@ const local = {
     from.kind === 'html'
       ? createFromHtmlWithWorker(canvasId, from, actor, seeded(ids))
       : createFromElementWithWorker(canvasId, from, actor, seeded(ids)),
-  'insert-instance': (canvasId, command) => insertWithWorker(canvasId, { ...command, ids: seeded(command.ids) }),
-  'change-instances': (canvasId, command) => changeWithWorker(canvasId, { ...command, ids: seeded(command.ids) }),
+  'insert-instance': (canvasId, { input, actor, ids }) => insertInstance(canvasId, input, actor, seeded(ids)),
+  'change-instances': (canvasId, command) => changeInstances(canvasId, { ...command, ids: seeded(command.ids) }),
   'propagate-frame': (canvasId, command) =>
     actions.propagateIntoFrame(canvasId, command.frameId, command.componentIds, command.actor, command.turn),
-  'detach-frame': detachWithWorker,
+  'detach-frame': detachInFrame,
   'detach-instances': (canvasId, { component, actor }) => detachAllInstances(canvasId, component, actor),
   'create-components': (canvasId, { entries, actor, ids }) => createComponents(canvasId, entries, actor, seeded(ids)),
   'update-component': (canvasId, { component, input, actor, ids }) =>

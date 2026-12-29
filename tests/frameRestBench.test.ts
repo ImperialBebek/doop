@@ -6,9 +6,9 @@ vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 
 const actions = await import('../server/canvas/actions.ts')
 const { store } = await import('../server/canvas/store.ts')
+const { changeInstances } = await import('../server/canvas/frames/frameInstances.ts')
 const propagation = await import('../server/canvas/frames/propagation.ts')
-const { changeInstances, createComponentFromHtml, updateComponent } =
-  await import('../server/canvas/components/componentActions.ts')
+const { createComponentFromHtml, updateComponent } = await import('../server/canvas/components/componentActions.ts')
 const { forgetKeptReferences, restingHtml, wakingHtml } = await import('../server/canvas/frames/frameRest.ts')
 const { forgetKeptTemplates } = await import('../server/canvas/components/componentEngine.ts')
 const { parse, runOperation, usage } = await import('../server/canvas/workBudget.ts')
@@ -83,12 +83,13 @@ describe('compact storage on a heavy page', () => {
             ),
           ),
       ].map((match) => match[1]!)
-      changeInstances(
-        canvas.id,
-        frame.id,
-        ids.filter((_, at) => at % 10 === 0).map((instanceId) => ({ instanceId, props: { label: 'Overridden' } })),
-        human,
-      )
+      await changeInstances(canvas.id, {
+        frameId: frame.id,
+        changes: ids
+          .filter((_, at) => at % 10 === 0)
+          .map((instanceId) => ({ instanceId, props: { label: 'Overridden' } })),
+        actor: human,
+      })
     }
     await propagation.whenIdle()
     const defs = () => store.getComponents(canvas.id)

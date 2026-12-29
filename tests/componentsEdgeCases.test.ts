@@ -9,7 +9,6 @@ import * as propagation from '../server/canvas/frames/propagation.ts'
 import { blankComponent, contextFor } from '../server/canvas/components/components.ts'
 import { compactDocument } from '../server/canvas/components/componentEngine.ts'
 import {
-  changeInstances,
   compactFrameHtml,
   createComponentFromElement,
   deleteComponent,
@@ -28,6 +27,7 @@ import { renderedHtml } from './rendered.ts'
 import type { Actor } from '../shared/types.ts'
 import { DOOP_ATTR } from '../shared/doopAttrs.ts'
 import { streamChunk } from './support/streamChunk.ts'
+import { changeInstances } from '../server/canvas/frames/frameInstances.ts'
 
 const actor = { name: 'Tester', kind: 'user', color: '#000', clientId: 'x' } as unknown as Actor
 
@@ -93,7 +93,7 @@ describe('components edge cases', () => {
     return { button, card, page }
   }
 
-  it('a detached instance keeps its look', () => {
+  it('a detached instance keeps its look', async () => {
     const { def } = makeComponent(
       canvasId,
       'Pill',
@@ -103,7 +103,7 @@ describe('components edge cases', () => {
     const page = actions.createFrame(canvasId, { name: 'Page', html: '' }, actor)!
     actions.updateFrame(page.id, { html: doc(`<doop-use component="${def.id}"></doop-use>`) }, actor)
     const id = instanceIdOf(store.getFrame(page.id)!.html, def.id)
-    changeInstances(canvasId, page.id, [{ instanceId: id, detach: true }], actor)
+    await changeInstances(canvasId, { frameId: page.id, changes: [{ instanceId: id, detach: true }], actor })
     const html = store.getFrame(page.id)!.html
     expect(html).not.toContain(` ${DOOP_ATTR.instance}=`)
     const [, selector] = /([^\n{]*\.pill[^{]*)\{\s*color: red/.exec(html) ?? []
@@ -150,20 +150,28 @@ describe('components edge cases', () => {
     expect(saved.css).toContain('color: gray')
   })
 
-  it('edits a nested instance from its own id', () => {
+  it('edits a nested instance from its own id', async () => {
     const { button, page } = nested()
     const id = instanceIdOf(store.getFrame(page.id)!.html, button.def.id)
-    const { missing } = changeInstances(canvasId, page.id, [{ instanceId: id, props: { label: 'Pay' } }], actor)
+    const { missing } = await changeInstances(canvasId, {
+      frameId: page.id,
+      changes: [{ instanceId: id, props: { label: 'Pay' } }],
+      actor,
+    })
     expect(missing).toEqual([])
     expect(store.getFrame(page.id)!.html).toContain('Pay')
     expect(store.getFrame(page.id)!.html).toContain(`data-doop-id="${id}"`)
   })
 
-  it('detaches a nested instance from its own id', () => {
+  it('detaches a nested instance from its own id', async () => {
     const { button, page } = nested()
     const id = instanceIdOf(store.getFrame(page.id)!.html, button.def.id)
     const card = nestedCard(page.id)
-    const { missing } = changeInstances(canvasId, page.id, [{ instanceId: id, detach: true }], actor)
+    const { missing } = await changeInstances(canvasId, {
+      frameId: page.id,
+      changes: [{ instanceId: id, detach: true }],
+      actor,
+    })
     expect(missing).toEqual([])
     const html = store.getFrame(page.id)!.html
     /* only that link is cut: the card around it stays an instance, and the button keeps its look */
@@ -223,7 +231,7 @@ describe('components edge cases', () => {
     expect(cardMarker).not.toContain('swap')
   })
 
-  it('reads back a slot on the root of a component', () => {
+  it('reads back a slot on the root of a component', async () => {
     const { def } = makeComponent(
       canvasId,
       'Box',
@@ -237,7 +245,7 @@ describe('components edge cases', () => {
     actions.updateFrame(page.id, { html: compactFrameHtml(frame) }, actor)
     expect(store.getFrame(page.id)!.html).toContain('<p>Custom</p>')
     const id = instanceIdOf(store.getFrame(page.id)!.html, def.id)
-    changeInstances(canvasId, page.id, [{ instanceId: id, overrides: {} }], actor)
+    await changeInstances(canvasId, { frameId: page.id, changes: [{ instanceId: id, overrides: {} }], actor })
     expect(store.getFrame(page.id)!.html).toContain('<p>Custom</p>')
   })
 
@@ -670,7 +678,7 @@ describe('components edge cases', () => {
     expect(html(page.id)).toMatch(/@keyframes pulse\s*\{/)
   })
 
-  it('a detached instance keeps the stylesheet links its component brought', () => {
+  it('a detached instance keeps the stylesheet links its component brought', async () => {
     const link = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter">'
     const { def } = makeComponent(
       canvasId,
@@ -683,7 +691,11 @@ describe('components edge cases', () => {
     const page = actions.createFrame(canvasId, { name: 'Page', html: '' }, actor)!
     actions.updateFrame(page.id, { html: doc(`<doop-use component="${def.id}"></doop-use>`) }, actor)
     expect(html(page.id)).toContain(`<link ${DOOP_ATTR.componentHead} rel="stylesheet"`)
-    changeInstances(canvasId, page.id, [{ instanceId: instanceIdOf(html(page.id), def.id), detach: true }], actor)
+    await changeInstances(canvasId, {
+      frameId: page.id,
+      changes: [{ instanceId: instanceIdOf(html(page.id), def.id), detach: true }],
+      actor,
+    })
     expect(html(page.id)).toContain(link)
     expect(html(page.id)).not.toContain(DOOP_ATTR.componentHead)
     /* a later write must not sweep it away */

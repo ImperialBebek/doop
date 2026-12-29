@@ -1,5 +1,6 @@
 import { Piscina } from 'piscina'
 import { afterEach, beforeEach, expect, it, vi, type MockInstance } from 'vitest'
+import type { InstanceChange } from '../shared/componentCommands.ts'
 import type { Actor, Frame, ServerMessage } from '../shared/types.ts'
 
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
@@ -8,7 +9,7 @@ vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 const actions = await import('../server/canvas/actions.ts')
 const { store } = await import('../server/canvas/store.ts')
 const { runCanvasWrite } = await import('../server/canvas/canvasWrites.ts')
-const { changeInstances, ComponentError, createComponentFromHtml, insertInstance, instancesIn, updateComponent } =
+const { ComponentError, createComponentFromHtml, instancesIn, updateComponent } =
   await import('../server/canvas/components/componentActions.ts')
 const propagation = await import('../server/canvas/frames/propagation.ts')
 const { RetryLaterError } = await import('../server/lib/retryLater.ts')
@@ -52,7 +53,7 @@ const insert = (frame: Frame, input: { component?: string; target?: string; prop
     actor: user,
     ids,
   })
-const change = (frame: Frame, changes: Parameters<typeof changeInstances>[2], actor = user) =>
+const change = (frame: Frame, changes: InstanceChange[], actor = user) =>
   runCanvasWrite(canvasId, { type: 'change-instances', frameId: frame.id, changes, actor, ids, view: true })
 const detachAll = () => runCanvasWrite(canvasId, { type: 'detach-instances', component: badge, actor: user })
 
@@ -67,34 +68,23 @@ function meanwhile(happens: () => void, times = 1) {
   })
 }
 
-it('leaves what the same command on this thread leaves, and tells the room the same', async () => {
-  const changes = [
+it('places, changes and detaches, answers the instances the frame has then, and tells the room', async () => {
+  const frame = screen()
+  sent = []
+  const placed = await insert(frame, { target: 'para01', props: { label: 'Placed' } })
+  expect(frame.html).toContain('>Placed</span></b>')
+  const changed = await change(frame, [
     { instanceId: 'inst01', props: { label: 'One' } },
     { instanceId: 'inst02', detach: true },
     { instanceId: 'none01', reset: true },
-  ]
-  async function outcome(work: (frame: Frame) => unknown) {
-    const frame = screen()
-    sent = []
-    const answer = await work(frame)
-    return JSON.stringify({ answer, frame, sent }, null, 1)
-      .replaceAll(frame.id, 'FRAME')
-      .replace(/"(id|at|createdAt|updatedAt|x|z)": ("[^"]*"|-?\d+)/g, '"$1": 0')
-  }
-  const placed = { component: 'Badge', target: 'para01', props: { label: 'Placed' }, position: 'after' as const }
-  const here = [
-    await outcome((frame) => insertInstance(canvasId, { frameId: frame.id, ...placed }, user, ids)),
-    await outcome((frame) => {
-      const changed = changeInstances(canvasId, frame.id, changes, user, ids)
-      return { ...changed, instances: instancesIn(changed.frame) }
-    }),
-  ]
-  expect(jobsRun()).toEqual([])
-  const away = [await outcome((frame) => insert(frame, placed)), await outcome((frame) => change(frame, changes))]
+  ])
   expect(jobsRun()).toEqual(['insertInstance', 'changeInstances'])
-  expect(away).toEqual(here)
-  expect(here[0]).toContain('>Placed</span></b>plain text')
-  expect(here[1]).toContain('"missing": [\n   "none01"')
+  expect(changed).toMatchObject({ missing: ['none01'] })
+  expect(changed.instances).toEqual(instancesIn(frame))
+  expect(Object.fromEntries(labels(frame))).toEqual({ [placed.instanceId]: 'Placed', inst01: 'One' })
+  const told = sent.flatMap((message) => (message.type === 'frame:updated' ? [message.frame.html] : []))
+  expect(told).toHaveLength(2)
+  expect(told[1]).toBe(frame.html)
 })
 
 it('works a change out again over what changed while the worker had it', async () => {
@@ -116,7 +106,7 @@ it('works a change out again over what changed while the worker had it', async (
   await expect(insert(frame)).rejects.toThrow(`no frame ${frame.id} on this canvas`)
 })
 
-it('is refused as on this thread, with nothing written', async () => {
+it('is refused with nothing written', async () => {
   const frame = screen()
   const { html, updatedAt } = frame
   await expect(insert(frame, { component: 'Nothing' })).rejects.toThrow(ComponentError)
@@ -147,7 +137,17 @@ it('cuts every instance loose in the background, frame by frame, also in one tha
   expect(JSON.stringify(sent)).toContain('detached 4 instances of “Badge” in 2 frames')
 })
 
-it('changes small frames on this thread', async () => {
+it('cuts them loose however often the canvas changes meanwhile', async () => {
+  const frame = screen()
+  let value = 1
+  meanwhile(() => actions.createTokens(canvasId, [{ name: `--t${value++}`, type: 'color', value: '#123456' }], user), 8)
+  await detachAll()
+  await propagation.whenIdle()
+  expect(jobsRun()).toHaveLength(9)
+  expect(instancesIn(frame)).toEqual([])
+})
+
+it('takes the same way in a small frame', async () => {
   const frame = screen('<p>Small</p>')
   const { instanceId } = await insert(frame)
   await change(frame, [{ instanceId, props: { label: 'One' } }])
@@ -155,5 +155,5 @@ it('changes small frames on this thread', async () => {
   await detachAll()
   await propagation.whenIdle()
   expect(instancesIn(frame)).toEqual([])
-  expect(jobsRun()).toEqual([])
+  expect(jobsRun()).toEqual(['insertInstance', 'changeInstances', 'changeInstances'])
 })
