@@ -31,7 +31,6 @@ const { store } = await import('../server/canvas/store.ts')
 const { createComponentFromHtml, updateComponent } = await import('../server/canvas/frames/frameComponents.ts')
 const { runCanvasWrite, wireCanvasWrites } = await import('../server/canvas/canvasWrites.ts')
 const { publishToLibrary } = await import('../server/canvas/components/componentActions.ts')
-const { unpublishLibrary } = await import('../server/canvas/components/componentLibrary.ts')
 const { updateLibraryConsumers } = await import('../server/canvas/components/libraryUpdates.ts')
 const { openTransaction } = await import('../server/db/writes/journal.ts')
 const { runOperation, WorkBudgetError } = await import('../server/canvas/workBudget.ts')
@@ -61,10 +60,7 @@ async function workspaceCanvas(name: string) {
 }
 
 beforeEach(async () => {
-  for (const canvas of [...store.canvases.values()]) {
-    unpublishLibrary(canvas.id)
-    store.canvases.delete(canvas.id)
-  }
+  store.canvases.clear()
   workspaceId = `ws-${++workspaces}`
   sent = []
   actions.wire(

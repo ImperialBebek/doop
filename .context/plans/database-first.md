@@ -1,80 +1,10 @@
-# Database first: the packages
+# Database first: what is left
 
-Owner: kgoedecke. First read against `origin/main` at `93452b49`.
+Owner: kgoedecke.
 
-Postgres holds the truth: a change is stored before it is answered, and a request reads it from Postgres. The first
-half is done, so what is left is about reading. A list in memory that is not read again shows a second server, or a
-change made in the database, only after a restart, and a table loaded at start grows with every customer.
-
-`accessWrite` and the held reads in `server/workspaces/accessReads.ts` show both halves. Every package follows them.
-
-## Where it stands
-
-### Read from memory: whole tables, loaded at start
-
-`server/bootstrap.ts` loads these, and nothing reads them again until the next restart:
-
-| What                         | Where                                                                   | Package |
-| ---------------------------- | ----------------------------------------------------------------------- | ------- |
-| Published library components | `published` in `server/canvas/components/componentLibrary.ts`; the same | H       |
-
-### Belongs in memory
-
-- The open document: a canvas's row, its frames' fields, pages, components, tokens and style guides. The renderer reads
-  them for every frame it draws.
-- Cursors, presence, running streams, rooms, rate limits and upload tickets.
-- Short, bounded caches: a person's access and a workspace's folders (10 s), feature flags (read again every 30 s).
-
-### Done
-
-- **A.** Billing changes are stored before they are answered.
-- **D.** So are comments, decisions, tasks, feedback, tokens, style guides, library listings and the canvas row: they
-  go to Postgres with the operation that made them ([canvas-writes.md](../reference/canvas-writes.md)).
-- **E.** Folders and groups are read from Postgres.
-- **A2.** So is what a workspace pays for, from tables of its own (`server/workspaces/workspaceBilling.ts`). Left: its
-  old columns ([below](#columns-to-drop)).
-- **B.** So are comments (`server/canvas/actions/comments.ts`), decisions and suggested rules (`memory.ts` beside it).
-- **C.** So are agent tasks, cards and the feedback on them (`tasks.ts`, `cards.ts` and `feedback.ts` beside it).
-- **F.** So are workspaces, their settings and their members (`server/workspaces/workspaces.ts`,
-  `workspaceMembers.ts`). An open canvas holds what it needs of its workspace (`server/canvas/heldWorkspaces.ts`).
-  Deleting a workspace removes all it has with its row, by foreign keys.
-- **G.** So are skills and custom agents (`skills.ts` and `customAgents.ts` in `server/workspaces/`), webhooks
-  (`server/integrations/webhooks.ts`), the instance settings (`server/accounts/instanceSettings.ts`) and backgrounds
-  (`server/assets/backgrounds.ts`).
-
-## Rules for every package
-
-1. **Store, then tell.** The row is written before the answer, the room broadcast and any event. When the write
-   fails, nothing changed: REST answers 503 with "Couldn't save that change. Try again.", and an agent's tool call
-   returns the same words as its error. `mustSave` (`server/db/writes/notSaved.ts`) does this; don't add a second way.
-2. **No copy of a table in memory.** A read asks Postgres. A cache needs a measured reason, a limit and a short life
-   (`accessReads.ts` keeps a person's access for 10 s).
-3. **One change, one transaction.** Rows that belong together go in one `db.transaction`.
-4. **The write comes last in its operation.** The journal undoes memory, not a stored row, so nothing that can throw
-   follows it.
-5. **Rooms hear changes in the order they were stored.** Two edits of one comment must not arrive swapped.
-6. **Races are settled by the database.** "Take this card if nobody has it" is one `UPDATE … WHERE`, not a read and
-   then a write.
-
-## Every pull request
-
-- One package, or a part of it that works alone. No behaviour change besides the rules above.
-- A test that makes the write fail and checks the answer, the room and the row. `server.sql()` can add a constraint
-  that refuses it (`alter table … add constraint … check (false) not valid`).
-- "Survives a restart" tests of the package become a look at the row with `server.sql()`. Tests of loading a list
-  into memory and dropping it go with the code they test.
-- The matching `reference/` page describes the new way.
-- All checks green, `addons / combined` included: the add-ons may use what the package changes.
-
-## Package left
-
-### H. Library components (medium)
-
-- **Problem:** the same, but a frame write reads them midway, where it cannot wait. Fonts, the other half of this
-  package, are read from Postgres and held for open canvases (`server/canvas/heldFonts.ts`).
-- **Do:** hold what a canvas's workspace has with the canvas, read when it opens and again after a change, as its
-  folders are (`holdWorkspace`).
-- **Tests:** `workspaceLibrary`, `libraryPlan`.
+Every change is stored before it is answered, a request reads Postgres, and the server loads no table at start
+([the server rules](../TECHSTACK.md#server-rules-that-bite), [canvas-writes.md](../reference/canvas-writes.md)). What
+stays in memory is the open canvases with what they use, cursors and presence, and short, bounded caches.
 
 ## Columns to drop
 
@@ -87,17 +17,7 @@ database, then `DROP COLUMN`. A column without a default needs one in the first 
 | `components.history`                                       | out of `schema.ts` since `0093` |
 | the old billing columns of `workspaces` (listed in `0095`) | out of `schema.ts` since `0095` |
 
-## Queries in one place
+## Not planned here
 
-A canvas's design is behind one interface already (`CanvasBackend` in `server/canvas/canvasBackend.ts`). Of the other
-tables, most are changed in one file. The rest are not, so a rule about their rows has to be kept in several places.
-
-- **Do:** one file changes a table, and others call its functions. Reads stay free: a join with `user` for a name is one
-  query, and a function for each would make it two.
-- **Left out:** moving a canvas to its actor and back (`canvasMoves.ts`), and `serverPropertyEdit.ts`. The Slack and
-  Linear installations, a workspace's plan, avatars and image descriptions change what is theirs in one place already.
-
-## Not in these packages
-
-- **Design edits.** A frame's HTML is stored 400 ms after an edit, so a crash can lose the last moment of work.
-  It needs its own design, because edits stream in.
+A frame's HTML is stored 400 ms after an edit, so a crash can lose the last moment of work. It needs its own design,
+because edits stream in.

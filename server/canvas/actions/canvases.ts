@@ -2,7 +2,6 @@ import { atomic, detached, stand, storeRow, transaction } from '../../db/writes/
 import { store } from '../store.ts'
 import * as persist from '../../db/persist.ts'
 import { accessWrite } from '../../workspaces/accessReads.ts'
-import { forgetLibrary } from '../components/componentLibrary.ts'
 import type { Actor } from '../../../shared/types.ts'
 import { broadcast, dropThumb, logActivity } from './effects.ts'
 import { forgetFrameHistory } from './versions.ts'
@@ -27,7 +26,6 @@ export const dropCanvas = atomic(function dropCanvas(canvasId: string): boolean 
   /* one not in memory (never opened since boot, or left idle) has no copy here, and is not taken in
      by an open that was reading it */
   const c = store.deleteCanvas(canvasId)
-  forgetLibrary(canvasId)
   if (!c) return false
   for (const f of c.frames) {
     dropThumb(f.id)

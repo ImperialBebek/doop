@@ -964,8 +964,8 @@ export const componentRevisions = pgTable(
 
 /** What a workspace library has published: one snapshot per component of a
  *  library canvas. A canvas is a library while it has rows here, and serves the
- *  workspace it is in at that moment (read from the canvas, not stored). Small
- *  and read on frame writes, so mirrored in memory (server/canvas/components/componentLibrary.ts). */
+ *  workspace it is in at that moment (read from the canvas, not stored). Read with
+ *  the canvas (server/db/publication.ts). */
 export const libraryComponents = pgTable(
   'library_components',
   {

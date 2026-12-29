@@ -318,10 +318,7 @@ function expectSameState(canvasId: string, actor: ActorRun, wrote: string[] = []
 beforeAll(() => wireCanvasWrites())
 
 beforeEach(async () => {
-  for (const canvas of [...store.canvases.values()]) {
-    unpublishLibrary(canvas.id)
-    store.canvases.delete(canvas.id)
-  }
+  store.canvases.clear()
   plan.active = true
   workspaceId = `ws-${++workspaces}`
   /* a library whose Card nests its Button; the Button's color is an alias of its brand */
@@ -1008,7 +1005,7 @@ describe.skipIf(!!sqliteUnavailable)('library names resolved in rounds, restyles
       human,
     )
     await publishToLibrary(libraryId, undefined, human, OWNER)
-    unpublishLibrary(first)
+    unpublishLibrary(store.getCanvas(first)!)
     const kit = await workspaceCanvas('Badges copy')
     await createComponentFromHtml(kit, { name: 'Badge', html: '<b class="badge">Copy</b>' }, human, {
       components: [badge.id],

@@ -45,8 +45,7 @@ everything else goes: [INDEX.md](INDEX.md#where-new-documentation-goes).
 One line each; the reference page has the detail.
 
 - New server code loads nothing per canvas at boot and keeps no process-wide copy of database data: Postgres (or a
-  canvas's actor) holds the truth, memory only open canvases, lists go through SQL, caches are bounded in bytes. The
-  older code is being moved over.
+  canvas's actor) holds the truth, memory only open canvases, lists go through SQL, caches are bounded in bytes.
 - Every write runs inside an operation, one transaction over the in-memory state (`server/db/writes/journal.ts`): its rows go to
   Postgres with the commit (`storeRow`) before anyone is answered, anything else that leaves the process waits for that
   (`afterCommit`), and a store write outside one throws in the test harness (`requireBoundary`).

@@ -203,7 +203,7 @@ const standIn: Persist = {
   readComponentRevisions: async () => new Map(),
   saveLibraryComponent: nothing,
   deleteLibraryComponent: nothing,
-  loadLibraryComponents: none,
+  libraryCanvasIds: none,
   saveToken: nothing,
   deleteToken: nothing,
   saveGuideline: nothing,

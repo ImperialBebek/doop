@@ -41,6 +41,7 @@ import { db, type Db } from './index.ts'
 import { fileActorOutline } from '../canvas/actor/actorBackend.ts'
 import { noteActorCanvases } from '../canvas/actor/actorFrames.ts'
 import { backendNamed, backendOf } from '../canvas/canvasBackend.ts'
+import { setPublication } from './publication.ts'
 import { committing, forgetOwed, inCanvasOrder } from './writes/commitQueue.ts'
 import * as t from './schema.ts'
 import { agentKeyOf } from '../../shared/agentIdentity.ts'
@@ -397,9 +398,14 @@ export function deleteLibraryComponent(rows: RowBatch, canvasId: string, id: str
   rows.drop(t.libraryComponents, { canvasId, id })
 }
 
-export async function loadLibraryComponents(): Promise<LibraryComponent[]> {
-  const rows = await db.select().from(t.libraryComponents).orderBy(t.libraryComponents.name)
-  return rows.map(({ code, nested, ...row }) => ({ ...row, ...(code ? { code } : {}), ...(nested ? { nested } : {}) }))
+/** The canvases of a workspace that have published a library. */
+export async function libraryCanvasIds(workspaceId: string): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ id: t.canvases.id })
+    .from(t.canvases)
+    .innerJoin(t.libraryComponents, eq(t.libraryComponents.canvasId, t.canvases.id))
+    .where(eq(t.canvases.workspaceId, workspaceId))
+  return rows.map((row) => row.id)
 }
 
 export function saveGuideline(rows: RowBatch, canvasId: string, doc: GuidelineDoc) {
@@ -1663,10 +1669,11 @@ export async function anyCanvas(): Promise<boolean> {
   return row !== undefined
 }
 
-/** One canvas: its row, its frames without their HTML, members, components, tokens and guidelines.
+/** One canvas: its row, its frames without their HTML, members, components, tokens, guidelines and
+ *  what it has published (publication.ts).
  *  What `store.open` reads for a canvas that is not in memory. Undefined when it has no row. */
 export async function readCanvas(canvasId: string): Promise<Canvas | undefined> {
-  const [[c], frameRows, guidelineRows, componentRows, tokenRows, memberRows] = await Promise.all([
+  const [[c], frameRows, guidelineRows, componentRows, tokenRows, memberRows, libraryRows] = await Promise.all([
     db.select().from(t.canvases).where(eq(t.canvases.id, canvasId)),
     /* every column but html: frame HTML is most of the database and loads
        per canvas when something needs it (store.load) */
@@ -1679,6 +1686,11 @@ export async function readCanvas(canvasId: string): Promise<Canvas | undefined> 
       .where(eq(t.designTokens.canvasId, canvasId))
       .orderBy(t.designTokens.order, t.designTokens.name),
     db.select().from(t.canvasMembers).where(eq(t.canvasMembers.canvasId, canvasId)).orderBy(t.canvasMembers.addedAt),
+    db
+      .select()
+      .from(t.libraryComponents)
+      .where(eq(t.libraryComponents.canvasId, canvasId))
+      .orderBy(t.libraryComponents.name),
   ])
 
   if (!c) return undefined
@@ -1733,6 +1745,14 @@ export async function readCanvas(canvasId: string): Promise<Canvas | undefined> 
     noteStored(read)
     ;(canvas.components ??= []).push(read)
   }
+  setPublication(
+    canvas,
+    libraryRows.map(({ code, nested, ...row }) => ({
+      ...row,
+      ...(code ? { code } : {}),
+      ...(nested ? { nested } : {}),
+    })),
+  )
   for (const g of guidelineRows) {
     ;(canvas.guidelines ??= []).push({
       name: g.name,

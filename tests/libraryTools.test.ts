@@ -23,7 +23,6 @@ import { members } from './memoryAccess.ts'
 import { buildMcpServer } from '../server/agents/mcp.ts'
 import { store } from '../server/canvas/store.ts'
 import { workspacesInUse } from '../server/canvas/heldWorkspaces.ts'
-import { unpublishLibrary } from '../server/canvas/components/componentLibrary.ts'
 
 /* The workspace library as an agent meets it: the same tools the resident
    agent runs (server/agents/componentTools.ts), over MCP. */
@@ -81,10 +80,7 @@ async function card(canvasId: string) {
 beforeEach(async () => {
   policy.adminsOnly = false
   policy.admin = ''
-  for (const c of [...store.canvases.values()]) {
-    unpublishLibrary(c.id)
-    store.canvases.delete(c.id)
-  }
+  store.canvases.clear()
   const server = buildMcpServer('Owner', OWNER)
   client = new Client({ name: 'library-test', version: '1.0.0' })
   const [a, b] = InMemoryTransport.createLinkedPair()

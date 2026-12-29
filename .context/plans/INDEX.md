@@ -6,9 +6,8 @@ lists every file in this folder.
 
 ## Active
 
-- [database-first.md](database-first.md) - Store a change before answering it and read it from Postgres: what is still
-  read from memory, the packages that move it (billing, comments, agent tasks, workspaces, the lists loaded at start)
-  with their order, and one module per area for its queries. In progress.
+- [database-first.md](database-first.md) - Changes are stored before they are answered and read from Postgres. Left: the
+  retired columns to drop, after the next release.
 - [canvas-performance.md](canvas-performance.md) - Smooth big canvases in the browser: a two-build benchmark in a
   real Chrome window (the sample canvas, 60 and 400 synthetic frames; quick and full modes), then Doop's wasted work
   on camera steps and drags, the camera, off-screen frames, opening a canvas and browser memory. The benchmark and its

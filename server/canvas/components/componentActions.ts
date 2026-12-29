@@ -720,7 +720,7 @@ const unpublish = atomic(function unpublish(canvasId: string, refs: readonly str
   const ids = refs?.map(
     (ref) => publishedOn(canvasId).find((entry) => entry.id === ref || entry.name === ref)?.id ?? ref,
   )
-  const gone = dropLibrary(canvasId, ids)
+  const gone = dropLibrary(canvas, ids)
   if (gone.length) {
     actions.logComponent(
       canvasId,
