@@ -160,13 +160,14 @@ export function visibleFrameZoom() {
     }, delay)
   }
 
-  /** Until the old pixels are captured Chromium finds nothing inside the stage, and a press on a frame would be one on
-   *  the empty canvas. It ends the swap instead, and goes to what is under it. */
+  /** Until the old pixels are captured Chromium finds nothing inside the stage, and at times not the stage either: a
+   *  press on a frame would be one on the empty canvas, or on what is around it. It ends the swap instead, and goes to
+   *  what is under it. */
   function passOn(press: PointerEvent) {
-    if (!active || press.target !== active.stage) return
+    if (!active || !(press.target instanceof Node && press.target.contains(active.stage))) return
     active.swap.skipTransition()
     const under = document.elementFromPoint(press.clientX, press.clientY)
-    if (!under || under === active.stage || !active.stage.contains(under)) return
+    if (!under || under === press.target || !active.stage.contains(under)) return
     press.stopImmediatePropagation()
     if (!under.dispatchEvent(new PointerEvent(press.type, press))) press.preventDefault()
   }
