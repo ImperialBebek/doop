@@ -187,17 +187,6 @@ export const workspaces = pgTable('workspaces', {
   /** the seats the owner chose to pay for: the billed quantity is this or
    *  the member count, whichever is larger, so invites fill bought seats first */
   seatsBought: integer('seats_bought').notNull().default(1),
-  /** From `status` to `billingEventAt`: what it paid for before the tables below, neither read nor
-   *  written any more. Kept for one release, for the servers before it. */
-  status: text('status').notNull().default('inactive'),
-  plan: text('plan'),
-  interval: text('interval'),
-  seats: integer('seats').notNull().default(0),
-  stripeCustomerId: text('stripe_customer_id'),
-  stripeSubscriptionId: text('stripe_subscription_id'),
-  currentPeriodEnd: bigint('current_period_end', { mode: 'number' }),
-  cancelAtPeriodEnd: boolean('cancel_at_period_end').notNull().default(false),
-  billingEventAt: bigint('billing_event_at', { mode: 'number' }),
   /** who may publish to the workspace's component library: 'admins' (owner and
    *  admins only); anything else, null too, is everyone who can edit the library canvas */
   libraryPublish: text('library_publish'),

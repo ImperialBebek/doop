@@ -99,10 +99,10 @@ An insert names every column in `schema.ts`, used or not, so dropping one breaks
 deploy, and a rollback. It takes two releases: first out of `schema.ts`, with a migration that leaves the column in the
 database, then `DROP COLUMN`. A column without a default needs one in the first step.
 
-| Column                                                       | Now                             |
-| ------------------------------------------------------------ | ------------------------------- |
-| `components.history`                                         | out of `schema.ts` since `0093` |
-| `workspaces`, from `status` to `billingEventAt` (see `0091`) | still in `schema.ts`            |
+| Column                                                     | Now                             |
+| ---------------------------------------------------------- | ------------------------------- |
+| `components.history`                                       | out of `schema.ts` since `0093` |
+| the old billing columns of `workspaces` (listed in `0095`) | out of `schema.ts` since `0095` |
 
 ## Queries in one place
 
