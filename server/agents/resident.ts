@@ -484,7 +484,7 @@ async function runAgent(
         !!runState.requesterId && !!(await getPostHogConnection(runState.requesterId).catch(() => undefined))
       const runTools = toolsForRun(postHogConnected, allowNoChange)
       const said = conversations.flatMap(({ comment, earlier }) => [comment, ...earlier])
-      const skillsPrompt = canvas && requestedSkillsPrompt(canvas, { items, cards, comments: said }, role)
+      const skillsPrompt = canvas && (await requestedSkillsPrompt(canvas, { items, cards, comments: said }, role))
       const system = [{ text: systemFor(role, roster), cache: true }]
       if (skillsPrompt) system.push({ text: skillsPrompt, cache: true })
       const noVisionBlock = runState.vision

@@ -27,7 +27,6 @@ import {
 import { mailerConfigured, sendMail } from '../ops/mailer.ts'
 import { forgetWorkspaceFonts } from '../assets/fontLibrary.ts'
 import { forgetWorkspaceAgents } from './customAgents.ts'
-import { forgetWorkspaceSkills } from './skills.ts'
 import { notifyUsers } from '../http/userEvents.ts'
 import * as folders from './folders.ts'
 import { accessWrite, forgetPeopleAccess, pendingActorRevoke } from './accessReads.ts'
@@ -354,7 +353,6 @@ async function deleteWorkspace(id: string): Promise<void> {
   notifyUsers(former, { type: 'canvases' })
   await forgetWorkspaceFonts(id)
   await forgetWorkspaceAgents(id)
-  await forgetWorkspaceSkills(id)
   /* each canvas now has its owner's personal team: its open room hears it once it has been
      decided again, so a former member never does (store.onAccessChanged, server/realtime/access.ts) */
 }

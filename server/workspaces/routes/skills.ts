@@ -12,15 +12,15 @@ const on = routesOn(skillsRouter, '/api/skills')
 
 on('GET /api/skills', library, ({ scope, user }) => listSkills(scope, user.id))
 
-on('POST /api/skills', library, ({ scope, allowed, user, body }) => createSkill(scope, user.id, body, allowed))
+on('POST /api/skills', library, ({ scope, user, body }) => createSkill(scope, user.id, body))
 
 on(
   'PATCH /api/skills/:handle',
   library,
-  async ({ scope, allowed, user, params, body }) =>
-    (await updateSkill(scope, user.id, params.handle, body, allowed)) ?? refuse(404, 'skill not found'),
+  async ({ scope, user, params, body }) =>
+    (await updateSkill(scope, user.id, params.handle, body)) ?? refuse(404, 'skill not found'),
 )
 
-on('DELETE /api/skills/:handle', library, async ({ scope, allowed, user, params }) =>
-  (await deleteSkill(scope, user.id, params.handle, allowed)) ? { ok: true } : refuse(404, 'skill not found'),
+on('DELETE /api/skills/:handle', library, async ({ scope, user, params }) =>
+  (await deleteSkill(scope, user.id, params.handle)) ? { ok: true } : refuse(404, 'skill not found'),
 )

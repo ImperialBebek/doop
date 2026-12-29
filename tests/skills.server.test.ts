@@ -91,6 +91,43 @@ describe('workspace skills', () => {
   })
 })
 
+describe('the rows in Postgres', () => {
+  const change = { description: 'Never stored' }
+  const path = '/api/skills/by-hand'
+
+  it('are what the next request sees', async () => {
+    const { id } = await (await stranger.get('/api/me')).json()
+    await server.sql(`insert into skills (id, scope, handle, description, body, created_by, created_at, updated_at)
+      values ('by-hand', 'user:${id}', 'by-hand', 'By hand', 'x', 'x', 1, 1)`)
+    expect(await handles(stranger)).toContain('by-hand')
+    await server.sql(`update skills set description = 'Changed by hand' where id = 'by-hand'`)
+    expect(await (await stranger.patch(path, { body: BRAND.body })).json()).toMatchObject({
+      description: 'Changed by hand',
+      body: BRAND.body,
+    })
+  })
+
+  it('stay as they are when a change is refused, and the person hears so', async () => {
+    const rows = () => server.sql('select * from skills order by id')
+    const before = await rows()
+    await server.sql('alter table skills add constraint refused check (false) not valid')
+    try {
+      const answers = [
+        await stranger.patch(path, change),
+        await stranger.post('/api/skills', { ...BRAND, handle: 'new' }),
+      ]
+      for (const answer of answers) {
+        expect(answer.status).toBe(503)
+        expect(await answer.json()).toMatchObject({ code: 'not_saved' })
+      }
+    } finally {
+      await server.sql('alter table skills drop constraint refused')
+    }
+    expect(await rows()).toEqual(before)
+    expect((await stranger.patch(path, change)).status).toBe(200)
+  })
+})
+
 describe('the skills a canvas offers', () => {
   it('lists handles and descriptions to whoever may ask an agent for work, never the instructions', async () => {
     const q = `?workspace=${workspaceId}`

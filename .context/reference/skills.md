@@ -28,10 +28,8 @@ can be asked for any of its skills.
 ## Storage and API
 
 - Table `skills` (`server/workspaces/skills.ts`), `scope` keyed `ws:<id>` or `user:<id>` as in `custom_agents`, with a
-  unique index on scope and handle. Every resident run reads them, so they are mirrored in memory at boot. A write goes
-  to the database before the mirror, and one scope's writes run one at a time and check again there that the person may
-  still make them. It copies the shape of `customAgents.ts` on purpose: two small modules read more plainly than one
-  generic one.
+  unique index on scope and handle. They are read from Postgres where they are asked for: by a run only when its
+  requests name a `/handle`. A write Postgres refuses changes nothing and answers 503 `not_saved`.
 - `skillsForCanvas(canvas)` gives the workspace's skills, or the owner's on a personal canvas. Deleting a workspace or
   an account deletes its skills.
 - `/api/skills` (`server/workspaces/routes/skills.ts`): `GET`, `POST`, and `PATCH` and `DELETE` on `/:handle`, with

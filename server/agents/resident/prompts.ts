@@ -1,6 +1,6 @@
 import { store } from '../../canvas/store.ts'
 import { skillsForCanvas } from '../../workspaces/skills.ts'
-import { skillsBlock } from '../../../shared/skills.ts'
+import { skillHandlesIn, skillsBlock } from '../../../shared/skills.ts'
 import { readThread } from '../../db/persist.ts'
 import { AGENT_ROLES } from '../../../shared/agents.ts'
 import type { AgentRole, Roster } from '../../../shared/agents.ts'
@@ -102,18 +102,19 @@ export async function earlierInThread(comment: ElementComment): Promise<ElementC
  *  running agent name skills too: a reviewer told to apply /brand-check gets it
  *  on every run; the shipped briefs are never scanned. `work.comments` are the
  *  requests with what came before them (`earlierInThread`). */
-export function requestedSkillsPrompt(
+export async function requestedSkillsPrompt(
   canvas: { workspaceId?: string | null; ownerId?: string | null },
   work: { items: FeedbackItem[]; cards: AgentTask[]; comments: ElementComment[] },
   role?: AgentRole,
-): string | undefined {
+): Promise<string | undefined> {
   const text = [
     role?.custom || role?.briefByTeam ? role.brief : '',
     ...work.items.flatMap((item) => [item.text, item.about]),
     ...work.cards.map((card) => card.status),
     ...work.comments.map((comment) => comment.text),
   ].join('\n')
-  return skillsBlock(skillsForCanvas(canvas), text)
+  if (!skillHandlesIn(text).length) return undefined
+  return skillsBlock(await skillsForCanvas(canvas), text)
 }
 
 export const REDESIGN_RE =
