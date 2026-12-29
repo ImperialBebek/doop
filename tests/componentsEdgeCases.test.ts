@@ -10,14 +10,11 @@ import { blankComponent, contextFor } from '../server/canvas/components/componen
 import { compactDocument } from '../server/canvas/components/componentEngine.ts'
 import {
   compactFrameHtml,
-  createComponentFromElement,
   deleteComponent,
   detachAllInstances,
   facesToCarry,
   importComponent,
-  restoreComponentVersion,
   syncComponent,
-  updateComponent,
   validProps,
   withCarriedFaces,
 } from '../server/canvas/components/componentActions.ts'
@@ -28,6 +25,11 @@ import type { Actor } from '../shared/types.ts'
 import { DOOP_ATTR } from '../shared/doopAttrs.ts'
 import { streamChunk } from './support/streamChunk.ts'
 import { changeInstances } from '../server/canvas/frames/frameInstances.ts'
+import {
+  createComponentFromElement,
+  restoreComponentVersion,
+  updateComponent,
+} from '../server/canvas/frames/frameComponents.ts'
 
 const actor = { name: 'Tester', kind: 'user', color: '#000', clientId: 'x' } as unknown as Actor
 
@@ -461,7 +463,7 @@ describe('components edge cases', () => {
       expect(withCarriedFaces(css, '')).toBe(css)
     })
 
-    it('brings in a component the library added inside this one', () => {
+    it('brings in a component the library added inside this one', async () => {
       const { source, lib } = library()
       const badge = makeComponent(
         source,
@@ -469,7 +471,7 @@ describe('components edge cases', () => {
         (id) => `<b class="badge" ${DOOP_ATTR.component}="${id}">New</b>`,
         '.badge { color: green }',
       )
-      updateComponent(
+      await updateComponent(
         source,
         lib.def.id,
         { html: `<div class="card"><h2>Title</h2><doop-use component="${badge.def.id}"></doop-use></div>` },
@@ -482,7 +484,7 @@ describe('components edge cases', () => {
       expect(local.template).toContain(badge.def.id)
     })
 
-    it('notices a change that only a nested library component made', () => {
+    it('notices a change that only a nested library component made', async () => {
       const source = store.createCanvas('library').id
       const badge = makeComponent(source, 'Badge', (id) => `<b ${DOOP_ATTR.component}="${id}">New</b>`)
       const card = makeComponent(
@@ -491,7 +493,7 @@ describe('components edge cases', () => {
         (id) => `<div ${DOOP_ATTR.component}="${id}"><doop-use component="${badge.def.id}"></doop-use></div>`,
       )
       importComponent(canvasId, source, card.def.id, actor)
-      updateComponent(source, badge.def.id, { html: `<b>Newer</b>` }, actor)
+      await updateComponent(source, badge.def.id, { html: `<b>Newer</b>` }, actor)
       const { updated } = syncComponent(canvasId, card.def.id, actor, () => true)
       expect(updated).toBe(true)
       const local = store.getComponents(canvasId).find((candidate) => candidate.id === badge.def.id)!
@@ -530,8 +532,8 @@ describe('components edge cases', () => {
     },
   )
 
-  it('does not infer a prop from a class that would collide with <doop-use>', () => {
-    const created = createComponentFromElement(
+  it('does not infer a prop from a class that would collide with <doop-use>', async () => {
+    const created = await createComponentFromElement(
       canvasId,
       { name: 'Reserved', frameId: makeFrame(`<p class="id">Hello</p>`), element: 'p' },
       actor,
@@ -539,8 +541,8 @@ describe('components edge cases', () => {
     expect(created.component.props.map((prop) => prop.name)).not.toContain('id')
   })
 
-  it('infers a prop name from a class that says what the element is, never from a utility class', () => {
-    const created = createComponentFromElement(
+  it('infers a prop name from a class that says what the element is, never from a utility class', async () => {
+    const created = await createComponentFromElement(
       canvasId,
       {
         name: 'Row',
@@ -572,7 +574,7 @@ describe('components edge cases', () => {
     expect(store.getFrame(page.id)!.html).toContain('Body')
   })
 
-  it('takes a revision’s fonts back when it is restored', () => {
+  it('takes a revision’s fonts back when it is restored', async () => {
     const oldFont = '<link rel="stylesheet" href="https://fonts.example/old.css">'
     const newFont = '<link rel="stylesheet" href="https://fonts.example/new.css">'
     const { def, frame } = makeComponent(
@@ -586,7 +588,7 @@ describe('components edge cases', () => {
     const first = store.getComponents(canvasId).find((candidate) => candidate.id === def.id)!.rev
     const html = store.getFrame(frame.id)!.html
     actions.updateFrame(frame.id, { html: html.replace(oldFont, newFont).replace('>One<', '>Two<') }, actor)
-    restoreComponentVersion(canvasId, def.id, first, actor)
+    await restoreComponentVersion(canvasId, def.id, first, actor)
     const restored = store.getComponents(canvasId).find((candidate) => candidate.id === def.id)!
     expect(restored.head.join('')).toContain('old.css')
     expect(restored.head.join('')).not.toContain('new.css')
@@ -654,7 +656,7 @@ describe('components edge cases', () => {
     )
     const page = actions.createFrame(canvasId, { name: 'Page', html: '' }, actor)!
     await streamChunk(page.id, doc(`<doop-use component="${def.id}"></doop-use>`), actor, { start: true })
-    updateComponent(canvasId, def.id, { html: `<div class="pill">Fresh</div>` }, actor)
+    await updateComponent(canvasId, def.id, { html: `<div class="pill">Fresh</div>` }, actor)
     expect(store.getFrame(page.id)!.html).not.toContain('Fresh')
     await settleIdleStreams(Date.now() + 60_000)
     expect(store.getFrame(page.id)!.html).toContain('Fresh')

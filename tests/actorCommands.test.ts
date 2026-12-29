@@ -27,9 +27,9 @@ vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => FONTS }))
 
 const actions = await import('../server/canvas/actions.ts')
 const { store } = await import('../server/canvas/store.ts')
+const { createComponentFromHtml } = await import('../server/canvas/frames/frameComponents.ts')
 const propagation = await import('../server/canvas/frames/propagation.ts')
 const { FrameVersionConflict, runCanvasWrite } = await import('../server/canvas/canvasWrites.ts')
-const { createComponentFromHtml } = await import('../server/canvas/components/componentActions.ts')
 const { contextFor } = await import('../server/canvas/components/components.ts')
 const { describeInlineData } = await import('../server/canvas/frames/inlineData.ts')
 const { restingHtml } = await import('../server/canvas/frames/frameRest.ts')
@@ -196,10 +196,12 @@ describe.skipIf(!!sqliteUnavailable)('a frame HTML command run by the server and
       ],
       human,
     )
-    badge = createComponentFromHtml(
-      canvas.id,
-      { name: 'Badge', html: BADGE, css: `.badge { padding: var(--space); background: url(${PNG}) }` },
-      human,
+    badge = (
+      await createComponentFromHtml(
+        canvas.id,
+        { name: 'Badge', html: BADGE, css: `.badge { padding: var(--space); background: url(${PNG}) }` },
+        human,
+      )
     ).component
     mains = badge.mainFrameId!
     screen = actions.createFrame(canvas.id, { name: 'Screen', html: '' }, human)!.id

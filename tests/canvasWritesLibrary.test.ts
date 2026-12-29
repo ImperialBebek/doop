@@ -28,9 +28,9 @@ vi.mock('../server/workspaces/workspaces.ts', async (original) => ({
 
 const actions = await import('../server/canvas/actions.ts')
 const { store } = await import('../server/canvas/store.ts')
+const { createComponentFromHtml, updateComponent } = await import('../server/canvas/frames/frameComponents.ts')
 const { runCanvasWrite, wireCanvasWrites } = await import('../server/canvas/canvasWrites.ts')
-const { createComponentFromHtml, publishToLibrary, updateComponent } =
-  await import('../server/canvas/components/componentActions.ts')
+const { publishToLibrary } = await import('../server/canvas/components/componentActions.ts')
 const { unpublishLibrary } = await import('../server/canvas/components/componentLibrary.ts')
 const { updateLibraryConsumers } = await import('../server/canvas/components/libraryUpdates.ts')
 const { openTransaction } = await import('../server/db/writes/journal.ts')
@@ -74,7 +74,7 @@ beforeEach(async () => {
   /* a library publishing a Chip that names its --brand token */
   libraryId = await workspaceCanvas('Design system')
   actions.createTokens(libraryId, [{ name: '--brand', type: 'color', value: '#0177d3' }], user)
-  createComponentFromHtml(libraryId, chip, user)
+  await createComponentFromHtml(libraryId, chip, user)
   await publishToLibrary(libraryId, undefined, user, OWNER)
   consumerId = await workspaceCanvas('Landing')
   sent = []
@@ -94,7 +94,7 @@ let edition = 0
  *  waiting. Answers the text the Chip now shows. */
 async function publishNewChip() {
   const text = `Chip ${++edition}`
-  updateComponent(libraryId, 'Chip', { html: `<span class="chip">${text}</span>` }, user)
+  await updateComponent(libraryId, 'Chip', { html: `<span class="chip">${text}</span>` }, user)
   await publishToLibrary(libraryId, undefined, user, OWNER)
   return text
 }

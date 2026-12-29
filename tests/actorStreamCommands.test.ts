@@ -38,9 +38,9 @@ vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => FONTS }))
 
 const actions = await import('../server/canvas/actions.ts')
 const { store } = await import('../server/canvas/store.ts')
+const { createComponentFromHtml } = await import('../server/canvas/frames/frameComponents.ts')
 const propagation = await import('../server/canvas/frames/propagation.ts')
 const { FrameVersionConflict, runCanvasWrite } = await import('../server/canvas/canvasWrites.ts')
-const { createComponentFromHtml } = await import('../server/canvas/components/componentActions.ts')
 const { describeInlineData } = await import('../server/canvas/frames/inlineData.ts')
 const { restingHtml } = await import('../server/canvas/frames/frameRest.ts')
 const { browserEditSettingsFor, dryRunSettingsFor } = await import('../server/canvas/actor/actorDryRun.ts')
@@ -239,10 +239,12 @@ describe.skipIf(!!sqliteUnavailable)('a stream command run by the server and as 
       ],
       human,
     )
-    badge = createComponentFromHtml(
-      canvas.id,
-      { name: 'Badge', html: BADGE, css: '.badge { padding: var(--space) }' },
-      human,
+    badge = (
+      await createComponentFromHtml(
+        canvas.id,
+        { name: 'Badge', html: BADGE, css: '.badge { padding: var(--space) }' },
+        human,
+      )
     ).component
     await propagation.whenIdle()
   })

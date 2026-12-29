@@ -37,12 +37,12 @@ vi.mock('../server/workspaces/workspaces.ts', async (original) => ({
 const { actors } = await import('../server/canvas/actor/actorClient.ts')
 const actions = await import('../server/canvas/actions.ts')
 const { store } = await import('../server/canvas/store.ts')
+const { createComponentFromHtml, updateComponent } = await import('../server/canvas/frames/frameComponents.ts')
 const { FrameVersionConflict, runCanvasWrite, settleIdleStreams, wireCanvasWrites, WRITE_COMMANDS } =
   await import('../server/canvas/canvasWrites.ts')
 const { authorOf, hasSeen } = await import('../server/canvas/frames/contentVersion.ts')
 const propagation = await import('../server/canvas/frames/propagation.ts')
-const { createComponentFromHtml, publishToLibrary, updateComponent } =
-  await import('../server/canvas/components/componentActions.ts')
+const { publishToLibrary } = await import('../server/canvas/components/componentActions.ts')
 const { seedFromMemory } = await import('./support/actorSeed.ts')
 const { ActorCacheWriteError, noteAppliedBaseline } = await import('../server/canvas/actor/actorWriters.ts')
 const { memoryStreams } = await import('../server/canvas/actions/playback.ts')
@@ -460,12 +460,16 @@ describe.skipIf(!ACTORS)('every command family on the actor host', { timeout: 24
     for (const id of [local.id, claimed.id, library.id]) await store.setWorkspace(id, WORKSPACE)
     /* what the library publishes: a button naming one of its tokens */
     actions.createTokens(library.id, [{ name: 'space', type: 'spacing', value: '12px' }], ada)
-    createComponentFromHtml(
+    await createComponentFromHtml(
       library.id,
       { name: 'LibButton', html: '<button class="lib-btn">Go</button>', css: '.lib-btn { padding: var(--space) }' },
       ada,
     )
-    createComponentFromHtml(library.id, { name: 'LibCard', html: '<article class="lib-card">Card</article>' }, ada)
+    await createComponentFromHtml(
+      library.id,
+      { name: 'LibCard', html: '<article class="lib-card">Card</article>' },
+      ada,
+    )
     await publishToLibrary(library.id, undefined, ada, OWNER)
     for (const side of sides) {
       const { canvasId } = pair[side]
@@ -873,7 +877,7 @@ describe.skipIf(!ACTORS)('every command family on the actor host', { timeout: 24
       })),
     )
     /* the library moves on */
-    updateComponent(library.id, 'LibCard', { find: 'Card', replace: 'Card two' }, ada)
+    await updateComponent(library.id, 'LibCard', { find: 'Card', replace: 'Card two' }, ada)
     await publishToLibrary(library.id, undefined, ada, OWNER)
     alike(
       await both(() => ({
@@ -884,10 +888,10 @@ describe.skipIf(!ACTORS)('every command family on the actor host', { timeout: 24
         view: true,
       })),
     )
-    updateComponent(library.id, 'LibCard', { find: 'Card two', replace: 'Card three' }, ada)
+    await updateComponent(library.id, 'LibCard', { find: 'Card two', replace: 'Card three' }, ada)
     await publishToLibrary(library.id, undefined, ada, OWNER)
     alike(await both(() => ({ type: 'pull-library', library: library.id, actor: ada })))
-    updateComponent(library.id, 'LibButton', { find: 'Go', replace: 'Go on' }, ada)
+    await updateComponent(library.id, 'LibButton', { find: 'Go', replace: 'Go on' }, ada)
     await publishToLibrary(library.id, undefined, ada, OWNER)
     alike(await both(() => ({ type: 'sync-library-updates', readable: [], actor: ada, view: true })))
     alike(

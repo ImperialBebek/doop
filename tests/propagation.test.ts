@@ -33,7 +33,6 @@ import * as actions from '../server/canvas/actions.ts'
 import * as propagation from '../server/canvas/frames/propagation.ts'
 import type { RenderInput } from '../server/canvas/frames/propagationRender.ts'
 import { blankComponent, prepareFrameHtml } from '../server/canvas/components/components.ts'
-import { updateComponent } from '../server/canvas/components/componentActions.ts'
 import { withCanvasFaces } from '../server/canvas/frames/canvasFaces.ts'
 import { composedHtml } from '../server/canvas/frames/frameCompose.ts'
 import { referencesComponent } from '../server/canvas/components/components.ts'
@@ -41,6 +40,7 @@ import { type ComponentDef } from '../shared/components.ts'
 import type { Actor, Canvas } from '../shared/types.ts'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
 import { DOOP_ATTR } from '../shared/doopAttrs.ts'
+import { updateComponent } from '../server/canvas/frames/frameComponents.ts'
 
 const actor = { name: 'Tester', kind: 'user', color: '#000', clientId: 'x' } as unknown as Actor
 
@@ -303,7 +303,7 @@ describe('the propagation queue', () => {
     actions.updateFrame(frame.id, { html: doc('<doop-use component="Shell"></doop-use>') }, actor)
     expect(frame.html).toMatch(/<header[^>]*><b>Mine<\/b><\/header><div[^>]*><\/div>/)
     expect(current(canvas.id, shell).template).toContain('<template slot="top" data-doop-slot-key=')
-    updateComponent(canvas.id, shell, { find: 'slot="top"', replace: 'slot="body"' }, actor)
+    await updateComponent(canvas.id, shell, { find: 'slot="top"', replace: 'slot="body"' }, actor)
     await propagation.whenIdle()
     expect(frame.html).toMatch(/<header[^>]*><\/header><div[^>]*><b>Mine<\/b><\/div>/)
   })
@@ -486,7 +486,12 @@ describe('what a component update reports', () => {
     await propagation.whenIdle()
     const before = htmlOf(canvas)
 
-    const applied = updateComponent(canvas.id, 'Button', { find: 'class="btn"', replace: 'class="btn big"' }, actor)
+    const applied = await updateComponent(
+      canvas.id,
+      'Button',
+      { find: 'class="btn"', replace: 'class="btn big"' },
+      actor,
+    )
     expect(applied.propagation).toEqual({ status: 'queued', frames: 5 })
     expect(framed(buttonMain.id)).toContain('btn big')
     for (const frame of frames) expect(framed(frame.id)).toBe(before[frame.id])
@@ -499,7 +504,7 @@ describe('what a component update reports', () => {
   it('queues new prop defaults, which no frame write carries', async () => {
     const { canvas, frames } = library(3)
     await propagation.whenIdle()
-    const applied = updateComponent(
+    const applied = await updateComponent(
       canvas.id,
       'Button',
       { props: [{ name: 'tone', type: 'enum', options: ['ghost', 'solid'] }] },
@@ -515,7 +520,12 @@ describe('what a component update reports', () => {
     const { canvas, frames } = library(3)
     await propagation.whenIdle()
     stubEnv('DOOP_DEFER_COMPONENT_PROPAGATION', 'true')
-    const applied = updateComponent(canvas.id, 'Button', { find: 'class="btn"', replace: 'class="btn big"' }, actor)
+    const applied = await updateComponent(
+      canvas.id,
+      'Button',
+      { find: 'class="btn"', replace: 'class="btn big"' },
+      actor,
+    )
     expect(applied.propagation).toEqual({ status: 'deferred', frames: 3 })
     await propagation.whenIdle()
     expect(framed(frames[1]!.id)).not.toContain('btn big')

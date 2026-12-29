@@ -32,6 +32,7 @@ vi.mock('../shared/partialHtml.ts', { spy: true })
 const actions = await import('../server/canvas/actions.ts')
 const { purgeThumbsThrough } = await import('../server/canvas/actions/effects.ts')
 const { store } = await import('../server/canvas/store.ts')
+const { createComponentFromHtml, updateComponent } = await import('../server/canvas/frames/frameComponents.ts')
 const {
   CanvasMismatchError,
   FRAME_CHANGED,
@@ -47,7 +48,7 @@ const { blankComponent, prepareFrameHtml } = await import('../server/canvas/comp
 const { frameMapOf, keepFrameMap } = await import('../server/canvas/frames/frameMaps.ts')
 const { restingMap } = await import('../shared/frameLift.ts')
 const { restingHtml } = await import('../shared/frameRest.ts')
-const { ComponentError, compactFrameHtml, createComponentFromHtml, instancesIn, updateComponent } =
+const { ComponentError, compactFrameHtml, instancesIn } =
   await import('../server/canvas/components/componentActions.ts')
 const { openTransaction, transaction } = await import('../server/db/writes/journal.ts')
 const { setActorCanvas } = await import('../server/canvas/actor/actorCanvasRegistry.ts')
@@ -202,13 +203,21 @@ describe('browser saves', () => {
   })
 
   it('reprepares a save against a component changed during the render', async () => {
-    const { component } = createComponentFromHtml(canvasId, { name: 'Chip', html: '<b>Old</b>' }, user)
+    const { component } = await createComponentFromHtml(canvasId, { name: 'Chip', html: '<b>Old</b>' }, user)
     const frame = screen()
-    const pending = save(frame, { html: large(`<doop-use component="${component.id}"></doop-use>`) })
-    updateComponent(canvasId, component.id, { html: '<b>Fresh</b>' }, user)
-    await pending
+    const real = Piscina.prototype.run
+    const run = vi.spyOn(Piscina.prototype, 'run').mockImplementationOnce(async function (this: Piscina, ...args) {
+      const reply = await real.apply(this, args)
+      /* an agent's, which does not wait for a person's job */
+      await updateComponent(canvasId, component.id, { html: '<b>Fresh</b>' }, agent)
+      return reply
+    })
+    await save(frame, { html: large(`<doop-use component="${component.id}"></doop-use>`) })
+    expect(run).toHaveBeenCalledTimes(3)
     expect(frame.html).toContain('Fresh')
     expect(frame.html).not.toContain('Old')
+    await propagation.whenIdle()
+    run.mockRestore()
   })
 
   it('leaves no partial save after a worker error and releases the next small edit', async () => {
@@ -255,8 +264,12 @@ describe('a browser save of a large frame of components', () => {
   afterEach(() => vi.restoreAllMocks())
 
   /** A frame with its map, as a page read leaves one (server/canvas/store.ts `takeStoredHtml`). */
-  function screen(body = uses) {
-    createComponentFromHtml(canvasId, { name: 'Tag', html: '<b class="tag" data-doop-prop="label">New</b>' }, agent)
+  async function screen(body = uses) {
+    await createComponentFromHtml(
+      canvasId,
+      { name: 'Tag', html: '<b class="tag" data-doop-prop="label">New</b>' },
+      agent,
+    )
     const frame = actions.createFrame(canvasId, { name: 'Screen', html: doc(`<p>before</p>${body}`) }, user)!
     keepFrameMap(frame, restingMap(frame.html, store.getComponents(canvasId)).map)
     expect(frame.html.length).toBeGreaterThan(32 * 1024)
@@ -268,7 +281,7 @@ describe('a browser save of a large frame of components', () => {
   const resting = (frame: Frame) => restingHtml(frame.html, store.getComponents(canvasId))
 
   it('is prepared here from what it changes, one save after another', async () => {
-    const frame = screen()
+    const frame = await screen()
     const run = vi.spyOn(Piscina.prototype, 'run')
     for (const [from, to] of [
       ['<p>before</p>', '<p>after</p>'],
@@ -287,7 +300,7 @@ describe('a browser save of a large frame of components', () => {
   })
 
   it('takes a document with its instances as references for the frame it is', async () => {
-    const frame = screen()
+    const frame = await screen()
     const run = vi.spyOn(Piscina.prototype, 'run')
     const expanded = frame.html.replace('before', 'after')
     await save(frame, sourceOf(frame)!.replace('before', 'after'))
@@ -296,7 +309,7 @@ describe('a browser save of a large frame of components', () => {
   })
 
   it('goes to the worker when the write is about more than what it changes', async () => {
-    const frame = screen()
+    const frame = await screen()
     const run = vi.spyOn(Piscina.prototype, 'run')
     /* a component's main moves in */
     const main = `<i data-doop-component="${store.getComponents(canvasId)[0]!.id}">Main</i>`
@@ -306,7 +319,7 @@ describe('a browser save of a large frame of components', () => {
   })
 
   it('goes to the worker once the component it was rendered from is another', async () => {
-    const frame = screen()
+    const frame = await screen()
     const [def] = store.getComponents(canvasId)
     store.saveComponent(canvasId, { ...def!, description: 'Marks a row' })
     const run = vi.spyOn(Piscina.prototype, 'run')
@@ -316,7 +329,7 @@ describe('a browser save of a large frame of components', () => {
   })
 
   it('reads to an agent as the whole frame does, and takes its edits from what it read', async () => {
-    const frame = screen()
+    const frame = await screen()
     const whole = { ...frame }
     expect(compactFrameHtml(frame)).toBe(compactFrameHtml(whole))
     expect(instancesIn(frame)).toEqual(instancesIn(whole))
@@ -346,7 +359,7 @@ describe('a browser save of a large frame of components', () => {
   })
 
   it('tells an agent why an edit cannot be made, as for any frame', async () => {
-    const frame = screen()
+    const frame = await screen()
     const edit = (find: string) =>
       runCanvasWrite(canvasId, {
         type: 'edit-frame-html',
@@ -360,8 +373,8 @@ describe('a browser save of a large frame of components', () => {
     expect(await edit('nowhere')).toEqual({ ok: false, problem: { problem: 'not_found' } })
   })
 
-  it('reads to an agent by the name a component has now', () => {
-    const frame = screen()
+  it('reads to an agent by the name a component has now', async () => {
+    const frame = await screen()
     expect(compactFrameHtml(frame)).toContain('<doop-use component="Tag"')
     const [def] = store.getComponents(canvasId)
     store.saveComponent(canvasId, { ...def!, name: 'Badge' })
@@ -371,7 +384,7 @@ describe('a browser save of a large frame of components', () => {
   })
 
   it('leaves the frame, its map and the room alone when the save is refused', async () => {
-    const frame = screen()
+    const frame = await screen()
     const { html } = frame
     const source = sourceOf(frame)
     sent = []
@@ -432,8 +445,13 @@ describe('whole documents from agents and imports', () => {
   })
 
   it('counts a few references by the document they stand for', async () => {
-    createComponentFromHtml(canvasId, { name: 'Block', html: `<div>${filler}</div>` }, user)
-    createComponentFromHtml(canvasId, { name: 'Group', html: '<i><doop-use component="Block"></doop-use></i>' }, user)
+    await createComponentFromHtml(canvasId, { name: 'Block', html: `<div>${filler}</div>` }, user)
+    await createComponentFromHtml(
+      canvasId,
+      { name: 'Group', html: '<i><doop-use component="Block"></doop-use></i>' },
+      user,
+    )
+    run.mockClear()
     await create(doc('<doop-use component="Missing"></doop-use>'))
     expect(run).not.toHaveBeenCalled()
     const made = (await create(doc('<doop-use component="Group"></doop-use>'))) as Frame
@@ -506,7 +524,7 @@ describe('whole documents from agents and imports', () => {
   })
 
   it('lands the edits sent after it on the document it saved', async () => {
-    const { component } = createComponentFromHtml(canvasId, { name: 'Chip', html: '<b>Chip</b>' }, user)
+    const { component } = await createComponentFromHtml(canvasId, { name: 'Chip', html: '<b>Chip</b>' }, user)
     const frame = screen()
     const inserted = { frameId: frame.id, component: component.id, parent: 'main' }
     const writes = [
@@ -622,7 +640,7 @@ describe('large direct HTML edits', () => {
     })
 
   it('charges worker parses, broadcasts on commit and rolls back with the request', async () => {
-    const { component } = createComponentFromHtml(canvasId, { name: 'Chip', html: '<b>Chip</b>' }, user)
+    const { component } = await createComponentFromHtml(canvasId, { name: 'Chip', html: '<b>Chip</b>' }, user)
     const frame = large(`<doop-use component="${component.id}"></doop-use>`)
     const prior = frame.html
     const run = vi.spyOn(Piscina.prototype, 'run')
@@ -1240,7 +1258,7 @@ describe('streams through the canvas write entry', () => {
     await streamChunk(refusedFrame.id, doc(`<doop-use component="${def.id}"></doop-use>`), agent, {
       start: true,
     })
-    updateComponent(canvasId, def.id, { html: `<div class="pill">Fresh</div>` }, user)
+    await updateComponent(canvasId, def.id, { html: `<div class="pill">Fresh</div>` }, user)
     const html = store.getFrame(refusedFrame.id)!.html
     expect(html).not.toContain('Fresh')
     const refuses = vi.spyOn(store, 'keepFrame').mockImplementationOnce(() => {
@@ -1264,9 +1282,9 @@ describe('streams into large frames', () => {
   let run: MockInstance<typeof Piscina.prototype.run>
   let badge: string
 
-  beforeEach(() => {
+  beforeEach(async () => {
     actions.createTokens(canvasId, [{ name: '--ink', type: 'color', value: '#123456' }], user)
-    badge = component('Badge', '<b class="badge">New</b>')
+    badge = await component('Badge', '<b class="badge">New</b>')
     run = vi.spyOn(Piscina.prototype, 'run')
   })
   afterEach(() => {
@@ -1276,8 +1294,8 @@ describe('streams into large frames', () => {
   })
 
   /** A component with its main in a frame of its own. */
-  function component(name: string, html: string) {
-    const def = createComponentFromHtml(canvasId, { name, html }, user).component
+  async function component(name: string, html: string) {
+    const def = (await createComponentFromHtml(canvasId, { name, html }, user)).component
     return def.id
   }
   const screen = () => actions.createFrame(canvasId, { name: 'Screen', html: doc('<p>before</p>') }, user)!
@@ -1297,12 +1315,12 @@ describe('streams into large frames', () => {
     return frame
   }
   /** Something else happens while the next steps are on the worker, each time until told to stop. */
-  function meanwhile(happens: () => void, times = 1) {
+  function meanwhile(happens: () => unknown, times = 1) {
     run.mockRestore()
     const real = Piscina.prototype.run
     run = vi.spyOn(Piscina.prototype, 'run').mockImplementation(async function (this: Piscina, ...args) {
       const reply = await real.apply(this, args)
-      if (times-- > 0) happens()
+      if (times-- > 0) await happens()
       return reply
     })
   }
@@ -1352,7 +1370,8 @@ describe('streams into large frames', () => {
     const frame = await streamed(`<doop-use component="${badge}"></doop-use>`)
     meanwhile(() => updateComponent(canvasId, badge, { html: '<b class="badge">Fresh</b>' }, user))
     await append(frame, '<p>end</p></main></body></html>', { done: true })
-    expect(run).toHaveBeenCalledTimes(2)
+    const steps = run.mock.calls.filter(([task]) => (task as { job: string }).job === 'streamFrame')
+    expect(steps).toHaveLength(2)
     expect(frame.html).toContain('>Fresh</b>')
     expect(frame.html.match(/<p>end<\/p>/g)).toHaveLength(1)
   })
@@ -1393,11 +1412,13 @@ describe('streams into large frames', () => {
 
   it('settles one nobody sends to any more, and lets a chunk that comes meanwhile wait for it', async () => {
     const frame = await streamed(`<doop-use component="${badge}"></doop-use><script>half(`)
-    updateComponent(canvasId, badge, { html: '<b class="badge">Fresh</b>' }, user)
+    await updateComponent(canvasId, badge, { html: '<b class="badge">Fresh</b>' }, user)
     run.mockClear()
     sent = []
     let late: Promise<unknown> | undefined
-    meanwhile(() => (late = append(frame, '<p>late</p>')))
+    meanwhile(() => {
+      late = append(frame, '<p>late</p>')
+    })
     await settleIdleStreams(Date.now() + 60_000)
     await late
     expect(run.mock.calls[0]?.[0]).toMatchObject({ job: 'streamFrame', input: { step: { kind: 'settle' } } })
@@ -1424,7 +1445,7 @@ describe('settling idle streams', () => {
     actions.updateFrame(main.id, { html: doc(`<div class="pill" ${DOOP_ATTR.component}="${def.id}">Old</div>`) }, user)
     const frame = actions.createFrame(canvasId, { name: `${name} page` }, agent)!
     await streamChunk(frame.id, doc(`<doop-use component="${def.id}"></doop-use>`), agent, { start: true })
-    updateComponent(canvasId, def.id, { html: `<div class="pill">Fresh</div>` }, user)
+    await updateComponent(canvasId, def.id, { html: `<div class="pill">Fresh</div>` }, user)
     return frame
   }
 
@@ -1575,9 +1596,9 @@ describe('an agent’s write into a frame another agent streams into', () => {
   const place: Send = (frame) =>
     runCanvasWrite(canvasId, { type: 'insert-instance', input: { frameId: frame.id, component: 'Card' }, actor: codex })
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
-    createComponentFromHtml(canvasId, { name: 'Card', html: '<b class="card">Card</b>' }, user)
+    await createComponentFromHtml(canvasId, { name: 'Card', html: '<b class="card">Card</b>' }, user)
   })
   afterEach(() => {
     vi.useRealTimers()
@@ -1651,7 +1672,7 @@ describe('an agent’s write into a frame another agent streams into', () => {
 
   it('closes a stream that cannot be settled, and takes the write all the same', async () => {
     const frame = await streamed('<doop-use component="Card"></doop-use>', 0)
-    updateComponent(canvasId, 'Card', { html: '<b class="card">Fresh</b>' }, user)
+    await updateComponent(canvasId, 'Card', { html: '<b class="card">Fresh</b>' }, user)
     vi.setSystemTime(Date.now() + 31_000)
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     refuseNextWrite()
@@ -1827,7 +1848,7 @@ describe('design tokens through the canvas write entry', () => {
 
   it('a set-tokens rename revises the components naming the token, and an undone one leaves them', async () => {
     await runCanvasWrite(canvasId, { type: 'create-tokens', tokens: [ink], actor: user })
-    const { component } = createComponentFromHtml(
+    const { component } = await createComponentFromHtml(
       canvasId,
       { name: 'Chip', html: '<span class="chip">Chip</span>', css: '.chip { color: var(--color-ink) }' },
       user,
@@ -2024,9 +2045,9 @@ describe('component definitions through the canvas write entry', () => {
     }
     const update = { find: '>Chip<', replace: '>Chip!<' }
     /* main's REST path: the actions, called directly */
-    const direct = await parsed(() => {
-      createComponentFromHtml(canvasId, chip, user)
-      updateComponent(canvasId, 'Chip', update, user)
+    const direct = await parsed(async () => {
+      await createComponentFromHtml(canvasId, chip, user)
+      await updateComponent(canvasId, 'Chip', update, user)
     })
     const routed = await parsed(async () => {
       await runCanvasWrite(canvasId, { type: 'create-component', from: { kind: 'html', ...chip }, actor: user })

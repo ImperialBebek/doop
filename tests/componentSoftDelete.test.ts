@@ -23,9 +23,7 @@ import {
   deletedComponentsInUse,
   detachAllInstances,
   importComponent,
-  restoreComponent,
   syncComponent,
-  updateComponent,
 } from '../server/canvas/components/componentActions.ts'
 import { DEFAULT_ROLE_ID, roleName } from '../shared/agents.ts'
 import { renderedHtml } from './rendered.ts'
@@ -33,6 +31,7 @@ import type { Actor } from '../shared/types.ts'
 import { DOOP_ATTR } from '../shared/doopAttrs.ts'
 import { streamChunk } from './support/streamChunk.ts'
 import { changeInstances, insertInstance } from '../server/canvas/frames/frameInstances.ts'
+import { restoreComponent, updateComponent } from '../server/canvas/frames/frameComponents.ts'
 
 const OWNER = 'owner-soft-delete'
 const actor = { name: 'Tester', kind: 'user', color: '#000', clientId: 'x' } as unknown as Actor
@@ -119,11 +118,13 @@ describe('deleting a component', () => {
     ])
   })
 
-  it('is refused twice, and names what can be done instead', () => {
+  it('is refused twice, and names what can be done instead', async () => {
     const { canvas } = setup(2)
     deleteComponent(canvas.id, 'Button', actor)
     expect(() => deleteComponent(canvas.id, 'Button', actor)).toThrow(/already deleted/)
-    expect(() => updateComponent(canvas.id, 'Button', { description: 'x' }, actor)).toThrow(/was deleted.*restore/i)
+    await expect(updateComponent(canvas.id, 'Button', { description: 'x' }, actor)).rejects.toThrow(
+      /was deleted.*restore/i,
+    )
   })
 
   it('leaves its instances out of everything that follows a main', async () => {
@@ -283,7 +284,7 @@ describe('importing a component built from a deleted one', () => {
     expect(mine.status ?? 'active').toBe('active')
     /* the source deletes its Button, then changes the Card */
     deleteComponent(source.canvas.id, 'Button', actor)
-    updateComponent(source.canvas.id, 'Card', { find: 'class="card"', replace: 'class="card v2"' }, actor)
+    await updateComponent(source.canvas.id, 'Card', { find: 'class="card"', replace: 'class="card v2"' }, actor)
     await propagation.whenIdle()
 
     const synced = syncComponent(target.id, 'Card', actor, () => true)
@@ -302,7 +303,7 @@ describe('restoring a component', () => {
     const frameCount = canvas.frames.length
     deleteComponent(canvas.id, 'Button', actor)
 
-    const restored = restoreComponent(canvas.id, 'Button', actor)
+    const restored = await restoreComponent(canvas.id, 'Button', actor)
     await propagation.whenIdle()
 
     expect(restored.component.id).toBe(button.id)
@@ -338,7 +339,7 @@ describe('restoring a component', () => {
     actions.deleteFrame(buttonMain.id, actor)
     const before = framed(frames[0]!.id)
 
-    const restored = restoreComponent(canvas.id, button.id, actor)
+    const restored = await restoreComponent(canvas.id, button.id, actor)
     await propagation.whenIdle()
 
     expect(restored.main).toBe('written')
@@ -362,20 +363,20 @@ describe('restoring a component', () => {
     )
     expect(current(canvas.id, button.id).rev).toBe(1)
 
-    restoreComponent(canvas.id, 'Button', actor)
+    await restoreComponent(canvas.id, 'Button', actor)
     expect(current(canvas.id, button.id).rev).toBe(2)
     await propagation.whenIdle()
     expect(framed(frames[0]!.id)).toContain('btn late')
   })
 
-  it('takes another name when its own was given away meanwhile', () => {
+  it('takes another name when its own was given away meanwhile', async () => {
     const { canvas, button } = setup(2)
     deleteComponent(canvas.id, 'Button', actor)
     const replacement = blankComponent({ name: 'Button', by: 'Tester' })
     store.saveComponent(canvas.id, replacement)
-    const restored = restoreComponent(canvas.id, button.id, actor)
+    const restored = await restoreComponent(canvas.id, button.id, actor)
     expect(restored.component.name).toBe('Button (restored)')
-    expect(() => restoreComponent(canvas.id, button.id, actor)).toThrow(/not deleted/)
+    await expect(restoreComponent(canvas.id, button.id, actor)).rejects.toThrow(/not deleted/)
   })
 })
 

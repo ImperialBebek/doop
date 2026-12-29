@@ -24,9 +24,10 @@ vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => FONTS }))
 
 const actions = await import('../server/canvas/actions.ts')
 const { store } = await import('../server/canvas/store.ts')
+const { createComponentFromHtml } = await import('../server/canvas/frames/frameComponents.ts')
 const propagation = await import('../server/canvas/frames/propagation.ts')
 const { runCanvasWrite } = await import('../server/canvas/canvasWrites.ts')
-const { createComponentFromHtml, instancesIn } = await import('../server/canvas/components/componentActions.ts')
+const { instancesIn } = await import('../server/canvas/components/componentActions.ts')
 const { restingHtml } = await import('../server/canvas/frames/frameRest.ts')
 const { dryRunSettingsFor } = await import('../server/canvas/actor/actorDryRun.ts')
 const { normalizeFrameFields } = await import('../shared/frameFields.ts')
@@ -221,15 +222,17 @@ describe.skipIf(!!sqliteUnavailable)('a component command run by the server and 
 
   beforeAll(async () => {
     actions.createTokens(canvas.id, [{ name: '--space', type: 'spacing', value: '12px' }], human)
-    badge = createComponentFromHtml(
-      canvas.id,
-      {
-        name: 'Badge',
-        html: BADGE,
-        css: '.badge { padding: var(--space) }',
-        props: [{ name: 'tone', type: 'enum', options: ['info', 'warn'] }],
-      },
-      human,
+    badge = (
+      await createComponentFromHtml(
+        canvas.id,
+        {
+          name: 'Badge',
+          html: BADGE,
+          css: '.badge { padding: var(--space) }',
+          props: [{ name: 'tone', type: 'enum', options: ['info', 'warn'] }],
+        },
+        human,
+      )
     ).component
     screen = actions.createFrame(
       canvas.id,
@@ -495,8 +498,8 @@ describe.skipIf(!!sqliteUnavailable)('a component command run by the server and 
        it; the server reads it from memory. A read must draw nothing from the command's id
        stream, or every part key and id the command mints after it moves along */
     const nesting = store.createCanvas('nesting', 'ada')
-    createComponentFromHtml(nesting.id, { name: 'Button', html: '<button class="btn">Go</button>' }, human)
-    createComponentFromHtml(
+    await createComponentFromHtml(nesting.id, { name: 'Button', html: '<button class="btn">Go</button>' }, human)
+    await createComponentFromHtml(
       nesting.id,
       { name: 'Card', html: '<article class="card"><h3>Plans</h3><doop-use component="Button"></doop-use></article>' },
       human,
@@ -645,14 +648,16 @@ describe.skipIf(!!sqliteUnavailable)('a component command run by the server and 
 
   it('preserves explicit defaults until the legacy reset command on both writers', async () => {
     const local = store.createCanvas('default assignments', 'ada')
-    const def = createComponentFromHtml(
-      local.id,
-      {
-        name: 'PinBadge',
-        html: BADGE,
-        props: [{ name: 'tone', type: 'enum', options: ['info', 'warn'], default: 'info' }],
-      },
-      human,
+    const def = (
+      await createComponentFromHtml(
+        local.id,
+        {
+          name: 'PinBadge',
+          html: BADGE,
+          props: [{ name: 'tone', type: 'enum', options: ['info', 'warn'], default: 'info' }],
+        },
+        human,
+      )
     ).component
     const frameId = actions.createFrame(
       local.id,
@@ -743,10 +748,11 @@ describe.skipIf(!!sqliteUnavailable)('a component command run by the server and 
 
   it('stores again every frame a deleted component is in, one only in what an override puts there too', async () => {
     const own = store.createCanvas('put in', 'ada')
-    const make = (name: string, html: string) => createComponentFromHtml(own.id, { name, html }, human).component
-    const star = make('Star', '<b class="star">*</b>')
-    make('Panel', '<section class="panel"><div data-doop-slot="body">Empty</div></section>')
-    make('Shell', '<main class="shell"><h2>Title</h2><doop-use component="Panel"></doop-use></main>')
+    const make = async (name: string, html: string) =>
+      (await createComponentFromHtml(own.id, { name, html }, human)).component
+    const star = await make('Star', '<b class="star">*</b>')
+    await make('Panel', '<section class="panel"><div data-doop-slot="body">Empty</div></section>')
+    await make('Shell', '<main class="shell"><h2>Title</h2><doop-use component="Panel"></doop-use></main>')
     const frameId = actions.createFrame(
       own.id,
       { name: 'Screen', html: page('<doop-use component="Shell" id="shell1"></doop-use>') },
@@ -845,7 +851,7 @@ describe.skipIf(!!sqliteUnavailable)('a component command run by the server and 
           human,
         )!.id,
     )
-    createComponentFromHtml(
+    await createComponentFromHtml(
       canvas.id,
       { name: 'Panel', html: `<div class="panel"><doop-use component="${badge.id}" label="In"></doop-use></div>` },
       human,

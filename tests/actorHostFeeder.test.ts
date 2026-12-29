@@ -28,6 +28,7 @@ vi.mock('../server/canvas/actor/actorClient.ts', () => ({
 const actions = await import('../server/canvas/actions.ts')
 const { logActivity } = await import('../server/canvas/actions/effects.ts')
 const { store } = await import('../server/canvas/store.ts')
+const { createComponentFromHtml } = await import('../server/canvas/frames/frameComponents.ts')
 const persist = await import('../server/db/persist.ts')
 const { canvases } = await import('../server/db/schema.ts')
 const { RowBatch } = await import('../server/db/writes/rowBatch.ts')
@@ -41,7 +42,7 @@ const { openActorCanvas, readActorFrames, closeActorCanvas, isActorFrame, actorC
   await import('../server/canvas/actor/actorFrames.ts')
 const { unloadHtml, htmlLoaded } = await import('../server/canvas/frames/frameHtml.ts')
 const { runOperation, WorkBudgetError } = await import('../server/canvas/workBudget.ts')
-const { createComponentFromHtml, deleteComponent } = await import('../server/canvas/components/componentActions.ts')
+const { deleteComponent } = await import('../server/canvas/components/componentActions.ts')
 const propagation = await import('../server/canvas/frames/propagation.ts')
 const { openTransaction, restOn } = await import('../server/db/writes/journal.ts')
 const { findTypistsThrough } = await import('../server/canvas/frames/frameInUse.ts')
@@ -763,7 +764,7 @@ describe('the feeder of an actor canvas', () => {
 
   async function badge(pad = '', copies = 1) {
     setActorCanvas(canvasId, false)
-    const made = createComponentFromHtml(canvasId, { name: 'Badge', html: '<span class="badge">New</span>' }, ada)
+    const made = await createComponentFromHtml(canvasId, { name: 'Badge', html: '<span class="badge">New</span>' }, ada)
     const frames = Array.from({ length: copies }, () =>
       actions.createFrame(
         canvasId,
@@ -1216,7 +1217,7 @@ describe('the feeder, as reviewed', () => {
 
   it('keeps a definition’s earlier revisions when the answer does not carry them', async () => {
     setActorCanvas(canvasId, false)
-    const made = createComponentFromHtml(canvasId, { name: 'Chip', html: '<span class="chip">Chip</span>' }, ada)
+    const made = await createComponentFromHtml(canvasId, { name: 'Chip', html: '<span class="chip">Chip</span>' }, ada)
     setActorCanvas(canvasId, true)
     const held = store.getComponents(canvasId).find((def) => def.id === made.component.id)!
     const { history: _history, ...next } = { ...held, rev: held.rev + 1, template: '<span>Chip 2</span>' }
@@ -1635,11 +1636,14 @@ describe('the actor host, as #655 was reviewed', () => {
   it('renders memory again for a propagation turn, skipping deleted components and queueing mains built from it', async () => {
     quiet()
     setActorCanvas(canvasId, false)
-    const inner = createComponentFromHtml(canvasId, { name: 'Inner', html: '<b class="inner">In</b>' }, ada).component
-    const outer = createComponentFromHtml(
-      canvasId,
-      { name: 'Outer', html: '<div class="outer"><doop-use component="Inner"></doop-use></div>' },
-      ada,
+    const inner = (await createComponentFromHtml(canvasId, { name: 'Inner', html: '<b class="inner">In</b>' }, ada))
+      .component
+    const outer = (
+      await createComponentFromHtml(
+        canvasId,
+        { name: 'Outer', html: '<div class="outer"><doop-use component="Inner"></doop-use></div>' },
+        ada,
+      )
     ).component
     await propagation.whenIdle()
     setActorCanvas(canvasId, true)

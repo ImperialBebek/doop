@@ -35,9 +35,9 @@ vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => FONTS }))
 
 const actions = await import('../server/canvas/actions.ts')
 const { store } = await import('../server/canvas/store.ts')
+const { createComponentFromHtml } = await import('../server/canvas/frames/frameComponents.ts')
 const propagation = await import('../server/canvas/frames/propagation.ts')
 const { runCanvasWrite } = await import('../server/canvas/canvasWrites.ts')
-const { createComponentFromHtml } = await import('../server/canvas/components/componentActions.ts')
 const { restingHtml } = await import('../server/canvas/frames/frameRest.ts')
 const { dryRunSettingsFor } = await import('../server/canvas/actor/actorDryRun.ts')
 const { normalizeFrameFields } = await import('../shared/frameFields.ts')
@@ -235,7 +235,7 @@ describe.skipIf(!!sqliteUnavailable)('a design token command run by the server a
       ],
       human,
     )
-    createComponentFromHtml(
+    await createComponentFromHtml(
       canvas.id,
       { name: 'Badge', html: BADGE, css: '.badge { padding: var(--space); color: var(--brand) }' },
       human,
@@ -485,7 +485,7 @@ describe.skipIf(!!sqliteUnavailable)('a design token command run by the server a
       ],
       human,
     )
-    createComponentFromHtml(
+    await createComponentFromHtml(
       canvas.id,
       {
         name: 'Swatch',

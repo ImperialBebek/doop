@@ -11,11 +11,11 @@ import { store } from '../server/canvas/store.ts'
 import * as actions from '../server/canvas/actions.ts'
 import * as propagation from '../server/canvas/frames/propagation.ts'
 import { blankComponent } from '../server/canvas/components/components.ts'
-import { updateComponent } from '../server/canvas/components/componentActions.ts'
 import { parse, runOperation, usage, WorkBudgetError } from '../server/canvas/workBudget.ts'
 import type { Actor } from '../shared/types.ts'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
 import { DOOP_ATTR } from '../shared/doopAttrs.ts'
+import { updateComponent } from '../server/canvas/frames/frameComponents.ts'
 
 const OWNER = 'owner-budget'
 const actor = { name: 'Tester', kind: 'user', color: '#000', clientId: 'x' } as unknown as Actor
@@ -154,7 +154,7 @@ describe('the work budget', () => {
     expect(store.getTokens(canvas.id).map((token) => token.name)).toEqual(['--ink'])
   })
 
-  it('puts a component back when its update ran out part of the way', () => {
+  it('puts a component back when its update ran out part of the way', async () => {
     const { canvas, mainFrame } = setup()
     actions.updateFrame(
       mainFrame.id,
@@ -163,7 +163,7 @@ describe('the work budget', () => {
     )
     const before = snapshot(canvas.id)
     stubEnv('DOOP_WORK_BUDGET_PARSE_MB', '1')
-    expect(() =>
+    await expect(
       runOperation('mcp update_component', canvas.id, () =>
         updateComponent(
           canvas.id,
@@ -172,7 +172,7 @@ describe('the work budget', () => {
           actor,
         ),
       ),
-    ).toThrow(WorkBudgetError)
+    ).rejects.toThrow(WorkBudgetError)
     expect(snapshot(canvas.id)).toEqual(before)
   })
 

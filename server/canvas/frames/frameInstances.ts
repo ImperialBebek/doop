@@ -79,7 +79,7 @@ export async function detachInFrame(
 ): Promise<propagation.FrameOutcome> {
   const waiting = store.getFrame(frameId)
   /* a save on its way would find the frame changed under it */
-  if (waiting) await writesAhead(waiting)
+  if (waiting) await writesAhead({ changes: [waiting] })
   turn?.signal.throwIfAborted()
   const canvas = store.getCanvas(canvasId)
   const frame = store.getFrame(frameId)

@@ -8,13 +8,14 @@ vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 
 const actions = await import('../server/canvas/actions.ts')
 const { store } = await import('../server/canvas/store.ts')
+const { createComponentFromHtml, updateComponent } = await import('../server/canvas/frames/frameComponents.ts')
 const { runCanvasWrite } = await import('../server/canvas/canvasWrites.ts')
-const { ComponentError, createComponentFromHtml, instancesIn, updateComponent } =
-  await import('../server/canvas/components/componentActions.ts')
+const { ComponentError, instancesIn } = await import('../server/canvas/components/componentActions.ts')
 const propagation = await import('../server/canvas/frames/propagation.ts')
 const { RetryLaterError } = await import('../server/lib/retryLater.ts')
 
 const user: Actor = { name: 'Ada', kind: 'user', color: '#2743ee' }
+const agent: Actor = { name: 'Bot', kind: 'agent', color: '#2743ee' }
 const FILLER = 'plain text '.repeat(3500)
 const LARGE = `<!doctype html><html><head></head><body><p data-doop-id="para01">Text</p>${FILLER}<doop-use component="Badge" id="inst01"></doop-use><doop-use component="Badge" id="inst02" label="Two"></doop-use></body></html>`
 const ids = { seed: 'the-same-each-time' }
@@ -23,7 +24,7 @@ let sent: ServerMessage[]
 let canvasId: string
 let badge: string
 
-beforeEach(() => {
+beforeEach(async () => {
   sent = []
   canvasId = store.createCanvas('instances', 'ada').id
   actions.wire(
@@ -31,7 +32,7 @@ beforeEach(() => {
     () => {},
   )
   const html = '<b class="badge"><span data-doop-prop="label">New</span></b>'
-  badge = createComponentFromHtml(canvasId, { name: 'Badge', html }, user).component.id
+  badge = (await createComponentFromHtml(canvasId, { name: 'Badge', html }, user)).component.id
   run = vi.spyOn(Piscina.prototype, 'run')
 })
 afterEach(async () => {
@@ -58,12 +59,12 @@ const change = (frame: Frame, changes: InstanceChange[], actor = user) =>
 const detachAll = () => runCanvasWrite(canvasId, { type: 'detach-instances', component: badge, actor: user })
 
 /** Something else happens each time the worker has answered, until it has `times`. */
-function meanwhile(happens: () => void, times = 1) {
+function meanwhile(happens: () => unknown, times = 1) {
   run.mockRestore()
   const real = Piscina.prototype.run
   run = vi.spyOn(Piscina.prototype, 'run').mockImplementation(async function (this: Piscina, ...args) {
     const reply = await real.apply(this, args)
-    if (times-- > 0) happens()
+    if (times-- > 0) await happens()
     return reply
   })
 }
@@ -89,12 +90,13 @@ it('places, changes and detaches, answers the instances the frame has then, and 
 
 it('works a change out again over what changed while the worker had it', async () => {
   const frame = screen()
-  meanwhile(() => {
-    updateComponent(
+  meanwhile(async () => {
+    /* an agent's, which does not wait for a person's job */
+    await updateComponent(
       canvasId,
       badge,
       { html: '<b class="badge">Fresh <span data-doop-prop="label">New</span></b>' },
-      user,
+      agent,
     )
     actions.updateFrame(frame.id, { html: frame.html.replace('>Text<', '>Edited<') }, user)
   })
@@ -113,7 +115,10 @@ it('is refused with nothing written', async () => {
   await expect(insert(frame, { target: 'gone01' })).rejects.toThrow('no element “gone01” in this frame')
   await expect(change(frame, [{ instanceId: 'inst01', props: { size: 'big' } }])).rejects.toThrow('has no prop “size”')
   let value = 1
-  meanwhile(() => actions.createTokens(canvasId, [{ name: `--t${value++}`, type: 'color', value: '#123456' }], user), 3)
+  meanwhile(
+    () => actions.createTokens(canvasId, [{ name: `--t${value++}`, type: 'color', value: '#123456' }], user),
+    Infinity,
+  )
   await expect(insert(frame)).rejects.toThrow(RetryLaterError)
   expect(labels(frame)).toEqual([
     ['inst01', undefined],

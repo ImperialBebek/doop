@@ -17,13 +17,6 @@ import { refusesUnclosed } from '../../../shared/frameCommands.ts'
 import type { Actor, Frame } from '../../../shared/types.ts'
 import { updateFrame } from '../actions/frames.ts'
 import { memoryStreams } from '../actions/playback.ts'
-import {
-  createComponentFromElement,
-  createComponentFromHtml,
-  restoreComponent,
-  restoreComponentVersion,
-  updateComponent,
-} from '../components/componentActions.ts'
 import { componentStoreFor } from '../components/componentCommandStore.ts'
 import { newComponentId } from '../components/components.ts'
 import { usageOf } from '../components/componentUsage.ts'
@@ -32,7 +25,6 @@ import { changeFrames, type Basis } from './frameChange/change.ts'
 import type { ComponentInput, Effect } from './frameChange/changeComponent.ts'
 import { onlyInPlace } from './frameChange/place.ts'
 import { laneOf } from './frameChange/run.ts'
-import { isLarge } from './frameChange/size.ts'
 import { frameMeta } from './frameHtml.ts'
 import { frameSnapshots } from './frameSnapshot.ts'
 import { atomic } from '../../db/writes/journal.ts'
@@ -40,19 +32,17 @@ import { store } from '../store.ts'
 import { holdsMain } from './storedText.ts'
 
 /**
- * Components made, changed and brought back. On this thread where the main and its frame are small
- * (server/canvas/components/componentActions.ts), and by the same rules on a worker where they are large
+ * Components made, changed and brought back, by the rules of shared/componentCommands.ts, on a worker
  * (server/canvas/frames/frameChange/changeComponent.ts), which answers what the command did for `replay` to do here.
+ * Where the frame of the main is deleted meanwhile, the command starts again and finds the component without one.
  */
 
-export function createFromHtmlWithWorker(
+export async function createComponentFromHtml(
   canvasId: string,
   markup: CreateFromHtml,
   actor: Actor,
-  ids: CommandIds,
-): CreateResult | Promise<CreateResult> {
-  const here = () => createComponentFromHtml(canvasId, markup, actor, ids)
-  if (!isWork(canvasId, undefined, [markup.html, markup.css ?? ''])) return here()
+  ids: CommandIds = {},
+): Promise<CreateResult> {
   const change = changeOf({ canvasId, actor, ids })
   return changeFrames<'componentFromHtml', CreateResult>({
     ...change.shared,
@@ -63,19 +53,17 @@ export function createFromHtmlWithWorker(
       const { component, answer } = change.replay(changed)
       return { component, ...answer }
     },
-    gone: here,
+    gone: () => createComponentFromHtml(canvasId, markup, actor, ids),
   })
 }
 
-export function createFromElementWithWorker(
+export async function createComponentFromElement(
   canvasId: string,
   element: CreateFromElement,
   actor: Actor,
-  ids: CommandIds,
-): CreateResult | Promise<CreateResult> {
-  const here = () => createComponentFromElement(canvasId, element, actor, ids)
+  ids: CommandIds = {},
+): Promise<CreateResult> {
   const frame = frameOn(canvasId, element.frameId)
-  if (!frame || !isWork(canvasId, frame)) return here()
   const change = changeOf({ canvasId, frame, actor, ids })
   return changeFrames<'componentFromElement', CreateResult>({
     ...change.shared,
@@ -86,26 +74,19 @@ export function createFromElementWithWorker(
       const { component, answer } = change.replay(changed)
       return { component, ...answer }
     },
-    overtaken: onlyInPlace(frame, element.element),
-    /* refused as it is for a frame that was never there */
-    gone: here,
+    overtaken: frame && onlyInPlace(frame, element.element),
+    gone: () => createComponentFromElement(canvasId, element, actor, ids),
   })
 }
 
-export function updateComponentWithWorker(
+export async function updateComponent(
   canvasId: string,
   ref: string,
   update: UpdateInput,
   actor: Actor,
-  ids: CommandIds,
-): UpdateResult | Promise<UpdateResult> {
-  const here = () => updateComponent(canvasId, ref, update, actor, ids)
-  const { html, css, find, replace = '', props } = update
+  ids: CommandIds = {},
+): Promise<UpdateResult> {
   const frame = mainFrameOf(canvasId, ref)
-  /* a new name or description leaves the main alone, but reads the component's own markup like any other change */
-  const writesMain = html !== undefined || css !== undefined || find !== undefined || props !== undefined
-  const texts = [...markupOf(definition(canvasId, ref)), html ?? replace, css ?? '']
-  if (!isWork(canvasId, writesMain ? frame : undefined, texts)) return here()
   const change = changeOf({ canvasId, frame, actor, ids, ref })
   return changeFrames<'updateComponent', UpdateResult>({
     ...change.shared,
@@ -113,22 +94,18 @@ export function updateComponentWithWorker(
     input: (basis) => ({ ...change.input(basis), ref, update }),
     complete: ({ needs }, input) => needs && answered(input, needs),
     commit: ({ changed }, { defs }) => updated(change.replay(changed), defs),
-    gone: here,
+    gone: () => updateComponent(canvasId, ref, update, actor, ids),
   })
 }
 
-export function restoreRevisionWithWorker(
+export async function restoreComponentVersion(
   canvasId: string,
   ref: string,
   rev: number,
   actor: Actor,
-  ids: CommandIds,
-): UpdateResult | Promise<UpdateResult> {
-  const here = () => restoreComponentVersion(canvasId, ref, rev, actor, ids)
+  ids: CommandIds = {},
+): Promise<UpdateResult> {
   const frame = mainFrameOf(canvasId, ref)
-  const def = definition(canvasId, ref)
-  const kept = def?.history.find((entry) => entry.rev === rev)
-  if (!isWork(canvasId, frame, [...markupOf(def), ...markupOf(kept)])) return here()
   const change = changeOf({ canvasId, frame, actor, ids, ref })
   return changeFrames<'restoreRevision', UpdateResult>({
     ...change.shared,
@@ -136,19 +113,17 @@ export function restoreRevisionWithWorker(
     input: (basis) => ({ ...change.input(basis), ref, rev }),
     complete: ({ needs }, input) => needs && answered(input, needs),
     commit: ({ changed }, { defs }) => updated(change.replay(changed), defs),
-    gone: here,
+    gone: () => restoreComponentVersion(canvasId, ref, rev, actor, ids),
   })
 }
 
-export function undeleteComponentWithWorker(
+export async function restoreComponent(
   canvasId: string,
   ref: string,
   actor: Actor,
-  ids: CommandIds,
-): RestoreResult | Promise<RestoreResult> {
-  const here = () => restoreComponent(canvasId, ref, actor, ids)
+  ids: CommandIds = {},
+): Promise<RestoreResult> {
   const frame = keptMain(canvasId, ref)
-  if (!isWork(canvasId, frame, markupOf(definition(canvasId, ref)))) return here()
   const change = changeOf({ canvasId, frame, actor, ids, ref })
   return changeFrames<'undeleteComponent', RestoreResult>({
     ...change.shared,
@@ -159,7 +134,7 @@ export function undeleteComponentWithWorker(
       const { component, answer } = change.replay(changed)
       return { component, ...answer }
     },
-    gone: here,
+    gone: () => restoreComponent(canvasId, ref, actor, ids),
   })
 }
 
@@ -171,10 +146,6 @@ export function mainFrameOf(canvasId: string, ref: string): Frame | undefined {
 
 const definition = (canvasId: string, ref: string): ComponentDef | undefined =>
   findComponent(store.getCanvas(canvasId)?.components ?? [], ref)
-
-/** What a component is, or was at a revision, apart from the frame its main is in. */
-const markupOf = (def: Pick<ComponentDef, 'template' | 'rawCss'> | undefined): string[] =>
-  def ? [def.template, def.rawCss] : []
 
 function frameOn(canvasId: string, frameId: string): Frame | undefined {
   const frame = store.getFrame(frameId)
@@ -190,12 +161,6 @@ function keptMain(canvasId: string, ref: string): Frame | undefined {
   return [...(home ? [home] : []), ...canvas.frames].find((frame) => holdsMain(frame, def.id))
 }
 
-/** Is it work for a worker: a large frame, or large markup? */
-function isWork(canvasId: string, frame: Frame | undefined, texts: readonly string[] = []): boolean {
-  const canvas = store.getCanvas(canvasId)
-  return !!canvas && isLarge(canvas, frame, texts)
-}
-
 interface ComponentChange {
   canvasId: string
   /** the main's, where there is one */
@@ -208,6 +173,7 @@ interface ComponentChange {
 
 /** What every change of a component is made with. */
 function changeOf({ canvasId, frame, actor, ids: given, ref }: ComponentChange) {
+  if (!store.getCanvas(canvasId)) fail('canvas not found')
   /* minted here, so that the command writes the same ones when it is worked out again */
   const ids = {
     ...given,

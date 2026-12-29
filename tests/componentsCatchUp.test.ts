@@ -14,10 +14,10 @@ vi.mock('../server/db/frameHtmlRows.ts', () => ({
 
 import * as actions from '../server/canvas/actions.ts'
 import * as propagation from '../server/canvas/frames/propagation.ts'
-import { createComponentFromHtml } from '../server/canvas/components/componentActions.ts'
 import { store } from '../server/canvas/store.ts'
 import type { Actor } from '../shared/types.ts'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
+import { createComponentFromHtml } from '../server/canvas/frames/frameComponents.ts'
 
 /* the canvases stay in memory, as with someone in their room (their rows are not in this stand-in
    database): only their pages leave when idle */
@@ -39,7 +39,8 @@ const doc = (body: string) => `<!doctype html><html><head></head><body>${body}</
 /** A page using a Badge, stored with the Badge's first markup, and a Badge that has moved on. */
 async function leftBehind() {
   const canvas = store.createCanvas('catch-up', 'owner-catch-up')
-  const def = createComponentFromHtml(canvas.id, { name: 'Badge', html: '<span class="b">New</span>' }, actor).component
+  const def = (await createComponentFromHtml(canvas.id, { name: 'Badge', html: '<span class="b">New</span>' }, actor))
+    .component
   const page = actions.createFrame(
     canvas.id,
     { name: 'Page', html: doc('<doop-use component="Badge"></doop-use>') },

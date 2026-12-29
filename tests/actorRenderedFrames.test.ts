@@ -11,8 +11,8 @@ vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 
 const actions = await import('../server/canvas/actions.ts')
 const { store } = await import('../server/canvas/store.ts')
+const { createComponentFromHtml, updateComponent } = await import('../server/canvas/frames/frameComponents.ts')
 const propagation = await import('../server/canvas/frames/propagation.ts')
-const { createComponentFromHtml, updateComponent } = await import('../server/canvas/components/componentActions.ts')
 const { placeheldHtml, restingHtml, wakingHtml } = await import('../server/canvas/frames/frameRest.ts')
 const { canvasPages } = await import('../shared/pages.ts')
 
@@ -106,8 +106,8 @@ describe.skipIf(!ACTORS)('frames rendered inside the canvas actor', { timeout: 1
 
   beforeAll(async () => {
     canvas = store.createCanvas('rendered in the actor', 'ada')
-    createComponentFromHtml(canvas.id, { name: 'Badge', html: BADGE, css: '.badge { padding: 4px }' }, human)
-    createComponentFromHtml(canvas.id, { name: 'Card', html: CARD, css: '.card { border: 1px solid }' }, human)
+    await createComponentFromHtml(canvas.id, { name: 'Badge', html: BADGE, css: '.badge { padding: 4px }' }, human)
+    await createComponentFromHtml(canvas.id, { name: 'Card', html: CARD, css: '.card { border: 1px solid }' }, human)
     const frame = (name: string, markup: string) => actions.createFrame(canvas.id, { name, html: markup }, human)!
     const first = frame('Nested', NESTED)
     const second = frame('Behind', NESTED)
@@ -286,7 +286,7 @@ describe.skipIf(!ACTORS)('frames rendered inside the canvas actor', { timeout: 1
     expect(full.remaining).toEqual([waiting])
 
     const input = { find: 'class="badge-label"', replace: 'class="badge-label strong"' }
-    updateComponent(canvas.id, 'Badge', input, human)
+    await updateComponent(canvas.id, 'Badge', input, human)
     await propagation.whenIdle()
     const after = defs()
     /* the same change committed in the actor, as the server sends it there */

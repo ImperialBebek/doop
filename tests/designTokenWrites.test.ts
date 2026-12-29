@@ -11,7 +11,7 @@ vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 
 const actions = await import('../server/canvas/actions.ts')
 const { store } = await import('../server/canvas/store.ts')
-const { createComponentFromHtml, updateComponent } = await import('../server/canvas/components/componentActions.ts')
+const { createComponentFromHtml, updateComponent } = await import('../server/canvas/frames/frameComponents.ts')
 const propagation = await import('../server/canvas/frames/propagation.ts')
 const { previewDocument } = await import('../server/render/componentPreview.ts')
 
@@ -236,9 +236,9 @@ describe('design tokens on frame writes', () => {
     }
   })
 
-  it('previews a component with the canvas tokens it names', () => {
+  it('previews a component with the canvas tokens it names', async () => {
     const canvasId = setup()
-    const { component: def } = createComponentFromHtml(
+    const { component: def } = await createComponentFromHtml(
       canvasId,
       { name: 'Chip', html: '<span class="chip">New</span>', css: '.chip{color:var(--color-primary)}' },
       human,
@@ -376,10 +376,10 @@ describe('renames reach component definitions', () => {
   const definition = (canvasId: string, id: string) => store.getCanvas(canvasId)!.components!.find((d) => d.id === id)!
 
   /** A Chip whose markup and rules name `--color-ink` and the dark theme, used on a screen. */
-  function withChip() {
+  async function withChip() {
     const canvasId = setup()
     actions.setTokens(canvasId, [{ name: '--color-ink', themes: { dark: '#eee' } }], human)
-    const { component } = createComponentFromHtml(
+    const { component } = await createComponentFromHtml(
       canvasId,
       {
         name: 'Chip',
@@ -396,8 +396,8 @@ describe('renames reach component definitions', () => {
     return { canvasId, def: component, screen }
   }
 
-  it('gives every definition naming a renamed token a revision with the new name', () => {
-    const { canvasId, def, screen } = withChip()
+  it('gives every definition naming a renamed token a revision with the new name', async () => {
+    const { canvasId, def, screen } = await withChip()
     sent.length = 0
     actions.setTokens(
       canvasId,
@@ -423,8 +423,8 @@ describe('renames reach component definitions', () => {
     expect(html).not.toContain('data-doop-overrides')
   })
 
-  it('follows a theme rename into a definition’s markup and rules', () => {
-    const { canvasId, def } = withChip()
+  it('follows a theme rename into a definition’s markup and rules', async () => {
+    const { canvasId, def } = await withChip()
     actions.setTokenThemes(canvasId, ['night'], human, [{ from: 'dark', to: 'night' }])
     const after = definition(canvasId, def.id)
     expect(after.template).toContain('data-doop-theme="night"')
@@ -433,7 +433,7 @@ describe('renames reach component definitions', () => {
   })
 
   it('keeps instances following their component, with no override for the renamed markup', async () => {
-    const { canvasId, def, screen } = withChip()
+    const { canvasId, def, screen } = await withChip()
     actions.setTokens(canvasId, [{ name: '--spacing-4', newName: '--space-4' }], human)
     actions.setTokenThemes(canvasId, ['night'], human, [{ from: 'dark', to: 'night' }])
     const renamed = definition(canvasId, def.id)
@@ -441,7 +441,7 @@ describe('renames reach component definitions', () => {
     expect(html).toContain(`data-doop-rev="${renamed.renderRev ?? renamed.rev}"`)
     expect(html).not.toContain('data-doop-overrides')
     /* a later change to the component still reaches the instance */
-    updateComponent(canvasId, def.id, { css: '.chip{color:red}' }, human)
+    await updateComponent(canvasId, def.id, { css: '.chip{color:red}' }, human)
     const main = store.getFrame(renamed.mainFrameId!)!
     actions.updateFrame(main.id, { html: main.html.replace('>New<', '>Fresh<') }, human)
     await propagation.whenIdle()
@@ -453,12 +453,12 @@ describe('renames reach component definitions', () => {
     expect(definition(canvasId, def.id).template).toContain('data-doop-theme="night"')
   })
 
-  it('leaves a definition linked to a library, and one that names nothing renamed, alone', () => {
-    const { canvasId, def } = withChip()
+  it('leaves a definition linked to a library, and one that names nothing renamed, alone', async () => {
+    const { canvasId, def } = await withChip()
     const linked = { ...definition(canvasId, def.id), id: 'linked', mainFrameId: null }
     linked.source = { canvasId: 'library', componentId: def.id, rev: 1, library: true }
     store.saveComponent(canvasId, linked)
-    const { component: plain } = createComponentFromHtml(canvasId, { name: 'Plain', html: '<b>Plain</b>' }, human)
+    const { component: plain } = await createComponentFromHtml(canvasId, { name: 'Plain', html: '<b>Plain</b>' }, human)
     actions.setTokens(canvasId, [{ name: '--spacing-4', newName: '--space-4' }], human)
     expect(definition(canvasId, 'linked').template).toContain('var(--spacing-4)')
     expect(definition(canvasId, plain.id).rev).toBe(plain.rev)

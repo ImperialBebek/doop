@@ -649,7 +649,9 @@ describe('over MCP', () => {
   })
 
   it('streams past a component whose image expands into the frame', async () => {
-    ;(await import('../server/canvas/components/componentActions.ts')).createComponentFromHtml(
+    await (
+      await import('../server/canvas/frames/frameComponents.ts')
+    ).createComponentFromHtml(
       canvasId,
       { name: 'Badge', html: `<div><img src="${PNG}"></div>` },
       actions.resolveActor({ name: 'Kevin', kind: 'user' }),
@@ -677,11 +679,13 @@ describe('over MCP', () => {
 
   it('lets a component keep a picture its template already has', async () => {
     const badge = `<div><img src="${PNG}"></div>`
-    const def = (await import('../server/canvas/components/componentActions.ts')).createComponentFromHtml(
+    const { component: def } = await (
+      await import('../server/canvas/frames/frameComponents.ts')
+    ).createComponentFromHtml(
       canvasId,
       { name: 'Badge', html: badge },
       actions.resolveActor({ name: 'Kevin', kind: 'user' }),
-    ).component
+    )
     const result = await call('update_component', {
       canvas_id: canvasId,
       component: def.name,
@@ -691,11 +695,13 @@ describe('over MCP', () => {
   })
 
   it('checks the edited template once when find and replace both name a legacy image', async () => {
-    const def = (await import('../server/canvas/components/componentActions.ts')).createComponentFromHtml(
+    const { component: def } = await (
+      await import('../server/canvas/frames/frameComponents.ts')
+    ).createComponentFromHtml(
       canvasId,
       { name: 'Badge', html: `<div><img src="${PNG}"></div>` },
       actions.resolveActor({ name: 'Editor', kind: 'user' }),
-    ).component
+    )
     const update = (replace: string, css?: string) =>
       call('update_component', { canvas_id: canvasId, component: def.name, find: `src="${PNG}"`, replace, css })
     const keep = await update(`src="${PNG}" alt="Badge"`)

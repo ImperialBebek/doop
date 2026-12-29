@@ -10,8 +10,8 @@ vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 
 const actions = await import('../server/canvas/actions.ts')
 const { store } = await import('../server/canvas/store.ts')
+const { createComponentFromHtml } = await import('../server/canvas/frames/frameComponents.ts')
 const propagation = await import('../server/canvas/frames/propagation.ts')
-const { createComponentFromHtml } = await import('../server/canvas/components/componentActions.ts')
 const { prepareFrameHtml } = await import('../server/canvas/components/components.ts')
 const { storedHtml } = await import('../server/canvas/frames/frameCompose.ts')
 const { restingHtml } = await import('../server/canvas/frames/frameRest.ts')
@@ -115,8 +115,8 @@ describe.skipIf(!ACTORS)('a frame write prepared inside the canvas actor', { tim
   }
 
   beforeAll(async () => {
-    createComponentFromHtml(canvas.id, { name: 'Badge', html: BADGE, css: '.badge { padding: 4px }' }, human)
-    createComponentFromHtml(canvas.id, { name: 'Card', html: CARD, css: '.card { border: 1px solid }' }, human)
+    await createComponentFromHtml(canvas.id, { name: 'Badge', html: BADGE, css: '.badge { padding: 4px }' }, human)
+    await createComponentFromHtml(canvas.id, { name: 'Card', html: CARD, css: '.card { border: 1px solid }' }, human)
     screen = actions.createFrame(canvas.id, { name: 'Screen', html: '' }, human)!.id
     await propagation.whenIdle()
     await mirror()

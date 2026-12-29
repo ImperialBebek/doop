@@ -14,13 +14,8 @@ import {
   ComponentError,
   fail,
   freeNameIn,
-  type CreateFromElement,
   type CreateFromHtml,
-  type CreateResult,
   type DeleteResult,
-  type RestoreResult,
-  type UpdateInput,
-  type UpdateResult,
 } from '../../../shared/componentCommands.ts'
 import { agentDocument, describeInstances, type AgentInstance } from '../../../shared/agentFrame.ts'
 import type { FrameEdit } from '../../../shared/frameCommands.ts'
@@ -360,12 +355,9 @@ export type {
   CommandIds,
   CreateFromElement,
   CreateFromHtml,
-  CreateResult,
   InsertInput,
   InstanceChange,
-  RestoreResult,
   UpdateInput,
-  UpdateResult,
 } from '../../../shared/componentCommands.ts'
 
 /** A command's work over the server's store, its element ids and part keys drawn from the
@@ -387,26 +379,6 @@ function requireCanvas(canvasId: string): Canvas {
   return canvas
 }
 
-/** A component made from an element. */
-export const createComponentFromElement = atomic(function createComponentFromElement(
-  canvasId: string,
-  input: CreateFromElement,
-  actor: Actor,
-  ids?: commands.CommandIds,
-): CreateResult {
-  return withStore(canvasId, actor, ids, (host) => commands.createFromElement(host, input))
-})
-
-/** A new design with nowhere to live yet: its main goes on the Components page, as a frame of its own. */
-export const createComponentFromHtml = atomic(function createComponentFromHtml(
-  canvasId: string,
-  input: CreateFromHtml,
-  actor: Actor,
-  ids?: commands.CommandIds,
-): CreateResult {
-  return withStore(canvasId, actor, ids, (host) => commands.createFromHtml(host, input))
-})
-
 /** Several components from new markup, each its own unit (shared/componentCommands.ts
  *  `createComponentsIn`). */
 export function createComponents(
@@ -416,27 +388,6 @@ export function createComponents(
   ids?: commands.CommandIds,
 ): commands.CreatedEntry[] {
   return withStore(canvasId, actor, ids, (host) => commands.createComponentsIn(host, entries))
-}
-
-export const updateComponent = atomic(function updateComponent(
-  canvasId: string,
-  ref: string,
-  input: UpdateInput,
-  actor: Actor,
-  ids?: commands.CommandIds,
-): UpdateResult {
-  requireCanvas(canvasId)
-  return withStore(canvasId, actor, ids, (host) => commands.updateComponentIn(host, ref, input))
-})
-
-export function restoreComponentVersion(
-  canvasId: string,
-  ref: string,
-  rev: number,
-  actor: Actor,
-  ids?: commands.CommandIds,
-): UpdateResult {
-  return withStore(canvasId, actor, ids, (host) => commands.restoreComponentVersionIn(host, ref, rev))
 }
 
 /** Delete a component, softly (shared/componentCommands.ts `deleteComponentIn`): no frame is
@@ -450,17 +401,6 @@ export const deleteComponent = atomic(function deleteComponent(
 ): DeleteResult {
   requireCanvas(canvasId)
   return withStore(canvasId, actor, ids, (host) => commands.deleteComponentIn(host, ref))
-})
-
-/** Bring a deleted component back (shared/componentCommands.ts `restoreComponentIn`). */
-export const restoreComponent = atomic(function restoreComponent(
-  canvasId: string,
-  ref: string,
-  actor: Actor,
-  ids?: commands.CommandIds,
-): RestoreResult {
-  requireCanvas(canvasId)
-  return withStore(canvasId, actor, ids, (host) => commands.restoreComponentIn(host, ref))
 })
 
 export interface DetachQueued {

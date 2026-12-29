@@ -10,8 +10,8 @@ process.env.DOOP_WRITE_OUT_GUARD = 'throw'
 
 const actions = await import('../server/canvas/actions.ts')
 const { store } = await import('../server/canvas/store.ts')
-const { compactFrameHtml, createComponentFromHtml, instancesIn } =
-  await import('../server/canvas/components/componentActions.ts')
+const { createComponentFromHtml } = await import('../server/canvas/frames/frameComponents.ts')
+const { compactFrameHtml, instancesIn } = await import('../server/canvas/components/componentActions.ts')
 const { composedHtml } = await import('../server/canvas/frames/frameCompose.ts')
 const { forgetView, htmlAtHand, withHtml } = await import('../server/canvas/frames/frameHtml.ts')
 const { keepFrameMap, standingMap } = await import('../server/canvas/frames/frameMaps.ts')
@@ -23,20 +23,21 @@ const user: Actor = { name: 'Ada', kind: 'user', color: '#2743ee' }
 let canvasId: string
 let card: string
 
-beforeEach(() => {
+beforeEach(async () => {
   canvasId = store.createCanvas('reads', 'ada').id
   actions.wire(
     () => {},
     () => {},
   )
-  component('Tag', '<b class="tag"><i class="dot"></i><span data-doop-prop="label">New</span></b>')
-  component('Row', `<section>${'<doop-use component="Tag"></doop-use><p>Cell</p>'.repeat(30)}</section>`)
-  card = component('Card', '<div class="card"><h3 data-doop-slot="title">Title</h3></div>')
+  await component('Tag', '<b class="tag"><i class="dot"></i><span data-doop-prop="label">New</span></b>')
+  await component('Row', `<section>${'<doop-use component="Tag"></doop-use><p>Cell</p>'.repeat(30)}</section>`)
+  card = await component('Card', '<div class="card"><h3 data-doop-slot="title">Title</h3></div>')
   actions.createTokens(canvasId, [{ name: '--ink', value: '#123456', type: 'color' }], user)
 })
 afterEach(() => vi.restoreAllMocks())
 
-const component = (name: string, html: string) => createComponentFromHtml(canvasId, { name, html }, user).component.id
+const component = async (name: string, html: string) =>
+  (await createComponentFromHtml(canvasId, { name, html }, user)).component.id
 
 const ROWS = '<doop-use component="Row"></doop-use>'.repeat(90)
 const SLOTTED = '<doop-use component="Card"><doop-slot name="title"><b>Hello</b></doop-slot></doop-use>'

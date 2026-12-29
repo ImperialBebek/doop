@@ -257,17 +257,24 @@ page: [INDEX.md](INDEX.md).
   command of `shared/componentCommands.ts` on the job's copy of the canvas. A frame whose turn in the detach queue was
   overtaken by another write has its turn again later. Tests in `frameInstances.test.ts`.
 
+  **Components.** One made, changed, put back to a revision or brought back is a job, whatever its size
+  (`server/canvas/frames/frameComponents.ts`, `server/canvas/frames/frameChange/changeComponent.ts`). The command runs on
+  the job's copy of the canvas over a host that notes down what it does, in order (`Effect`); the commit does the same on
+  the live store. `create-components` and `delete-component` still run on the main thread. Tests in
+  `frameComponents.test.ts`.
+
+  **Order.** A canvas's writes
+  run in the order they were sent where one changes what the other changes or reads (`turnOf`, `server/canvas/canvasWrites.ts`;
+  `inOrder`, `server/canvas/frames/frameChange/order.ts`): writes of one frame, writes of components, and a write of a
+  frame beside one of components. So a component may use the one sent just before it, and none makes another write
+  start over. Two frames do not wait for each other, and token writes wait for nobody. Tests in `frameComponents.test.ts`
+  and `canvasWrites.test.ts`.
+
   **Other jobs on large frames.** Restoring a version of a large frame, or a large version, and showing one before it is restored are jobs too
   (`server/canvas/frames/frameRestore.ts`, `server/canvas/frames/frameChange/restoreFrame.ts`; tests in `restoreVersions.test.ts`).
   A guarded property edit of a large frame (a property, a part, a detach or a slot reset in the editor) has its own
   transaction (`commitServerPropertyEdit`). Two jobs run before that takes its locks (`server/canvas/frames/frameChange/editProperty.ts`):
   one works out the change to the source, and one the frame's new HTML where the frame's map cannot place the change.
-  A component made of large markup or of an element of a large frame, and one changed, put back to a revision or
-  brought back while its main is in a large frame, are jobs too (`server/canvas/frames/frameComponents.ts`,
-  `server/canvas/frames/frameChange/changeComponent.ts`). The command runs on the job's copy of the canvas over a host that notes
-  down what it does, in order (`Effect`); the commit does the same on the live store. `create-components` still runs
-  on the main thread. Tests in `frameComponents.test.ts`.
-
   **Elements named by place.** A command that names an element by its place in the document (`body > p:nth-of-type(2)`)
   is refused once the frame's
   document has changed since it was submitted, in the queue or on the worker (`onlyInPlace`,
