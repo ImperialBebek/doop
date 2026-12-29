@@ -15,7 +15,7 @@ Who may open a canvas, share links, workspace membership, folders and approvers 
   provider (`AuthPage` starts the round trip on mount; never after a provider error, under
   `?manual=1`, or in the desktop shell), and a default workspace every new account joins as a member
   (`joinDefaultWorkspace`, in the user-create hook, or on verification when SMTP is on, like
-  invites). One row in `instance_settings` (migration 0050), read into memory at boot;
+  invites). One row in `instance_settings`, read each time it is asked for;
   `GET /api/oidc-config` adds the public half as `emailPasswordSignup` / `ssoAutoRedirect`;
   `GET`/`PATCH /api/admin/instance-settings` edit it (409 with a `refusal`). Auto-redirect is
   refused until an admin has signed in through SSO, so a provider nobody has proven cannot lock the

@@ -49,7 +49,7 @@ export function mountAuthRoutes(app: express.Express): void {
     /* Admin → Sign-in turned email/password sign-up off: the form is hidden,
        and the call it would make is refused too. Sign-in, password resets and
        provider sign-ups go on as before. */
-    if (req.path === '/api/auth/sign-up/email' && !getInstanceSettings().emailPasswordSignup) {
+    if (req.path === '/api/auth/sign-up/email' && !(await getInstanceSettings()).emailPasswordSignup) {
       return res
         .status(403)
         .json({ code: 'SIGNUP_DISABLED', message: 'Sign-up with email and password is off on this instance.' })
@@ -105,9 +105,9 @@ export function mountPublicAccountRoutes(app: express.Express): void {
 
   /* Is SSO configured, and what should the login button say? Static build
      shared across self-hosted deploys can't know this at build time. */
-  on('GET /api/oidc-config', anyone, () => {
+  on('GET /api/oidc-config', anyone, async () => {
     const providers = loginProvidersConfig()
-    return { ...providers, ...loginPolicy(providers.enabled) }
+    return { ...providers, ...(await loginPolicy(providers.enabled)) }
   })
 
   /* The interface language for visitors who have not picked one. The client

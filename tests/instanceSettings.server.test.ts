@@ -88,7 +88,6 @@ describe('GET/PATCH /api/admin/instance-settings', () => {
     expect([a.status, b.status]).toEqual([200, 200])
     const view = await (await boss.get('/api/admin/instance-settings')).json()
     expect(view.settings.emailPasswordSignup).toBe(false)
-    /* and the row says so after a reload of it, not just memory */
     await boss.patch('/api/admin/instance-settings', { emailPasswordSignup: true })
     expect((await policy()).emailPasswordSignup).toBe(true)
   })
@@ -97,6 +96,27 @@ describe('GET/PATCH /api/admin/instance-settings', () => {
     const res = await boss.patch('/api/admin/instance-settings', { defaultWorkspaceId: 'nope' })
     expect(res.status).toBe(409)
     expect(await res.json()).toEqual({ refusal: 'workspace_not_found' })
+  })
+})
+
+describe('the row in Postgres', () => {
+  it('is what the next request goes by', async () => {
+    await server.sql(`update instance_settings set email_password_signup = false`)
+    expect((await policy()).emailPasswordSignup).toBe(false)
+    await server.sql(`delete from instance_settings`)
+    expect((await policy()).emailPasswordSignup).toBe(true)
+  })
+
+  it('stays as it is when a change is refused, and the admin hears so', async () => {
+    await server.sql('alter table instance_settings add constraint refused check (false) not valid')
+    try {
+      const res = await boss.patch('/api/admin/instance-settings', { emailPasswordSignup: false })
+      expect(res.status).toBe(503)
+      expect(await res.json()).toMatchObject({ code: 'not_saved' })
+    } finally {
+      await server.sql('alter table instance_settings drop constraint refused')
+    }
+    expect((await policy()).emailPasswordSignup).toBe(true)
   })
 })
 
@@ -167,14 +187,9 @@ describe('the default workspace', () => {
     expect(mine.some((ws) => ws.id === workspaceId)).toBe(false)
   })
 
-  it('survives a restart and reads as none once the workspace is gone', async () => {
-    await server.stop({ keepData: true })
-    server = await startServer({ ADMIN_EMAILS: 'boss@test.dev' }, server.dataDir)
-    let view = await (await boss.get('/api/admin/instance-settings')).json()
-    expect(view.settings.defaultWorkspaceId).toBe(workspaceId)
-
+  it('reads as none once the workspace is gone', async () => {
     expect((await boss.delete(`/api/workspaces/${workspaceId}`)).status).toBeLessThan(300)
-    view = await (await boss.get('/api/admin/instance-settings')).json()
+    const view = await (await boss.get('/api/admin/instance-settings')).json()
     expect(view.settings.defaultWorkspaceId).toBeNull()
-  }, 70_000)
+  })
 })

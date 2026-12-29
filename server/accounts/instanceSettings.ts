@@ -2,7 +2,10 @@ import { and, eq, inArray } from 'drizzle-orm'
 import { db } from '../db/index.ts'
 import * as t from '../db/schema.ts'
 import * as authSchema from '../db/authSchema.ts'
-import * as workspaces from '../workspaces/workspaces.ts'
+import { mustSave } from '../db/writes/notSaved.ts'
+import { workspaceActive } from '../workspaces/workspaceBilling.ts'
+import { addMember } from '../workspaces/workspaceMembers.ts'
+import { getWorkspace } from '../workspaces/workspaces.ts'
 import {
   DEFAULT_INSTANCE_SETTINGS,
   type InstanceSettings,
@@ -14,34 +17,25 @@ import {
 /**
  * The instance's sign-in policy: who may create an account, whether the
  * sign-in page goes straight to SSO, and which workspace newcomers join.
- * One row, read into memory at boot (the sign-in page and every signup ask
- * for it) and written through on each change by an instance admin.
+ * One row in Postgres, set by the instance's admins; none means the defaults.
  */
 
 const ROW_ID = 'instance'
 
-let current: InstanceSettings = { ...DEFAULT_INSTANCE_SETTINGS }
-
-export async function hydrateInstanceSettings(): Promise<void> {
-  const [row] = await db.select().from(t.instanceSettings).where(eq(t.instanceSettings.id, ROW_ID))
-  current = row
-    ? {
-        emailPasswordSignup: row.emailPasswordSignup,
-        ssoAutoRedirect: row.ssoAutoRedirect,
-        defaultWorkspaceId: row.defaultWorkspaceId,
-      }
-    : { ...DEFAULT_INSTANCE_SETTINGS }
-}
-
 /** The settings as they stand. Their default workspace may be gone since: whoever uses it looks it up. */
-export function getInstanceSettings(): InstanceSettings {
-  return current
+export async function getInstanceSettings(): Promise<InstanceSettings> {
+  const { emailPasswordSignup, ssoAutoRedirect, defaultWorkspaceId } = t.instanceSettings
+  const [row] = await db
+    .select({ emailPasswordSignup, ssoAutoRedirect, defaultWorkspaceId })
+    .from(t.instanceSettings)
+    .where(eq(t.instanceSettings.id, ROW_ID))
+  return row ?? DEFAULT_INSTANCE_SETTINGS
 }
 
 /** What the sign-in page is told. Auto-redirect is only ever reported on
  *  when SSO is actually configured, whatever the row says. */
-export function loginPolicy(ssoConfigured: boolean): LoginPolicy {
-  const settings = getInstanceSettings()
+export async function loginPolicy(ssoConfigured: boolean): Promise<LoginPolicy> {
+  const settings = await getInstanceSettings()
   return {
     emailPasswordSignup: settings.emailPasswordSignup,
     ssoAutoRedirect: settings.ssoAutoRedirect && ssoConfigured,
@@ -96,34 +90,42 @@ export async function ssoAdminSignedIn(): Promise<boolean> {
   return !!row
 }
 
-/* writes run one after another: two admin tabs saving at once must each
-   land their own fields, not have the later one put the earlier one back */
-let chain: Promise<unknown> = Promise.resolve()
-
-/** Apply an admin's patch: checked, written, then live. The write is awaited
- *  so a refused or failed change never shows as applied, and only the
- *  fields in the patch are written, so a concurrent save of other fields is
- *  kept whichever lands last. Answers why it was refused, or null. */
-export function updateInstanceSettings(
+/** Apply an admin's patch: checked, then stored. Only the fields in it are written, so what another
+ *  admin saves at the same moment is kept. Answers why it was refused, or null. */
+export async function updateInstanceSettings(
   patch: InstanceSettingsPatch,
   updatedBy: string,
   ssoConfigured: boolean,
 ): Promise<InstanceSettingsRefusal | null> {
-  const run = chain.then(async () => {
-    const refusal = refusalFor(patch, {
-      ssoConfigured,
-      ssoAdminSignedIn: patch.ssoAutoRedirect ? await ssoAdminSignedIn() : false,
-      workspaceExists: !!patch.defaultWorkspaceId && !!(await workspaces.getWorkspace(patch.defaultWorkspaceId)),
-    })
-    if (refusal) return refusal
-    const change = { ...patch, updatedAt: Date.now(), updatedBy }
-    await db
-      .insert(t.instanceSettings)
-      .values({ id: ROW_ID, ...current, ...change })
-      .onConflictDoUpdate({ target: t.instanceSettings.id, set: change })
-    current = { ...current, ...patch }
-    return null
+  const refusal = refusalFor(patch, {
+    ssoConfigured,
+    ssoAdminSignedIn: patch.ssoAutoRedirect ? await ssoAdminSignedIn() : false,
+    workspaceExists: !!patch.defaultWorkspaceId && !!(await getWorkspace(patch.defaultWorkspaceId)),
   })
-  chain = run.catch(() => {})
-  return run
+  if (refusal) return refusal
+  const change = { ...patch, updatedAt: Date.now(), updatedBy }
+  await mustSave(
+    'instanceSettings.write',
+    db
+      .insert(t.instanceSettings)
+      .values({ id: ROW_ID, ...change })
+      .onConflictDoUpdate({ target: t.instanceSettings.id, set: change }),
+  )
+  return null
+}
+
+/** A new account joins the instance's default workspace (Admin → Sign-in)
+ *  as a member. Nothing to do without one, with one that cannot grow
+ *  (billing), or for someone already in it. Called from sign-up and verification, which go on
+ *  whatever fails here: they are left out, as for an inactive workspace. */
+export async function joinDefaultWorkspace(userId: string): Promise<void> {
+  try {
+    const { defaultWorkspaceId } = await getInstanceSettings()
+    const ws = defaultWorkspaceId && (await getWorkspace(defaultWorkspaceId))
+    if (!ws) return
+    if (await workspaceActive(ws.id)) await addMember(ws.id, userId, 'member', ws.ownerId)
+    else console.warn(`[accounts] default workspace ${ws.name} is inactive — ${userId} not added`)
+  } catch (error) {
+    console.error(`[accounts] ${userId} could not join the default workspace`, error)
+  }
 }

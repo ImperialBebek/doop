@@ -16,7 +16,6 @@ change made in the database, only after a restart, and a table loaded at start g
 
 | What                         | Where                                                                   | Package |
 | ---------------------------- | ----------------------------------------------------------------------- | ------- |
-| Instance settings (one row)  | `server/accounts/instanceSettings.ts`                                   | G       |
 | Backgrounds                  | `catalog` in `server/assets/backgrounds.ts`                             | G       |
 | Fonts                        | `server/assets/fontLibrary.ts`; read on every frame write               | H       |
 | Published library components | `published` in `server/canvas/components/componentLibrary.ts`; the same | H       |
@@ -41,8 +40,8 @@ change made in the database, only after a restart, and a table loaded at start g
 - **F.** So are workspaces, their settings and their members (`server/workspaces/workspaces.ts`,
   `workspaceMembers.ts`). An open canvas holds what it needs of its workspace (`server/canvas/heldWorkspaces.ts`).
   Deleting a workspace removes all it has with its row, by foreign keys.
-- **G, in part.** So are skills and custom agents (`skills.ts` and `customAgents.ts` in `server/workspaces/`) and
-  webhooks (`server/integrations/webhooks.ts`).
+- **G, in part.** So are skills and custom agents (`skills.ts` and `customAgents.ts` in `server/workspaces/`),
+  webhooks (`server/integrations/webhooks.ts`) and the instance settings (`server/accounts/instanceSettings.ts`).
 
 ## Rules for every package
 
@@ -72,7 +71,7 @@ change made in the database, only after a restart, and a table loaded at start g
 
 ### G. The small lists (small, one pull request each)
 
-- **Problem:** instance settings and backgrounds are loaded whole at start.
+- **Problem:** backgrounds are loaded whole at start.
 - **Do:** a query where they are asked for. Their writes are stored first already.
 - **Tests:** the server test of each.
 
