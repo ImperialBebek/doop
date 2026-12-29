@@ -90,7 +90,7 @@ page: [INDEX.md](INDEX.md).
   explore, resources, agents, an Ask Doop pill bound to ⌘/), Import + New canvas in the top bar, and
   a hero over the brand's gradient wave: the hopping Disc-D, a greeting, a strip of suggestion chips
   (the "on" chip wears the drifting color beam from `src/styles.css`) and a composer. A prompt makes
-  a canvas named after it (`src/lib/homePrompt.ts`), queues it as the first board card asking for N
+  a canvas named after it (`src/lib/homePrompt.ts`), queues it as the first card asking for N
   drafts, and opens the canvas; a card that cannot queue rides along as the canvas composer's draft.
   The hero's top-right close button asks to "Hide Prompt Box" before hiding the whole prompt area.
   `src/lib/homePreferences.ts` remembers the choice in this browser under `doop.home.prompt-box-hidden`;

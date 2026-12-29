@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { Canvas } from '../shared/types'
 
 const { isHideUiShortcut } = await import('../src/lib/keys')
-const { canHideUi, hideUiHinted } = await import('../src/lib/hideUi')
+const { hideUiHinted } = await import('../src/lib/hideUi')
 const { useStore } = await import('../src/lib/store')
 
 describe('⌘. hide UI', () => {
@@ -43,13 +43,6 @@ describe('⌘. hide UI', () => {
     /* CanvasPage's cleanup on unmount / id change */
     useStore.getState().setCanvas(null)
     expect(useStore.getState().uiHidden).toBe(false)
-  })
-
-  it('acts only over the canvas view, outside PresentMode', () => {
-    expect(canHideUi({ view: 'canvas', presenting: false })).toBe(true)
-    /* the board has no canvas chrome; PresentMode keeps its own controls */
-    expect(canHideUi({ view: 'board', presenting: false })).toBe(false)
-    expect(canHideUi({ view: 'canvas', presenting: true })).toBe(false)
   })
 
   describe('the "UI hidden" hint', () => {

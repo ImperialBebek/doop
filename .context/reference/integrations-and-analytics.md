@@ -162,8 +162,8 @@ Events, payloads, signature check and private addresses are in [docs/webhooks.md
 - Where events come from: `server/canvas/events.ts` is an in-process bus for what happens after a change is stored. The
   canvas actions emit once per change when their operation commits, so REST and MCP both fire it, and the listeners
   (webhooks, [comment email](comments.md#comment-email), [image descriptions](fonts-and-assets.md#image-descriptions))
-  are connected in `server/wiring.ts`; one that throws is logged and skipped. Only board cards count as agent tasks here
-  (`completeCard`, `failCard`): status tasks opening and closing are narration, not outcomes.
+  are connected in `server/wiring.ts`; one that throws is logged and skipped. Only cards count as agent tasks here
+  (`advanceCard`, `failCard`): status tasks opening and closing are narration, not outcomes.
 - Registry (table `webhooks`): read into memory at boot, and every settings change writes the row before memory changes.
   Creates for one account run one at a time, so the cap holds under concurrent requests. The signing secret is sealed at
   rest (`sealedText`) and leaves the server only on create and rotate.

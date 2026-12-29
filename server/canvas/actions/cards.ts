@@ -19,13 +19,13 @@ import { changeWork, untilDone } from './tasks.ts'
 import { pipelineOf, canvasRoster, stageAgent } from './routing.ts'
 
 /* ------------------------------------------------------------------ */
-/* Board cards: humans queue work; agents claim it. Same AgentTask     */
+/* Cards: humans queue work; agents claim it. Same AgentTask           */
 /* object — queuedBy set, agentName empty until claimed. They are in   */
 /* Postgres only, where each change of a card is one write.            */
 /* ------------------------------------------------------------------ */
 
 /** A card's text is the whole prompt the agent gets — never shorten it for
- *  display here; the board clamps long headings visually. The cap only stops
+ *  display here; the Agents tab clamps it visually. The cap only stops
  *  a pasted document from being stored, broadcast and prompted verbatim. */
 export const MAX_CARD_CHARS = 4_000
 
@@ -63,7 +63,7 @@ const planFor = (card: AgentTask): CardPlan => ({
 })
 
 /** What sending this would do, asked before the sender's allowance is spent: start a new card or a paused one again,
- *  or nothing when the card is on the board already. Undefined when there is nothing to send or retry. */
+ *  or nothing when the card is queued or running already. Undefined when there is nothing to send or retry. */
 export async function planSubmission(
   canvasId: string,
   from: string,
@@ -151,13 +151,13 @@ export async function startSubmission(
   return { action: 'queue', card }
 }
 
-/** Tell the room of a board card that an integration's job stored already. */
+/** Tell the room of a card that an integration's job stored already. */
 export const publishQueuedCard = (canvasId: string, card: AgentTask): void =>
   detached(() => broadcast(canvasId, { type: 'task', task: card }))
 
 /* ---- repo imports ---- */
 
-/** One repo import as board cards: the design-system extraction first (it
+/** One repo import as cards: the design-system extraction first (it
  *  becomes the guide the sketches follow), then one sketch card per selected
  *  screen. Structured cards — the resident runner dispatches them straight to
  *  the GitHub sketch runner (server/integrations/githubRecon.ts) instead of the chat agent. */
@@ -352,10 +352,6 @@ export function takeQueuedCardsFor(
   })
 }
 
-/** Its end is stored: a run that works on it hears so from the event (`watchCards` in server/agents/resident.ts). */
-const sayCompleted = (canvasId: string, card: AgentTask) =>
-  detached(() => emitEvent(canvasId, { type: 'task.completed', task: card }))
-
 /** An agent finished its stage: hand the card to the next agent in the
  *  pipeline, or complete it if that was the last one. */
 export function advanceCard(canvasId: string, cardId: string, by: Actor): Promise<AgentTask | undefined> {
@@ -371,21 +367,14 @@ export function advanceCard(canvasId: string, cardId: string, by: Actor): Promis
     }
     const { card, changed } = await changeCard(canvasId, cardId, next, tried)
     if (!card || !changed) return card
-    if (card.endedAt) sayCompleted(canvasId, card)
+    /* a run that works on it hears so from the event (`watchCards` in server/agents/resident.ts) */
+    if (card.endedAt) detached(() => emitEvent(canvasId, { type: 'task.completed', task: card }))
     else {
       logActivity(canvasId, by, `handed “${card.status}” to ${stageAgent(card, canvasRoster(canvasId))}`)
       kickResident(canvasId)
     }
     return card
   })
-}
-
-export async function completeCard(canvasId: string, cardId: string): Promise<AgentTask | undefined> {
-  const { card, changed } = await changeCard(canvasId, cardId, ({ endedAt }) =>
-    endedAt ? undefined : { endedAt: Date.now() },
-  )
-  if (card && changed) sayCompleted(canvasId, card)
-  return card
 }
 
 /** An unsuccessful card stays paused until a human explicitly retries it.

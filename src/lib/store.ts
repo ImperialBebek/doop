@@ -205,7 +205,7 @@ export interface State {
    *  notice (an export in flight) stays up until the next notice replaces it. */
   notice: Notice | null
   /** the free-tier wall is showing — in the store so any surface that hits
-   *  the resident-task limit (board, prompt bar, element comment) can raise it */
+   *  the resident-task limit (prompt bar, element comment) can raise it */
   limitWall: boolean
   /** bumped whenever the allowance could have changed (a model account was
    *  connected or dropped) so every meter on screen re-reads it */

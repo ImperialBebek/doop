@@ -10,7 +10,7 @@ import { takeSideButtons } from '../lib/sideButtons'
 import { MOD_KEY } from '../lib/keys'
 import { setActionHost, type ActionHost } from '../lib/actions/registry'
 import { presentStartFrame } from '../lib/present'
-import { canHideUi, hideUiHinted } from '../lib/hideUi'
+import { hideUiHinted } from '../lib/hideUi'
 import { connect, disconnect, sendWs } from '../lib/ws'
 import { api, createCanvasBeside, errorMessage } from '../lib/api'
 import { navigate } from '../lib/navigate'
@@ -270,8 +270,6 @@ export function CanvasPage({
   const [showShare, setShowShare] = useState(false)
   /* the frame the player was launched on, while presenting */
   const [presenting, setPresenting] = useState<string | null>(null)
-  /* ⌘. acts only over the canvas view, outside PresentMode */
-  const hideUiActive = canHideUi({ view: 'canvas', presenting: !!presenting })
   /* the tab's title needs the open canvas's id and name, and nothing else of it */
   const openCanvasId = useStore((s) => s.canvas?.id)
   const openCanvasName = useStore((s) => s.canvas?.name)
@@ -479,7 +477,6 @@ export function CanvasPage({
       canvasId,
       guest,
       presenting: !!presenting,
-      hideUiActive,
       openPalette: () => setPaletteOpen(true),
       openAgent,
       openShortcuts: () => setShortcutsOpen(true),
@@ -590,8 +587,8 @@ export function CanvasPage({
   /* a right-click that selected the frame keeps the Inspector out until the
      context menu closes — it would slide in right under the open menu */
   const deferPanel = useStore((s) => !!s.ctxMenu?.deferPanel) || !propertiesFit
-  /* ⌘. — the canvas view with nothing over it; the board and PresentMode keep their chrome */
-  const uiHidden = useStore((s) => s.uiHidden) && hideUiActive
+  /* ⌘. — the canvas with nothing over it; PresentMode keeps its chrome */
+  const uiHidden = useStore((s) => s.uiHidden) && !presenting
   /* the element panel takes the frame inspector's spot once a pick opens
      it; it follows the element selection until it is closed, and a person
      who closed it keeps it closed across picks (`propertiesClosed`) */
@@ -655,23 +652,23 @@ export function CanvasPage({
       onViewCommand((command) => {
         const s = useStore.getState()
         if (command === 'rulers') s.toggleRulers()
-        else if (command === 'ui' && hideUiActive) toggleHideUi()
+        else if (command === 'ui' && !presenting) toggleHideUi()
         else if (command === 'layers') s.setLayersOpen(!s.layersOpen)
         else if (command === 'agents') s.setAgentsOpen(!s.agentsOpen)
       }),
-    [hideUiActive],
+    [presenting],
   )
   useEffect(() => {
     syncViewMenu({
       canvas: true,
       rulers,
       ui: !uiHidden,
-      uiToggle: hideUiActive,
+      uiToggle: !presenting,
       layers: layersOpen,
       agents: agentsOpen,
       selection: hasSelection,
     })
-  }, [rulers, uiHidden, hideUiActive, layersOpen, agentsOpen, hasSelection])
+  }, [rulers, uiHidden, presenting, layersOpen, agentsOpen, hasSelection])
   useEffect(() => () => syncViewMenu(NO_CANVAS), [])
   const chromeVars = {
     '--chrome-top': isPhone ? '0px' : `${(docked ? DOCKED_BAR_H : BAR_H) + rulerInset}px`,

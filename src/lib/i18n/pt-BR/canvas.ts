@@ -165,7 +165,7 @@ export const canvas: Catalog['canvas'] = {
   repoTitle: 'Importar o design system',
   repoFramework: 'Um app {framework}.',
   repoLede:
-    'O Doop destila o design system do repositório em um guia de estilo fixado neste canvas — todo agente o segue a partir daí. Cada componente ou página que você escolher vira um card no quadro: o Doop o esboça a partir do código-fonte e o entrega como frame. Páginas inteiras são opcionais.',
+    'O Doop destila o design system do repositório em um guia de estilo fixado neste canvas — todo agente o segue a partir daí. Depois, o Doop esboça cada componente ou página que você escolher a partir do código-fonte e o entrega como frame. Páginas inteiras são opcionais.',
   extractTitle: 'Extrair o design system para um guia de estilo',
   extractDescription:
     'Paleta, tipografia e espaçamento do tema do repositório — fixados no canvas e seguidos por todo agente.',
@@ -183,7 +183,7 @@ export const canvas: Catalog['canvas'] = {
   repoPieceComponents: { one: '{count} componente', other: '{count} componentes' },
   repoPieceScreens: { one: '{count} tela', other: '{count} telas' },
   errScreensGone: 'Essas telas não estão mais no repositório — refaça a varredura',
-  errAlreadyOnBoard: 'Tudo o que você escolheu já está no quadro',
+  errAlreadyQueued: 'Tudo o que você escolheu já está na fila',
   errRepoImportFailed: 'a importação do repositório falhou',
   repoGuideConnectTitle: 'Quem deve construir isto?',
   repoGuideConnectLede:

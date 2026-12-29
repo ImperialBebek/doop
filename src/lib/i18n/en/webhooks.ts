@@ -13,8 +13,8 @@ export const webhooks = {
   eventCommentReplied: 'A reply lands in a comment thread',
   eventCommentResolved: 'A comment thread is resolved',
   eventFrameCreated: 'A frame is created',
-  eventTaskCompleted: 'An agent finishes a board card',
-  eventTaskFailed: 'An agent fails a board card',
+  eventTaskCompleted: 'An agent finishes a task it was given',
+  eventTaskFailed: 'An agent fails a task it was given',
 
   loadFailed: 'Your webhooks could not be loaded',
   createFailed: 'That webhook could not be created',

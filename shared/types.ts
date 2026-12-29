@@ -456,7 +456,7 @@ export interface Presence {
 }
 
 /** A unit of work an agent announced via set_status. A new status completes the previous task.
- *  Board cards are the same object: a human queues one (queuedBy set, agentName empty)
+ *  Cards are the same object: a human queues one (queuedBy set, agentName empty)
  *  and an agent claims it — cards stay open until explicitly completed. */
 export interface AgentTask {
   id: string
@@ -481,7 +481,7 @@ export interface AgentTask {
   /** frames the agent edited while this task was open, most recent last —
    *  lets the Agents panel jump the camera to where the work happened */
   frameIds?: string[]
-  /** human who queued this as a board card */
+  /** human who queued this card */
   queuedBy?: string
   /** account id of that human — decides which model credential runs the card */
   queuedByUserId?: string
@@ -489,25 +489,25 @@ export interface AgentTask {
   /** unsuccessful agent attempt; failed work waits for an explicit human retry */
   failedAt?: number
   failureReason?: string
-  /** board cards: the closing words of the latest agent run that worked on
+  /** cards: the closing words of the latest agent run that worked on
    *  the card — what the Agents tab's chat shows as the agent's answer */
   reply?: string
   /** the model that run ran on, as its label reads ("ChatGPT (gpt-6.2, medium effort)") */
   ranOn?: string
-  /** board cards: ordered agent-role ids the card walks through, one at a time.
+  /** cards: ordered agent-role ids the card walks through, one at a time.
    *  Absent on status tasks and on cards queued before pipelines existed. */
   pipeline?: string[]
-  /** board cards: ids of reference image frames uploaded with the prompt */
+  /** cards: ids of reference image frames uploaded with the prompt */
   attachments?: string[]
   /** index into pipeline of the stage that is queued or running right now */
   stage?: number
   /** The frames or elements selected when this card was queued. */
   scope?: CardScope
-  /** structured board cards the resident runner dispatches on, instead of
+  /** structured cards the resident runner dispatches on, instead of
    *  handing the title to the chat agent. Absent on prompt cards. */
   kind?: RepoCardKind
   payload?: RepoCardPayload
-  /** board cards: the connection and model the composer picked for this
+  /** cards: the connection and model the composer picked for this
    *  card; absent runs on the requester's Settings default */
   runner?: RunnerPick
 }
@@ -540,7 +540,7 @@ export interface RepoScreenRef {
 export interface RepoCardPayload {
   connectionId: string
   repo: string
-  /** one import = one click; groups the cards it queued on the board */
+  /** one import = one click; groups the cards it queued */
   importId: string
   /** the screen to sketch — absent on a design-system card */
   screen?: RepoScreenRef

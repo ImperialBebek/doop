@@ -17,15 +17,15 @@ through a share link do not count. You can have up to 10.
 
 ## Events
 
-| `type`             | When                                               | Extra fields                                |
-| ------------------ | -------------------------------------------------- | ------------------------------------------- |
-| `comment.created`  | a comment is pinned to an element or to the canvas | `actor`, `comment`, `frame` (may be `null`) |
-| `comment.replied`  | a reply lands in a thread                          | `actor`, `comment`, `frame` (may be `null`) |
-| `comment.resolved` | a thread (or a lone reply) is resolved             | `actor`, `comment`, `frame` (may be `null`) |
-| `frame.created`    | a frame is created, by a person or an agent        | `actor`, `frame`                            |
-| `task.completed`   | an agent finishes a board card                     | `actor`, `task`                             |
-| `task.failed`      | an agent fails a board card (it waits for a retry) | `actor`, `task`, `reason`                   |
-| `ping`             | the **Send test** button                           | `message`                                   |
+| `type`             | When                                                      | Extra fields                                |
+| ------------------ | --------------------------------------------------------- | ------------------------------------------- |
+| `comment.created`  | a comment is pinned to an element or to the canvas        | `actor`, `comment`, `frame` (may be `null`) |
+| `comment.replied`  | a reply lands in a thread                                 | `actor`, `comment`, `frame` (may be `null`) |
+| `comment.resolved` | a thread (or a lone reply) is resolved                    | `actor`, `comment`, `frame` (may be `null`) |
+| `frame.created`    | a frame is created, by a person or an agent               | `actor`, `frame`                            |
+| `task.completed`   | an agent finishes a task it was given                     | `actor`, `task`                             |
+| `task.failed`      | an agent fails a task it was given (it waits for a retry) | `actor`, `task`, `reason`                   |
+| `ping`             | the **Send test** button                                  | `message`                                   |
 
 Events fire the same way whether the change came from the browser or an agent
 over MCP.

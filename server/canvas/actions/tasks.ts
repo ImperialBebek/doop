@@ -9,7 +9,7 @@ import { agentTouch, broadcast, logActivity, resolveActor, storeNow } from './ef
 import { answerFeedback } from './feedback.ts'
 
 /* What an agent says it works on is a task: a new status completes the one before, so the Agents panel shows a history
-   of its work. A server-side job (an import) has one too, with a bar that fills, and so is each card on the board
+   of its work. A server-side job (an import) has one too, with a bar that fills, and so is each card
    (cards.ts). They are in Postgres only, and a change is one write there. */
 
 type Agent = Pick<Actor, 'name' | 'agentKey'>
@@ -92,7 +92,7 @@ function resumable(canvasId: string, agent: Agent): string | undefined {
 }
 
 /** Say what an agent is doing next to its face, without logging a task: for
- *  work whose board cards already are the tasks (a repo import), so a failed
+ *  work whose cards already are the tasks (a repo import), so a failed
  *  card never leaves a narration behind that reads as finished work. */
 export function narrateAgent(canvasId: string, actor: Actor, status: string) {
   agentTouch(canvasId, actor, undefined, status.trim() || null)

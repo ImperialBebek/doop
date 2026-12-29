@@ -248,7 +248,7 @@ Integrations page shows Linear, Slack and Meta Ads.
 
 **Outbound webhooks** (Settings → Webhooks) POST a signed JSON event to your own URL when a
 comment is created, replied to or resolved, when a frame is created, or when an agent finishes or
-fails a board card, with retries and a test ping ([events and signatures](docs/webhooks.md)).
+fails a task it was given, with retries and a test ping ([events and signatures](docs/webhooks.md)).
 
 To reference a specific element in feedback, select it and choose **Copy link**
 in its floating toolbar, or right-click its Layers row and choose **Copy link to
@@ -383,8 +383,8 @@ needs a key.
 
 ## The Doop Agent
 
-Doop ships a built-in design team that lives in the server and picks work up on its own: queue a
-board card, `@mention` a role in a comment, or post task feedback over the API, and it runs
+Doop ships a built-in design team that lives in the server and picks work up on its own: send it
+a prompt, `@mention` a role in a comment, or post task feedback over the API, and it runs
 without a human in the loop. Roles (Doop builds; specialists own one pass each — UX, copy, brand,
 accessibility) are defined in [`shared/agents.ts`](shared/agents.ts), and a card can be routed
 through several in order.
@@ -1118,8 +1118,8 @@ It does not claim task feedback or comments, or mark anything resolved.
 inheriting the root's element anchor. `resolve_comment({ canvas_id, comment_id, agent_name })`
 closes it, and resolving an `@mention` thread also records the exchange in canvas Memory. Both
 require the same canvas access as every other MCP tool. A reply whose text `@mentions` a resident
-role spends one resident task from the account's allowance — the same free-tier meter that a board
-card, an `@mention` comment, or task feedback consumes (`server/workspaces/allowance.ts`); plain replies are
+role spends one resident task from the account's allowance — the same free-tier meter that a
+prompt, an `@mention` comment, or task feedback consumes (`server/workspaces/allowance.ts`); plain replies are
 free. `resolve_comment` also costs nothing.
 
 ## Automations
@@ -1131,7 +1131,7 @@ edit the brief to choose dimensions, languages and deliverables. Generated desig
 
 - **Pull steps** land designs on a canvas: **Meta ad creatives** (up to 200 ads, each with its image,
   name, copy and CTA; `META_APP_ID`/`_SECRET`, read-only `ads_read` scope).
-- **Agent steps** queue a board card for one Doop Agent role, identical to a card a person writes,
+- **Agent steps** queue a task for one Doop Agent role, identical to a prompt a person sends,
   and billed to the automation's owner. Following steps wait until that card completes.
 - **Create Linear ticket** uses the owner's connected Linear account and selected team.
   The connection needs permission to create issues.

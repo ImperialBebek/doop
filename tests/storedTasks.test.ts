@@ -9,7 +9,7 @@ import { db } from '../server/db/index.ts'
 import * as persist from '../server/db/persist.ts'
 import { tasks as table } from '../server/db/schema.ts'
 import { transaction } from '../server/db/writes/journal.ts'
-import { addQueuedCard, retryCard } from './support/cards.ts'
+import { addQueuedCard, finishCard, retryCard } from './support/cards.ts'
 import type { AgentTask } from '../shared/types.ts'
 
 /* Agent tasks against an embedded Postgres: whoever looks at them reads what the last change stored. */
@@ -184,7 +184,7 @@ it('keeps every frame of steps that arrive together', async () => {
 const queue = async (title: string, agents = ['doop']) =>
   (await addQueuedCard(canvasId, title, 'Ada', agents, [], 'ada'))!
 
-it('puts a prompt on the board once, and starts the card again when it failed', async () => {
+it('queues a prompt once, and starts the card again when it failed', async () => {
   const [card, again] = [await queue('A calmer hero'), await queue('A calmer hero')]
   expect(again).toEqual(card)
   await actions.takeQueuedCardsFor(canvasId, 'Doop', 'ada')
@@ -193,7 +193,7 @@ it('puts a prompt on the board once, and starts the card again when it failed', 
   expect(await queue('A calmer hero')).toMatchObject({ id: card.id, agentName: '' })
   expect(await persist.readTasks(canvasId)).toMatchObject([{ id: card.id }])
   expect(await persist.readTask(canvasId, card.id)).not.toHaveProperty('failedAt')
-  await actions.completeCard(canvasId, card.id)
+  await finishCard(canvasId, card.id)
   expect((await queue('A calmer hero')).id).not.toBe(card.id)
 })
 
@@ -287,7 +287,7 @@ it('tells of what a person did to a card also when the answer to it got lost', a
   expect(await actions.stopCard(canvasId, card.id, 'Ada')).toMatchObject({ failureReason: 'Stopped by Ada.' })
   expect(await send({ retry: card.id })).toMatchObject({ action: 'retry', card: { id: card.id } })
   loseNextAnswer()
-  await actions.completeCard(canvasId, card.id)
+  await finishCard(canvasId, card.id)
   expect(said).toEqual(['task.failed', 'task.completed'])
   expect(await persist.readTasks(canvasId)).toMatchObject([{ id: card.id, endedAt: expect.any(Number) }])
   unsubscribe()

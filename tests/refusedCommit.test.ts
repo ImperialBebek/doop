@@ -365,7 +365,7 @@ it('answers a card and a deletion as done, though what the request saw of the ca
   expect(await db.$count(t.canvases, eq(t.canvases.id, canvas.id))).toBe(0)
 })
 
-it('puts a card on the board once, and charges it once, when it is sent twice at the same time', async () => {
+it('queues a card once, and charges it once, when it is sent twice at the same time', async () => {
   let open = () => {}
   const bothCharged = new Promise<void>((resolve) => (open = resolve))
   const charge = vi.mocked(allowance.consumeResidentTask).getMockImplementation()!

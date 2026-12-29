@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentTask } from '../shared/types.ts'
 import type { AgentTurnRequest } from '../server/models/agentModel.ts'
-import { retryCard } from './support/cards.ts'
+import { finishCard, retryCard } from './support/cards.ts'
 import { storeTasks } from './support/persistStandIn.ts'
 
 const mocks = vi.hoisted(() => ({ pickModel: vi.fn() }))
@@ -61,7 +61,7 @@ describe('stopping a card', () => {
 
   it('leaves a finished card alone', async () => {
     seed([card('c1')])
-    await actions.completeCard(CANVAS, 'c1')
+    await finishCard(CANVAS, 'c1')
     await actions.stopCard(CANVAS, 'c1', 'Bob')
     expect((await cardById('c1')).failedAt).toBeUndefined()
   })
@@ -115,7 +115,7 @@ describe('a run whose card is stopped', () => {
     expect((await cardById('c1')).endedAt).toBeUndefined()
   })
 
-  it('drops the model turn when a person marks its cards done', async () => {
+  it('drops the model turn once all of its cards are stopped, not before', async () => {
     seed([card('c1'), card('c2')])
     const run = vi.fn(untilAborted)
     mocks.pickModel.mockResolvedValue({ provider: 'anthropic', label: 'Test', userId: 'ann', run })
@@ -124,11 +124,11 @@ describe('a run whose card is stopped', () => {
     await vi.waitUntil(() => run.mock.calls.length === 1)
     const signal = run.mock.calls[0]![0].signal!
 
-    await actions.completeCard(CANVAS, 'c1')
+    await actions.stopCard(CANVAS, 'c1', 'Bob')
     expect(signal.aborted).toBe(false)
-    await actions.completeCard(CANVAS, 'c2')
+    await actions.stopCard(CANVAS, 'c2', 'Bob')
     expect(signal.aborted).toBe(true)
-    expect(await cardById('c2')).not.toHaveProperty('failedAt')
+    expect(await cardById('c2')).toMatchObject({ failureReason: 'Stopped by Bob.' })
   })
 
   it('works on a card that was stopped and retried just before the run took it', async () => {

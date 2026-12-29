@@ -173,7 +173,7 @@ export const canvas: Catalog['canvas'] = {
   repoTitle: '导入设计系统',
   repoFramework: '一个 {framework} 应用。',
   repoLede:
-    'Doop 会将仓库的设计系统提炼为固定在此画布上的样式指南，之后每个 Agent 都会遵循它。你选择的每个组件或页面都会成为看板上的一张任务卡：Doop 会根据源码绘制草图并生成画框。整页导入为可选项。',
+    'Doop 会将仓库的设计系统提炼为固定在此画布上的样式指南，之后每个 Agent 都会遵循它。接着，Doop 会根据源码为你选择的每个组件或页面绘制草图并生成画框。整页导入为可选项。',
   extractTitle: '将设计系统提取为样式指南',
   extractDescription: '从仓库主题中提取配色、字体与间距——固定在画布上供所有 Agent 遵循。',
   screensToImport: '要导入的界面',
@@ -190,7 +190,7 @@ export const canvas: Catalog['canvas'] = {
   repoPieceComponents: { one: '{count} 个组件', other: '{count} 个组件' },
   repoPieceScreens: { one: '{count} 个界面', other: '{count} 个界面' },
   errScreensGone: '这些界面已不在仓库中——请重新扫描',
-  errAlreadyOnBoard: '你选择的内容已全部在看板上',
+  errAlreadyQueued: '你选择的内容已全部在队列中',
   errRepoImportFailed: '仓库导入失败',
   repoGuideConnectTitle: '由谁来构建这些界面？',
   repoGuideConnectLede: '根据源代码重建界面需要借助 AI。选择一种方式后，导入将从此处继续。',

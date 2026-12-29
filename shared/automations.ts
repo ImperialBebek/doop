@@ -16,7 +16,7 @@ import { approvalCategory, frameStatusOf, isReopened, type FrameStatus } from '.
  * approval workflows use the watched canvas and carry only the signed-off sources.
  * Design tasks finish before the following step starts. */
 
-/** The `queuedBy` an automation's agent step puts on its board card: how a run tells work an
+/** The `queuedBy` an automation's agent step puts on its card: how a run tells work an
  *  automation queued from work a person asked for. */
 export const automationQueuedBy = (name: string): string => `Automation · ${name}`
 

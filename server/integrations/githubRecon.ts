@@ -34,7 +34,7 @@ import type { Actor, AgentTask, Frame, RepoScreenRef } from '../../shared/types.
  * closure from the repo, has the model rewrite it into ONE self-contained
  * HTML document, and lands it as a properly sized frame next to its siblings
  * from the same import. Nothing exists on the canvas until a card finishes,
- * so a failed card leaves no debris — it waits on the board for a retry.
+ * so a failed card leaves no debris — it waits for a retry.
  *
  * This is the one-time, code-only contract: everything the model sees comes
  * from the repository. Nothing here touches the live site.
@@ -433,7 +433,7 @@ function isRepoCard(card: AgentTask): card is RepoCard {
   return (card.kind === 'sketch' || card.kind === 'design-system') && !!card.payload
 }
 
-/** Why a card failed, in words a human can act on from the board. */
+/** Why a card failed, in words a human can act on. */
 function failureReason(err: unknown): string {
   /* its message is the fix, in words for the person */
   if (err instanceof ModelConfigurationError) return err.message

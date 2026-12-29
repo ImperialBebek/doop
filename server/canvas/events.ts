@@ -30,7 +30,7 @@ export type CanvasEvent =
   /** the root of a thread (or a lone reply) was resolved; `by` is a display name */
   | { type: 'comment.resolved'; comment: ElementComment; frame: Frame | undefined; by: string }
   | { type: 'frame.created'; frame: Frame; actor: Actor }
-  /** a board card an agent finished — status tasks ending are not events */
+  /** a card an agent finished — status tasks ending are not events */
   | { type: 'task.completed'; task: AgentTask }
   | { type: 'task.failed'; task: AgentTask; reason: string }
   /** an image landed in object storage for a canvas (fonts, avatars and svg are not events) */

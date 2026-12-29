@@ -12,7 +12,7 @@ import type { Allowance } from '../../shared/api/agentSettings.ts'
 
 /**
  * Free-tier metering for the resident design team. Anything that triggers
- * resident work consumes one of RESIDENT_TASK_LIMIT free tasks: a board card,
+ * resident work consumes one of RESIDENT_TASK_LIMIT free tasks: a prompt,
  * an element comment that @mentions a resident, feedback on a task, and every
  * retry. Connecting a model account lifts the meter entirely — the Doop Agent
  * itself then runs on the user's ChatGPT subscription or OpenAI key,

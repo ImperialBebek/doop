@@ -1,7 +1,7 @@
 import { MAX_CARD_TARGETS } from '../shared/cardScope.ts'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type express from 'express'
-import { addQueuedCard, retryCard } from './support/cards.ts'
+import { addQueuedCard, finishCard, retryCard } from './support/cards.ts'
 import { storeTasks } from './support/persistStandIn.ts'
 
 const spend = vi.hoisted(() => vi.fn())
@@ -73,7 +73,7 @@ describe('overlapping prompt requests', () => {
     const first = send()
     const replay = send()
     const { id } = await first
-    await actions.completeCard(canvasId, id)
+    await finishCard(canvasId, id)
     release()
     expect((await replay).id).toBe(id)
     expect(spend).toHaveBeenCalledTimes(1)
@@ -126,7 +126,7 @@ describe('addQueuedCard', () => {
     expect(await claim()).toMatchObject([{ id: card.id }])
     await send()
     expect(await claim()).toEqual([])
-    await actions.completeCard(canvasId, card.id)
+    await finishCard(canvasId, card.id)
     expect((await send())?.id).not.toBe(card.id)
   })
 

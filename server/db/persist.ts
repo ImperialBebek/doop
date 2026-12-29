@@ -1055,7 +1055,7 @@ function feedbackFromRow(row: typeof t.feedback.$inferSelect): TaskFeedback {
   }
 }
 
-/** A canvas's newest tasks (and every card still on its board, however old: the cap bounds
+/** A canvas's newest tasks (and every card not finished, however old: the cap bounds
  *  history, never open work), newest first. */
 export async function readTasks(canvasId: string): Promise<AgentTask[]> {
   const [newest, cards] = await Promise.all([
@@ -1072,7 +1072,7 @@ export async function readTask(canvasId: string, id: string): Promise<AgentTask 
   return row && taskFromRow(row)
 }
 
-/** The cards on a canvas's board that are not done, newest first. */
+/** A canvas's cards that are not finished, newest first. */
 export async function readOpenCards(canvasId: string): Promise<AgentTask[]> {
   return (await db.select().from(t.tasks).where(openCards(canvasId)).orderBy(desc(t.tasks.startedAt))).map(taskFromRow)
 }
@@ -1198,7 +1198,7 @@ export async function canvasesWithOpenTasks(): Promise<Set<string>> {
   return new Set(rows.map((row) => row.canvasId))
 }
 
-/** Of these canvases (every canvas, when not given), the ones with a board card no agent has
+/** Of these canvases (every canvas, when not given), the ones with a card no agent has
  *  claimed yet that a resident agent may pick up: not a repo card queued for the person's own
  *  agent (`payload.outside`). */
 export async function canvasesWithWaitingCards(canvasIds?: readonly string[]): Promise<Set<string>> {
@@ -1244,7 +1244,7 @@ export async function canvasesWithWaitingFeedback(canvasIds: readonly string[]):
  * At boot, before anything reads a canvas's tasks: work the last process left half done ends
  * the way a person can see. A status task still open closes (no agent of that process will
  * post again); a server-side job (an import) it was running fails, its last word saying so; a
- * board card an agent had claimed pauses as failed for a person to retry. Feedback an agent had
+ * card an agent had claimed pauses as failed for a person to retry. Feedback an agent had
  * taken and not finished fails too, retryable.
  */
 export async function settleInterruptedWork(now = Date.now()): Promise<void> {

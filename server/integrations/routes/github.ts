@@ -212,13 +212,13 @@ export function mountGithubRoutes(app: express.Express): void {
         const waiting = (await actions.waitingOutsideCards(canvas.id, user.id)).some(
           (card) => card.payload?.connectionId === conn.id,
         )
-        /* nothing new to queue (all rejected, or already on the board) and none
+        /* nothing new to queue (all rejected, or already queued) and none
            waiting to hand over costs nothing */
         if (!planned && !waiting) return queued([], false)
         const queue = async (outside?: true) =>
           planned ? actions.addRepoCards(canvas.id, { ...input, outside }, user.name, user.id) : []
-        /* the import is the Doop Agent's work, card by card — same gate as a card
-           typed on the board: a free task, or the requester's own model account */
+        /* the import is the Doop Agent's work, card by card — same gate as a
+           prompt: a free task, or the requester's own model account */
         const gate = await allowance.consumeResidentTask(user.id)
         if (gate.ok) {
           /* a plan connected since an import queued for their own agent: the

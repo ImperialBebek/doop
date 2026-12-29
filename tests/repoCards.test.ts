@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { finishCard } from './support/cards.ts'
 import type { RepoScreenRef } from '../shared/types.ts'
 
 /* Same stubs as residentQueue.test.ts: the queue mirrors into Postgres and
@@ -16,8 +17,8 @@ const AGENT = roleName(DEFAULT_ROLE_ID)
  * The GitHub import queues one structured card per screen (plus the
  * design-system extraction) instead of landing outline frames. These tests
  * pin what the import route relies on: ordering, de-duplication against cards
- * already on the board, and that the cards claim like any other board card
- * while carrying what the runner needs.
+ * already queued, and that the cards claim like any other card while carrying
+ * what the runner needs.
  */
 
 const button: RepoScreenRef = {
@@ -78,7 +79,7 @@ describe('addRepoCards', () => {
     )
     expect(again.map((c) => c.status)).toEqual(['Pricing'])
     /* a finished card is history — the same screen can be imported again */
-    for (const c of await persist.readTasks(canvasId)) await actions.completeCard(canvasId, c.id)
+    for (const c of await persist.readTasks(canvasId)) await finishCard(canvasId, c.id)
     const fresh = await actions.addRepoCards(
       canvasId,
       { connectionId: 'conn-1', repo: 'acme/app', screens: [button], designSystem: false },
@@ -88,7 +89,7 @@ describe('addRepoCards', () => {
     expect(fresh.map((c) => c.kind)).toEqual(['sketch'])
   })
 
-  it('claims like any board card and keeps its payload through the claim', async () => {
+  it('claims like any card and keeps its payload through the claim', async () => {
     await actions.addRepoCards(
       canvasId,
       { connectionId: 'conn-1', repo: 'acme/app', screens: [button], designSystem: false },
@@ -106,7 +107,7 @@ describe('addRepoCards', () => {
 })
 
 describe('planRepoCards', () => {
-  it('reports nothing to queue when every screen is already on the board, without touching it', async () => {
+  it('reports nothing to queue when every screen is already queued, without touching it', async () => {
     const input = { connectionId: 'conn-1', repo: 'acme/app', screens: [button], designSystem: true }
     await actions.addRepoCards(canvasId, input, 'kevin', 'user-1')
     const before = (await persist.readTasks(canvasId)).length
@@ -179,7 +180,7 @@ describe('cards for the requester’s own MCP agent', () => {
     expect(await actions.outsideCardOf(canvasId, card!.id, claude, 'user-2')).toBeUndefined()
   })
 
-  it('count as on the board, so importing the same screens again queues nothing', async () => {
+  it('count as queued, so importing the same screens again queues nothing', async () => {
     await queueOutside()
     expect(
       await actions.planRepoCards(canvasId, {

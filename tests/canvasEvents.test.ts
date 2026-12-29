@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { storeTasks, storedComments } from './support/persistStandIn.ts'
 import type { AgentTask, Frame } from '../shared/types.ts'
-import { retryCard } from './support/cards.ts'
+import { finishCard, retryCard } from './support/cards.ts'
 
 /* The event bus is what email and webhooks hang off; these tests pin down
    that every mutation that should be an event is one, after the room has
@@ -90,9 +90,9 @@ describe('what is an event', () => {
     expect(seen).toEqual([{ canvasId: CANVAS, event: { type: 'frame.created', frame: FRAME, actor: alice } }])
   })
 
-  it('a board card finishing or failing — once', async () => {
-    await actions.completeCard(CANVAS, 't1')
-    await actions.completeCard(CANVAS, 't1')
+  it('a card finishing or failing — once', async () => {
+    await finishCard(CANVAS, 't1')
+    await finishCard(CANVAS, 't1')
     expect(seen.map((s) => s.event.type)).toEqual(['task.completed'])
     storeTasks(CANVAS, [card()])
     /* a card hydrated mid-flight is failed as interrupted at boot; a human retry reopens it */

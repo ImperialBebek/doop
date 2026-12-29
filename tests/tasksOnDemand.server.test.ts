@@ -69,7 +69,7 @@ describe('agent tasks, read from the table', () => {
     expect(board.activeTasks.map((task) => task.id)).toEqual(['live'])
   })
 
-  it('opens with its newest tasks, every card still on the board among them, settled at boot', async () => {
+  it('opens with its newest tasks, every unfinished card among them, settled at boot', async () => {
     const room = await join(server, owner, canvasId)
     room.ws.close()
     /* the newest 100, and the old card */

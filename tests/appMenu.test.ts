@@ -16,7 +16,6 @@ function stubHost(overrides: Partial<ActionHost> = {}): ActionHost {
     canvasId: 'c1',
     guest: false,
     presenting: false,
-    hideUiActive: true,
     openPalette: vi.fn(),
     openAgent: vi.fn(),
     openShortcuts: vi.fn(),

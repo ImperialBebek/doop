@@ -77,7 +77,7 @@ export const ModalSourceStory: Story = {
         <ModalTitle>Import the design system</ModalTitle>
         <ModalSource href="https://github.com/kgoedecke/doop">kgoedecke/doop@main</ModalSource>
       </div>
-      <ModalLede>Each component or page you pick becomes a card on the board.</ModalLede>
+      <ModalLede>Doop sketches each component or page you pick and lands it as a frame.</ModalLede>
     </Modal>
   ),
 }

@@ -11,7 +11,6 @@ export function installActionKeys() {
     canvasId: 'c',
     guest: false,
     presenting: false,
-    hideUiActive: true,
     openPalette: noop,
     openAgent: noop,
     openShortcuts: noop,

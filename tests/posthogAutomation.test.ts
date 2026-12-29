@@ -225,9 +225,8 @@ describe('the PostHog pull step', () => {
   })
 })
 
-it('goes on with its card on the board when the request that started the run is undone', async () => {
+it('goes on with its card when the request that started the run is undone', async () => {
   const automation = await create({ name: 'Weekly', steps: [{ ...agentStep, canvasId: canvas.id }] })
-  /* the board is in memory already */
   expect(await persist.readTasks(canvas.id)).toEqual([])
   const request = transaction(async () => {
     await runAutomation(automation.id)

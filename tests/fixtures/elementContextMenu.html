@@ -23,7 +23,7 @@
       const noop = () => {}
       setActionHost(
         new Proxy(
-          { canvasId: 'c', guest: false, presenting: false, hideUiActive: false },
+          { canvasId: 'c', guest: false, presenting: false },
           { get: (target, key) => (key in target ? target[key] : noop) },
         ),
       )

@@ -14,8 +14,8 @@ export const webhooks: Catalog['webhooks'] = {
   eventCommentReplied: 'Uma resposta chega em uma conversa de comentários',
   eventCommentResolved: 'Uma conversa de comentários é resolvida',
   eventFrameCreated: 'Um frame é criado',
-  eventTaskCompleted: 'Um agente conclui um card do quadro',
-  eventTaskFailed: 'Um agente falha em um card do quadro',
+  eventTaskCompleted: 'Um agente conclui uma tarefa que recebeu',
+  eventTaskFailed: 'Um agente falha em uma tarefa que recebeu',
 
   loadFailed: 'Não foi possível carregar seus webhooks',
   createFailed: 'Não foi possível criar esse webhook',

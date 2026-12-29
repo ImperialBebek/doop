@@ -86,10 +86,6 @@ export function mountCardRoutes(app: express.Express): void {
     submit(canvas.id, user, body.requestId, { retry: params.id }),
   )
 
-  on('POST /api/canvases/:canvasId/cards/:id/done', canvas('edit', loadCanvas), async ({ canvas, params }) => {
-    return (await actions.completeCard(canvas.id, params.id)) ?? refuse(404, 'card not found')
-  })
-
   on('POST /api/canvases/:canvasId/cards/:id/stop', canvas('edit', loadCanvas), async ({ canvas, params, user }) => {
     return (await actions.stopCard(canvas.id, params.id, user.name)) ?? refuse(404, 'card not found')
   })

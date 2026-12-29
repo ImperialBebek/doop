@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
 
-const { ACTIONS, dispatchActionKey, setActionHost } = await import('../src/lib/actions/registry')
+const { ACTIONS, actionById, dispatchActionKey, isEnabled, setActionHost } = await import('../src/lib/actions/registry')
 const { TOOLS } = await import('../src/lib/tools')
 const { boundOn } = await import('../src/lib/actions/chords')
 const { useStore } = await import('../src/lib/store')
@@ -38,7 +38,6 @@ function stubHost(): ActionHost {
     canvasId: 'c1',
     guest: false,
     presenting: false,
-    hideUiActive: true,
     openPalette: vi.fn(),
     openAgent: vi.fn(),
     openShortcuts: vi.fn(),
@@ -102,6 +101,12 @@ describe('dispatchActionKey', () => {
   it('leaves keys alone while presenting', () => {
     setActionHost({ ...host, presenting: true })
     expect(dispatchActionKey(keyEvent('k', { metaKey: true }), false, true)).toBe(false)
+  })
+
+  it('offers to hide the UI over the canvas only, as the player keeps its own controls', () => {
+    expect(isEnabled(actionById('ui'))).toBe(true)
+    setActionHost({ ...host, presenting: true })
+    expect(isEnabled(actionById('ui'))).toBe(false)
   })
 
   it('keeps a bare key out of fields', () => {

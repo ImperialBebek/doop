@@ -42,7 +42,7 @@ page: [INDEX.md](INDEX.md).
   `agentIdentity.test.ts`, `agentIdentity.server.test.ts`, the shared-name cases in `locate.fast.test.ts`.
 - Skills, the instructions a request asks for with `/handle`: [skills.md](skills.md).
 - Chat in the Agents tab (`src/components/AgentChat.tsx`, `src/lib/agentChat.ts`): under Recent
-  tasks, each composer prompt (a board card without a `kind`) and any feedback left on it is a
+  tasks, each composer prompt (a card without a `kind`) and any feedback left on it is a
   turn, oldest first, with the agent's answer under it: waiting, working, the run's closing words,
   or the failure reason. The answer renders as light markdown (`src/lib/markdown.ts`, `Markdown.tsx`: paragraphs,
   headings, lists, fenced code, bold, italic, inline code, http(s) and mailto: links; bare URLs stay text), built as React elements, never HTML. A finished resident run keeps those words on the cards and feedback it
@@ -86,9 +86,9 @@ page: [INDEX.md](INDEX.md).
   (`persist.answerProposal`), and it stays open when its rule does not fit into the guide. Tests: `designMemory.test.ts`,
   `roomJoin.test.ts`, `decisions.browser.test.ts`.
 
-- Agent tasks (`tasks` in `server/db/persist.ts`): status rows and board cards. They are never in memory. Whoever
+- Agent tasks (`tasks` in `server/db/persist.ts`): status rows and cards, the work agents are given. They are never in memory. Whoever
   looks at them reads Postgres, which opens no canvas (a job that goes on to use the canvas opens it itself): a joining room, an agent's run and Live Activities take a
-  canvas's newest 100 and every card still on its board however old (`persist.readTasks`), Slack, Linear and an answer to a
+  canvas's newest 100 and every card not finished however old (`persist.readTasks`), Slack, Linear and an answer to a
   task the one they name (`readTask`, `taskCanvasId`), Home each canvas's agents and open tasks (`readAgentWork`, through
   `tasks_canvas_idx (canvas_id, started_at)` and `tasks_open_idx`), and `wake` the canvases with work waiting
   (`canvasesWithWaitingCards`, `canvasesWithWaitingFeedback`). A row holds all a page shows: how far an import is, stored at

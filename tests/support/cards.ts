@@ -22,3 +22,7 @@ export const addQueuedCard = (
 ) => submit(canvasId, from, { title, agents, attachments, userId, scope, runner })
 
 export const retryCard = (canvasId: string, cardId: string, by: string) => submit(canvasId, by, { retry: cardId })
+
+/** The agent on the card's last stage is done with it. */
+export const finishCard = (canvasId: string, cardId: string) =>
+  actions.advanceCard(canvasId, cardId, actions.resolveActor({ name: 'Doop', kind: 'agent' }))

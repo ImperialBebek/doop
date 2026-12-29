@@ -54,7 +54,7 @@ import { useT, type PlainMessageKey } from '../lib/i18n'
  * "connect your designs" bar under it — all over the brand's gradient wave.
  *
  * The composer does not design on this page. A send makes a new canvas, queues
- * the brief as its first board card and opens it, where the agent's work
+ * the brief as its first card and opens it, where the agent's work
  * streams in. The draft count asks for that many takes on the same brief.
  */
 

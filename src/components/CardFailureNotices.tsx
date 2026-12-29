@@ -4,7 +4,7 @@ import { useT } from '../lib/i18n'
 import { useStore } from '../lib/store'
 
 /**
- * Says so when a board card this person queued fails while the canvas is open
+ * Says so when a card this person queued fails while the canvas is open
  * (a repo import's cards fail on their own, long after the import window
  * closed), naming the card and why. Cards that had failed before the canvas
  * opened are not announced. Renders nothing.

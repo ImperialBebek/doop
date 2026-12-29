@@ -22,6 +22,7 @@ import { onFeedback } from '../server/agents/resident.ts'
 import { pickModel } from '../server/models/agentModel.ts'
 import { consumeResidentTask } from '../server/workspaces/allowance.ts'
 import { isBanned } from '../server/accounts/auth.ts'
+import { finishCard } from './support/cards.ts'
 import type { z } from 'zod'
 
 vi.mock('../server/db/index.ts', async () => {
@@ -222,7 +223,7 @@ describe('delegation jobs', () => {
     expect(sent.some((request) => request.query.includes('DoopSessionLink'))).toBe(true)
     expect((await session()).reported).toBe(false)
     const row = await session()
-    await actions.completeCard(row.canvasId!, row.taskId!)
+    await finishCard(row.canvasId!, row.taskId!)
     await leaveAlone(row.canvasId!)
     await tickLinear()
     expect((await session()).status).toBe('complete')
@@ -354,7 +355,7 @@ describe('delegation jobs', () => {
     await tickLinear()
     await tickLinear()
     const row = await session()
-    await actions.completeCard(row.canvasId!, row.taskId!)
+    await finishCard(row.canvasId!, row.taskId!)
     const fetcher = vi.mocked(fetch)
     const working = fetcher.getMockImplementation()!
     fetcher.mockImplementation(async () => Response.json({ errors: [{ message: 'unavailable' }] }, { status: 503 }))

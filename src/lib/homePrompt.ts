@@ -1,6 +1,6 @@
 /**
  * The home composer's pure parts: it starts a fresh canvas from a prompt and
- * queues that prompt as the first board card, optionally asking for several
+ * queues that prompt as the first card, optionally asking for several
  * drafts of the same brief so there is something to iterate between.
  */
 

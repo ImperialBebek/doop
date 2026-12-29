@@ -4,7 +4,7 @@ import type { AgentTask, TaskFeedback } from '../types.ts'
 import { checkedByWrite, filled, orIgnored } from './fields.ts'
 import { json, type RouteTable } from './route.ts'
 
-/* Work asked of the agents: the cards on a canvas's board, and replies to what an agent did. */
+/* Work asked of the agents: a canvas's cards, and replies to what an agent did. */
 
 /** The card a request stands for, and what the request did: queued it, started it again, or found
  *  it there already. */
@@ -40,7 +40,6 @@ export const cardRoutes = {
     body: z.object({ requestId }),
     answer: json<SubmittedCard>(),
   },
-  'POST /api/canvases/:canvasId/cards/:id/done': { answer: json<AgentTask>() },
   'POST /api/canvases/:canvasId/cards/:id/stop': { answer: json<AgentTask>() },
 
   /* a reply to an agent's finished work, for it to act on */

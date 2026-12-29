@@ -69,7 +69,7 @@ export { execTool } from './resident/execTool.ts'
 /**
  * The resident design team: a server-side Claude tool loop, run once per
  * agent role that has work waiting. Doop builds; the specialists (UX, copy,
- * brand, accessibility, polish) each own one pass. A board card names an
+ * brand, accessibility, polish) each own one pass. A card names an
  * ordered pipeline of roles and moves down it one stage at a time, so a
  * single card can go design → copy → brand → a11y without a human in between.
  *
@@ -330,7 +330,7 @@ async function runAgent(
     }
     if (cards.length > 0) {
       sections.push(
-        `Queued cards — work requests humans left on the board for you:\n` +
+        `Queued cards — work requests humans left for you:\n` +
           cards
             .map((c) => {
               const pipeline = actions.pipelineOf(c)

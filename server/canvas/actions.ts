@@ -69,7 +69,6 @@ export {
   handRepoCardsToDoop,
   takeQueuedCardsFor,
   advanceCard,
-  completeCard,
   failCard,
   stopCard,
 } from './actions/cards.ts'

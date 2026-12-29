@@ -288,7 +288,7 @@ function RecentTasks() {
   const tasks = useStore((s) => s.tasks)
   const [all, setAll] = useState(false)
   const strip = useRef<HTMLElement>(null)
-  /* unclaimed board cards have no agent yet, so they are not activity, except
+  /* unclaimed cards have no agent yet, so they are not activity, except
      repo import cards, which can wait a long while (for the person's own
      agent, or for their desktop to come online) and must show that they do */
   const claimed = useMemo(() => tasks.filter((t) => t.agentName || isWaitingRepoCard(t)), [tasks])

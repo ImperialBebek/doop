@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { finishCard } from './support/cards.ts'
 import type { AgentModel } from '../server/models/agentModel.ts'
 
 /* Repo cards that a person stops while an import works through them: nothing is drawn for those. */
@@ -106,7 +107,7 @@ it('lets a desktop session go once every card is stopped or done, and keeps what
     is_error: true,
     content: expect.stringContaining('No open card'),
   })
-  await actions.completeCard(canvasId, second!.id)
+  await finishCard(canvasId, second!.id)
   expect(session!.isCanceled?.()).toBe(true)
   end()
   await vi.waitFor(async () => expect((await actions.pendingWorkAgents(canvasId)).length).toBe(0))

@@ -45,7 +45,8 @@ describe('resending a prompt', () => {
     expect((await send('button', `${card}/retry`)).submission).toBe('existing')
     expect(await send('intentional')).toMatchObject({ id: first.id, submission: 'retry' })
     expect(await used()).toBe(3)
-    await client.post(`${card}/done`)
+    /* its agent is done */
+    await server.sql(`update tasks set ended_at = ${Date.now()} where id = '${first.id}'`)
     expect((await send('intentional')).id).toBe(first.id)
     expect((await send('done', `${card}/retry`)).submission).toBe('existing')
     expect((await client.post(`${path}/missing/retry`)).status).toBe(404)

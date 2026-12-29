@@ -64,7 +64,7 @@ export async function bootstrap(): Promise<persist.Hydrated> {
 
 export function reportAgentConfig(): void {
   /* The Doop Agent failing silently is the one "why is nothing happening?"
-     a self-hoster cannot debug from the UI — board cards and @mentions just
+     a self-hoster cannot debug from the UI — prompts and @mentions just
      sit there. Say so at boot, not only when the first card is queued. */
   const tier = serverTierInfo()
   const tierNames: Record<string, string> = {

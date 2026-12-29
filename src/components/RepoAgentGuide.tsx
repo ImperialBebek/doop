@@ -178,7 +178,7 @@ function AgentStage({
 }
 
 /** One line on how far the agent got with this import's cards, live from
- *  the board's task messages. */
+ *  the canvas's task messages. */
 function useImportProgress(cardIds: string[]): string {
   const t = useT()
   const tasks = useStore((s) => s.tasks)

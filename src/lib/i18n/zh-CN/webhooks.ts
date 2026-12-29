@@ -14,8 +14,8 @@ export const webhooks: Catalog['webhooks'] = {
   eventCommentReplied: '评论串中新增了回复',
   eventCommentResolved: '评论串被标记为已解决',
   eventFrameCreated: '创建了新画框',
-  eventTaskCompleted: 'Agent 完成了看板任务卡',
-  eventTaskFailed: 'Agent 执行看板任务卡失败',
+  eventTaskCompleted: 'Agent 完成了交给它的任务',
+  eventTaskFailed: 'Agent 未能完成交给它的任务',
 
   loadFailed: '无法加载你的 Webhook',
   createFailed: '无法创建该 Webhook',
