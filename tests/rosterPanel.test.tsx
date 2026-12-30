@@ -13,6 +13,7 @@ import { GEMINI_MODELS, OPENROUTER_MODELS } from '../shared/modelMenu'
 const mocks = vi.hoisted(() => ({
   account: vi.fn(),
   connectKey: vi.fn(),
+  change: vi.fn(),
   selectLocal: vi.fn(),
 }))
 const MENUS = {
@@ -28,6 +29,7 @@ vi.mock('../src/lib/api', () => ({
     modelAccounts: mocks.account,
     agentModels: async () => ({ models: [], live: false }),
     connectModelKey: mocks.connectKey,
+    setModelAccount: mocks.change,
   },
 }))
 vi.mock('../src/lib/localAgent', () => ({
@@ -110,4 +112,26 @@ it('connects a new Gemini key as its own kind', async () => {
   })
   await act(async () => button('Save key').click())
   expect(mocks.connectKey).toHaveBeenCalledExactlyOnceWith('gemini-key', 'AIzaNewKeyLongEnough12345')
+})
+
+it('keeps a half-typed key while another connection is switched off', async () => {
+  const withOpenAi = (enabled: boolean) => ({
+    accounts: [{ kind: 'openai-key', enabled, connectedAt: 1 }],
+    default: 'openai-key',
+    chatgptEnabled: false,
+    mistralSubEnabled: false,
+    menus: MENUS,
+  })
+  mocks.account.mockResolvedValue(withOpenAi(true))
+  mocks.change.mockResolvedValue(withOpenAi(false))
+  await render()
+  await act(async () => button('Connect').click())
+  const field = () => container.querySelector<HTMLInputElement>('input[type="password"]')
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), 'sk-or-half')
+    field()!.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await act(async () => container.querySelector<HTMLElement>('[aria-label="Use OpenAI API key"]')!.click())
+  expect(mocks.change).toHaveBeenCalledExactlyOnceWith('openai-key', { enabled: false })
+  expect(field()?.value).toBe('sk-or-half')
 })

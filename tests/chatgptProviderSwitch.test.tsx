@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   status: vi.fn(),
   cancel: vi.fn(),
   connect: vi.fn(),
+  change: vi.fn(),
   selectLocal: vi.fn(),
 }))
 vi.mock('../src/lib/auth', () => ({ authClient: { useSession: () => ({ data: { user: { id: 'alice' } } }) } }))
@@ -21,6 +22,7 @@ vi.mock('../src/lib/api', () => ({
     deviceAuthStatus: mocks.status,
     cancelDeviceAuth: mocks.cancel,
     connectChatgpt: mocks.connect,
+    setModelAccount: mocks.change,
   },
 }))
 vi.mock('../src/lib/localAgent', () => ({
@@ -130,7 +132,21 @@ it('says why when device authorization expires', async () => {
   await act(async () => button('Connect')!.click())
   mocks.status.mockResolvedValue({ status: 'error', userCode: 'TEST', error: 'Code expired' })
   await tick()
-  expect(container.textContent).toContain('Code expired')
+  const chatgptRow = Array.from(container.querySelectorAll('[role="listitem"]')).find((r) =>
+    r.textContent?.includes('Code expired'),
+  )
+  expect(chatgptRow?.textContent).toContain('ChatGPT')
+})
+
+it('keeps a sign-in going while another connection is switched off', async () => {
+  mocks.change.mockResolvedValue(view([{ kind: 'openai-key', enabled: false }]))
+  await act(async () => button('Connect')!.click())
+  await act(async () => container.querySelector<HTMLElement>('[aria-label="Use OpenAI API key"]')!.click())
+  expect(mocks.change).toHaveBeenCalledExactlyOnceWith('openai-key', { enabled: false })
+  expect(container.textContent).toContain('TEST')
+  mocks.accounts.mockResolvedValue(withChatgpt)
+  await tick()
+  expect(container.textContent).toContain('Your ChatGPT subscription · Pro')
 })
 
 it.each([false, true])('adds ChatGPT beside the others once authorized (loopback=%s)', async (catching) => {

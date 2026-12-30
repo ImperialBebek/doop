@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 import { BrandMark, type Brand } from './ui/brand-mark'
 import { EffortSlider } from './ConnectionTable'
 import { DoopMark } from './Logo'
-import { useAgentModels } from './ModelAccount'
+import { useAgentModels } from './models/useAgentModels'
 import { useAgentRunners, useRunnerPick } from '../lib/runnerPick'
 import {
   resolveRunnerPick,
