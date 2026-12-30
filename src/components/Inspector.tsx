@@ -63,7 +63,7 @@ import { trackExport, trackPngCopy } from '../lib/exportEvents'
 import { readFrameFill, styleElement, styleGesture, type FrameFill, type StylePatch } from '../lib/frameBridge'
 import { isCanvasElement } from '../lib/drawing'
 import { SlotDraftRecovery } from './ComponentSection'
-import { FillSection } from './ElementPanel'
+import { FillSection } from './element/FillSection'
 
 /* the rail's filled buttons: a grey well, 28px, tall enough to hit on a phone */
 const fillBtn = 'h-7 rounded-row bg-sub px-2 text-label font-normal text-ink hover:bg-paper-deep phone:min-h-10'

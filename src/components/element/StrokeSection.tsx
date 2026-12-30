@@ -1,0 +1,87 @@
+import { borderSummary, rgbToHex } from '../../lib/cssValues'
+import type { ElementInfo, StylePatch } from '../../lib/frameBridge'
+import { useT, type PlainMessageKey } from '../../lib/i18n'
+import { StrokeWidthIcon } from '../ui/icons'
+import { ColorField, NumberField, PropertySection } from '../ui/property-field'
+import { useCommonValues, type DesignSectionProps } from './designSection'
+import { COLOR_ROW, colorLiteral, paintProperties } from './paint'
+import type { TokenFields } from './useTokenFields'
+
+const BORDER_SIDES: Record<string, PlainMessageKey> = {
+  top: 'inspector.sideTop',
+  right: 'inspector.sideRight',
+  bottom: 'inspector.sideBottom',
+  left: 'inspector.sideLeft',
+}
+
+/** A box's border, or a vector's stroke. */
+export function StrokeSection({
+  selection,
+  info,
+  apply,
+  fields: { chip, menu },
+  commitOnEnd,
+}: DesignSectionProps & { fields: TokenFields; commitOnEnd: boolean }) {
+  const t = useT()
+  const { multiple, common, placeholder } = useCommonValues(selection)
+  const paint = paintProperties(info)
+  const sharedStroke = common((el) => rgbToHex(el.vector ? el.vector.stroke : el.borderColor) ?? '')
+  const sameStroke = selection.every(
+    (el) => !!el.vector === !!info.vector && (el.borderStyle === 'none') === (info.borderStyle === 'none'),
+  )
+  const strokeOn: StylePatch = !info.vector && info.borderStyle === 'none' ? { 'border-style': 'solid' } : {}
+  const strokeLiteral = (el: ElementInfo) => colorLiteral(el.vector ? el.vector.stroke : el.borderColor)
+  const border = borderSummary(info.borderWidths)
+  return (
+    <PropertySection title={t('inspector.sectionStroke')}>
+      <div className={COLOR_ROW}>
+        <ColorField
+          label={t('inspector.borderColor')}
+          picker={{ commitOnEnd }}
+          value={sharedStroke || null}
+          mixed={sharedStroke === null}
+          placeholder={sharedStroke === null ? t('inspector.mixed') : undefined}
+          token={sameStroke ? chip(paint.stroke, strokeLiteral) : undefined}
+          trailing={sameStroke && menu(paint.stroke, ['color'], strokeLiteral, strokeOn)}
+          onCommit={(v) =>
+            apply((el): StylePatch =>
+              el.vector
+                ? { stroke: v ?? 'none' }
+                : { 'border-color': v, ...(v && el.borderStyle === 'none' ? { 'border-style': 'solid' } : {}) },
+            )
+          }
+        />
+        <NumberField
+          label={t('inspector.borderWidth')}
+          prefix={<StrokeWidthIcon size="rail" />}
+          value={common((el) => (el.vector ? el.vector.strokeWidth : borderSummary(el.borderWidths).width))}
+          placeholder={placeholder}
+          unit="px"
+          onCommit={(v) =>
+            apply((el): StylePatch =>
+              el.vector
+                ? { 'stroke-width': `${Math.max(0, v)}px` }
+                : {
+                    'border-width': `${Math.max(0, v)}px`,
+                    ...(v > 0 && el.borderStyle === 'none' ? { 'border-style': 'solid' } : {}),
+                  },
+            )
+          }
+        />
+      </div>
+      {!multiple && !info.vector && border.sides && (
+        <p className="mt-1 text-micro text-ink-faint">
+          {t('inspector.sides', {
+            sides: border.sides
+              .split(' ')
+              .map((side) => {
+                const key = BORDER_SIDES[side]
+                return key ? t(key) : side
+              })
+              .join(' '),
+          })}
+        </p>
+      )}
+    </PropertySection>
+  )
+}

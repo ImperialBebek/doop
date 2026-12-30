@@ -224,7 +224,7 @@ page: [INDEX.md](INDEX.md).
   `elementPanel.browser.test.ts`, `components.browser.test.ts`.
 - Frame fill (`FrameFillSection` in `Inspector.tsx`, `rootFill` in `src/frame-runtime/inspect.ts`): the frame
   Inspector has a Fill section, as a Figma frame does, and it is the element panel's own
-  (`FillSection` in `ElementPanel.tsx`: color, opacity, token binding, image fill). It edits the
+  (`src/components/element/FillSection.tsx`: color, opacity, token binding, image fill). It edits the
   background of the root element that paints the frame, read live through `doop:root-fill`:
   `<body>`, whose paint covers the whole frame while `<html>` has none, unless `<html>` is painted
   and the body is not, or covers under half the frame (a centred column). It is read again after every
