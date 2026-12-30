@@ -106,7 +106,7 @@ whenever the value is new. The camera is kept out of it: `viewport` is in its ow
 
 1. A store read returns a primitive or something the store already holds, never a new array or object (`?? []`,
    `.filter`, `.map`, a literal). Derive the answer inside the selector (FrameView's `selectedIds.includes(id)`,
-   `penCursor` in `CanvasDrawing.tsx`) or join it to a string key (LayersPanel's picked keys); an empty fallback is
+   `penCursor` in `CanvasDrawing.tsx`) or join it to a string key (`useLayerTree`'s picked keys); an empty fallback is
    a module constant (`NO_THEMES` in `src/lib/frameCompose.ts`).
 2. Nothing above a leaf reads state that changes at pointer, camera or stream speed (`viewport`, `cursors`,
    `peerViewports`, `commentDrag`, `snapGuides`). Write the DOM from a store's `subscribe` (Stage's camera,
