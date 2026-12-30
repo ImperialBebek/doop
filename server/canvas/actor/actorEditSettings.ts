@@ -2,41 +2,13 @@ import { actors } from './actorClient.ts'
 import type { ConfigureOptions, ConfigureResult, DryRunSettings, HeldEditSettings } from '../../../actors/actor.ts'
 
 /**
- * The settings a browser's edit runs with in a canvas actor that writes its canvas
- * (.context/reference/actor-writes.md), handed over by this server.
- *
- * On an actor canvas (server/canvas/actor/actorFrames.ts), a browser's edit arrives at
- * the actor alone, as a socket message that carries no settings, and the actor runs it as the
- * `write-frame` command the app API's save runs (`CanvasActor.configure`, `runBrowserEdit`).
- * What `run` takes from the server with every command it takes from here instead: how this
- * server stores frames, its parse budget, the fonts of the library the canvas designs with and
- * its page list (server/canvas/actor/actorDryRun.ts `browserEditSettingsFor`). They are sent:
- *
- * - when the canvas opens, a new one once its actor is seeded, and when a copy is made
- *   (`noteActorCanvasOpened` and `seedNewActorCanvas`, server/canvas/actor/actorCanvases.ts; `duplicateCanvas`);
- * - when they change: a canvas row saved (its pages, its workspace: server/db/persist.ts), or the
- *   font library the canvas designs with changed (`noteFontLibraryChanged`, server/assets/fonts.ts).
- *   Nothing is sent when they are what was last confirmed.
- *
- * A send carries a version one above the version the actor holds, as this server last learnt
- * it (`editSettingsHeld` the first time): the settings count as landed only when
- * the actor answers that it kept that version; one that held a newer version (another process
- * sent since) answers it, and the settings are sent again above it. A send that fails is
- * retried with backoff until it lands or the canvas goes. Until they land a
- * browser's edit is answered `unconfigured` and saved through the app API.
- *
- * The page list is only read for what a browser cannot send there (a page move goes through the
- * app API, shared/actorEdits.ts), so a list a moment stale changes nothing. Fonts a moment stale
- * are what they are today for a font uploaded later: a face missing from one write is added by
- * the frame's next write.
+ * Direct browser edits bypass the app server, so the actor needs settings supplied separately. Remember only
+ * acknowledged versions. Another process can advance the version while a send is in flight.
  */
 
 /** A font library: a workspace's, or a person's own (server/assets/fonts.ts `fontsForCanvas`). */
 export type FontLibrary = { workspaceId: string } | { ownerId: string }
 
-/** What the settings are sent from, wired at boot (server/canvas/canvasWrites.ts), since they read the
- *  store: how they are made for a canvas, whether it is an actor canvas, and
- *  the font library it designs with. */
 export function wireEditSettings(source: {
   settings: (canvasId: string) => DryRunSettings | undefined
   onActor: (canvasId: string) => boolean

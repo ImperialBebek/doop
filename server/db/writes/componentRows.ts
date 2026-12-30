@@ -17,19 +17,8 @@ export const isStored = (def: ComponentDef) => storedDefs.has(def)
 export const noteStored = (def: ComponentDef) => void storedDefs.add(def)
 
 /*
- * A component's earlier revisions are rows of component_revisions, written once each: a
- * save sends the small `components` row and only the revisions not yet filed, where the
- * row used to carry all twenty and was rewritten whole on every change (2026-11: 1 GB of
- * table for 135 MB of content). `revisionsFiled` is the newest revision of each component
- * known to be a row (what was read when its canvas's revisions were loaded, then every write
- * that landed); the inserts are ON CONFLICT DO NOTHING besides, so a revision is never
- * written over.
- *
- * Revisions are read per canvas when something needs them (`readComponentRevisions`, through
- * `store.revisions.load`), not at boot. Until a canvas's are read, memory's history of its
- * components holds only what was added since, and the store says so (`historyWhole` false): a
- * save then files what it carries and nothing else. It neither prunes the older rows nor drops
- * them for a definition made again under its id, both of which judge by a whole history.
+ * Revisions are immutable. Until the full history is loaded, memory can contain only recent additions. Never use
+ * a partial history to decide which older rows to prune.
  */
 const revisionsFiled = new Map<string, number>()
 

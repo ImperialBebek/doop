@@ -12,20 +12,7 @@ import type { RowBatch } from '../db/writes/rowBatch.ts'
 import type { StoredCopies } from './frames/frameCopies.ts'
 import { postgresBackend } from './postgresBackend.ts'
 
-/**
- * Where a canvas's design (its frames' HTML, its components and its tokens) is kept: in Postgres
- * (server/canvas/postgresBackend.ts), or in an actor of its own (server/canvas/actor/actorBackend.ts). Neither is
- * legacy: Postgres is what self-hosting runs on, actors are for the hosted app.
- *
- * Server code asks the canvas's backend to do something and never which one it has. What is the
- * same for both stays with the caller: the canvas's row, a frame's other fields, its versions,
- * pages, comments and history are in Postgres for every canvas (server/db/persist.ts).
- *
- * It covers making, loading, saving, copying, closing and deleting a canvas. Who runs a write command
- * is the write entry's to say (`writerOf`, server/canvas/canvasWrites.ts). The store and persist.ts call the
- * backends, so a backend imports neither: it reads a canvas into the memory it is handed
- * (`CanvasMemory`).
- */
+/** The backend owns design content. Frame metadata, pages and history remain in Postgres even on actor canvases. */
 export interface CanvasBackend {
   /** The operation now running made a canvas for this backend (`placeCanvas`), which is open from the
    *  start. `copied`: it is a copy, stored already and in memory (`saveCopy`'s answer). */
@@ -120,20 +107,14 @@ export function placeCanvas(canvas: Canvas): CanvasBackend {
 }
 
 /**
- * The backend that takes this canvas's writes now.
- *
- * A canvas made on an actor is that actor's once the operation that makes it commits, and Postgres's
- * until then: undone, it was never anything else, and its actor heard nothing. `Canvas.frameStore`
- * says 'actor' from the start, so the two differ for that long, and a design write to the canvas is
- * refused meanwhile (`runCanvasWrite`, server/canvas/canvasWrites.ts).
+ * A new canvas can already name its actor in frameStore before the creating transaction commits. Do not route
+ * writes to it yet.
  */
 export function backendOf(canvasId: string): CanvasBackend {
   return isActorCanvas(canvasId) ? actorBackend : postgresBackend
 }
 
-/** The backend a canvas is made for, by the `frame_store` of the canvas or its row: what a canvas is
- *  loaded from and closed by (a new one is open there before the operation that makes it commits), and
- *  for one `backendOf` cannot know, a copy not stored yet or a canvas this process never read. */
+/** Use the stored backend name when this process has no live canvas. */
 export function backendNamed(frameStore: string | null | undefined): CanvasBackend {
   return frameStore === 'actor' ? actorBackend : postgresBackend
 }

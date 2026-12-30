@@ -1,16 +1,6 @@
 /**
- * What the server reads from Postgres and writes to it. Memory is the hot path; the rows follow it
- * in one of two ways:
- *
- * - A row (a canvas's own, a task, a comment, a token, a guideline, a line of activity) goes with
- *   the operation that changed it: a function that takes a `RowBatch` adds to what the commit
- *   stores before anyone is answered (`storeRow`, server/db/writes/journal.ts).
- * - Frames, their versions and components are written in the background, after the commit.
- *
- * Nothing on the live path (presence, cursors, reveal ticks) awaits the database.
- *
- * The code is in persist/, a file per area. The rest of the server imports it from here, the one module a test without
- * a database replaces (tests/support/persistStandIn.ts); the files in persist/ import each other directly.
+ * Committed rows and background frame saves have different lifetimes. Presence and cursor updates cannot wait
+ * for the database.
  */
 export {
   noteActorSettings,

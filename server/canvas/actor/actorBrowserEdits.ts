@@ -22,30 +22,11 @@ import { keep, mustHold, restOn, stand } from '../../db/writes/journal.ts'
 import { store } from '../store.ts'
 
 /**
- * canvas-actors, a canvas kept in an actor: the browser edits the actor ran as commands
- * itself (.context/reference/actor-writes.md), on the server's side.
- *
- * `deliverBrowserCommit` is the one place a browser's commit becomes the feeder's `Commit`, and
- * hands it to `deliver` (server/canvas/actor/actorHost.ts: in revision order, exactly once) at once. The event
- * carries each frame's fields and no document: the feeder reads a document only where the HTML
- * changed and the frame's HTML is in memory. A frame whose HTML is not in memory has its version
- * filed with the edit, from the actor's bounded table of what the edit replaced, read in the lane
- * as the commit is applied (`replacedOf`, a short bound; one no longer kept, or not read in
- * time, files no version, logged in one line).
- *
- * `editThroughActor` is the app API's half of an idempotent browser edit: one the browser sent to
- * the actor and saw no answer for comes through the app API under the same request id, and is
- * handed to the actor under it (`CanvasActor.browserEdit`). One the actor committed already is
- * answered as committed, not run again: no second write, no 409 for one's own edit, no second
- * version or activity line. It has `throughLimits.ms` (10 s) in all; past that it gives up
- * (`ActorUnavailableError`, a 503 with `Retry-After`), and the browser's retry under the same id
- * is answered as committed if the actor kept it meanwhile.
+ * A browser can retry a committed edit through the API after losing the socket reply. Reuse its request ID so
+ * the actor cannot apply it twice or report a conflict with the browser's own write.
  */
 
-/** A browser's committed write, to the feeder. `answered`: the frame as the actor answered the
- *  edit (the through path), whose document then needs no read. Resolves once it is in memory,
- *  with the version of a frame whose HTML was not in memory filed with it (server/canvas/actor/actorHost.ts
- *  `replacedOf`). */
+/** Use the actor's reply when available. The commit event carries metadata without the document. */
 export function deliverBrowserCommit(canvasId: string, event: CommittedWrite, answered?: EditedFrame): Promise<void> {
   if (event.source.kind !== 'browser') return Promise.resolve()
   const delivered = deliver(canvasId, browserCommit(event, answered))
@@ -58,10 +39,7 @@ export function deliverBrowserCommit(canvasId: string, event: CommittedWrite, an
   })
 }
 
-/** What `editThroughActor` came to: the frame as filed, a conflict with the frame as it stands
- *  (whole, or left out when the actor could not read it back: never a frame without its HTML,
- *  as the socket's conflict leaves it out), or nothing for the app API's own path to run (not
- *  an actor canvas, refused for anything but a conflict, or fields the actor does not take). */
+/** Undefined delegates to the API. A conflict with an undefined frame still refuses the edit. */
 export type ThroughActor = { frame: Frame } | { conflict: (EditedFrame & { html: string }) | undefined } | undefined
 
 /** A writer as an edit sent to the actor names them. */
@@ -87,9 +65,6 @@ export class ActorUnavailableError extends Error {
 export const throughLimits = { ms: 10_000 }
 export const RETRY_AFTER_S = 5
 
-/** A browser's edit that came through the app API under the request id it was sent to the actor
- *  with: handed to the actor under that id, filed through the feeder, and answered as memory
- *  then holds the frame. Rejects with `ActorUnavailableError` past `throughLimits.ms`. */
 export async function editThroughActor(
   canvasId: string,
   frameId: string,

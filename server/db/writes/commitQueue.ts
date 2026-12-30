@@ -5,24 +5,9 @@ import { NotSaved } from './notSaved.ts'
 import { WriteRefusedError } from '../../lib/writeRefusal.ts'
 
 /**
- * The commits of operations (server/db/writes/journal.ts) on their way to Postgres.
- *
- * A commit stores its operation's rows, and only then sends what else waited for it: the room
- * hears, frames are queued for saving, the caller is answered. Commits on one canvas go one at a
- * time, in the order they were made, so two changes of a row land in that order and the room hears
- * of them in it. What is stored and what is said are both settled as the commit is made: memory goes
- * on changing while they are on their way.
- *
- * Until then the change is in memory only, where others read it and build on it. So a commit that
- * Postgres does not take is undone with everything done on its canvases since, newest first, and
- * the operations behind those changes fail with it. Nothing is sent again from here: whoever asked
- * for the change is told that nothing was changed, and can ask again. Only the operation whose rows
- * Postgres cannot hold hears that; the ones undone with it may be made again as they were.
- *
- * An operation that has stored something it was asked for is neither undone nor failed for others' changes: its
- * rows are stored as they are without those. One that stands (`stand` in server/db/writes/journal.ts) is not
- * undone for its own rows either, since they only follow what is stored elsewhere: the ones Postgres does
- * not take are stored later (`owe`).
+ * Serialize commits per canvas so persistence and broadcasts agree on order. A failed write can invalidate later
+ * changes that read it in memory. Roll back dependent changes newest first, except for work already made durable
+ * elsewhere.
  */
 
 export interface Entry {
@@ -37,9 +22,7 @@ export interface Entry {
 export interface Rollback {
   /** the transaction had awaited: a timer may have run between its write and now */
   yielded: boolean
-  /** Put a stored row right, once every undo has run: a repair made in the middle could
-   *  store state that a later undo takes away (a frame the same transaction created).
-   *  One per key: the last one asked for runs. */
+  /** Repair only after all undos so the repair sees the final state. */
   repair: (key: string, write: () => void) => void
 }
 
@@ -105,11 +88,7 @@ export class Change {
   }
 }
 
-/**
- * Store a change's rows and then send the rest of it, as `settle` answers it now, after the commits
- * ahead of it on its canvases and after `earlier`. Undefined when that is done already, as it is with
- * no row to store and nothing ahead; the promise rejects once the change was undone instead.
- */
+/** Undefined means there are no rows or earlier commits to wait for. */
 export function commitChange(
   change: Change,
   settle: () => () => void,
@@ -257,10 +236,7 @@ export function undo(entries: Entry[], yielded: boolean, pending?: ReadonlyMap<s
   }
 }
 
-/** What to tell whoever asked for a write that failed. SQLSTATE classes 22 and 23 are about the row
- *  itself (a number out of its column's range, one that others still need), which sending it again does
- *  not change; any other failure may pass, and the whole operation was undone, so the same request can
- *  come again by itself. */
+/** Retrying identical input cannot fix a data or integrity constraint error. */
 function refusalOf(error: unknown, canvasId?: string): Error {
   noteFailedWrite('operations', false)
   const cause = (error instanceof Error && error.cause) || error

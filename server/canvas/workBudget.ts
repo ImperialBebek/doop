@@ -5,27 +5,9 @@ import { transaction } from '../db/writes/journal.ts'
 import { noteFrameWork } from './frames/writeOutGuard.ts'
 
 /**
- * How much one operation may make the component engine do. The engine is
- * synchronous on its thread, and what it costs is parsing. Large propagation turns
- * run on a worker and report their parse counters back to the queue. All engine parses use the
- * local parse and parseFragment functions,
- * which charge the operation in whose context they run (an AsyncLocalStorage
- * the HTTP middleware, the MCP tool wrapper, the resident agent's tool runner
- * and the propagation queue each open) for the bytes handed to parse5 and the
- * time spent in it. Over either limit the parse is refused with a
- * WorkBudgetError: a request path answers with it, the queue skips the frame.
- *
- * The time limit counts time inside the parser, not wall time since the
- * operation began: a tool call that awaits a render for ten seconds has done
- * no work here, and must not be refused for it.
- *
- * Work outside any operation (a timer, a socket message) is counted per turn of
- * the event loop and only logged when it goes over: refusing it would throw
- * where nothing catches.
- *
- * Restyling frames after a token change costs string work more than parsing
- * and needs a time limit of
- * its own, charged frame by frame (`restyleWork`).
+ * Charge parser time so an operation waiting on I/O does not exhaust its budget. Track restyling separately
+ * because it can do substantial work without parsing. Outside a guarded operation, log overruns because no
+ * caller is prepared to roll back.
  */
 
 export type BudgetReason = 'bytes' | 'time' | 'restyle'
@@ -124,10 +106,7 @@ export function withinOperation<T>(operation: Operation, work: () => T): T {
   return context.run(operation, work)
 }
 
-/** Run `work` as one operation with a budget of its own; it ends when the work does,
- *  which for a promise is when it settles. An operation is one write boundary
- *  (server/db/writes/journal.ts): what it changed is committed when it ends, and undone when it
- *  throws, a refusal for its budget included. */
+/** Keep the budget and transaction open until asynchronous work settles. */
 export function runOperation<T>(name: string, canvasId: string | undefined, work: () => T): T {
   const operation = beginOperation(name, canvasId)
   let result: T
@@ -194,11 +173,7 @@ function enforce(operation: Operation, scoped: boolean) {
   )
 }
 
-/** One parse, charged. The budget is checked on both sides of it: before, so bytes that do
- *  not fit are never parsed, and after, so the parse that took the operation over its time
- *  is itself refused instead of the one after it (an operation's last parse has none after).
- *  A running parse cannot be interrupted; its result is thrown away. The operation's write
- *  boundary undoes whatever it had changed by then, so a refusal leaves nothing behind. */
+/** Check input size before parsing and elapsed time afterwards so the final parse cannot escape the limit. */
 function timed<T>(bytes: number, run: () => T): T {
   const scoped = context.getStore()
   const operation = scoped ?? unscopedWork()
@@ -226,10 +201,7 @@ export function chargeWorkerWork(work: Partial<Pick<Operation, 'restyleMs' | 'pa
   enforce(operation, !!scoped)
 }
 
-/** One frame's restyle after a token change, charged to the operation in progress by the time
- *  it takes. Past the restyle limit it is refused once it has run, like a parse that took the
- *  operation over its time, and the operation's write boundary undoes every frame the pass had
- *  rewritten, so the token change is refused whole. */
+/** Charge each restyle so the write boundary can roll back a partial token change. */
 export function restyleWork<T>(run: () => T): T {
   const scoped = context.getStore()
   const operation = scoped ?? unscopedWork()
@@ -244,12 +216,7 @@ export function restyleWork<T>(run: () => T): T {
   return result
 }
 
-/**
- * A check that is worth having but that nothing depends on (a note for the agent, an id to
- * hand back), run AFTER the work it is about has been committed. Out of budget, it is
- * skipped: `undefined` comes back and the completed write stands. Without this a refusal
- * here would tell the caller "nothing was changed" about a change that had landed.
- */
+/** Only use for optional results after committing. Exhausting the budget must not invalidate completed work. */
 export function optional<T>(check: () => T): T | undefined {
   try {
     return check()

@@ -22,18 +22,8 @@ import { contextFor, resolveInLibraries } from './components.ts'
 import { store } from '../store.ts'
 
 /**
- * What a canvas actor cannot know about the workspace libraries, resolved by the server and
- * attached to a command (.context/reference/actor-writes.md: "server resolves,
- * actor applies"). The actor, meeting a name its canvas lacks, answers `needs` and commits
- * nothing; the server resolves those names here as its own writes do (the canvas's libraries,
- * which go by its workspace and plan, `libraryBlock`; a name more than one publishes is an
- * issue) and sends the command again with the publications attached. The library commands
- * (`LibraryWrite`) are built here with what they read of other canvases attached.
- *
- * Everything is read from the server's memory as its own write would read it at that moment:
- * published snapshots never change, so what is attached is what the canvas takes whenever the
- * command lands. The rules that apply them are shared/libraryCommands.ts, which the server's own
- * writes run too.
+ * The server resolves workspace access and publications. The actor can request missing names without committing,
+ * then retry with those snapshots attached.
  */
 
 /** Gathers the snapshots, deletions and tokens an attachment carries, each once. */
@@ -86,13 +76,7 @@ class Gathered {
   }
 }
 
-/**
- * What the canvas's workspace libraries publish under these names (a dry run's `needs`), by the
- * resolver the server's own writes use (`resolveInLibraries`): the publication each resolves to
- * with its closure and the tokens it names, the issue a name more than one library publishes
- * is, or, for a name no library the canvas may use publishes (none, a canvas outside a
- * workspace or on a lapsed plan), the name alone, which the actor then takes as unknown.
- */
+/** Include transitive dependencies and the tokens they reference. */
 export function libraryAttachmentFor(canvasId: string, names: readonly string[]): LibraryAttachment {
   const canvas = store.getCanvas(canvasId)
   if (!canvas) return {}
@@ -124,11 +108,7 @@ const MAX_LIBRARY_ROUNDS = 4
 /** A dry run's answer, as far as `needs` goes. */
 type MaybeNeeds = { ok: boolean; refusal?: { kind: string; names?: string[] } }
 
-/**
- * Run a command through a canvas actor (`run`, or `dryRun` in tests), resolving what it needs: while it answers `needs`, the names are resolved here and the
- * command sent again with them attached, at most `MAX_LIBRARY_ROUNDS` times; its last answer is
- * answered.
- */
+/** Bound resolution rounds because each newly adopted template can introduce more names. */
 export async function runResolvingLibraries<Command extends object, Answer extends MaybeNeeds>(
   canvasId: string,
   command: Command & { library?: LibraryAttachment },
@@ -146,16 +126,7 @@ export async function runResolvingLibraries<Command extends object, Answer exten
   return answer
 }
 
-/**
- * A library command of the canvas write entry as a canvas actor takes it
- * (shared/libraryCommands.ts `LibraryCommand`), with what it reads beyond the canvas attached:
- * the publication a library import takes up, each linked definition's latest publication for a
- * pull, the definitions of a canvas a copy comes from (read only where the caller may read it,
- * as `readable` says), and the library tokens they name. Throws the server's own refusal
- * (`ComponentError`) where the server refuses before anything is written: no such canvas, no
- * plan for libraries, a library that does not publish the name, a component the source canvas
- * does not have.
- */
+/** Check source access before attaching definitions from another canvas. */
 export function libraryDryRunCommand(canvasId: string, command: LibraryWrite, ids?: CommandIds): LibraryCommand {
   const by = command.actor.name
   const canvas = store.getCanvas(canvasId)

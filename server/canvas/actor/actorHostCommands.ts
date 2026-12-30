@@ -37,27 +37,8 @@ import { beforeOf, detailsFilingOf, isDetailsWrite, type Before as KnownBefore }
 import { canvasPages } from '../../../shared/pages.ts'
 
 /**
- * canvas-actors: what the actor host (server/canvas/actor/actorHost.ts) needs to run every command of the
- * canvas write entry on an actor canvas: each command as the actor's `run` takes it (ids
- * minted, a library command's attachment built, a restore's version read, the stream left to
- * the actor's own row), what the server knew before it ran (for the answer and the filing),
- * how the feeder files it, and what the actor said of it as the local host's own handlers
- * hand it over, which the caller's answer is made from (server/canvas/writeAnswers.ts) once the
- * feeder applied the commit.
- *
- * Some commands are not the actor's: the background queue's turns. A
- * propagation turn renders a frame again in memory from the definitions memory holds (the
- * actor stores references, which it renders when read); a detach turn sends `change-instances`
- * with `detach` for the instances of the frame; detaching every instance only queues those
- * turns.
- *
- * A page copy (`copy-page`) is the one command of two owners: the frames are the actor's, copied
- * there in one commit (`copy-frames`: all of them or none), and the page list is the server's.
- * The server plans the copy (the page, the id of each copy, the guides: `planPageCopy`)
- * and keeps the plan by its page (`plannedCopies`); the feeder, finding frames on a page memory
- * lacks, adds a planned page as the copy it is (after its source, named against the list as it
- * then is, with its guides) instead of taking it for a Components page. That holds however the
- * commit reaches the feeder: the reply, its event standing in for a lost reply, or a re-read.
+ * The actor copies frames but the server owns the page list. Keep the copy plan until the feeder applies it,
+ * even when the commit event arrives before the reply.
  */
 
 /** What the server knew before a command ran, with what only a command of an actor canvas needs. */
@@ -386,9 +367,6 @@ export function tokensOf(answer: DryRunAnswer): { tokens: DesignToken[]; themes:
 /* What the server does itself on an actor canvas                      */
 /* ------------------------------------------------------------------ */
 
-/** The commands an actor canvas's actor is not sent: the background queue's turns (a
- *  propagation turn rendered in memory, a detach turn sent on as `change-instances`), queueing
- *  every instance's detach. Undefined for every other command. */
 export async function runOnServer(
   canvasId: string,
   command: CanvasWrite,

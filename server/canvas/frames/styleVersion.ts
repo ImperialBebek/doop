@@ -1,19 +1,8 @@
 import type { Frame } from '../../../shared/types.ts'
 
 /*
- * Whether a render of a frame is still current. A frame's own version is its
- * `updatedAt`; what the canvas supplies to it (token values, its components'
- * stylesheets, and their markup: a frame stores a reference to a component,
- * not its markup) changes without the frame being written, so a render also
- * records what it was supplied: the tokens the document names and the
- * components it uses, with the version each had. Versions are counters per
- * canvas, moved by the store when a token or a component's rules change. A
- * render is then retired by a change to something that frame uses, and by
- * nothing else on the canvas, and the check reads no frame HTML: the
- * dependencies were taken when the render read it.
- *
- * In memory: a restart forgets these dependencies. Public image links can still
- * reuse today's stored render (renderStore.ts).
+ * Tokens and components can change a render without changing the frame's updatedAt. Track the dependencies used
+ * at render time so cache checks need no HTML.
  */
 
 /** every token's theme blocks follow the canvas's theme list */

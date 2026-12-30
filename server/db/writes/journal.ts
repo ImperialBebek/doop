@@ -5,35 +5,8 @@ import type { RowBatch } from './rowBatch.ts'
 import { env } from '../../env.ts'
 
 /**
- * One write boundary per operation. A write changes memory at once (the engine
- * reads its own writes) and records how to undo it; the rows it changes, and
- * everything else that leaves the process (a room broadcast, an event, a queued
- * job), wait in order for the commit. An operation that throws, a WorkBudgetError
- * above all, is undone in reverse and its queue dropped: nobody was told, nothing
- * was stored, memory is as it was. One that returns stores its rows and then
- * sends its queue (server/db/writes/commitQueue.ts), and is over once Postgres has the
- * rows: when it does not take them the operation is undone too, and fails.
- *
- * It ends well only when everything its answer rests on is stored: its own
- * checkpoints, and what others had on their way on the canvases it speaks of
- * (`restOn`), also when it changed nothing or threw. But it fails for others'
- * changes only when nothing it was asked for stays: once some of that is stored
- * (by a checkpoint, at once: `keep`, or elsewhere: `stand`), what becomes of those
- * neither undoes nor fails it.
- *
- * `transaction` is the boundary. `runOperation` opens one (server/canvas/workBudget.ts),
- * so an MCP tool call, a resident tool call and each frame of the propagation
- * queue are one each; the HTTP middleware opens one per request by hand
- * (`openTransaction`) and settles it as the response starts. Inside an open
- * transaction another `transaction` is a savepoint: it undoes its own part when
- * it throws, and otherwise waits for the outer commit.
- *
- * What it does not give is isolation. Memory holds an open transaction's writes,
- * so anything else that runs while it awaits reads them, and stores them when they
- * are in a row it stores itself (the canvas's own: an undo does not reach that one
- * until its next change). An undo therefore checks that what it would put back is
- * still its own write (store.ts), and a tool that awaits a slow call sub-commits
- * first (`checkpoint`), so it holds nothing open across the wait.
+ * Transactions do not isolate memory. Later work can observe uncommitted changes, so undo must check that it
+ * still owns what it restores. Defer externally visible effects until the corresponding rows are stored.
  */
 
 class Journal {
@@ -205,13 +178,8 @@ export function inTransaction(): boolean {
 }
 
 /**
- * Run `work` as one unit: all of it lands, or none of it. At the top level it
- * commits when the work returns (for a promise, when it resolves, and the promise
- * answered here waits for the rows to be stored) and is undone when it throws.
- * Work that is not a promise is answered at once, with its rows on their way: whoever
- * needs to know that they were stored makes it `async`. Inside an open transaction
- * it is a savepoint of that one. Savepoints nest; two must not run side by side in
- * one transaction.
+ * Use async work when the caller must wait for persistence. Synchronous work may return before storage finishes.
+ * Nested calls are savepoints and must not run concurrently within one transaction.
  */
 export function transaction<T>(work: () => T): T {
   const parent = openJournal()
@@ -257,11 +225,7 @@ export function transaction<T>(work: () => T): T {
   ) as T
 }
 
-/**
- * A savepoint for code that turns a failure into a returned value instead of letting it
- * out: `undo()` in its catch takes back what was done since. Nothing with no transaction
- * open. Prefer `transaction`, which does this for whatever throws out of it.
- */
+/** Use explicit rollback when handling a failure as a return value. Thrown errors are handled by transaction. */
 export function savepoint(): { undo(): void } {
   const journal = openJournal()
   if (!journal) return { undo() {} }
@@ -269,20 +233,12 @@ export function savepoint(): { undo(): void } {
   return { undo: () => journal.rollbackTo(mark) }
 }
 
-/** A function whose every call is one unit: all of it lands or none of it. Inside an
- *  operation it is a savepoint of that operation; called with none open (a job, a test) it
- *  commits by itself. */
 export const atomic =
   <A extends unknown[], R>(work: (...args: A) => R) =>
   (...args: A): R =>
     transaction(() => work(...args))
 
-/**
- * An operation that nobody waits for the answer of (a job's, a timer's). There is no one to tell
- * that Postgres did not take it, so it is done over from the start until it does (`untilStored`):
- * `work` may do nothing that an undo does not take back. Inside an operation it is part of that,
- * whose caller is told.
- */
+/** Background work may be retried from the beginning. All effects must be reversible or deferred until commit. */
 export async function unattended<T>(work: () => Promise<T>): Promise<T> {
   return inTransaction() ? work() : awaited(untilStored(() => transaction(work)))
 }
@@ -350,11 +306,7 @@ export function recordUndo(undo: (rollback: Rollback) => void) {
   openJournal()?.add({ undo })
 }
 
-/**
- * A row to store at the commit, with everything else the operation changed: `put` adds it to the
- * batch, as it is by then. Under a `key` it is asked for once. With no transaction open it is an
- * operation of its own.
- */
+/** Capture the row at commit time. A key deduplicates entries within the transaction. */
 export function storeRow(canvasId: string, put: (rows: RowBatch) => void, key?: string) {
   const journal = openJournal()
   if (journal) return journal.add({ row: put }, { canvasId, key })
@@ -363,20 +315,14 @@ export function storeRow(canvasId: string, put: (rows: RowBatch) => void, key?: 
 }
 
 /**
- * Something that leaves the process (a frame to save, a queued job): it waits for the
- * commit, and is dropped when the transaction is undone. With no transaction open it runs
- * now. Under a `key` it is queued once, where it was first asked for: for a write that
- * stores the latest state whenever it runs, so asking twice is one write.
+ * Defer effects until storage succeeds. Without a transaction they run immediately. A repeated key keeps its
+ * first place in the queue.
  */
 export function afterCommit(effect: () => void, key?: string) {
   atCommit(() => effect, key)
 }
 
-/**
- * `afterCommit` for what depends on a record: others go on changing it while the rows are on their
- * way, and may be undone. `settle` runs as the commit is made, when the rows are taken, and answers
- * what to do once they are stored, if anything.
- */
+/** Snapshot mutable records when the rows are collected. They may change again before storage finishes. */
 export function atCommit(settle: () => (() => void) | undefined, key?: string) {
   const journal = openJournal()
   if (journal) journal.add({ effect: settle }, { key })
@@ -400,27 +346,19 @@ export function postCommit(work: () => void) {
 }
 
 /**
- * Sub-commit: what the operation has done so far is stored and sent and stays, whatever happens to
- * the rest. For an operation meant to keep partial progress, and before an await on
- * something slow, so nothing is held back (or left open to be undone) across the wait. Awaited, it
- * rejects when that was not stored; the operation is over then, awaited or not.
+ * Checkpoint before a slow wait when partial progress should survive a later failure. A failed checkpoint ends
+ * the operation.
  */
 export function checkpoint(): Promise<void> | undefined {
   return openJournal()?.checkpoint()
 }
 
-/** Run `work` with no transaction around it, whatever it was started from: a queue's tick
- *  scheduled inside a request must not join that request. Nor may what tells of a change that is
- *  stored already: queued with the request (`afterCommit`), it is dropped when that fails later. */
+/** A scheduled job must not inherit the request's open transaction. */
 export function detached<T>(work: () => T): T {
   return scope.run(undefined, work)
 }
 
-/**
- * Run `work` as deliberately outside any operation: a boot step, a long job that shows its
- * progress as it goes. Each write inside commits by itself (or with the `transaction` it
- * is in); `reason` is for whoever reads the call.
- */
+/** Each write commits independently unless it opens its own transaction. */
 export function outsideOperation<T>(reason: string, work: () => T): T {
   return scope.run({ outside: reason }, work)
 }
@@ -443,12 +381,7 @@ function boundaryCheck(): BoundaryCheck {
 
 const warned = new Set<string>()
 
-/**
- * Called by every store write: it must be inside a transaction, or marked as outside one.
- * A write that is neither has escaped the all-or-nothing guarantee without anyone deciding
- * so (a timer, a job continuing after its request was answered). DOOP_WRITE_BOUNDARY says
- * what happens then.
- */
+/** Detect writes that escape their operation, such as a timer firing after its request ended. */
 export function requireBoundary(what: string) {
   /* asked first: it refuses an operation that was undone from outside, whatever the check */
   if (openJournal() || outsideMark()) return
