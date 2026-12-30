@@ -1,5 +1,5 @@
 import { customAlphabet } from 'nanoid'
-import { type ComponentDef, type ComponentIssue, type LibraryComponent } from '../../../shared/components.ts'
+import type { ComponentDef, ComponentIssue, LibraryComponent } from '../../../shared/components.ts'
 import * as pipeline from '../../../shared/framePipeline.ts'
 import type { FrameWriteStore, LibraryAdoption, PreparedHtml } from '../../../shared/framePipeline.ts'
 import type { Canvas } from '../../../shared/types.ts'

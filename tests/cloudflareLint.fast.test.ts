@@ -6,6 +6,12 @@ import { lint, scratchRepo } from './lintHarness.ts'
 it('runs Cloudflare and type-aware rules while keeping Doop’s null checks and stricter test types', async () => {
   const scratch = await scratchRepo([
     ['tsconfig.json', JSON.stringify({ compilerOptions: { target: 'ES2022', types: [] } })],
+    ['shared/values.ts', 'export const one = 1, two = 2\nexport type Value = number'],
+    [
+      'shared/imports.ts',
+      'import { one } from "./values"\nimport { two } from "./values"\nexport const sum = one + two',
+    ],
+    ['shared/types.ts', 'import { type Value } from "./values"\nexport type Pair = [Value, Value]'],
     ['shared/count.ts', 'declare function count(): number\nexport async function read() { await count() }'],
     ['shared/name.ts', 'export const name = (text: string) => decodeURIComponent(JSON.parse(text))'],
     ['actors/cache.ts', 'const cache = JSON.parse("{}")\nexport const found = cache.has("id")'],
@@ -20,6 +26,8 @@ it('runs Cloudflare and type-aware rules while keeping Doop’s null checks and 
     const reports = lint(path.join(scratch, 'repo'))
     expect(reports).toEqual(
       expect.arrayContaining([
+        expect.objectContaining({ filename: 'shared/imports.ts', code: 'import(no-duplicates)' }),
+        expect.objectContaining({ filename: 'shared/types.ts', code: 'typescript(no-import-type-side-effects)' }),
         expect.objectContaining({ filename: 'shared/count.ts', code: 'typescript(await-thenable)' }),
         expect.objectContaining({ filename: 'shared/name.ts', code: 'typescript(no-unsafe-argument)' }),
         expect.objectContaining({ filename: 'actors/cache.ts', code: 'typescript(no-unsafe-assignment)' }),

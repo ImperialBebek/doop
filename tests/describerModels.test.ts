@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { accountDescriber, serverDescriber } from '../server/models/agentModel.ts'
-import { type ModelAccount } from '../server/models/modelAccounts.ts'
+import type { ModelAccount } from '../server/models/modelAccounts.ts'
 
 /* the server tier reads its key through env at call time; a getter lets
    vi.stubEnv decide per test */

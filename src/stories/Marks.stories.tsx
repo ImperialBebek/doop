@@ -3,8 +3,7 @@ import { AgentIcon } from '@/components/AgentIcon'
 import { DoopMark, Logo } from '@/components/Logo'
 import { RadioTowerIcon, WebIcon } from '@/components/ui/icons'
 import { APP_ICON_BRANDS, AppIcon, BRANDS, BrandMark } from '@/components/ui/brand-mark'
-import { MetaTile } from '@/components/AutomateShell'
-import { ClockTile } from '@/components/AutomateShell'
+import { ClockTile, MetaTile } from '@/components/AutomateShell'
 import { colorFor } from '../../shared/types'
 
 /**

@@ -4,7 +4,7 @@ import { frameImportedFrom } from '../../canvas/frames/storedText.ts'
 import { env } from '../../env.ts'
 import { AutomationPullError } from '../automationPullError.ts'
 import type { AutomationPullResult, AutomationWatchReading } from '../../extensions.ts'
-import type { Actor } from '../../../shared/types.ts'
+import type { Actor, Frame } from '../../../shared/types.ts'
 import {
   POSTHOG_METRIC_LABEL,
   formatPostHogReading,
@@ -12,7 +12,6 @@ import {
   type PostHogPullStep,
   type PostHogWatchTrigger,
 } from '../../../shared/posthogAutomation.ts'
-import type { Frame } from '../../../shared/types.ts'
 import { PostHogError } from './client.ts'
 import { getConnection, type PostHogConnection } from './connection.ts'
 import { pageAddress, pageInsights } from './insights.ts'

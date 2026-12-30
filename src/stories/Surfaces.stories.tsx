@@ -9,13 +9,12 @@ import { StatusLabel } from '@/components/ui/status-label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { MetaLine, Tile, TileBody, TileCover } from '@/components/ui/tile'
 import { AvatarStack } from '@/components/ui/avatar'
-import { FramePreview } from '@/components/FramePreview'
+import { FramePreview, FrameThumb } from '@/components/FramePreview'
 import { Toast, ToastAction, ToastSpinner } from '@/components/ui/toast'
 import { CodeBlock } from '@/components/ui/code-block'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ClockTile, MetaTile } from '@/components/AutomateShell'
-import { FrameThumb } from '@/components/FramePreview'
 
 const meta = { title: 'Primitives/Surfaces' } satisfies Meta
 export default meta

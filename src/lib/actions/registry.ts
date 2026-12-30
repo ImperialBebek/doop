@@ -12,7 +12,7 @@ import { currentPageCanvas } from '../pages'
 import { readingOrder } from '../../../shared/frameOrder'
 import { redo, undo } from '../history'
 import { runViewCommand } from '../viewMenu'
-import { downloadFramesPdf } from '../frameExport'
+import { copyElementPng, copyFramePng, downloadFramesPdf } from '../frameExport'
 import { duplicateFrames, hasFrameClip, pasteFramesOver, replaceFramesWithClip } from '../frameClipboard'
 import { hasElementClip, pasteLayer, replaceWithClip } from '../elementClipboard'
 import {
@@ -25,12 +25,10 @@ import {
 } from '../layerEdits'
 import { enterSelection, exitSelection, reorderSelection, selectAll } from '../selectionKeys'
 import { copyElementLink } from '../elementLink'
-import { copyElementPng, copyFramePng } from '../frameExport'
 import { getExportSettings } from '../exportSettings'
 import { trackPngCopy } from '../exportEvents'
 import { elementExportTarget, isElementLocked } from '../layers'
-import type { Chord } from './chords'
-import { IS_MAC, matchesChord, type KeyInput } from './chords'
+import { IS_MAC, matchesChord, type Chord, type KeyInput } from './chords'
 import {
   addAutoLayout,
   align,
