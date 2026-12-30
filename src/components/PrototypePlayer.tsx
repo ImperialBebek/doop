@@ -223,6 +223,7 @@ export function PrototypePlayer({
   const [commenting, setCommentingState] = useState(false)
   const commentingRef = useRef(false)
   const setCommenting = (next: boolean) => {
+    if (next) useStore.getState().showCommentPins()
     commentingRef.current = next
     setCommentingState(next)
   }

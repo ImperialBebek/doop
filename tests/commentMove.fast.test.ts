@@ -181,9 +181,14 @@ describe('elementCommentPosition', () => {
     expect(elementCommentPosition(comment, { x: 100, y: 55 })).toEqual({ x: 100, y: 55 })
   })
 
-  it('ignores subpixel layout noise and hides a missing element', () => {
+  it('ignores subpixel layout noise', () => {
     expect(elementCommentPosition(comment, { x: 100.1, y: 50 })).toEqual({ x: 145, y: 87 })
-    expect(elementCommentPosition(comment, null)).toBeNull()
+  })
+
+  it('keeps the clicked point when the element is missing, once it was looked for', () => {
+    expect(elementCommentPosition(comment, null)).toEqual({ x: 145, y: 87 })
+    expect(elementCommentPosition(comment, undefined)).toBeNull()
+    expect(elementCommentPosition({ ...comment, x: undefined, y: undefined }, null)).toBeNull()
   })
 
   it('supports older comments without a saved placement', () => {

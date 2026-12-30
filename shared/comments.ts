@@ -84,20 +84,24 @@ export function sameCommentAnchor(c: ElementComment, anchor: CommentAnchorInput)
   return c.frameId === undefined && c.pageId === anchor.pageId && c.x === anchor.x && c.y === anchor.y
 }
 
-/** Keep the clicked point while the element stays put. Missing elements hide
- * their pins; older comments and moved elements use the current top-left. */
+/** Keep the clicked point while the element stays put, and once the document has no such element (`origin` null: it was
+ * deleted, or an agent or the design's own script wrote it again without its id), so a comment never loses its pin.
+ * Older comments and moved elements use the current top-left. Null until the element was looked for (`origin`
+ * undefined), and for a missing element whose comment has no point. */
 export function elementCommentPosition(
   comment: ElementComment,
   origin: { x: number; y: number } | null | undefined,
 ): { x: number; y: number } | null {
-  if (!origin) return null
+  if (origin === undefined) return null
+  const { x, y, elementOrigin } = comment
+  const clicked = x !== undefined && y !== undefined ? { x, y } : null
+  if (!origin) return clicked
   if (
-    comment.x !== undefined &&
-    comment.y !== undefined &&
-    comment.elementOrigin &&
-    Math.abs(origin.x - comment.elementOrigin.x) < 0.5 &&
-    Math.abs(origin.y - comment.elementOrigin.y) < 0.5
+    clicked &&
+    elementOrigin &&
+    Math.abs(origin.x - elementOrigin.x) < 0.5 &&
+    Math.abs(origin.y - elementOrigin.y) < 0.5
   )
-    return { x: comment.x, y: comment.y }
+    return clicked
   return { x: origin.x, y: origin.y }
 }

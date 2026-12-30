@@ -67,13 +67,12 @@ function FramePin({
 }) {
   const t = useT()
   const [root] = thread
-  /* ⇧C hides the pins (an open thread stays); the Comment tool shows them. A pin being dragged stays mounted: its
-     release listeners live on it */
-  const shown = useStore((s) => open || s.viewOptions.comments || s.tool === 'comment' || s.commentDrag?.id === root.id)
+  /* ⇧C hides the pins (an open thread stays). A pin being dragged stays mounted: its release listeners live on it */
+  const shown = useStore((s) => open || s.viewOptions.comments || s.commentDrag?.id === root.id)
   const selector = isElementComment(root) ? elementIdSelector(root.elementId) : null
   useEffect(() => (selector ? session.watch([selector]) : undefined), [session, selector])
   const box = useSessionState(session, (s) => (selector ? s.boxes[selector] : null))
-  const pos = selector ? elementCommentPosition(root, box?.rect) : root
+  const pos = selector ? elementCommentPosition(root, box && box.rect) : root
   if (!shown || pos?.x === undefined || pos.y === undefined) return null
   return (
     <CommentPin

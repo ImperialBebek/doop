@@ -247,8 +247,11 @@ page: [INDEX.md](INDEX.md).
 - View options (`src/lib/viewOptions.ts`, per browser under `doop:view-options`): the zoom pill's
   menu opens on a field for a typed level (`150`, `150%`; `parseZoomPercent`) and switches the
   pixel grid (⇧'), other people's cursors (⌘⌥\ / Ctrl+Alt+\) and the comment pins (⇧C), each read
-  by `code` (registry actions `pixel-grid`, `comments`, `cursors`). Hidden pins still show under
-  the Comment tool and for a thread that is open. Tests: `viewOptions.test.ts`, `zoomMenu.test.tsx`.
+  by `code` (registry actions `pixel-grid`, `comments`, `cursors`). Opening the
+  Comment tool, or comment mode in the prototype player, switches hidden pins back on (`showCommentPins`), and hiding
+  them puts the Comment tool away, so nobody posts a comment that does not show. A thread that is open shows either
+  way. ⇧C says which it did in a toast.
+  Tests: `viewOptions.test.ts`, `zoomMenu.test.tsx`, `hiddenCommentPins.browser.test.ts`.
 - The canvas's layout follows the window's width and the pointer (`readCanvasLayout` in `src/hooks/use-mobile.ts`;
   `phone:` and `desktop:` in CSS): `wide` past 900px, on a touch screen too; `narrow` from 640 to 900px with a mouse or
   trackpad, the desktop editor in a split pane; `phone` under 640px, or up to 900px on a touch screen, with the tool

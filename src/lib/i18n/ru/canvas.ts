@@ -119,6 +119,8 @@ export const canvas: Catalog['canvas'] = {
   hideCursors: 'Скрыть чужие курсоры',
   showComments: 'Показать комментарии',
   hideComments: 'Скрыть комментарии',
+  commentsVisible: 'Комментарии показаны',
+  commentsHidden: 'Комментарии скрыты',
   gettingStarted: 'Начало работы',
   gettingStartedDescription: 'Два шага для подключения своего агента к холсту.',
   stepConnect: 'Подключите агента',

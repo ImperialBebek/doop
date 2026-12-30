@@ -128,6 +128,8 @@ export const canvas = {
   hideCursors: 'Hide multiplayer cursors',
   showComments: 'Show comments',
   hideComments: 'Hide comments',
+  commentsVisible: 'Comments visible',
+  commentsHidden: 'Comments hidden',
 
   /* onboarding */
   gettingStarted: 'Getting started',

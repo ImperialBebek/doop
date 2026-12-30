@@ -33,6 +33,8 @@
         setComponent: (component) => useStore.getState().setComponentLocal(component.id, component),
         /* the agents' tasks as the room's init would carry them */
         setTasks: (tasks) => useStore.getState().setTasks(tasks),
+        /* the comments as the room's init would carry them */
+        setComments: (comments) => useStore.setState({ comments }),
         join: (presence) => useStore.getState().upsertPresence(presence),
         leave: (clientId) => useStore.getState().removePresence(clientId),
         /* a frame changed as a peer's drag step or an agent's streamed chunk changes it */

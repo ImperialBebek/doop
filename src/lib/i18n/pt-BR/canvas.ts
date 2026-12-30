@@ -126,6 +126,8 @@ export const canvas: Catalog['canvas'] = {
   hideCursors: 'Ocultar cursores dos colaboradores',
   showComments: 'Mostrar comentários',
   hideComments: 'Ocultar comentários',
+  commentsVisible: 'Comentários visíveis',
+  commentsHidden: 'Comentários ocultos',
 
   gettingStarted: 'Primeiros passos',
   gettingStartedDescription: 'Dois passos para trazer seu próprio agente para o canvas.',

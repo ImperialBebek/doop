@@ -531,7 +531,10 @@ export const ACTIONS: readonly CanvasAction[] = [
     section: 0,
     keys: [{ key: 'c', shift: true }],
     checked: () => store().viewOptions.comments,
-    run: () => store().toggleViewOption('comments'),
+    run: () => {
+      store().toggleViewOption('comments')
+      store().pushNotice(t(store().viewOptions.comments ? 'canvas.commentsVisible' : 'canvas.commentsHidden'))
+    },
   },
   {
     id: 'outlines',

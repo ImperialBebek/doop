@@ -410,6 +410,8 @@ export interface State {
   setSnapGuides(guides: SnapGuide[]): void
   toggleRulers(): void
   toggleViewOption(name: ViewOption): void
+  /** Switch hidden comment pins (⇧C) back on: someone is about to comment, and must keep seeing what they post */
+  showCommentPins(): void
   toggleOutlines(): void
   requestCollapseLayers(): void
   selectGuide(id: string | null): void
@@ -1053,8 +1055,11 @@ export const useStore = create<State>((set, get) => ({
     set((s) => frameSelection(s, ids, opts))
   },
   /* the Frame tool opens its templates in the properties slot */
-  setTool: (tool) =>
-    set((s) => (toolAllowed(tool, roleOf(s)) ? { ...(tool === 'frame' && roomForPanel()), tool } : {})),
+  setTool: (tool) => {
+    if (!toolAllowed(tool, roleOf(get()))) return
+    if (tool === 'comment') get().showCommentPins()
+    set({ ...(tool === 'frame' && roomForPanel()), tool })
+  },
   setRole: (role, approver) =>
     set((s) => {
       if (!s.canvas) return {}
@@ -1187,11 +1192,15 @@ export const useStore = create<State>((set, get) => ({
       return { outlines: !s.outlines }
     }),
   requestCollapseLayers: () => set({ layersCollapseAt: Date.now() }),
+  showCommentPins: () => {
+    if (!get().viewOptions.comments) get().toggleViewOption('comments')
+  },
   toggleViewOption: (name) =>
     set((s) => {
       const viewOptions = { ...s.viewOptions, [name]: !s.viewOptions[name] }
       writeViewOptions(viewOptions)
-      return { viewOptions }
+      /* nobody comments on a canvas that hides its pins: the new one would not show */
+      return { viewOptions, ...(!viewOptions.comments && s.tool === 'comment' && { tool: 'select' }) }
     }),
   selectGuide: (selectedGuideId) => set((s) => (s.selectedGuideId === selectedGuideId ? s : { selectedGuideId })),
   setGuideLocal: (id, guide) =>

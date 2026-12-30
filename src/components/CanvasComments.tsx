@@ -56,8 +56,8 @@ export function CanvasComments({
     (c): c is CanvasComment => isCanvasComment(c) && c.pageId === pageId && !c.parentId && !c.resolvedAt,
   )
   const openThread = useStore((s) => s.openCommentThreadId)
-  /* ⇧C hides the pins (an open thread stays); the Comment tool shows them */
-  const pinsShown = useStore((s) => s.viewOptions.comments || s.tool === 'comment')
+  /* ⇧C hides the pins (an open thread stays) */
+  const pinsShown = useStore((s) => s.viewOptions.comments)
   const rootRef = useRef<HTMLDivElement>(null)
   /* the pin being dragged, by id only: its position is the ghost's own read */
   const draggedId = useStore((s) => s.commentDrag?.id)

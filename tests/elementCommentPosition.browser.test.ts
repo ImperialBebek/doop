@@ -92,6 +92,24 @@ describe.skipIf(!findBrowserPath())('element comment pin placement', () => {
     await expect.poll(position).toEqual({ x: 110, y: 50 })
   })
 
+  it('keeps its pin, at the point clicked, when a script draws the element again without its id', async () => {
+    const show = (html: string, updatedAt: number) =>
+      page.evaluate(
+        (frame) => {
+          const useStore = window.commentPositionStore
+          useStore.getState().setCanvas({ ...useStore.getState().canvas!, frames: [frame] })
+        },
+        { ...frame, html, updatedAt },
+      )
+    await show(html(110), 1)
+    await expect.poll(position).toEqual({ x: 110, y: 50 })
+    const redraw = `<script>document.querySelector('div').outerHTML = '<div id="redrawn">Target</div>'</script>`
+    await show(html(110).replace('</body>', `${redraw}</body>`), 2)
+    const design = (await (await page.$('iframe'))!.contentFrame())!
+    await design.waitForSelector('#redrawn')
+    await expect.poll(position).toEqual({ x: 145, y: 87 })
+  })
+
   /** the element below images that are still to load: the frame's document */
   async function belowImages(count: number) {
     const images = '<img style="display:block">'.repeat(count)

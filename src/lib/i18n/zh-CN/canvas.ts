@@ -129,6 +129,8 @@ export const canvas: Catalog['canvas'] = {
   hideCursors: '隐藏多人光标',
   showComments: '显示评论',
   hideComments: '隐藏评论',
+  commentsVisible: '评论已显示',
+  commentsHidden: '评论已隐藏',
 
   /* onboarding */
   gettingStarted: '快速上手',

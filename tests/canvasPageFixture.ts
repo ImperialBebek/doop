@@ -2,7 +2,7 @@ import type { Page } from 'puppeteer-core'
 import type { WireComponentDef } from '../shared/components'
 import type { DesignToken } from '../shared/designTokens'
 import type { CanvasLibrary } from '../shared/api/components.ts'
-import type { AgentTask, Canvas, CanvasPageInfo, Frame, Presence } from '../shared/types'
+import type { AgentTask, Canvas, CanvasPageInfo, ElementComment, Frame, Presence } from '../shared/types'
 import type { EditFailure } from '../src/lib/editFailures'
 import { fixtureUrl } from './browser'
 
@@ -18,6 +18,8 @@ declare global {
       setComponent: (component: WireComponentDef) => void
       /** the agents' tasks as the room's init would carry them */
       setTasks: (tasks: AgentTask[]) => void
+      /** the comments as the room's init would carry them */
+      setComments: (comments: ElementComment[]) => void
       join: (presence: Presence) => void
       leave: (clientId: string) => void
       /** a frame changed as a peer's drag step or an agent's streamed chunk changes it */
