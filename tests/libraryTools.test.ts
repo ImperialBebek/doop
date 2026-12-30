@@ -21,6 +21,8 @@ vi.mock('../server/workspaces/workspaces.ts', async (original) => ({
 
 import { members } from './memoryAccess.ts'
 import { buildMcpServer } from '../server/agents/mcp.ts'
+import { duplicateCanvas } from '../server/canvas/canvasCopies.ts'
+import { setFolder, setWorkspace } from '../server/canvas/canvasSharing.ts'
 import { store } from '../server/canvas/store.ts'
 import { workspacesInUse } from '../server/canvas/heldWorkspaces.ts'
 
@@ -30,7 +32,7 @@ import { workspacesInUse } from '../server/canvas/heldWorkspaces.ts'
 const OWNER = 'owner-1'
 
 /* as server/wiring.ts does: opening a canvas reads what it goes by of its workspace */
-store.keepPerCanvas(workspacesInUse)
+store.content.keepPerCanvas(workspacesInUse)
 const AGENT = { agent_name: 'Tester' }
 
 let client: Client
@@ -63,7 +65,7 @@ const createWorkspace = (_name: string, member: string) => {
 
 async function workspaceCanvas(name: string, workspaceId: string) {
   const canvas = store.createCanvas(name, OWNER)
-  await store.setWorkspace(canvas.id, workspaceId)
+  await setWorkspace(canvas.id, workspaceId)
   return canvas
 }
 
@@ -257,8 +259,8 @@ describe('workspace library tools', () => {
     /* in the workspace, but nothing this account may open: filed in a folder it cannot reach (one
        that is not there gives nothing) */
     const theirs = store.createCanvas('Theirs', 'someone-else')
-    await store.setWorkspace(theirs.id, workspace.id)
-    await store.setFolder(theirs.id, 'a-folder-kept-from-them')
+    await setWorkspace(theirs.id, workspace.id)
+    await setFolder(theirs.id, 'a-folder-kept-from-them')
     await card(library.id)
     await call('publish_library', { canvas_id: library.id })
     const screen = '<!doctype html><html><head></head><body><doop-use component="Card"></doop-use></body></html>'
@@ -339,7 +341,7 @@ describe('workspace library tools', () => {
     const kit = await workspaceCanvas('Kit', workspace.id)
     await card(kit.id)
     /* a copied canvas keeps its component ids: two libraries now publish a "Card" under one id */
-    const copy = (await store.duplicateCanvas(kit.id, OWNER, 'Owner', { name: 'Kit copy', workspaceId: workspace.id }))!
+    const copy = (await duplicateCanvas(kit.id, OWNER, 'Owner', { name: 'Kit copy', workspaceId: workspace.id }))!
     await call('update_component', { canvas_id: copy.id, component: 'Card', find: 'Title', replace: 'Copied' })
     await call('publish_library', { canvas_id: kit.id })
     await call('publish_library', { canvas_id: copy.id })
@@ -366,7 +368,7 @@ describe('workspace library tools', () => {
     await card(kit.id)
     await call('publish_library', { canvas_id: kit.id })
     /* the consumer is a copy of the kit, so it has its own Card under the kit's id */
-    const consumer = (await store.duplicateCanvas(kit.id, OWNER, 'Owner', { name: 'Site', workspaceId: workspace.id }))!
+    const consumer = (await duplicateCanvas(kit.id, OWNER, 'Owner', { name: 'Site', workspaceId: workspace.id }))!
 
     const pricing = await workspaceCanvas('Pricing', workspace.id)
     await call('create_component', {

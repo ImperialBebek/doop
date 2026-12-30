@@ -5,6 +5,8 @@ import { landingPageOf } from '../components/componentLibrary.ts'
 import { withWireComponents } from '../../../shared/components.ts'
 import type express from 'express'
 import { inArray } from 'drizzle-orm'
+import { duplicateCanvas } from '../canvasCopies.ts'
+import { claimCanvas, listCanvas, setFolder, setLinkAccess } from '../canvasSharing.ts'
 import { store } from '../store.ts'
 import * as actions from '../actions.ts'
 import { avatarUrl } from '../../../shared/avatar.ts'
@@ -153,7 +155,7 @@ export function mountCanvasRoutes(app: express.Express): void {
   on('POST /api/canvases/:id/duplicate', anyCanvas, async ({ canvas, user }) => {
     const place = await copyHome(user.id, canvas)
     if ('status' in place) return notThere(place)
-    const copy = await store.duplicateCanvas(canvas.id, user.id, user.name, place)
+    const copy = await duplicateCanvas(canvas.id, user.id, user.name, place)
     if (!copy) return refuse(404, 'not found')
     return { ...withWireComponents(copy), frames: answeredCopies(copy.frames) }
   })
@@ -225,14 +227,14 @@ export function mountCanvasRoutes(app: express.Express): void {
 
   on('PUT /api/canvases/:id/publish', publisher, async ({ canvas, body }) => {
     /* stored before it answers: the gallery lists from the rows */
-    const listed = await store.listCanvas(canvas.id, body)
+    const listed = await listCanvas(canvas.id, body)
     if (!listed) return refuse(404, 'canvas not found')
     return { publishedAt: listed.publishedAt, description: listed.description, category: listed.category }
   })
 
   on('DELETE /api/canvases/:id/publish', canvas('edit', loadCanvas), async ({ canvas, user }) => {
     if (!(await ownsCanvas(user.id, canvas))) return refuse(403, 'only the owner can unpublish a canvas')
-    return (await store.listCanvas(canvas.id, null)) ? { ok: true } : refuse(404, 'canvas not found')
+    return (await listCanvas(canvas.id, null)) ? { ok: true } : refuse(404, 'canvas not found')
   })
 
   /* Move a canvas into a workspace (its owner, who must be a member, while it
@@ -255,14 +257,14 @@ export function mountCanvasRoutes(app: express.Express): void {
     if (!(await canManageCanvas(user.id, canvas)))
       return refuse(403, 'only the canvas owner or a workspace admin can move it')
     if (!(await mayFileIn(user.id, workspaceId, target))) return refuse(403, 'you cannot add canvases to that folder')
-    await store.setFolder(canvas.id, target)
+    await setFolder(canvas.id, target)
     void tellMembers(workspaceId)
     return { ok: true }
   })
 
-  /* its new team is announced once the room is decided again (store.onAccessChanged) */
+  /* its new team is announced once the room is decided again (onAccessChanged) */
   on('POST /api/canvases/:id/claim', { ...signedIn, load: loadCanvas }, async ({ params, user }) =>
-    (await store.claimCanvas(params.id, user.id)) ? { ok: true } : refuse(409, 'not found or already owned'),
+    (await claimCanvas(params.id, user.id)) ? { ok: true } : refuse(409, 'not found or already owned'),
   )
 
   on('GET /api/home/activity', signedIn, async ({ user }) => {
@@ -287,7 +289,7 @@ export function mountCanvasRoutes(app: express.Express): void {
   on('PATCH /api/canvases/:id', canvasSettings, async ({ canvas, actor, body: { name, linkAccess } }) => {
     if (linkAccess) {
       if (linkAccess !== 'none' && !(await workspaces.linkSharingAllowed(canvas.workspaceId))) return linkSharingOff()
-      await store.setLinkAccess(canvas.id, linkAccess)
+      await setLinkAccess(canvas.id, linkAccess)
     }
     if (name) actions.renameCanvas(canvas.id, name, actor)
     return { ok: true }

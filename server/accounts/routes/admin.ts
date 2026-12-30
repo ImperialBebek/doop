@@ -51,7 +51,7 @@ on('GET /api/admin/canvases', signedIn, async () => {
             name: held.name,
             updatedAt: held.updatedAt,
             frameCount: held.frames.length,
-            previewFrameId: store.previewFrameOf(held),
+            previewFrameId: store.previews.frameOf(held),
           }
         : row
     })

@@ -1,7 +1,7 @@
 import { blockedRecipients } from '../userBlocks.ts'
 import type express from 'express'
 import { eq, inArray } from 'drizzle-orm'
-import { store } from '../../canvas/store.ts'
+import { addMember, removeMember, setMemberRole } from '../../canvas/canvasSharing.ts'
 import { mentionablePeople } from '../../canvas/canvasPeople.ts'
 import { avatarUrl } from '../../../shared/avatar.ts'
 import { canManageCanvas } from '../access.ts'
@@ -60,11 +60,11 @@ export function mountCanvasMemberRoutes(app: express.Express): void {
     const [row] = await db.select(account).from(authSchema.user).where(eq(authSchema.user.email, email))
     if (!row) return refuse(404, 'no doop account with that email — ask them to sign up first')
     if (row.id === canvas.ownerId) return refuse(400, 'the owner already has access')
-    if (canvas.memberIds?.includes(row.id)) await store.setMemberRole(canvas.id, row.id, role)
+    if (canvas.memberIds?.includes(row.id)) await setMemberRole(canvas.id, row.id, role)
     else {
       if ((await blockedRecipients(user.id, [row.id])).size)
         return refuse(403, 'This person is unavailable for invitations.')
-      await store.addMember(canvas.id, row.id, user.id, role)
+      await addMember(canvas.id, row.id, user.id, role)
       void emailShare(user, row.id, canvas)
       userEvents.notifyUsers([row.id], { type: 'canvases' })
     }
@@ -75,16 +75,14 @@ export function mountCanvasMemberRoutes(app: express.Express): void {
     'PATCH /api/canvases/:id/members/:userId',
     manager('change what people may do'),
     async ({ canvas, params, body: { role } }) =>
-      (await store.setMemberRole(canvas.id, params.userId, role))
-        ? { ok: true, role }
-        : refuse(404, 'not a collaborator'),
+      (await setMemberRole(canvas.id, params.userId, role)) ? { ok: true, role } : refuse(404, 'not a collaborator'),
   )
 
   /* whoever may invite, or the person themselves, leaving */
   on('DELETE /api/canvases/:id/members/:userId', canvas('view', loadCanvas), async ({ canvas, user, params }) => {
     if (!(await canManageCanvas(user.id, canvas)) && params.userId !== user.id)
       return refuse(403, 'only the owner or a workspace admin can remove collaborators')
-    if (!(await store.removeMember(canvas.id, params.userId))) return refuse(404, 'not a collaborator')
+    if (!(await removeMember(canvas.id, params.userId))) return refuse(404, 'not a collaborator')
     /* an open tab of theirs stops hearing the room */
     userEvents.notifyUsers([params.userId], { type: 'canvases' })
     return { ok: true }

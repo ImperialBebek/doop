@@ -34,6 +34,7 @@ vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 
 const actions = await import('../server/canvas/actions.ts')
 const { store } = await import('../server/canvas/store.ts')
+const { renderableFrame } = await import('../server/canvas/frames/unloadedFrames.ts')
 const { createComponentFromHtml, updateComponent } = await import('../server/canvas/frames/frameComponents.ts')
 const { changeInstances } = await import('../server/canvas/frames/frameInstances.ts')
 const propagation = await import('../server/canvas/frames/propagation.ts')
@@ -670,7 +671,7 @@ describe('a main that changes its markup', () => {
     const { canvas, open, closed, plain, second, release } = await twoPages()
     const main = (await store.loadFrame(def(canvas.id, 'Button').mainFrameId!))!
     const stampBefore = stampRender(renderStamp(store.getFrame(open.id)!), store.getFrame(open.id)!)
-    const closedStamp = stampRender(renderStamp(store.getFrame(closed.id)!), (await store.renderableFrame(closed.id))!)
+    const closedStamp = stampRender(renderStamp(store.getFrame(closed.id)!), (await renderableFrame(closed.id))!)
     expect(stampCurrent(store.getFrame(closed.id)!, closedStamp)).toBe(true)
     const versions = { open: store.getFrame(open.id)!.updatedAt, closed: store.getFrame(closed.id)!.updatedAt }
     const rowsBefore = { open: rows.frames.get(open.id), closed: rows.frames.get(closed.id) }
@@ -709,7 +710,7 @@ describe('a main that changes its markup', () => {
     /* renders made before the change are retired, of the frame that is not in memory too */
     expect(stampCurrent(store.getFrame(open.id)!, stampBefore)).toBe(false)
     expect(stampCurrent(store.getFrame(closed.id)!, closedStamp)).toBe(false)
-    const fresh = (await store.renderableFrame(closed.id))!
+    const fresh = (await renderableFrame(closed.id))!
     expect(fresh.html).toContain('btn fresh')
     expect(store.isPageLoaded(canvas.id, second.id)).toBe(false)
 

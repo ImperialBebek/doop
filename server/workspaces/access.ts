@@ -292,7 +292,7 @@ export async function listedCanvasesFor(userId: string): Promise<{ meta: CanvasM
       const canvas = store.canvasIfLoaded(access.id)
       if (!canvas) return []
       const { name, updatedAt, frames } = canvas
-      const previewFrameId = store.previewFrameOf(canvas)
+      const previewFrameId = store.previews.frameOf(canvas)
       const preview = previewFrameId && store.getFrame(previewFrameId)
       return [
         [
@@ -310,7 +310,7 @@ export async function listedCanvasesFor(userId: string): Promise<{ meta: CanvasM
   )
   /* a canvas not in memory has its frames counted, and its preview picked, from their rows */
   const stored = await readListedFrames(rows.filter(({ access }) => !held.has(access.id)))
-  for (const [id, frames] of stored) if (frames.reviewPreview) store.reviewPreview(id)
+  for (const [id, frames] of stored) if (frames.reviewPreview) store.previews.review(id)
   const listed = rows.map(({ access, ...row }) => {
     const copy = held.get(access.id)
     const frames = copy ?? stored.get(access.id)

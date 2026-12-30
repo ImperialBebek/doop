@@ -82,5 +82,5 @@ export const POINTING_UP = {
   'ops/stallWatchdog': ['canvas/workBudget'],
   'workspaces/access': ['canvas/store'],
   'workspaces/entitlements': ['canvas/store'],
-  'workspaces/workspaces': ['canvas/actor/actorFrames', 'canvas/canvasRows', 'canvas/store'],
+  'workspaces/workspaces': ['canvas/actor/actorFrames', 'canvas/canvasRows', 'canvas/canvasSharing'],
 }

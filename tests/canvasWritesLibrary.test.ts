@@ -28,6 +28,7 @@ vi.mock('../server/workspaces/workspaces.ts', async (original) => ({
 
 const actions = await import('../server/canvas/actions.ts')
 const { store } = await import('../server/canvas/store.ts')
+const { setWorkspace } = await import('../server/canvas/canvasSharing.ts')
 const { createComponentFromHtml, updateComponent } = await import('../server/canvas/frames/frameComponents.ts')
 const { runCanvasWrite, wireCanvasWrites } = await import('../server/canvas/canvasWrites.ts')
 const { publishToLibrary } = await import('../server/canvas/components/componentActions.ts')
@@ -55,7 +56,7 @@ let consumerId: string
 
 async function workspaceCanvas(name: string) {
   const canvas = store.createCanvas(name, OWNER)
-  await store.setWorkspace(canvas.id, workspaceId)
+  await setWorkspace(canvas.id, workspaceId)
   return canvas.id
 }
 

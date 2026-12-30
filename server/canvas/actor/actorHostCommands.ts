@@ -29,7 +29,8 @@ import { libraryDryRunCommand } from '../components/libraryAttachment.ts'
 import { renderActorFrame, sameDefinitions } from './actorRender.ts'
 import { WORKER_THRESHOLD } from '../frames/frameThread.ts'
 import type { FrameOutcome, FrameTurn } from '../frames/propagation.ts'
-import { store, type PageCopy, type PageCopyPlan } from '../store.ts'
+import { planPageCopy, type PageCopy, type PageCopyPlan } from '../canvasCopies.ts'
+import { store } from '../store.ts'
 import { optional } from '../workBudget.ts'
 import { answerWrite } from '../writeAnswers.ts'
 import { beforeOf, detailsFilingOf, isDetailsWrite, type Before as KnownBefore } from '../writeCommands.ts'
@@ -52,7 +53,7 @@ import { canvasPages } from '../../../shared/pages.ts'
  *
  * A page copy (`copy-page`) is the one command of two owners: the frames are the actor's, copied
  * there in one commit (`copy-frames`: all of them or none), and the page list is the server's.
- * The server plans the copy (the page, the id of each copy, the guides: `store.planPageCopy`)
+ * The server plans the copy (the page, the id of each copy, the guides: `planPageCopy`)
  * and keeps the plan by its page (`plannedCopies`); the feeder, finding frames on a page memory
  * lacks, adds a planned page as the copy it is (after its source, named against the list as it
  * then is, with its guides) instead of taking it for a Components page. That holds however the
@@ -103,7 +104,7 @@ export function forgetPlannedCopy(before: Before) {
 /** A page copy as the actor is sent it, or its answer when there is nothing to send: a page
  *  that is gone, or one with no frames, whose copy is the server's alone. */
 function preparePageCopy(canvasId: string, command: Extract<CanvasWrite, { type: 'copy-page' }>): Prepared {
-  const plan = store.planPageCopy(canvasId, command.pageId)
+  const plan = planPageCopy(canvasId, command.pageId)
   if (!plan) return { answer: undefined }
   if (!plan.frameIds.size) {
     const added = actions.adoptCopiedPage(canvasId, plan, command.actor)

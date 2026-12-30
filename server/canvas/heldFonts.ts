@@ -9,7 +9,7 @@ export function holdFonts(canvas: Pick<Canvas, 'workspaceId' | 'ownerId'>): Prom
 }
 
 /** Wired by server/wiring.ts: a canvas's fonts are held from when the canvas is opened, and let go once no canvas in
- *  memory designs with them (store.keepPerCanvas). */
+ *  memory designs with them (store.content.keepPerCanvas). */
 export const fontsInUse = {
   load(canvasId: string): Promise<void> | undefined {
     const canvas = store.canvasIfLoaded(canvasId)

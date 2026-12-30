@@ -132,7 +132,7 @@ function fileDesign(frame: Frame, write: FrameWrite, html: string, how: FrameFil
 
 /** A frame the store has just taken in. One without its document (the canvas's actor could not give it) is told as its
  *  fields alone, never as a blank design. `copied`: one frame of a page copy, shown at once whoever made it, and said by
- *  the page's one line. A large one is told as its fields too, as `store.copyPage`'s are, since its page is read when it
+ *  the page's one line. A large one is told as its fields too, as `copyPage`'s are, since its page is read when it
  *  is shown. */
 export function fileNewFrame(frame: Frame, actor: Actor, { copied = false } = {}): Frame {
   const { canvasId, id, name } = frame

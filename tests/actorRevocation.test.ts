@@ -8,6 +8,7 @@ import {
   revokeAllActorAccess,
   setActorCanvas,
 } from '../server/canvas/actor/actorFrames.ts'
+import { setLinkAccess } from '../server/canvas/canvasSharing.ts'
 import { store } from '../server/canvas/store.ts'
 import { recordActorVisitor, revokeActorVisits } from '../server/workspaces/accessReads.ts'
 import { confirmActorRevocation } from '../server/db/writes/canvasRow.ts'
@@ -83,7 +84,7 @@ describe('revoking actor access by canvas id', () => {
     store.init([
       { id, name: 'On an actor', frameStore: 'actor', linkAccess: 'edit', frames: [], createdAt: 1, updatedAt: 1 },
     ])
-    const write = store.setLinkAccess(id, 'none')
+    const write = setLinkAccess(id, 'none')
     store.canvases.delete(id)
     expect(await write).toBeUndefined()
     await vi.waitFor(async () => {

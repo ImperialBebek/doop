@@ -44,7 +44,7 @@ already know how to edit; there is no second editor.
   Libraries pane lists it to the people who can open it.
 - `serves` is asked in the middle of a frame write, which cannot wait for Postgres, so a workspace's folders and plan
   are read with a canvas's content, and its frame statuses with them (`server/canvas/heldWorkspaces.ts`, through
-  `store.keepPerCanvas`). They are read again by the next opening once 10 s have passed or a change of access, billing
+  `store.content.keepPerCanvas`). They are read again by the next opening once 10 s have passed or a change of access, billing
   or statuses was stored. A library whose folder was not read serves nobody.
 - Opening a canvas has its workspace's libraries and the canvases its linked components come from in memory
   (`contentReachOf`). Which canvases are its libraries is asked of Postgres

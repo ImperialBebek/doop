@@ -62,7 +62,7 @@ export interface CanvasBackend {
   /** Do the canvas's frame rows say what this backend holds? What is stored about its frames in
    *  Postgres (the canvas's preview) waits until they do. */
   rowsCurrent(canvasId: string): boolean
-  /** Is every earlier revision of the canvas's components stored where `store.loadRevisions` reads them,
+  /** Is every earlier revision of the canvas's components stored where `store.revisions.load` reads them,
    *  so that memory can let them go? */
   revisionsStored(canvasId: string): boolean
   /** Is this definition stored as it stands, so that a frame may be stored as references to it? */
@@ -137,3 +137,6 @@ export function backendOf(canvasId: string): CanvasBackend {
 export function backendNamed(frameStore: string | null | undefined): CanvasBackend {
   return frameStore === 'actor' ? actorBackend : postgresBackend
 }
+
+/** Use frameStore because a new canvas can open before its writer is registered at commit. */
+export const backendFor = (canvas: Canvas): CanvasBackend => backendNamed(canvas.frameStore)

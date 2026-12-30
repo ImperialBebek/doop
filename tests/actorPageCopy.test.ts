@@ -17,6 +17,7 @@ vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 const { actors } = await import('../server/canvas/actor/actorClient.ts')
 const actions = await import('../server/canvas/actions.ts')
 const { store } = await import('../server/canvas/store.ts')
+const settings = await import('../server/canvas/canvasSettings.ts')
 const { runCanvasWrite, wireCanvasWrites } = await import('../server/canvas/canvasWrites.ts')
 const { recover } = await import('../server/canvas/actor/actorHost.ts')
 const { seedFromMemory } = await import('./support/actorSeed.ts')
@@ -59,9 +60,9 @@ function makeCanvas(name: string): Made {
       },
       ada,
     )!
-    store.setFlowStart(canvasId, pageId, home.id)
-    store.setPageBackground(canvasId, pageId, '#112233')
-    store.setGuide(canvasId, { id: `guide-${canvasId}`, pageId, axis: 'v', at: 120 })
+    settings.setFlowStart(canvasId, pageId, home.id)
+    settings.setPageBackground(canvasId, pageId, '#112233')
+    settings.setGuide(canvasId, { id: `guide-${canvasId}`, pageId, axis: 'v', at: 120 })
     return { canvasId, pageId, otherPageId: other.id, home: home.id, detail: detail.id, elsewhere: elsewhere.id }
   })
 }

@@ -12,6 +12,7 @@ import { htmlLoaded } from '../frames/frameHtml.ts'
 import { firstPage, sentWhole, frameView, viewPage } from '../frames/frameViews.ts'
 import { requireReader } from '../../http/middleware/canvasAccess.ts'
 import { optionalSession } from '../../http/middleware/session.ts'
+import { frameViewReader } from '../frames/unloadedFrames.ts'
 import { store } from '../store.ts'
 import { writtenFrames } from '../frames/writeOut.ts'
 
@@ -34,7 +35,7 @@ export function mountFrameViewRoutes(app: express.Express): void {
     const mode = viewMode(query)
     const goesWhole = (frame: Frame, streaming: boolean) =>
       sentWhole(frame, resourcesOf(canvas), mode, streaming, renderer)
-    const { read, reached, revision } = await store.frameViewReader(
+    const { read, reached, revision } = await frameViewReader(
       canvas,
       ids,
       (frames) => firstPage(frames.filter((frame) => goesWhole(frame, actions.isFrameStreaming(frame.id)))).full,

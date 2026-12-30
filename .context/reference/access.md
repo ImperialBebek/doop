@@ -86,7 +86,7 @@ Who can open a canvas and what they may do on it. Sign-in, accounts and plans ar
   the policy or the deletion, and find them there (`returning`). A listing waits for the policy
   (`persist.writeCanvasListing` reads it under a share lock) and no content save writes one, so none comes back. The
   server's copies follow: of every canvas in the workspace when sharing stops, a row made private by hand included
-  (`store.closePublicSharing`), and of the moved ones when it is deleted (`store.detachWorkspace`).
+  (`closePublicSharing`, `server/canvas/canvasSharing.ts`), and of the moved ones when it is deleted (`detachWorkspace`).
 - Tests: `workspaceLinkSharing.server.test.ts` (admins only, rooms closed, links and listings refused, a canvas moved
   in, switching back on).
 

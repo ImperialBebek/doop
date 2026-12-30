@@ -26,7 +26,7 @@ export const noteStored = (def: ComponentDef) => void storedDefs.add(def)
  * written over.
  *
  * Revisions are read per canvas when something needs them (`readComponentRevisions`, through
- * `store.loadRevisions`), not at boot. Until a canvas's are read, memory's history of its
+ * `store.revisions.load`), not at boot. Until a canvas's are read, memory's history of its
  * components holds only what was added since, and the store says so (`historyWhole` false): a
  * save then files what it carries and nothing else. It neither prunes the older rows nor drops
  * them for a definition made again under its id, both of which judge by a whole history.

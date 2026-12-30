@@ -18,6 +18,8 @@ vi.mock('../server/db/persist.ts', async () =>
     },
   }),
 )
+import { copyPage, duplicateCanvas } from '../server/canvas/canvasCopies.ts'
+import * as settings from '../server/canvas/canvasSettings.ts'
 import { store } from '../server/canvas/store.ts'
 import { unloadHtml } from '../server/canvas/frames/frameHtml.ts'
 import { canvasPages, pageFrames } from '../shared/pages.ts'
@@ -51,7 +53,7 @@ it('stores the copy of a canvas’s one unsaved page after that page', async () 
   const canvas = store.createCanvas('Fresh', 'ada')
   delete canvas.pages
   const [only] = canvasPages(canvas)
-  const copy = await store.duplicatePage(canvas.id, only!.id, 'alice')
+  const copy = await copyPage(canvas.id, only!.id, 'alice')
   expect(rig.copiedLists).toEqual([[only!.name, copy!.page.name]])
   expect(copy!.pages.map((page) => page.name)).toEqual([only!.name, copy!.page.name])
 })
@@ -60,12 +62,12 @@ it('preserves imported coordinates across a rename and ordinary duplication but 
   const canvas = store.createCanvas('Imported', 'alice')
   const first = canvasPages(canvas)[0]!
   const figmaSource = { fileKey: 'import-file', pageId: 'source-page' }
-  store.setPages(canvas.id, [{ ...first, figmaSource }])
-  store.setPages(canvas.id, [{ ...first, name: 'Renamed' }])
-  const publicCopy = (await store.duplicateCanvas(canvas.id, 'bob', 'Bob', { community: true }))!
+  settings.setPages(canvas.id, [{ ...first, figmaSource }])
+  settings.setPages(canvas.id, [{ ...first, name: 'Renamed' }])
+  const publicCopy = (await duplicateCanvas(canvas.id, 'bob', 'Bob', { community: true }))!
   expect(canvasPages(publicCopy)[0]).toEqual({ id: first.id, name: 'Renamed' })
   expect(canvasPages(canvas)[0]!.figmaSource).toEqual(figmaSource)
-  const ordinary = (await store.duplicateCanvas(canvas.id, 'alice', 'Alice'))!
+  const ordinary = (await duplicateCanvas(canvas.id, 'alice', 'Alice'))!
   expect(canvasPages(ordinary)[0]!.figmaSource).toEqual(figmaSource)
 })
 
@@ -114,13 +116,13 @@ it('keeps a page copy within the guide limit when guides are added while it is w
   const canvas = store.createCanvas('Guide race', 'alice')
   const [page] = canvasPages(canvas)
   const guide = (id: string, pageId = 'elsewhere') => ({ id, pageId, axis: 'v' as const, at: 0 })
-  for (let i = 0; i < 10; i++) store.setGuide(canvas.id, guide(`copied${i}`, page!.id))
+  for (let i = 0; i < 10; i++) settings.setGuide(canvas.id, guide(`copied${i}`, page!.id))
   /* room for the copy's ten when it starts; a teammate fills most of it meanwhile */
-  for (let i = 0; i < MAX_GUIDES - 25; i++) store.setGuide(canvas.id, guide(`filler${i}`))
+  for (let i = 0; i < MAX_GUIDES - 25; i++) settings.setGuide(canvas.id, guide(`filler${i}`))
   rig.duringCopy = () => {
-    for (let i = 0; i < 10; i++) store.setGuide(canvas.id, guide(`late${i}`))
+    for (let i = 0; i < 10; i++) settings.setGuide(canvas.id, guide(`late${i}`))
   }
-  const copy = await store.duplicatePage(canvas.id, page!.id, 'alice')
+  const copy = await copyPage(canvas.id, page!.id, 'alice')
   expect(copy!.guides).toHaveLength(5)
   expect(store.getCanvas(canvas.id)!.guides).toHaveLength(MAX_GUIDES)
 })
@@ -128,14 +130,14 @@ it('keeps a page copy within the guide limit when guides are added while it is w
 it('stores a page renamed while a large page was copied under its new name', async () => {
   const canvas = store.createCanvas('Rename race', 'alice')
   const [page] = canvasPages(canvas)
-  store.setPages(canvas.id, [page!, { id: 'other-page', name: 'Other' }])
+  settings.setPages(canvas.id, [page!, { id: 'other-page', name: 'Other' }])
   /* copied over several turns of the event loop */
   const html = `<p>${'word '.repeat(20_000)}</p>`
   for (let i = 0; i < 12; i++) store.createFrame(canvas.id, { name: `Large ${i}`, pageId: page!.id, html }, 'alice')
-  const copying = store.duplicatePage(canvas.id, page!.id, 'alice')
+  const copying = copyPage(canvas.id, page!.id, 'alice')
   await nextTurn()
   expect(rig.copiedLists).toEqual([])
-  store.setPages(canvas.id, [page!, { id: 'other-page', name: 'Renamed' }])
+  settings.setPages(canvas.id, [page!, { id: 'other-page', name: 'Renamed' }])
   const copy = await copying
   expect(rig.copiedLists).toEqual([[page!.name, copy!.page.name, 'Renamed']])
   expect(copy!.pages.map(({ name }) => name)).toEqual([page!.name, copy!.page.name, 'Renamed'])
@@ -145,7 +147,7 @@ it('stores a page renamed while a large page was copied under its new name', asy
 it('points a copied page’s prototype links and flow start at the copied frames', async () => {
   const canvas = store.createCanvas('Prototype copy', 'alice')
   const [page] = canvasPages(canvas)
-  store.setPages(canvas.id, [page!, { id: 'other-page', name: 'Other' }])
+  settings.setPages(canvas.id, [page!, { id: 'other-page', name: 'Other' }])
   const other = store.createFrame(canvas.id, { name: 'Elsewhere', pageId: 'other-page' }, 'alice')!
   const target = store.createFrame(canvas.id, { name: 'Target', pageId: page!.id }, 'alice')!
   const multi = JSON.stringify([
@@ -161,9 +163,9 @@ it('points a copied page’s prototype links and flow start at the copied frames
     },
     'alice',
   )
-  store.setFlowStart(canvas.id, page!.id, target.id)
+  settings.setFlowStart(canvas.id, page!.id, target.id)
 
-  const copy = (await store.duplicatePage(canvas.id, page!.id, 'alice'))!
+  const copy = (await copyPage(canvas.id, page!.id, 'alice'))!
   const copiedTarget = copy.frames.find((f) => f.name === 'Target')!
   const copiedStart = copy.frames.find((f) => f.name === 'Start')!
   expect(copy.page.startFrameId).toBe(copiedTarget.id)
@@ -183,9 +185,9 @@ it('points a copied canvas’s prototype links and flow starts at the copied fra
     { name: 'Start', pageId: page!.id, html: `<a data-doop-on="click" data-doop-action="overlay:${target.id}">Go</a>` },
     'alice',
   )
-  store.setFlowStart(canvas.id, page!.id, target.id)
+  settings.setFlowStart(canvas.id, page!.id, target.id)
 
-  const copy = (await store.duplicateCanvas(canvas.id, 'bob', 'bob'))!
+  const copy = (await duplicateCanvas(canvas.id, 'bob', 'bob'))!
   const copiedTarget = copy.frames.find((f) => f.name === 'Target')!
   expect(copy.frames.find((f) => f.name === 'Start')!.html).toContain(`overlay:${copiedTarget.id}`)
   expect(canvasPages(copy)[0]!.startFrameId).toBe(copiedTarget.id)
@@ -194,10 +196,10 @@ it('points a copied canvas’s prototype links and flow starts at the copied fra
 it('keeps a page’s background across page-list saves and gives it to copies of the page and the canvas', async () => {
   const canvas = store.createCanvas('Painted', 'alice')
   const [page] = canvasPages(canvas)
-  expect(store.setPageBackground(canvas.id, 'missing', '#1e1e1e')).toBeUndefined()
-  expect(store.setPageBackground(canvas.id, page!.id, '#1e1e1e')).toEqual([{ ...page, background: '#1e1e1e' }])
+  expect(settings.setPageBackground(canvas.id, 'missing', '#1e1e1e')).toBeUndefined()
+  expect(settings.setPageBackground(canvas.id, page!.id, '#1e1e1e')).toEqual([{ ...page, background: '#1e1e1e' }])
   /* a rename or reorder never touches the color, whatever the client sends for it */
-  const saved = store.setPages(canvas.id, [
+  const saved = settings.setPages(canvas.id, [
     { id: page!.id, name: 'Renamed', background: '#ffffff' },
     { id: 'second', name: 'Second', background: '#ff0000' },
   ])
@@ -205,11 +207,11 @@ it('keeps a page’s background across page-list saves and gives it to copies of
     { id: page!.id, name: 'Renamed', background: '#1e1e1e' },
     { id: 'second', name: 'Second' },
   ])
-  const copy = await store.duplicatePage(canvas.id, page!.id, 'alice')
+  const copy = await copyPage(canvas.id, page!.id, 'alice')
   expect(copy!.page.background).toBe('#1e1e1e')
-  const twin = await store.duplicateCanvas(canvas.id, 'alice', 'alice')
+  const twin = await duplicateCanvas(canvas.id, 'alice', 'alice')
   expect(canvasPages(twin!).map((p) => p.background)).toEqual(['#1e1e1e', '#1e1e1e', undefined])
-  expect(store.setPageBackground(canvas.id, page!.id, null)).toEqual([
+  expect(settings.setPageBackground(canvas.id, page!.id, null)).toEqual([
     { id: page!.id, name: 'Renamed' },
     { id: copy!.page.id, name: 'Renamed copy', background: '#1e1e1e' },
     { id: 'second', name: 'Second' },
@@ -241,9 +243,9 @@ it('serializes legacy preview HTML reads and coalesces repeated dashboard visits
     return store.canvasIfLoaded(id)
   })
   try {
-    store.reviewPreview('one')
-    store.reviewPreview('one')
-    store.reviewPreview('two')
+    store.previews.review('one')
+    store.previews.review('one')
+    store.previews.review('two')
     await new Promise<void>((resolve) => setImmediate(resolve))
     expect(loads.mock.calls.map(([id]) => id)).toEqual(['one'])
     release()

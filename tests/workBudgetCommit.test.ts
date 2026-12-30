@@ -80,6 +80,7 @@ vi.mock('parse5', async (original) => {
   }
 })
 
+import { setWorkspace } from '../server/canvas/canvasSharing.ts'
 import { store } from '../server/canvas/store.ts'
 import * as actions from '../server/canvas/actions.ts'
 import { settleIdleStreams } from '../server/canvas/canvasWrites.ts'
@@ -155,9 +156,9 @@ async function setup() {
   const canvas = store.createCanvas('commit order test')
   /* in a workspace whose library publishes a Badge this canvas has not used yet */
   const workspaceId = `ws-commit-${++workspaces}`
-  await store.setWorkspace(canvas.id, workspaceId)
+  await setWorkspace(canvas.id, workspaceId)
   const library = store.createCanvas('commit order library')
-  await store.setWorkspace(library.id, workspaceId)
+  await setWorkspace(library.id, workspaceId)
   const badge = blankComponent({ name: 'Badge', by: 'Tester' })
   store.saveComponent(library.id, badge)
   const badgeMain = actions.createFrame(library.id, { name: 'Badge', html: '' }, actor)!

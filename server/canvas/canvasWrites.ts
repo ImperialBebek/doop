@@ -558,7 +558,7 @@ export async function runPropertyWrite(frame: Frame, input: unknown, actor: Acto
   const { canvasId } = frame
   /* a whole save that came first may still be on a worker */
   await writesAhead({ changes: [frame] })
-  const revisions = store.revisionsGate(canvasId)
+  const revisions = store.revisions.gate(canvasId)
   if (revisions) await revisions
   const seed = pendingSeed(canvasId)
   if (seed) await seed
@@ -604,7 +604,7 @@ function dispatch<const C extends CanvasWrite>(canvasId: string, command: C): Pr
     const unbalanced = command.type === 'edit-frame-html' && unbalancedEdit(command.find, command.replace)
     if (unbalanced) return Promise.resolve({ ok: false, unbalanced } as CanvasWriteResult<C>)
     /* Stale saves may need the component revision the instance was based on. */
-    const revisions = store.revisionsGate(canvasId)
+    const revisions = store.revisions.gate(canvasId)
     if (revisions) return revisions.then(() => dispatch(canvasId, command))
     const writer = writerOf(canvasId)
     if (!writer) throw new Error(`canvas ${canvasId} is on an actor: write it once the operation that made it commits`)

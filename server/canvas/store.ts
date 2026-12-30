@@ -1,34 +1,6 @@
-import { checkPropertyCommit } from './frames/propertyCommit.ts'
-import { CanvasLifecycle, type HoldScope, type PageScope, framesOf } from './canvasLifecycle.ts'
-import { byTokenOrder, tokenChanges } from '../../shared/tokenState.ts'
-import type { PrintColor } from '../../shared/printColors.ts'
 import { nanoid } from 'nanoid'
-import { canvasPages, copyPageName, framePageId, pageFrames } from '../../shared/pages.ts'
-import * as persist from '../db/persist.ts'
-import type { RowBatch } from '../db/writes/rowBatch.ts'
-import { revokeActorAccess } from './actor/actorFrames.ts'
-import { backendNamed, placeCanvas, type CanvasBackend, type CanvasMemory } from './canvasBackend.ts'
-import { contentLoaded, setContent, setContentMissHandler, type LoadedContent } from './canvasContent.ts'
-import { pickPreviewFrame, preferredPreview } from '../../shared/canvasPreview.ts'
-import type { CanvasRole, LinkAccess } from '../../shared/canvasRole.ts'
-import { MAX_GUIDES } from '../../shared/guides.ts'
-import {
-  findComponent,
-  markRenderRev,
-  MAX_COMPONENT_HISTORY,
-  rendersSame,
-  wireComponent,
-  type ComponentDef,
-  type ComponentSnapshot,
-} from '../../shared/components.ts'
-import {
-  THEMES_DEPENDENCY,
-  bumpStyle,
-  componentDependency,
-  forgetStyleVersions,
-  tokenDependency,
-} from './frames/styleVersion.ts'
-import { byStack, stackOf } from '../../shared/frameStack.ts'
+import { markRenderRev, rendersSame, type ComponentDef } from '../../shared/components.ts'
+import type { DesignToken } from '../../shared/designTokens.ts'
 import type { NewFrameFields } from '../../shared/frameCommands.ts'
 import {
   fieldsAfter,
@@ -38,74 +10,65 @@ import {
   type FrameChanges,
   type FrameFields,
 } from '../../shared/frameFields.ts'
-import {
-  isCanvasElement,
-  forgetView,
-  frameFields,
-  loadedHtmlLength,
-  htmlLoaded,
-  setHtml,
-  setHtmlMissHandler,
-  unloadHtml,
-  withHtml,
-} from './frames/frameHtml.ts'
+import { byStack } from '../../shared/frameStack.ts'
+import { canvasPages, framePageId, pageFrames } from '../../shared/pages.ts'
+import { byTokenOrder, tokenChanges } from '../../shared/tokenState.ts'
+import type { Canvas, Frame, GuidelineDoc } from '../../shared/types.ts'
+import * as persist from '../db/persist.ts'
 import {
   afterCommit,
   atCommit,
   detached,
-  keep,
   recordUndo,
   requireBoundary,
-  stand,
   storeRow,
   transaction,
 } from '../db/writes/journal.ts'
-import { rememberFields } from './ownChange.ts'
-import { broadcast, resolveActor } from './actions/effects.ts'
-import { accessWrite } from '../workspaces/accessReads.ts'
-import { appliedRevision, requireFeeder } from './actor/actorWriters.ts'
-import { retainCompactRead, type ResidentRefresh } from './frames/compactResident.ts'
-import { unpackMap } from '../../shared/frameMap.ts'
-import { componentsWithoutImports, copyFrames, copySources } from './frames/frameCopies.ts'
-import { keepFrameMap } from './frames/frameMaps.ts'
-import { contentOf, noteContent, noteUndone, type ContentWriter } from './frames/contentVersion.ts'
-import { noteStoredLength } from './frames/storedText.ts'
-import { reportRender } from './components/componentRenderReports.ts'
-import { noteRefsUnknown, refsHtmlLoaded } from './actor/actorRefs.ts'
-import { env } from '../env.ts'
+import type { RowBatch } from '../db/writes/rowBatch.ts'
 import { InputError } from '../http/inputError.ts'
-import { sameDefinitions } from './actor/actorRender.ts'
-import { framePool, TURN_TIMEOUT_MS } from './frames/frameThread.ts'
-import type preparePageFrame from './frames/pageFrameWorker.ts'
-import { needsWaking, wakeFrame, readsKeptRevisions, type ReadIds, type WakeReport } from './frames/frameRest.ts'
+import { accessWrite } from '../workspaces/accessReads.ts'
+import { broadcast, resolveActor } from './actions/effects.ts'
+import { noteRefsUnknown, refsHtmlLoaded } from './actor/actorRefs.ts'
+import { requireFeeder } from './actor/actorWriters.ts'
+import { backendFor, placeCanvas, type CanvasMemory } from './canvasBackend.ts'
+import { contentLoaded, setContentMissHandler } from './canvasContent.ts'
+import { CanvasLifecycle, type HoldScope, type PageScope, framesOf } from './canvasLifecycle.ts'
+import { CanvasPreviews } from './canvasPreviews.ts'
 import { forgetCounts } from './components/componentUsage.ts'
-import type { DesignToken } from '../../shared/designTokens.ts'
-import type { Canvas, CanvasGuide, CanvasPageInfo, CommunityCategory, Frame, GuidelineDoc } from '../../shared/types.ts'
+import { RevisionLoads } from './components/revisionLoads.ts'
+import { ContentLoads } from './contentLoads.ts'
+import type { ResidentRefresh } from './frames/compactResident.ts'
+import { contentOf, noteContent, noteUndone, type ContentWriter } from './frames/contentVersion.ts'
+import {
+  forgetView,
+  frameFields,
+  htmlLoaded,
+  loadedHtmlLength,
+  setHtml,
+  setHtmlMissHandler,
+  unloadHtml,
+} from './frames/frameHtml.ts'
+import { keepFrameMap } from './frames/frameMaps.ts'
+import { needsWaking, wakeFrame, type ReadIds, type WakeReport } from './frames/frameRest.ts'
+import { takeWoken, wakeOnWorker } from './frames/frameWaking.ts'
+import { checkPropertyCommit } from './frames/propertyCommit.ts'
+import { noteStoredLength } from './frames/storedText.ts'
+import {
+  THEMES_DEPENDENCY,
+  bumpStyle,
+  componentDependency,
+  forgetStyleVersions,
+  tokenDependency,
+} from './frames/styleVersion.ts'
+import { rememberFields } from './ownChange.ts'
 
 export type { HoldScope } from './canvasLifecycle.ts'
 
 export const MAX_PAGES = 100
 
-/* Keep cold page loads off the workers used for edits and propagation. */
-const pageFramesPool = framePool<Parameters<typeof preparePageFrame>[0], ReturnType<typeof preparePageFrame>>(
-  new URL('./frames/pageFrameWorker.ts', import.meta.url),
-  2,
-)
-
-const CONTENT_READS_AT_ONCE = 4
-
-const DONE = Promise.resolve()
-const NOTHING_MISSED: Promise<ReadonlySet<string>> = Promise.resolve(new Set<string>())
-
 export class PageLimitError extends InputError {
   constructor() {
     super(`A canvas holds at most ${MAX_PAGES} pages.`)
-  }
-}
-
-class GuideLimitError extends InputError {
-  constructor() {
-    super(`A canvas holds at most ${MAX_GUIDES} guides.`)
   }
 }
 
@@ -123,26 +86,6 @@ export class CanvasNotLoadedError extends Error {
 /** Hold the canvas without pinning any frame HTML. */
 export const NO_PAGES: HoldScope = { pages: [], frames: [] }
 
-export type PageCopy = {
-  source: CanvasPageInfo
-  page: CanvasPageInfo
-  pages: CanvasPageInfo[]
-  frames: Frame[]
-  guides: CanvasGuide[]
-}
-
-export type PageCopyPlan = {
-  source: CanvasPageInfo
-  page: CanvasPageInfo
-  frameIds: Map<string, string>
-  guides: CanvasGuide[]
-}
-
-const names = (pages: CanvasPageInfo[]) => pages.map((page) => page.name)
-
-/** Use frameStore because a new canvas can open before its writer is registered at commit. */
-const backendFor = (canvas: Canvas): CanvasBackend => backendNamed(canvas.frameStore)
-
 type FramePatch = FrameChanges & { html?: string }
 
 /** Send explicit clears for previously set flags and approvals so clients can remove them. */
@@ -155,47 +98,24 @@ function unsetFields({ hidden, locked, approval }: Frame) {
   }
 }
 
-/** Stored revisions at or above the current revision belong to a previous component that used this ID. */
-function joinedHistory(stored: readonly ComponentSnapshot[], def: ComponentDef): ComponentSnapshot[] {
-  const byRev = new Map<number, ComponentSnapshot>()
-  for (const entry of stored) if (entry.rev < def.rev) byRev.set(entry.rev, entry)
-  for (const entry of def.history) byRev.set(entry.rev, entry)
-  return [...byRev.values()].sort((a, b) => a.rev - b.rev).slice(-MAX_COMPONENT_HISTORY)
-}
-
-interface KeptPerCanvas {
-  /** Return undefined if already loaded. A cache hit still counts as use. */
-  load(canvasId: string): Promise<void> | undefined
-  evict(idle: (canvasId: string, usedAt: number) => boolean): void
-}
-
 /**
  * Open the canvas before synchronous reads. Load HTML and history separately as needed. Journaled edits change
- * memory immediately and defer persistence until commit. Access changes and durable copies survive rollback.
+ * memory immediately and defer persistence until commit.
+ *
+ * Who can open a canvas is changed in canvasSharing.ts, its pages, guides and name in canvasSettings.ts, its style
+ * guides in canvasGuidelines.ts; canvasCopies.ts copies one.
  */
 class Store {
   canvases = new Map<string, Canvas>()
   private frameIndex = new Map<string, string>() // frameId -> canvasId
-  private pageCopies = new Map<string, Promise<unknown>>()
-  private contentAsleep = new Map<string, () => Promise<LoadedContent>>()
-  private contentReading = new Map<string, Promise<void>>()
-  /** Workspace libraries and canvases that supply linked components. */
-  private contentReach: (canvas: Canvas) => Iterable<string> = () => []
-  private openReach: (canvas: Canvas) => Promise<ReadonlySet<string>> = () => NOTHING_MISSED
   private actorFeeding: (canvasId: string) => boolean = () => false
-  private reachLoaded = new Set<string>()
-  /** Tracks last use for eviction. An absent entry means revisions may need loading. */
-  private revisionsUsed = new Map<string, number>()
-  private revisionsReading = new Map<string, Promise<void>>()
-  private keptPerCanvas: KeptPerCanvas[] = []
-  private previewWanted = new Set<string>()
 
   private readonly memory: CanvasMemory = {
     canvas: (id) => this.canvases.get(id),
     frame: (id) => this.getFrame(id),
     setFrames: (canvas, frames, unread) => this.setFrames(canvas, frames, unread),
     takeHtml: (frame, stored, keepUpgrade) => this.takeStoredHtml(frame, stored, keepUpgrade),
-    readRevisionsFor: (canvasId, stored) => this.revisionsToRead(canvasId, stored),
+    readRevisionsFor: (canvasId, stored) => this.revisions.loadFor(canvasId, stored),
   }
 
   private readonly lifecycle = new CanvasLifecycle({
@@ -212,32 +132,42 @@ class Store {
     },
     fetchHtml: (id, frames) => {
       const canvas = this.canvases.get(id)
-      return canvas ? backendFor(canvas).readHtml(id, frames, this.memory) : DONE
+      return canvas ? backendFor(canvas).readHtml(id, frames, this.memory) : Promise.resolve()
     },
-    loaded: (canvas, read) => {
-      if (read || this.previewWanted.has(canvas.id)) this.savePreview(canvas)
-    },
+    loaded: (canvas, read) => this.previews.framesLoaded(canvas, read),
     lastPageDropped: (canvas) => backendFor(canvas).close(canvas.id),
   })
 
-  private remember(c: Canvas, keys: readonly (keyof Canvas)[]) {
+  readonly revisions = new RevisionLoads((id) => this.canvases.get(id))
+
+  readonly content = new ContentLoads((id) => this.canvases.get(id), this.lifecycle)
+
+  readonly previews = new CanvasPreviews({
+    canvas: (id) => this.canvases.get(id),
+    open: (id) => this.open(id),
+    loadFrames: (id, frameIds) => this.loadPages(id, [], frameIds),
+    save: (canvas) => detached(() => transaction(() => this.saveCanvasLater(canvas))),
+  })
+
+  /** Undo puts these fields of the canvas back. Call it before changing them. */
+  remember(c: Canvas, keys: readonly (keyof Canvas)[]) {
     recordUndo(rememberFields(c, keys))
   }
 
   /** Coalesce writes per operation and persist the final state at commit. */
-  private saveCanvasLater(c: Canvas) {
+  saveCanvasLater(c: Canvas) {
     this.remember(c, ['previewFrameId'])
     const key = `canvas:${c.id}`
     const store = (rows: RowBatch) => {
       if (this.canvases.get(c.id) !== c) return
-      this.refreshPreview(c)
+      this.previews.refresh(c)
       persist.saveCanvas(rows, c)
     }
     storeRow(c.id, store, key)
     afterCommit(() => this.canvases.get(c.id) === c && persist.noteActorSettings(c), key + ' settings')
   }
 
-  /** Look up tokens and guides by name at commit because rollback to a savepoint can replace their objects. */
+  /** Look up tokens by name at commit because rollback to a savepoint can replace their objects. */
   private storeToken(c: Canvas, name: string) {
     storeRow(c.id, (rows) => {
       const token = c.tokens?.find((held) => held.name === name)
@@ -246,49 +176,13 @@ class Store {
     })
   }
 
-  private storeGuideline(c: Canvas, name: string) {
-    storeRow(c.id, (rows) => {
-      const doc = c.guidelines?.find((held) => held.name === name)
-      if (doc) persist.saveGuideline(rows, c.id, doc)
-      else persist.deleteGuideline(rows, c.id, name)
-    })
-  }
-
-  /** A derived preview can outlive the request that loaded its frames. */
-  private savePreview(c: Canvas) {
-    if (this.refreshPreview(c)) detached(() => transaction(() => this.saveCanvasLater(c)))
-  }
-
-  /** Write access changes first. Return undefined if this copy left memory during the write. */
-  private async storeAccess(
-    c: Canvas,
-    change: persist.CanvasAccessChange,
-  ): Promise<{ linkClosed: boolean; unlisted: boolean } | undefined> {
-    const written = await accessWrite(persist.writeCanvasAccess(c.id, change))
-    /* The socket outlives eviction. Revoke on commit even if this copy is gone. */
-    if (written.token) revokeActorAccess({ id: c.id, token: written.token })
-    return this.canvases.get(c.id) === c ? written : undefined
-  }
-
-  /** Recheck live connections immediately because the access change is already durable. */
-  private accessChanged(c: Canvas, teamChanged: boolean) {
-    persist.noteActorSettings(c)
-    this.accessListener(c.id, teamChanged)
-  }
-
-  private accessListener: (canvasId: string, teamChanged: boolean) => void = () => {}
-
-  onAccessChanged(listener: (canvasId: string, teamChanged: boolean) => void) {
-    this.accessListener = listener
-  }
-
   private touchCanvas(c: Canvas, at: number) {
     this.remember(c, ['updatedAt'])
     c.updatedAt = at
   }
 
   /** Pass true to bypass the debounce after commit. */
-  private saveFrameLater(frame: Frame, now = false) {
+  saveFrameLater(frame: Frame, now = false) {
     atCommit(
       () => (this.getFrame(frame.id) === frame ? () => persist.saveFrame(frame, now) : undefined),
       `frame:${frame.id}`,
@@ -319,9 +213,9 @@ class Store {
     const backend = backendFor(c)
     const readContent = backend.contentLeftOut(c)
     if (readContent) {
-      this.contentAsleep.set(c.id, readContent)
+      this.content.leftOut(c.id, readContent)
       /* This backend supplies revision history with the components. */
-      this.revisionsUsed.set(c.id, Date.now())
+      this.revisions.noteLoaded(c.id)
     }
     for (const f of c.frames) {
       /* A crash can leave a page deletion on disk while its frame moves are still pending. */
@@ -366,60 +260,8 @@ class Store {
     return this.lifecycle.loadPages(canvasId, pageIds, frameIds)
   }
 
-  /** Fail if the canvas's own content is unavailable. Retry missing dependencies on the next open. */
   loadContent(canvasId: string): Promise<void> {
-    if (!this.canvases.has(canvasId))
-      return this.lifecycle.readIn(canvasId).then((read) => (read ? this.loadContent(canvasId) : undefined))
-    this.lifecycle.useCanvas(canvasId)
-    const content = this.loadOwnContent(canvasId)
-    const reads = this.loadKept(canvasId)
-    if (content === DONE && !reads) return DONE
-    /* A slow actor read can outlast the eviction timeout. */
-    return this.lifecycle.loading(canvasId, reads ? Promise.all([content, ...reads]).then(() => undefined) : content)
-  }
-
-  private loadKept(canvasId: string): Promise<void>[] | undefined {
-    let reads: Promise<void>[] | undefined
-    for (const kept of this.keptPerCanvas) {
-      const read = kept.load(canvasId)
-      if (read) (reads ??= []).push(read)
-    }
-    return reads
-  }
-
-  keepPerCanvas(kept: KeptPerCanvas) {
-    this.keptPerCanvas.push(kept)
-  }
-
-  private loadOwnContent(canvasId: string): Promise<void> {
-    if (this.reachLoaded.has(canvasId) && !this.contentAsleep.has(canvasId)) return DONE
-    const canvas = this.canvases.get(canvasId)
-    return canvas ? this.wakeContent(canvas) : DONE
-  }
-
-  /** In tolerant mode, return the IDs of failed reads. A missing row is skipped in either mode. */
-  async loadOthers(canvasIds: Iterable<string>, { tolerant }: { tolerant: boolean }): Promise<Set<string>> {
-    const unavailable = new Set<string>()
-    const ids = [...new Set(canvasIds)]
-    /* Refresh usage before these canvases wait for a reader. */
-    for (const id of ids) if (this.canvases.has(id)) this.lifecycle.useCanvas(id)
-    /* Each actor handles one call at a time, so parallelize across canvases. */
-    let next = 0
-    const reader = async () => {
-      while (next < ids.length) {
-        const id = ids[next++]!
-        try {
-          if (this.canvases.has(id) || (await this.lifecycle.readIn(id)))
-            await Promise.all([this.readContent(id), ...(this.loadKept(id) ?? [])])
-        } catch (error) {
-          if (!tolerant) throw error
-          console.error('[store] a canvas another one reads from could not be read; left out', id, error)
-          unavailable.add(id)
-        }
-      }
-    }
-    await Promise.all(Array.from({ length: Math.min(CONTENT_READS_AT_ONCE, ids.length) }, reader))
-    return unavailable
+    return this.content.load(canvasId)
   }
 
   /** Undefined means missing or unloaded. An empty array means loaded with no components. */
@@ -439,114 +281,12 @@ class Store {
     return !!canvas && contentLoaded(canvas)
   }
 
-  /** Until this resolves, history can be incomplete. A stale save needs the revision its instance was based on. */
-  loadRevisions(canvasId: string): Promise<void> {
-    if (this.revisionsReady(canvasId)) return DONE
-    let reading = this.revisionsReading.get(canvasId)
-    if (!reading) {
-      reading = persist
-        .readComponentRevisions(canvasId)
-        .then((read) => {
-          const canvas = this.canvases.get(canvasId)
-          if (canvas && !this.revisionsUsed.has(canvasId)) this.takeRevisions(canvas, read)
-        })
-        .finally(() => this.revisionsReading.delete(canvasId))
-      this.revisionsReading.set(canvasId, reading)
-    }
-    return reading
-  }
-
-  /** Undefined lets a write proceed without yielding. */
-  revisionsGate(canvasId: string): Promise<void> | undefined {
-    return this.revisionsReady(canvasId) ? undefined : this.loadRevisions(canvasId)
-  }
-
-  /** Checking readiness also refreshes the eviction timer. */
-  private revisionsReady(canvasId: string): boolean {
-    const canvas = this.canvases.get(canvasId)
-    if (!canvas) return true
-    if (!this.revisionsUsed.has(canvasId)) {
-      if (canvas.components?.length) return false
-      this.takeRevisions(canvas, new Map())
-    }
-    this.revisionsUsed.set(canvasId, Date.now())
-    return true
-  }
-
-  /** Merge in-memory revisions too. Their writes may still be pending. */
-  private takeRevisions(canvas: Canvas, read: ReadonlyMap<string, readonly ComponentSnapshot[]>) {
-    for (const def of canvas.components ?? []) {
-      const stored = read.get(def.id)
-      if (stored?.length) def.history = joinedHistory(stored, def)
-    }
-    this.revisionsUsed.set(canvas.id, Date.now())
-  }
-
-  /** Only discard history the backend can reload. */
-  private evictRevisions(idleMs: number, now: number) {
-    for (const [canvasId, usedAt] of this.revisionsUsed) {
-      if (now - usedAt < idleMs || this.isBusy(canvasId)) continue
-      const canvas = this.canvases.get(canvasId)
-      if (canvas && !backendFor(canvas).revisionsStored(canvasId)) continue
-      for (const def of canvas?.components ?? []) def.history = []
-      this.revisionsUsed.delete(canvasId)
-    }
-  }
-
   isBusy(canvasId: string): boolean {
     return this.lifecycle.isBusy(canvasId)
   }
 
   keepActorCanvasWhile(feeding: (canvasId: string) => boolean) {
     this.actorFeeding = feeding
-  }
-
-  setContentReach(
-    reach: (canvas: Canvas) => Iterable<string>,
-    open: (canvas: Canvas) => Promise<ReadonlySet<string>> = () => NOTHING_MISSED,
-  ) {
-    this.contentReach = reach
-    this.openReach = open
-  }
-
-  /** A new link affects one canvas. Publishing or withdrawing a library can affect many. */
-  reachChanged(canvasId?: string) {
-    if (canvasId === undefined) this.reachLoaded.clear()
-    else this.reachLoaded.delete(canvasId)
-  }
-
-  private async wakeContent(canvas: Canvas) {
-    await this.readContent(canvas.id)
-    let opened = true
-    await this.openReach(canvas).then(
-      (missed) => {
-        opened = !missed.size
-      },
-      (error: unknown) => {
-        console.error('[store] the libraries a canvas reads from could not be read; left out', canvas.id, error)
-        opened = false
-      },
-    )
-    /* Discover linked sources only after reading the component definitions. */
-    const unavailable = await this.loadOthers(this.contentReach(canvas), { tolerant: true })
-    if (opened && !unavailable.size && this.canvases.get(canvas.id) === canvas) this.reachLoaded.add(canvas.id)
-  }
-
-  /** Even a read on behalf of another canvas must prevent eviction until it finishes. */
-  private readContent(canvasId: string): Promise<void> {
-    const read = this.contentAsleep.get(canvasId)
-    if (!read) return DONE
-    let reading = this.contentReading.get(canvasId)
-    if (!reading) {
-      reading = read()
-        .then((content) => {
-          const canvas = this.canvases.get(canvasId)
-          if (canvas && this.contentAsleep.delete(canvasId)) setContent(canvas, content)
-        })
-        .finally(() => this.contentReading.delete(canvasId))
-      this.contentReading.set(canvasId, reading)
-    }
-    return this.lifecycle.loading(canvasId, reading)
   }
 
   /** A write can move a component main between frames, so it may need mains on other pages. */
@@ -598,14 +338,6 @@ class Store {
     for (const frame of unread) noteRefsUnknown(frame)
   }
 
-  private async revisionsToRead(canvasId: string, stored: Iterable<string>) {
-    const canvas = this.canvases.get(canvasId)
-    if (!canvas || this.revisionsUsed.has(canvasId)) return
-    const defs = canvas.components ?? []
-    if (!defs.length) return
-    for (const html of stored) if (readsKeptRevisions(html, defs)) return this.loadRevisions(canvasId)
-  }
-
   /** Discard stale worker results. If a dependency changed, leave the frame unloaded so loadPages retries. */
   private async takeStoredHtml(frame: Frame, stored: string, keepUpgrade = false) {
     const { canvasId, id, updatedAt } = frame
@@ -616,7 +348,7 @@ class Store {
       return
     }
 
-    const woken = await this.wakeOnWorker(canvasId, id, stored)
+    const woken = await wakeOnWorker(canvasId, id, stored, () => this.getComponents(canvasId))
     if (this.getFrame(id) !== frame || htmlLoaded(frame) || frame.updatedAt !== updatedAt || !woken.current()) return
     takeWoken(frame, stored, woken)
     refsHtmlLoaded(frame)
@@ -624,31 +356,6 @@ class Store {
     const canvas = this.canvases.get(canvasId)
     if (canvas && woken.prepared.view !== undefined) forgetCounts(canvas, id)
     noteStoredLength(frame, stored)
-  }
-
-  private async wakeOnWorker(canvasId: string, id: string, stored: string) {
-    const snapshot = [...this.getComponents(canvasId)]
-    const withHistory = readsKeptRevisions(stored, snapshot)
-    const prepared = await pageFramesPool.run(
-      {
-        canvasId,
-        id,
-        stored,
-        limits: { maxChars: env.DOOP_WORK_BUDGET_PARSE_MB * 1024 * 1024, maxMs: env.DOOP_WORK_BUDGET_MS },
-        defs: withHistory ? snapshot : snapshot.map((def) => ({ ...wireComponent(def), history: [] })),
-      },
-      { signal: AbortSignal.timeout(TURN_TIMEOUT_MS) },
-    )
-    const current = () => {
-      const now = this.getComponents(canvasId)
-      if (sameDefinitions(now, snapshot)) return true
-      // A hollow definition can change whether the worker receives history.
-      if (!prepared.lookups || withHistory !== readsKeptRevisions(stored, now)) return false
-      // Replay even missed and nested lookups. Exact id wins over name, so
-      // this also covers the id-only lookups for earlier revisions.
-      return [...prepared.lookups].every((ref) => findComponent(now, ref) === findComponent(snapshot, ref))
-    }
-    return { prepared, snapshot, current }
   }
 
   /** Each frame has its own parse budget. Fallback placeholders preserve references for the next save. */
@@ -667,16 +374,6 @@ class Store {
     const release = this.hold(canvasId, 'all')
     try {
       return await work(canvas)
-    } finally {
-      release()
-    }
-  }
-
-  async withFrames<T>(canvasId: string, frameIds: readonly string[], work: () => Promise<T>): Promise<T> {
-    await this.loadForFrames(canvasId, frameIds)
-    const release = this.hold(canvasId, this.framesScope(canvasId, frameIds))
-    try {
-      return await work()
     } finally {
       release()
     }
@@ -703,9 +400,9 @@ class Store {
   /** The count covers pages only, even when whole canvases are evicted. */
   evictIdle(idleMs: number, now = Date.now()): number {
     const evicted = this.lifecycle.evictIdlePages(idleMs, now)
-    this.evictRevisions(idleMs, now)
-    for (const kept of this.keptPerCanvas)
-      kept.evict((canvasId, usedAt) => now - usedAt >= idleMs && !this.isBusy(canvasId))
+    const idle = (canvasId: string, usedAt: number) => now - usedAt >= idleMs && !this.isBusy(canvasId)
+    this.revisions.evict(idle)
+    this.content.evictKept(idle)
     this.dropIdleCanvases(idleMs, now)
     return evicted
   }
@@ -714,11 +411,10 @@ class Store {
     const idle = this.lifecycle.idleCanvases(
       idleMs,
       now,
-      (canvas) =>
-        this.pageCopies.has(canvas.id) || this.revisionsReading.has(canvas.id) || this.actorFeeding(canvas.id),
+      (canvas) => this.revisions.isReading(canvas.id) || this.actorFeeding(canvas.id),
     )
     if (!idle.length) return
-    const reached = this.reachedFromOthers(new Set(idle.map((canvas) => canvas.id)))
+    const reached = this.content.reachedFromOthers(new Set(idle.map((canvas) => canvas.id)))
     let dropped = 0
     for (const canvas of idle) {
       if (reached.has(canvas.id)) continue
@@ -728,122 +424,25 @@ class Store {
     if (dropped) console.log(`[store] dropped ${dropped} idle canvas(es) from memory`)
   }
 
-  /** Keep libraries and linked sources available to synchronous readers on the remaining canvases. */
-  private reachedFromOthers(dropping: ReadonlySet<string>): Set<string> {
-    const reached = new Set<string>()
-    const staying = this.lifecycle.residentIds()
-    for (const canvasId of staying) {
-      const canvas = this.canvases.get(canvasId)
-      if (!canvas || dropping.has(canvasId) || !contentLoaded(canvas)) continue
-      try {
-        for (const other of this.contentReach(canvas)) reached.add(other)
-      } catch (error) {
-        console.error('[store] could not tell what a canvas takes components from', canvasId, error)
-      }
-    }
-    return reached
-  }
-
   private dropCanvas(canvas: Canvas) {
     const canvasId = canvas.id
     this.canvases.delete(canvasId)
     for (const frame of canvas.frames) if (this.frameIndex.get(frame.id) === canvasId) this.frameIndex.delete(frame.id)
     this.lifecycle.forgetCanvas(canvasId)
-    this.revisionsUsed.delete(canvasId)
-    this.previewWanted.delete(canvasId)
-    this.contentAsleep.delete(canvasId)
+    this.revisions.forget(canvasId)
+    this.content.forget(canvasId)
     /* Preserve the writer mapping for writes that arrive before the first page reloads. */
     backendFor(canvas).close(canvasId)
-    this.reachChanged()
+    this.content.reachChanged()
     persist.forgetRevisionsFiled(canvasId)
     /* Cached renders survive eviction. Resetting style counters could make an old render look current. */
-  }
-
-  /** Read only enough frames to fill the response. Opening a cold actor canvas can reconcile every stale row. */
-  async frameViewReader(canvas: Canvas, ids: readonly string[], full: (frames: readonly Frame[]) => boolean) {
-    const canvasId = canvas.id
-    const backend = backendFor(canvas)
-    const current = (id: string) => {
-      const frame = this.getFrame(id)
-      return frame?.canvasId === canvasId ? frame : undefined
-    }
-    const unopened = backend.readUnopened(canvasId, ids)
-    if (!unopened) {
-      await this.loadPages(
-        canvasId,
-        [],
-        ids.filter((id) => current(id)),
-      )
-      return { read: current, reached: () => true, revision: () => appliedRevision(canvasId) }
-    }
-    const { rows, revision } = await unopened
-    await this.revisionsToRead(
-      canvasId,
-      rows.map((row) => row.html),
-    )
-    const byId = new Map(rows.filter((row) => row.canvasId === canvasId).map((row) => [row.id, row]))
-    // A regular open or a write completed while the standalone read
-    // waited. Prefer that snapshot, including deletions and streams.
-    const liveIsNewer = (id: string) => {
-      const live = current(id)
-      const row = byId.get(id)
-      return backend.isOpen(canvasId) || (!!live && htmlLoaded(live) && (!row || live.updatedAt >= row.updatedAt))
-    }
-    const copies = new Map<string, Frame>()
-    const ahead: Frame[] = []
-    for (const id of ids) {
-      if (full(ahead)) break
-      const row = byId.get(id)
-      if (row && !liveIsNewer(id)) copies.set(id, await this.standaloneCopy(row))
-      const frame = copies.get(id) ?? current(id)
-      if (frame) ahead.push(frame)
-    }
-    const read = (id: string) =>
-      liveIsNewer(id) ? current(id) : (copies.get(id) ?? (byId.has(id) ? current(id) : undefined))
-    const reached = (id: string) => liveIsNewer(id) || copies.has(id) || !byId.has(id)
-    return { read, reached, revision: () => (backend.isOpen(canvasId) ? appliedRevision(canvasId) : revision) }
-  }
-
-  /** Discard HTML if a component changed during rendering so the reader can retry. */
-  private async standaloneCopy(row: Frame): Promise<Frame> {
-    const { id, canvasId, html } = row
-    const copy = withHtml(row, html)
-    if (!needsWaking(html, this.getComponents(canvasId))) return copy
-    const woken = await this.wakeOnWorker(canvasId, id, html)
-    if (woken.current()) takeWoken(copy, html, woken)
-    else unloadHtml(copy)
-    return copy
-  }
-
-  /** Copy the HTML so eviction cannot take it away while the render waits for a slot. */
-  async renderableFrame(frameId: string): Promise<Frame | undefined> {
-    const frame = this.getFrame(frameId)
-    const canvas = frame && this.canvases.get(frame.canvasId)
-    if (!canvas) return undefined
-    if (htmlLoaded(frame)) return withHtml(frame, frame.html)
-    const [html] = await Promise.all([
-      backendFor(canvas).readFrameHtml(canvas.id, frameId),
-      this.loadOwnContent(canvas.id),
-    ])
-    await this.revisionsToRead(frame.canvasId, [html ?? ''])
-    const current = this.getFrame(frameId)
-    if (!current) return undefined
-    if (htmlLoaded(current)) return withHtml(current, current.html)
-    return withHtml(current, this.wakeHtml(current.canvasId, html ?? '', frameId))
-  }
-
-  async renderSource(frame: Frame): Promise<Frame> {
-    const source = await this.renderableFrame(frame.id)
-    if (source) return source
-    if (htmlLoaded(frame)) return frame
-    throw new Error(`frame ${frame.id} no longer exists`)
   }
 
   stats() {
     return {
       canvases: this.canvases.size,
       ...this.lifecycle.stats(),
-      revisions: this.revisionsUsed.size,
+      revisions: this.revisions.size,
       byStore: this.statsByStore(),
     }
   }
@@ -851,7 +450,7 @@ class Store {
   private statsByStore() {
     const byStore = {
       postgres: { canvases: 0, loaded: 0, pages: 0, htmlChars: 0 },
-      actor: { canvases: 0, loaded: 0, pages: 0, htmlChars: 0, open: 0, contentAsleep: this.contentAsleep.size },
+      actor: { canvases: 0, loaded: 0, pages: 0, htmlChars: 0, open: 0, contentAsleep: this.content.asleepCount },
     }
     for (const canvas of this.canvases.values()) {
       byStore[canvas.frameStore ?? 'postgres'].canvases++
@@ -868,96 +467,16 @@ class Store {
     return byStore
   }
 
-  private reviewedPreviews = new WeakSet<Canvas>()
-  private queuedPreviews = new Set<string>()
-  private previewReview = Promise.resolve()
-
-  /** Queue IDs only so waiting reviews cannot keep evicted canvases alive. */
-  reviewPreview(id: string) {
-    if (this.queuedPreviews.has(id)) return
-    this.queuedPreviews.add(id)
-    this.previewReview = this.previewReview.then(async () => {
-      try {
-        const c = this.canvasIfLoaded(id) ?? (await this.open(id))
-        if (!c || c.thumbnailFrameId || !c.previewFrameId) return
-        this.reviewedPreviews.add(c)
-        const current = c.frames.find((f) => f.id === c.previewFrameId)
-        if (!current || preferredPreview(current)) return
-        const pick = pickPreviewFrame(c, (f) => (htmlLoaded(f) ? isCanvasElement(f) : undefined))
-        // The lifecycle refreshes the preview when the requested frames arrive.
-        if ('unknown' in pick)
-          await this.loadPages(
-            id,
-            [],
-            pick.unknown.map((f) => f.id),
-          )
-        else this.savePreview(c)
-      } catch (err) {
-        console.error('[store] could not review legacy preview', id, err)
-      } finally {
-        this.queuedPreviews.delete(id)
-      }
-    })
-  }
-
-  /** An empty string means no suitable preview. Only an unset preview falls back to the last edited frame. */
-  previewFrameOf(c: Canvas): string | undefined {
-    // Revisit legacy automatic previews once per loaded canvas, on dashboard access.
-    if (c.previewFrameId && !c.thumbnailFrameId && !this.reviewedPreviews.has(c)) {
-      this.reviewedPreviews.add(c)
-      const current = c.frames.find((f) => f.id === c.previewFrameId)
-      if (
-        current &&
-        !preferredPreview(current) &&
-        c.frames.some((f) => f.pageId === current.pageId && !f.hidden && !f.demo && preferredPreview(f))
-      )
-        this.reviewPreview(c.id)
-    }
-    if (c.previewFrameId !== undefined)
-      return c.previewFrameId && this.frameIndex.get(c.previewFrameId) === c.id ? c.previewFrameId : undefined
-    return c.frames.length ? c.frames.reduce((a, b) => (b.updatedAt > a.updatedAt ? b : a)).id : undefined
-  }
-
-  /**
-   * Identifying standalone shapes requires HTML. Defer extra reads unless the thumbnail changed or the saved
-   * preview became invalid.
-   */
-  private refreshPreview(c: Canvas): boolean {
-    if (!backendFor(c).rowsCurrent(c.id)) return false
-    const pick = pickPreviewFrame(c, (frame) => (htmlLoaded(frame) ? isCanvasElement(frame) : undefined))
-    if ('unknown' in pick) {
-      const stored = c.previewFrameId ? c.frames.find((frame) => frame.id === c.previewFrameId) : undefined
-      const stale = !!c.previewFrameId && (!stored || !!stored.hidden)
-      if (stale || this.previewWanted.has(c.id)) this.readForPreview(c.id, pick.unknown)
-      return false
-    }
-    this.previewWanted.delete(c.id)
-    const next = pick.frameId ?? ''
-    if (next === c.previewFrameId) return false
-    c.previewFrameId = next
-    return true
-  }
-
-  private readForPreview(canvasId: string, frames: readonly Frame[]) {
-    this.loadPages(
-      canvasId,
-      [],
-      frames.map((frame) => frame.id),
-    ).catch((error: unknown) => console.error('[store] could not read frames for a preview', canvasId, error))
-  }
-
-  /** Null restores automatic preview selection. */
-  setThumbnail(canvasId: string, frameId: string | null): Canvas | undefined {
-    const c = this.getCanvas(canvasId)
-    if (!c) return undefined
-    if (frameId !== null && this.frameIndex.get(frameId) !== canvasId) return undefined
-    requireBoundary('store.setThumbnail')
-    this.remember(c, ['thumbnailFrameId'])
-    if (frameId) c.thumbnailFrameId = frameId
-    else delete c.thumbnailFrameId
-    this.previewWanted.add(canvasId)
-    this.saveCanvasLater(c)
-    return c
+  /** Take a canvas made here into memory, with all it holds. */
+  add(canvas: Canvas) {
+    this.canvases.set(canvas.id, canvas)
+    for (const frame of canvas.frames) this.frameIndex.set(frame.id, canvas.id)
+    this.lifecycle.touchPages(
+      canvas.id,
+      canvasPages(canvas).map((page) => page.id),
+    )
+    this.revisions.noteLoaded(canvas.id)
+    this.lifecycle.useCanvas(canvas.id)
   }
 
   createCanvas(name: string, ownerId?: string, workspaceId?: string, folderId?: string): Canvas {
@@ -967,15 +486,8 @@ class Store {
     if (workspaceId && folderId) canvas.folderId = folderId
     requireBoundary('store.createCanvas')
     placeCanvas(canvas).begin(canvas.id)
-    this.canvases.set(canvas.id, canvas)
     canvas.pages = canvasPages(canvas)
-    this.lifecycle.touchPages(
-      canvas.id,
-      canvas.pages.map((page) => page.id),
-      now,
-    )
-    this.revisionsUsed.set(canvas.id, now)
-    this.lifecycle.useCanvas(canvas.id, now)
+    this.add(canvas)
     recordUndo(() => {
       if (this.canvases.get(canvas.id) !== canvas) return
       for (const frame of canvas.frames) this.frameIndex.delete(frame.id)
@@ -1001,326 +513,6 @@ class Store {
       throw error
     }
     return canvas
-  }
-
-  /**
-   * The caller must authorize the destination. Copies omit sharing settings and collaborators. Community copies
-   * also omit demo frames and import identities.
-   */
-  async duplicateCanvas(
-    id: string,
-    ownerId: string,
-    by: string,
-    options: { name?: string; community?: boolean; workspaceId?: string; folderId?: string } = {},
-  ): Promise<Canvas | undefined> {
-    const source = await this.load(id)
-    if (!source) return undefined
-    await this.loadRevisions(id)
-    const copying = await this.copySources(source, () =>
-      options.community ? source.frames.filter((frame) => !frame.demo) : source.frames,
-    )
-    const now = Date.now()
-    const canvasId = nanoid(10)
-    const frameIds = new Map(copying.frames.map((frame) => [frame.id, nanoid(10)]))
-    const guidelines = source.guidelines?.map((doc) => ({ ...doc, updatedAt: now, updatedBy: by }))
-    const tokens = source.tokens?.map((token) => ({ ...token, updatedAt: now, updatedBy: by }))
-    const canvas: Canvas = {
-      id: canvasId,
-      name: options.name ?? `${source.name} copy`,
-      ownerId,
-      createdAt: now,
-      updatedAt: now,
-      frames: [],
-      pages: canvasPages(source).map(({ startFrameId, ...page }) => {
-        if (options.community) delete page.figmaSource
-        const start = startFrameId && frameIds.get(startFrameId)
-        return start ? { ...page, startFrameId: start } : page
-      }),
-      ...(source.guides?.length ? { guides: source.guides.map((guide) => ({ ...guide })) } : {}),
-      ...(options.workspaceId ? { workspaceId: options.workspaceId } : {}),
-      ...(options.workspaceId && options.folderId ? { folderId: options.folderId } : {}),
-      ...copiedPreview(source, frameIds),
-      ...(guidelines?.length ? { guidelines } : {}),
-      /* Preserve component IDs so instance markers in the copied frames still resolve. */
-      ...(source.components?.length
-        ? {
-            components: source.components.map((def) => ({
-              ...def,
-              mainFrameId: def.mainFrameId ? (frameIds.get(def.mainFrameId) ?? null) : null,
-              updatedAt: now,
-              updatedBy: by,
-            })),
-          }
-        : {}),
-      ...(tokens?.length ? { tokens } : {}),
-      ...(source.tokenThemes?.length ? { tokenThemes: [...source.tokenThemes] } : {}),
-    }
-    const { frames, stored } = await copyFrames(copying, {
-      ids: frameIds,
-      withoutImports: options.community,
-      /* All copies share a creation time, so preserve stacking order explicitly. */
-      fields: (frame) => ({
-        id: frameIds.get(frame.id)!,
-        approval: null,
-        z: stackOf(frame),
-        canvasId,
-        createdAt: now,
-        updatedAt: now,
-        updatedBy: by,
-      }),
-    })
-    canvas.frames = frames
-    if (options.community && canvas.components) canvas.components = await componentsWithoutImports(canvas.components)
-    const backend = placeCanvas(canvas)
-    keep()
-    const copied = await persist.saveCanvasCopy(canvas, stored)
-    this.canvases.set(canvas.id, canvas)
-    backend.begin(canvas.id, copied)
-    this.lifecycle.touchPages(
-      canvas.id,
-      canvasPages(canvas).map((page) => page.id),
-    )
-    this.revisionsUsed.set(canvas.id, now)
-    this.lifecycle.useCanvas(canvas.id, now)
-    for (const frame of frames) this.frameIndex.set(frame.id, canvas.id)
-    return canvas
-  }
-
-  duplicatePage(canvasId: string, pageId: string, by: string): Promise<PageCopy | undefined> {
-    return this.queuePageCopy(canvasId, () => this.copyPage(canvasId, pageId, by))
-  }
-
-  /** Serialize copies so each checks the page limit after the preceding copy settles. */
-  queuePageCopy<T>(canvasId: string, copy: () => Promise<T>): Promise<T> {
-    const previous = this.pageCopies.get(canvasId) ?? Promise.resolve()
-    const task = previous.then(copy, copy)
-    this.pageCopies.set(canvasId, task)
-    const release = () => {
-      if (this.pageCopies.get(canvasId) === task) this.pageCopies.delete(canvasId)
-    }
-    void task.then(release, release)
-    return task
-  }
-
-  planPageCopy(canvasId: string, pageId: string, copied?: readonly Frame[]): PageCopyPlan | undefined {
-    const canvas = this.getCanvas(canvasId)
-    if (!canvas) return undefined
-    const pages = canvasPages(canvas)
-    const source = pages.find((page) => page.id === pageId)
-    if (!source) return undefined
-    if (pages.length >= MAX_PAGES) throw new PageLimitError()
-    const frameIds = new Map((copied ?? pageFrames(canvas, pageId)).map((frame) => [frame.id, nanoid(10)]))
-    const start = source.startFrameId && frameIds.get(source.startFrameId)
-    const page: CanvasPageInfo = {
-      id: nanoid(10),
-      name: copyPageName(source.name, names(pages)),
-      ...(start ? { startFrameId: start } : {}),
-      ...(source.background ? { background: source.background } : {}),
-    }
-    const guides: CanvasGuide[] = (canvas.guides ?? [])
-      .filter((guide) => guide.pageId === pageId)
-      .map((guide) => ({ ...guide, id: nanoid(10), pageId: page.id }))
-    if ((canvas.guides?.length ?? 0) + guides.length > MAX_GUIDES) throw new GuideLimitError()
-    return { source, page, frameIds, guides }
-  }
-
-  /** Actor canvases copy frames in the actor. This path persists the copy before updating memory. */
-  async copyPage(canvasId: string, pageId: string, by: string): Promise<PageCopy | undefined> {
-    const canvas = await this.loadPages(canvasId, [pageId])
-    if (!canvas) return undefined
-    const copying = await this.copySources(canvas, () => pageFrames(canvas, pageId))
-    const plan = this.planPageCopy(canvasId, pageId, copying.frames)
-    if (!plan) return undefined
-    const { source, page, frameIds, guides } = plan
-    const now = Date.now()
-    requireFeeder(canvasId, 'store.copyPage')
-    /* Remap links within the page and preserve links to other pages. */
-    const { frames, stored } = await copyFrames(copying, {
-      ids: frameIds,
-      fields: (frame) => ({
-        id: frameIds.get(frame.id)!,
-        pageId: page.id,
-        approval: null,
-        z: stackOf(frame),
-        createdAt: now,
-        updatedAt: now,
-        updatedBy: by,
-      }),
-    })
-    if (this.canvases.get(canvasId) !== canvas) return undefined
-    /* Match by ID because a canvas without saved pages recreates its default page on each read. */
-    const next = [...canvasPages(canvas)]
-    const at = next.findIndex((candidate) => candidate.id === source.id)
-    next.splice(at === -1 ? next.length : at + 1, 0, page)
-    stand()
-    await persist.savePageCopy(
-      {
-        ...canvas,
-        pages: next,
-        guides: [...(canvas.guides ?? []), ...guides],
-        updatedAt: Math.max(canvas.updatedAt, now),
-      },
-      frames,
-      stored,
-    )
-    if (this.canvases.get(canvasId) !== canvas) return undefined
-    rememberFields(canvas, ['pages', 'guides', 'updatedAt'])
-    const live = this.slotCopiedPage(canvas, source, page, guides)
-    canvas.frames.push(...frames)
-    canvas.frames.sort(byStack)
-    for (const frame of frames) this.frameIndex.set(frame.id, canvasId)
-    canvas.updatedAt = Math.max(canvas.updatedAt, now)
-    /* Save again because a concurrent commit can queue the old page list behind the copy's write. */
-    this.saveCanvasLater(canvas)
-    return { source, page, pages: live, frames, guides }
-  }
-
-  private copySources(canvas: Canvas, select: () => readonly Frame[]) {
-    const { isStored } = backendFor(canvas)
-    return copySources(canvas.id, select, isStored, () => this.getComponents(canvas.id))
-  }
-
-  /** Respect concurrent edits to page names, order and guides. Trim only the copied guides to fit the limit. */
-  private slotCopiedPage(
-    canvas: Canvas,
-    source: CanvasPageInfo,
-    page: CanvasPageInfo,
-    guides: CanvasGuide[],
-  ): CanvasPageInfo[] {
-    const live = canvasPages(canvas)
-    if (names(live).includes(page.name)) page.name = copyPageName(source.name, names(live))
-    const at = live.findIndex((candidate) => candidate.id === source.id)
-    const pages = [...live]
-    pages.splice(at === -1 ? live.length : at + 1, 0, page)
-    canvas.pages = pages
-    const room = Math.max(0, MAX_GUIDES - (canvas.guides?.length ?? 0))
-    if (guides.length > room) guides.splice(room)
-    if (guides.length) canvas.guides = [...(canvas.guides ?? []), ...guides]
-    return pages
-  }
-
-  /** The actor supplies copied frames separately. Ignore a replay if the page already exists. */
-  addCopiedPage(
-    canvasId: string,
-    plan: Pick<PageCopyPlan, 'source' | 'page' | 'guides'>,
-  ): Pick<PageCopy, 'page' | 'pages' | 'guides'> | undefined {
-    const canvas = this.getCanvas(canvasId)
-    if (!canvas || canvasPages(canvas).some((page) => page.id === plan.page.id)) return undefined
-    requireBoundary('store.addCopiedPage')
-    this.remember(canvas, ['pages', 'guides', 'updatedAt'])
-    const page = { ...plan.page }
-    const guides = [...plan.guides]
-    const pages = this.slotCopiedPage(canvas, plan.source, page, guides)
-    canvas.updatedAt = Math.max(canvas.updatedAt, Date.now())
-    this.saveCanvasLater(canvas)
-    return { page, pages, guides }
-  }
-
-  /** Return deleted guides so peers can remove them. */
-  setPages(
-    canvasId: string,
-    pages: import('../../shared/types.ts').CanvasPageInfo[],
-  ): { pages: import('../../shared/types.ts').CanvasPageInfo[]; dropped: CanvasGuide[] } | undefined {
-    const canvas = this.getCanvas(canvasId)
-    if (!canvas) return undefined
-    requireBoundary('store.setPages')
-    checkPropertyCommit(canvasId)
-    this.remember(canvas, ['pages', 'guides', 'updatedAt'])
-    const firstId = canvasPages(canvas)[0]!.id
-    for (const frame of canvas.frames) {
-      if (!frame.pageId) {
-        frame.pageId = firstId
-        recordUndo(() => {
-          if (frame.pageId === firstId) delete frame.pageId
-        })
-        this.saveFrameLater(frame, true)
-      }
-    }
-    /* Page list edits must preserve flow starts and backgrounds set independently. */
-    const current = canvasPages(canvas)
-    const merged = pages.map(({ startFrameId: _start, background: _background, ...page }) => {
-      const kept = current.find((p) => p.id === page.id)
-      return {
-        ...page,
-        ...(kept?.figmaSource && !page.figmaSource ? { figmaSource: kept.figmaSource } : {}),
-        ...(kept?.startFrameId ? { startFrameId: kept.startFrameId } : {}),
-        ...(kept?.background ? { background: kept.background } : {}),
-      }
-    })
-    canvas.pages = merged
-    const kept = (guide: CanvasGuide) => merged.some((page) => page.id === guide.pageId)
-    const dropped = (canvas.guides ?? []).filter((guide) => !kept(guide))
-    if (dropped.length) canvas.guides = canvas.guides!.filter(kept)
-    canvas.updatedAt = Date.now()
-    this.saveCanvasLater(canvas)
-    return { pages: merged, dropped }
-  }
-
-  setFlowStart(canvasId: string, pageId: string, frameId: string | null) {
-    const canvas = this.getCanvas(canvasId)
-    if (!canvas) return undefined
-    const pages = canvasPages(canvas)
-    if (!pages.some((p) => p.id === pageId)) return undefined
-    requireBoundary('store.setFlowStart')
-    this.remember(canvas, ['pages', 'updatedAt'])
-    canvas.pages = pages.map((page) => {
-      if (page.id !== pageId) return page
-      const { startFrameId: _previous, ...rest } = page
-      return frameId ? { ...rest, startFrameId: frameId } : rest
-    })
-    canvas.updatedAt = Date.now()
-    this.saveCanvasLater(canvas)
-    return canvas.pages
-  }
-
-  setPageBackground(canvasId: string, pageId: string, background: string | null) {
-    const canvas = this.getCanvas(canvasId)
-    if (!canvas) return undefined
-    const pages = canvasPages(canvas)
-    if (!pages.some((p) => p.id === pageId)) return undefined
-    requireBoundary('store.setPageBackground')
-    this.remember(canvas, ['pages', 'updatedAt'])
-    canvas.pages = pages.map((page) => {
-      if (page.id !== pageId) return page
-      const { background: _previous, ...rest } = page
-      return background ? { ...rest, background } : rest
-    })
-    canvas.updatedAt = Date.now()
-    this.saveCanvasLater(canvas)
-    return canvas.pages
-  }
-
-  setGuide(canvasId: string, guide: CanvasGuide): CanvasGuide | undefined {
-    const canvas = this.getCanvas(canvasId)
-    if (!canvas) return undefined
-    const guides = canvas.guides ?? []
-    const exists = guides.some((g) => g.id === guide.id)
-    if (!exists && guides.length >= MAX_GUIDES) throw new GuideLimitError()
-    requireBoundary('store.setGuide')
-    this.remember(canvas, ['guides'])
-    canvas.guides = exists ? guides.map((g) => (g.id === guide.id ? guide : g)) : [...guides, guide]
-    this.saveCanvasLater(canvas)
-    return guide
-  }
-
-  setPrintColors(canvasId: string, colors: PrintColor[]): PrintColor[] | undefined {
-    const canvas = this.canvases.get(canvasId)
-    if (!canvas) return undefined
-    requireBoundary('store.setPrintColors')
-    this.remember(canvas, ['printColors'])
-    canvas.printColors = colors.length ? colors : undefined
-    this.saveCanvasLater(canvas)
-    return colors
-  }
-
-  deleteGuide(canvasId: string, guideId: string): boolean {
-    const canvas = this.getCanvas(canvasId)
-    if (!canvas?.guides?.some((g) => g.id === guideId)) return false
-    requireBoundary('store.deleteGuide')
-    this.remember(canvas, ['guides'])
-    canvas.guides = canvas.guides.filter((g) => g.id !== guideId)
-    this.saveCanvasLater(canvas)
-    return true
   }
 
   /** Undefined means known absent. If the canvas has yet to load, throw CanvasNotLoadedError. */
@@ -1357,229 +549,12 @@ class Store {
     afterCommit(() => {
       if (this.canvases.has(id)) return
       forgetStyleVersions(id)
-      this.contentAsleep.delete(id)
-      this.reachLoaded.delete(id)
-      this.revisionsUsed.delete(id)
+      this.content.forget(id)
+      this.revisions.forget(id)
       this.lifecycle.forgetCanvas(id)
       persist.dropFrameSaves(c.frames)
       persist.deleteCanvas(id)
     })
-    return c
-  }
-
-  async claimCanvas(id: string, userId: string): Promise<Canvas | undefined> {
-    const c = this.getCanvas(id)
-    if (!c || c.ownerId) return undefined
-    requireBoundary('store.claimCanvas')
-    /* Only the first claim may set the owner, even across servers. */
-    if (!(await accessWrite(persist.claimCanvasRow(id, userId)))) return undefined
-    revokeActorAccess(id)
-    if (this.canvases.get(id) !== c) return undefined
-    c.ownerId = userId
-    this.accessChanged(c, true)
-    return c
-  }
-
-  /** Privacy changes must leave the design's updatedAt intact. */
-  async setLinkAccess(id: string, mode: LinkAccess): Promise<Canvas | undefined> {
-    const c = this.getCanvas(id)
-    if (!c) return undefined
-    requireBoundary('store.setLinkAccess')
-    if (!(await this.storeAccess(c, { linkAccess: mode }))) return undefined
-    if (mode === 'none') delete c.linkAccess
-    else c.linkAccess = mode
-    this.accessChanged(c, false)
-    return c
-  }
-
-  /**
-   * The caller authorizes the move. Undefined means personal. `closeSharing` also revokes link and gallery
-   * access atomically.
-   */
-  async setWorkspace(id: string, workspaceId: string | undefined, closeSharing = false): Promise<Canvas | undefined> {
-    const c = this.getCanvas(id)
-    if (!c) return undefined
-    requireBoundary('store.setWorkspace')
-    /* Folders belong to one workspace, so moves always land at the top level. */
-    const change: persist.CanvasAccessChange = { workspaceId: workspaceId ?? null, folderId: null }
-    if (closeSharing) {
-      change.linkAccess = 'none'
-      change.unlist = true
-    }
-    const written = await this.storeAccess(c, change)
-    if (!written) return undefined
-    if (workspaceId) c.workspaceId = workspaceId
-    else delete c.workspaceId
-    delete c.folderId
-    if (closeSharing || written.linkClosed || written.unlisted) this.closeSharing(c)
-    /* Moving a library can change other canvases' dependencies. */
-    this.reachChanged()
-    this.accessChanged(c, true)
-    return c
-  }
-
-  /** Apply a workspace sharing restriction that already committed in the database. */
-  closePublicSharing(canvasIds: readonly string[]): string[] {
-    const closed: string[] = []
-    for (const id of canvasIds) {
-      const c = this.canvases.get(id)
-      if (!c || (!c.linkAccess && c.publishedAt === undefined)) continue
-      requireBoundary('store.closePublicSharing')
-      closed.push(id)
-      this.closeSharing(c)
-    }
-    return closed
-  }
-
-  private closeSharing(c: Canvas) {
-    delete c.linkAccess
-    this.unlist(c)
-  }
-
-  /** The caller authorizes the move. Undefined means the top level of the workspace. */
-  async setFolder(id: string, folderId: string | undefined): Promise<Canvas | undefined> {
-    const c = this.getCanvas(id)
-    if (!c?.workspaceId) return undefined
-    requireBoundary('store.setFolder')
-    if (!(await this.storeAccess(c, { folderId: folderId ?? null }))) return undefined
-    if (folderId) c.folderId = folderId
-    else delete c.folderId
-    this.accessChanged(c, false)
-    return c
-  }
-
-  /** The database has already moved these canvases back to personal space. */
-  detachWorkspace(canvasIds: readonly string[]) {
-    for (const id of canvasIds) {
-      const c = this.canvases.get(id)
-      if (!c) continue
-      requireBoundary('store.detachWorkspace')
-      delete c.workspaceId
-      delete c.folderId
-      this.reachChanged()
-      persist.noteActorSettings(c)
-      this.accessListener(id, true)
-    }
-  }
-
-  /** Editing a listing must preserve its original publish date and the design's updatedAt. */
-  async listCanvas(
-    id: string,
-    listing: { description: string; category: CommunityCategory } | null,
-  ): Promise<Canvas | undefined> {
-    const c = this.getCanvas(id)
-    if (!c) return undefined
-    requireBoundary('store.listCanvas')
-    const publishedAt = await accessWrite(
-      persist.writeCanvasListing(
-        id,
-        listing && { description: listing.description || null, category: listing.category },
-      ),
-    )
-    if (this.canvases.get(id) !== c) return undefined
-    if (publishedAt === null || !listing) {
-      this.unlist(c)
-      return c
-    }
-    c.publishedAt = publishedAt
-    c.category = listing.category
-    if (listing.description) c.description = listing.description
-    else delete c.description
-    return c
-  }
-
-  private unlist(c: Canvas) {
-    delete c.publishedAt
-    delete c.description
-    delete c.category
-  }
-
-  recordCommunityCopy(id: string) {
-    const c = this.getCanvas(id)
-    if (!c) return
-    requireBoundary('store.recordCommunityCopy')
-    this.remember(c, ['copyCount'])
-    c.copyCount = (c.copyCount ?? 0) + 1
-    this.saveCanvasLater(c)
-  }
-
-  /** Reinviting a member preserves their role. Use setMemberRole to change it. */
-  async addMember(
-    canvasId: string,
-    userId: string,
-    addedBy: string,
-    role: CanvasRole = 'edit',
-  ): Promise<Canvas | undefined> {
-    const c = this.getCanvas(canvasId)
-    if (!c || c.ownerId === userId || c.memberIds?.includes(userId)) return c
-    requireBoundary('store.addMember')
-    await accessWrite(persist.saveMember(canvasId, userId, addedBy, Date.now(), role))
-    if (this.canvases.get(canvasId) !== c) return undefined
-    if (!c.memberIds?.includes(userId)) {
-      ;(c.memberIds ??= []).push(userId)
-      if (role !== 'edit') c.memberRoles = { ...c.memberRoles, [userId]: role }
-    }
-    this.accessListener(canvasId, false)
-    return c
-  }
-
-  async setMemberRole(canvasId: string, userId: string, role: CanvasRole): Promise<boolean> {
-    const c = this.getCanvas(canvasId)
-    if (!c?.memberIds?.includes(userId)) return false
-    requireBoundary('store.setMemberRole')
-    await accessWrite(persist.saveMemberRole(canvasId, userId, role))
-    if (this.canvases.get(canvasId) !== c) return false
-    const { [userId]: _was, ...others } = c.memberRoles ?? {}
-    const next = role === 'edit' ? others : { ...others, [userId]: role }
-    if (Object.keys(next).length) c.memberRoles = next
-    else delete c.memberRoles
-    revokeActorAccess(canvasId) // canvas-actors: their actor socket reconnects with the new role
-    this.accessListener(canvasId, false)
-    return true
-  }
-
-  async removeMember(canvasId: string, userId: string): Promise<boolean> {
-    const c = this.getCanvas(canvasId)
-    if (!c?.memberIds?.includes(userId)) return false
-    requireBoundary('store.removeMember')
-    await accessWrite(persist.deleteMember(canvasId, userId))
-    return this.canvases.get(canvasId) === c && this.memberRemoved(canvasId, userId)
-  }
-
-  /** Apply a membership removal already committed in the database. */
-  memberRemoved(canvasId: string, userId: string): boolean {
-    const c = this.canvases.get(canvasId)
-    if (!c?.memberIds?.includes(userId)) return false
-    requireBoundary('store.memberRemoved')
-    c.memberIds.splice(c.memberIds.indexOf(userId), 1)
-    if (c.memberRoles?.[userId]) {
-      const { [userId]: _gone, ...others } = c.memberRoles
-      if (Object.keys(others).length) c.memberRoles = others
-      else delete c.memberRoles
-    }
-    revokeActorAccess(canvasId) // canvas-actors: the removed member's actor socket closes
-    this.accessListener(canvasId, false)
-    return true
-  }
-
-  setDecisionCapture(canvasId: string, enabled: boolean) {
-    const canvas = this.getCanvas(canvasId)
-    if (!canvas) return false
-    requireBoundary('store.setDecisionCapture')
-    this.remember(canvas, ['decisionCaptureEnabled'])
-    canvas.decisionCaptureEnabled = enabled
-    this.saveCanvasLater(canvas)
-    return true
-  }
-
-  renameCanvas(id: string, name: string) {
-    const c = this.getCanvas(id)
-    if (!c) return undefined
-    requireBoundary('store.renameCanvas')
-    this.remember(c, ['name', 'updatedAt'])
-    c.name = name
-    c.updatedAt = Date.now()
-    this.saveCanvasLater(c)
     return c
   }
 
@@ -1600,7 +575,7 @@ class Store {
     markRenderRev(def, replaced)
     if (at === -1) list.push(def)
     else list[at] = def
-    if (def.source && def.source.canvasId !== replaced?.source?.canvasId) this.reachChanged(canvasId)
+    if (def.source && def.source.canvasId !== replaced?.source?.canvasId) this.content.reachChanged(canvasId)
     /* Frames store references, so changes to component markup can invalidate renders without a frame edit. */
     if (replaced?.css !== def.css || replaced.head.join('\n') !== def.head.join('\n') || !rendersSame(replaced, def))
       bumpStyle(canvasId, componentDependency(def.id))
@@ -1612,7 +587,7 @@ class Store {
     })
     atCommit(() => {
       if (this.canvases.get(canvasId) !== c || !c.components?.includes(def)) return undefined
-      const historyWhole = this.revisionsUsed.has(canvasId)
+      const historyWhole = this.revisions.isLoaded(canvasId)
       return () => persist.saveComponent(canvasId, def, historyWhole)
     })
   }
@@ -1638,77 +613,6 @@ class Store {
 
   getGuidelines(canvasId: string): GuidelineDoc[] {
     return this.getCanvas(canvasId)?.guidelines ?? []
-  }
-
-  setGuideline(
-    canvasId: string,
-    name: string,
-    markdown: string,
-    by: string,
-    pos?: { x: number; y: number },
-    title?: string,
-  ): GuidelineDoc | undefined {
-    const c = this.getCanvas(canvasId)
-    if (!c) return undefined
-    requireBoundary('store.setGuideline')
-    this.remember(c, ['guidelines', 'updatedAt'])
-    const docs = (c.guidelines ??= [])
-    const now = Date.now()
-    let doc = docs.find((d) => d.name === name)
-    if (doc) {
-      doc.markdown = markdown
-      doc.updatedAt = now
-      doc.updatedBy = by
-      if (pos) Object.assign(doc, pos)
-      if (title !== undefined) doc.title = title || undefined
-    } else {
-      const placed = pos ?? this.placeGuideline(c, docs.length)
-      doc = { name, markdown, ...(title ? { title } : {}), updatedAt: now, updatedBy: by, ...placed }
-      docs.push(doc)
-      docs.sort((a, b) => a.name.localeCompare(b.name))
-    }
-    c.updatedAt = now
-    this.storeGuideline(c, name)
-    this.saveCanvasLater(c)
-    return doc
-  }
-
-  private placeGuideline(c: Canvas, index: number): { x: number; y: number } {
-    const CARD_W = 360
-    if (!c.frames.length) return { x: 120, y: 120 + index * 380 }
-    const minX = Math.min(...c.frames.map((f) => f.x))
-    const minY = Math.min(...c.frames.map((f) => f.y))
-    return { x: minX - CARD_W - 100, y: minY + index * 380 }
-  }
-
-  patchGuideline(
-    canvasId: string,
-    name: string,
-    patch: { x?: number; y?: number; title?: string },
-  ): GuidelineDoc | undefined {
-    const c = this.getCanvas(canvasId)
-    const doc = c?.guidelines?.find((d) => d.name === name)
-    if (!c || !doc) return undefined
-    requireBoundary('store.patchGuideline')
-    this.remember(c, ['guidelines'])
-    if (patch.x !== undefined) doc.x = patch.x
-    if (patch.y !== undefined) doc.y = patch.y
-    if (patch.title !== undefined) doc.title = patch.title || undefined
-    this.storeGuideline(c, name)
-    return doc
-  }
-
-  deleteGuideline(canvasId: string, name: string): boolean {
-    const c = this.getCanvas(canvasId)
-    const idx = c?.guidelines?.findIndex((d) => d.name === name) ?? -1
-    if (!c || idx === -1) return false
-    requireBoundary('store.deleteGuideline')
-    this.remember(c, ['guidelines', 'updatedAt'])
-    c.guidelines!.splice(idx, 1)
-    c.updatedAt = Date.now()
-    this.storeGuideline(c, name)
-    this.saveCanvasLater(c)
-    return true
   }
 
   getTokens(canvasId: string): DesignToken[] {
@@ -1745,6 +649,12 @@ class Store {
     return this.canvases.get(canvasId)?.frames.find((f) => f.id === frameId)
   }
 
+  addFrames(c: Canvas, frames: readonly Frame[]) {
+    c.frames.push(...frames)
+    c.frames.sort(byStack)
+    for (const frame of frames) this.frameIndex.set(frame.id, c.id)
+  }
+
   createFrame(
     canvasId: string,
     /** Undo supplies z to restore the previous stacking order. */
@@ -1769,9 +679,7 @@ class Store {
     requireFeeder(canvasId, 'store.insertFrame')
     const frame: Frame = { ...fields, html: html ?? '' }
     if (html === undefined) unloadHtml(frame)
-    c.frames.push(frame)
-    c.frames.sort(byStack)
-    this.frameIndex.set(id, canvasId)
+    this.addFrames(c, [frame])
     recordUndo(() => {
       const at = c.frames.indexOf(frame)
       if (at !== -1) c.frames.splice(at, 1)
@@ -1908,9 +816,7 @@ class Store {
     this.frameIndex.delete(frameId)
     recordUndo(() => {
       if (!frame || this.canvases.get(canvasId) !== c || this.frameIndex.has(frameId)) return
-      c.frames.push(frame)
-      c.frames.sort(byStack)
-      this.frameIndex.set(frameId, canvasId)
+      this.addFrames(c, [frame])
     })
     this.touchCanvas(c, Date.now())
     atCommit(() => (this.frameIndex.has(frameId) ? undefined : () => persist.deleteFrame(frameId, canvasId)))
@@ -1920,25 +826,3 @@ class Store {
 }
 
 export const store = new Store()
-
-function takeWoken(
-  frame: Frame,
-  stored: string,
-  { prepared, snapshot }: { prepared: ReturnType<typeof preparePageFrame>; snapshot: readonly ComponentDef[] },
-) {
-  const { view, verified, map, notices } = prepared
-  for (const [reason, componentId] of notices) reportRender(frame.canvasId, frame.id, reason, componentId)
-  setHtml(frame, view ?? stored)
-  if (view === undefined) return
-  retainCompactRead(frame, stored, view, snapshot, verified)
-  if (map) keepFrameMap(frame, unpackMap(stored, view, map, snapshot))
-}
-
-function copiedPreview(source: Canvas, frameIds: ReadonlyMap<string, string>): Partial<Canvas> {
-  const thumbnail = source.thumbnailFrameId && frameIds.get(source.thumbnailFrameId)
-  const preview = source.previewFrameId ? frameIds.get(source.previewFrameId) : source.previewFrameId
-  return {
-    ...(thumbnail ? { thumbnailFrameId: thumbnail } : {}),
-    ...(preview !== undefined ? { previewFrameId: preview } : {}),
-  }
-}

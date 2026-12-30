@@ -1,6 +1,6 @@
 import { PREVIEW_MAX_HEIGHT, type Frame } from '../../shared/types.ts'
 import * as storage from '../assets/storage.ts'
-import { store } from '../canvas/store.ts'
+import { renderSource } from '../canvas/frames/unloadedFrames.ts'
 import { stampRender } from '../canvas/frames/frameCompose.ts'
 import { renderStamp, stampCurrent, type RenderStamp } from '../canvas/frames/styleVersion.ts'
 
@@ -53,7 +53,7 @@ async function render(frame: Frame, stamp: RenderStamp): Promise<Buffer> {
   try {
     const { renderFrame } = await loadScreenshot()
     /* the html is read when the render starts, not when it was queued */
-    const source = await store.renderSource(frame)
+    const source = await renderSource(frame)
     stampRender(stamp, source)
     // Preserve the gallery's full width and top crop. Bound density on tiny
     // frames and the pixel cost of tall phone screens.

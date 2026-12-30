@@ -6,6 +6,7 @@ vi.mock('../server/db/persist.ts', async () => (await import('./support/persistS
 
 const actions = await import('../server/canvas/actions.ts')
 const { store } = await import('../server/canvas/store.ts')
+const settings = await import('../server/canvas/canvasSettings.ts')
 
 const user: Actor = { name: 'kevin', kind: 'user', color: '#000' }
 let canvasId: string
@@ -66,7 +67,7 @@ describe('restackFrames', () => {
 
   it('keeps an explicit z when a frame changes page (undoing a page move)', () => {
     const canvas = store.getCanvas(canvasId)!
-    store.setPages(canvasId, [...(canvas.pages ?? []), { id: 'p2', name: 'Page 2' }])
+    settings.setPages(canvasId, [...(canvas.pages ?? []), { id: 'p2', name: 'Page 2' }])
     const a = actions.createFrame(canvasId, { name: 'a', z: 5 }, user)!
     actions.createFrame(canvasId, { name: 'b', z: 10 }, user)
     actions.updateFrame(a.id, { pageId: 'p2' }, user)

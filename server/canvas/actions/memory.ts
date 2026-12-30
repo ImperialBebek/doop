@@ -2,6 +2,7 @@ import { nanoid } from 'nanoid'
 import { afterCommit, atomic, detached, keep, stand } from '../../db/writes/journal.ts'
 import { mustSave } from '../../db/writes/notSaved.ts'
 import { MAX_DECISION_CHARS } from '../../../shared/designDecisions.ts'
+import * as settings from '../canvasSettings.ts'
 import { store } from '../store.ts'
 import * as persist from '../../db/persist.ts'
 import type { Actor, DesignDecision, MemoryProposal } from '../../../shared/types.ts'
@@ -12,7 +13,7 @@ import { guidelineTitle, setGuideline } from './guidelines.ts'
    Nothing of it is in memory: it is read from Postgres each time (`persist.readDecisions`, `persist.readProposals`). */
 
 export const setDecisionCapture = atomic(function setDecisionCapture(canvasId: string, enabled: boolean) {
-  if (!store.setDecisionCapture(canvasId, enabled)) return false
+  if (!settings.setDecisionCapture(canvasId, enabled)) return false
   broadcast(canvasId, { type: 'decision:capture', enabled })
   return true
 })

@@ -43,7 +43,7 @@ export async function restoreVersion({
  *  (a version keeps the frame's source, not what the canvas supplied then). */
 export async function versionAsShown({ id: frameId, canvasId }: Frame, version: string): Promise<string> {
   /* an older version can hold instances made from an earlier revision of their component */
-  await store.loadRevisions(canvasId)
+  await store.revisions.load(canvasId)
   const canvas = store.getCanvas(canvasId)
   if (!canvas) return version
   return jobOutput(canvasId, 'showVersion', { canvasId, frameId, version, resources: resourcesOf(canvas) }, 'editor')

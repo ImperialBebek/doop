@@ -41,7 +41,7 @@ function publish(canvas: Canvas, next: LibraryComponent[]) {
   const before = publicationOf(canvas)
   setPublication(canvas, next)
   /* a canvas of its workspace reaches into its libraries (`contentReachOf`) */
-  store.reachChanged()
+  store.content.reachChanged()
   recordUndo(() => {
     if (publicationOf(canvas) === next) setPublication(canvas, before)
   })
@@ -75,12 +75,12 @@ export function contentReachOf(canvas: Canvas): Set<string> {
   return reach
 }
 
-/** Has the libraries of the canvas's workspace in memory (store.loadOthers), so `contentReachOf` and
+/** Has the libraries of the canvas's workspace in memory (store.content.loadOthers), so `contentReachOf` and
  *  `librariesForCanvas` find them. Answers the ones that could not be read, for the store to ask
  *  again next time. */
 export async function openWorkspaceLibraries(canvas: Pick<Canvas, 'workspaceId'>): Promise<ReadonlySet<string>> {
   if (!canvas.workspaceId) return new Set()
-  return store.loadOthers(await persist.libraryCanvasIds(canvas.workspaceId), { tolerant: true })
+  return store.content.loadOthers(await persist.libraryCanvasIds(canvas.workspaceId), { tolerant: true })
 }
 
 /** Every canvas of a workspace, listed from Postgres, with its components in memory: the
@@ -88,7 +88,7 @@ export async function openWorkspaceLibraries(canvas: Pick<Canvas, 'workspaceId'>
  *  `libraryConsumers`). One whose actor is away has no components to show, so it uses nothing. */
 export async function workspaceCanvases(workspaceId: string): Promise<Canvas[]> {
   const [ids] = await Promise.all([workspaceCanvasIds(workspaceId), holdWorkspace(workspaceId)])
-  const unavailable = await store.loadOthers(ids, { tolerant: true })
+  const unavailable = await store.content.loadOthers(ids, { tolerant: true })
   return ids.flatMap((id) => (unavailable.has(id) ? [] : (store.getCanvas(id) ?? [])))
 }
 

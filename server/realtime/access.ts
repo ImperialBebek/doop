@@ -1,3 +1,4 @@
+import { onAccessChanged } from '../canvas/canvasSharing.ts'
 import { store } from '../canvas/store.ts'
 import * as actions from '../canvas/actions.ts'
 import { connectionsAccess } from '../workspaces/access.ts'
@@ -141,9 +142,9 @@ export function sharingClosed(canvasId: string): Promise<void> {
  *  part of that one is dropped when it fails later. */
 export function startAccessChecks(): void {
   resumeActorRevocations()
-  /* a canvas's owner, link, workspace, folder or invites changed (server/canvas/store.ts): its room is
+  /* a canvas's owner, link, workspace, folder or invites changed (server/canvas/canvasSharing.ts): its room is
      decided again, and only then hears its new team, so a connection that lost access never does */
-  store.onAccessChanged((canvasId, teamChanged) => {
+  onAccessChanged((canvasId, teamChanged) => {
     detached(() =>
       refreshRoomRoles(canvasId).then(() => (teamChanged ? actions.announceTeam(canvasId) : undefined)),
     ).catch((error: unknown) => console.error('[access] a room could not be told its new team', canvasId, error))

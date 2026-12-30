@@ -13,7 +13,7 @@ import type { ConfigureOptions, ConfigureResult, DryRunSettings, HeldEditSetting
  * its page list (server/canvas/actor/actorDryRun.ts `browserEditSettingsFor`). They are sent:
  *
  * - when the canvas opens, a new one once its actor is seeded, and when a copy is made
- *   (`noteActorCanvasOpened` and `seedNewActorCanvas`, server/canvas/actor/actorCanvases.ts; `store.duplicateCanvas`);
+ *   (`noteActorCanvasOpened` and `seedNewActorCanvas`, server/canvas/actor/actorCanvases.ts; `duplicateCanvas`);
  * - when they change: a canvas row saved (its pages, its workspace: server/db/persist.ts), or the
  *   font library the canvas designs with changed (`noteFontLibraryChanged`, server/assets/fonts.ts).
  *   Nothing is sent when they are what was last confirmed.

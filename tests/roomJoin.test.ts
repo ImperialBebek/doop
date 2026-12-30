@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { WebSocket } from 'ws'
 import * as actions from '../server/canvas/actions.ts'
+import { detachWorkspace } from '../server/canvas/canvasSharing.ts'
 import { store } from '../server/canvas/store.ts'
 import * as persist from '../server/db/persist.ts'
 import { transaction } from '../server/db/writes/journal.ts'
@@ -136,7 +137,7 @@ it('tells a room its new team although the operation that stored the change fail
   startAccessChecks()
   await join()
   const operation = transaction(async () => {
-    store.detachWorkspace([canvasId])
+    detachWorkspace([canvasId])
     /* the room is decided again, and then hears its team, while the operation is still at work */
     await vi.waitFor(() => expect(types()).toContain('role'))
     await new Promise((resolve) => setTimeout(resolve, 20))

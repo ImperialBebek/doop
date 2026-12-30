@@ -8,10 +8,12 @@ import { decisionsOf, storedComments } from './support/persistStandIn.ts'
 /* access reads from the server's memory: there is no database here */
 vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts'))
 vi.mock('../server/workspaces/customAgents.ts', () => import('./support/shippedAgents.ts'))
+vi.mock('../server/canvas/canvasSettings.ts', { spy: true })
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 
 const actions = await import('../server/canvas/actions.ts')
 const persist = await import('../server/db/persist.ts')
+const settings = await import('../server/canvas/canvasSettings.ts')
 const { store } = await import('../server/canvas/store.ts')
 const { buildMcpServer } = await import('../server/agents/mcp.ts')
 const { agentTouch, agentsInRoom, startPresenceExpiry } = await import('../server/realtime/presence.ts')
@@ -165,7 +167,7 @@ describe('an MCP agent and the Doop Agent get the same answer from a shared tool
   })
 
   it('says a change was not saved, in the words a person gets', async ({ onTestFinished }) => {
-    const rename = vi.spyOn(store, 'renameCanvas').mockImplementation(() => {
+    const rename = vi.mocked(settings.renameCanvas).mockImplementation(() => {
       throw new NotSaved(new Error('Failed query: update "canvases"'))
     })
     onTestFinished(() => rename.mockRestore())

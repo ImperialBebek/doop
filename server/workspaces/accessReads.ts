@@ -374,7 +374,7 @@ export async function readCanvasesReaching(person: PersonAccess): Promise<Listed
 }
 
 /** What a list shows of canvases that are not in memory, from their rows: how many frames each has,
- *  and the frame its preview shows as `store.previewFrameOf` picks it (the preview frame stored on the
+ *  and the frame its preview shows as `store.previews.frameOf` picks it (the preview frame stored on the
  *  canvas's row, `''` being none; a canvas whose row has none yet, the frame changed last). Read dimensions in bulk so a list never needs to load every canvas. */
 export async function readListedFrames(
   canvases: readonly Pick<ListedCanvas, 'access' | 'previewFrameId'>[],

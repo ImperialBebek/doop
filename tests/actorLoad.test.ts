@@ -62,6 +62,8 @@ const t = await import('../server/db/schema.ts')
 const persist = await import('../server/db/persist.ts')
 const { featureFlags } = await import('../server/accounts/featureFlags.ts')
 const { store } = await import('../server/canvas/store.ts')
+const { duplicateCanvas } = await import('../server/canvas/canvasCopies.ts')
+const { frameViewReader } = await import('../server/canvas/frames/unloadedFrames.ts')
 const { transaction } = await import('../server/db/writes/journal.ts')
 const { backendNamed, backendOf } = await import('../server/canvas/canvasBackend.ts')
 const { actorBackend } = await import('../server/canvas/actor/actorBackend.ts')
@@ -389,19 +391,19 @@ it('has a new canvas open before the operation that makes it commits, and follow
 it('opens a copy at the revision its actor was seeded with, and follows it once', async () => {
   vi.spyOn(featureFlags, 'has').mockReturnValue(true)
   const { id } = await canvasOnActor()
-  const copy = (await store.duplicateCanvas(id, 'owner', 'Ada'))!
+  const copy = (await duplicateCanvas(id, 'owner', 'Ada'))!
   await oneSocket(copy.id)
   expect(store.isLoaded(copy.id)).toBe(true)
   const reads = calls.length
   await store.load(copy.id)
   expect(calls).toHaveLength(reads)
-  expect((await store.frameViewReader(copy, [copy.frames[0]!.id], () => false)).revision()).toBe(1)
+  expect((await frameViewReader(copy, [copy.frames[0]!.id], () => false)).revision()).toBe(1)
 })
 
 it('reads views of a canvas that is not open without opening it', async () => {
   const { id, home } = await canvasOnActor()
   const canvas = (await store.open(id))!
-  const { read, revision } = await store.frameViewReader(canvas, [home.id], () => false)
+  const { read, revision } = await frameViewReader(canvas, [home.id], () => false)
   expect([read(home.id)?.html, revision()]).toEqual(['<p>Home</p>', 5])
   expect(htmlLoaded(store.getFrame(home.id)!)).toBe(false)
   expect(actorBackend.isOpen(id)).toBe(false)
@@ -412,11 +414,11 @@ it('keeps the earlier revisions of an idle canvas’s components, which come wit
   const { id } = await canvasUsingButton()
   const read = vi.spyOn(persist, 'readComponentRevisions')
   await store.open(id)
-  await store.loadRevisions(id)
+  await store.revisions.load(id)
   feeding = true
   store.evictIdle(MINUTE, later(60))
   expect(store.getComponents(id)[0]!.history.map((entry) => entry.rev)).toEqual([1])
-  expect(store.revisionsGate(id)).toBeUndefined()
+  expect(store.revisions.gate(id)).toBeUndefined()
   expect(read).not.toHaveBeenCalled()
 })
 

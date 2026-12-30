@@ -135,7 +135,7 @@ page: [INDEX.md](INDEX.md).
 
   **Page copies.** A page copy (`copy-page`, from `actions.duplicatePage`, which runs a canvas's copies one after
   another on
-  either host and loads the source page first) has two owners: the server plans it (`store.planPageCopy`: the page and its name, an id per copied
+  either host and loads the source page first) has two owners: the server plans it (`planPageCopy`, `server/canvas/canvasCopies.ts`: the page and its name, an id per copied
   frame, the guides, the page and guide limits) and sends the actor `copy-frames`, which copies every frame as it is
   stored under its new id in the one commit (`copyFrames` in `shared/frameMetaCommands.ts`: links between the copies
   remapped, no sign-off, the source's place in the stack; a source that is gone or an id that is taken refuses the
@@ -228,7 +228,7 @@ page: [INDEX.md](INDEX.md).
   `actorCanvasReady`, which runs `onActorOpened`'s hooks; `store.loadPages` → `openActor` before
   the frames are read), and a room join reads frames' HTML from the room. A seed that fails is not tried again: the
   canvas is written all the same, and an actor never seeded runs commands on an empty canvas.
-- A copied canvas (`store.duplicateCanvas` → `persist.saveCanvasCopy` → `saveCopy` in `server/canvas/actor/actorBackend.ts` →
+- A copied canvas (`duplicateCanvas` → `persist.saveCanvasCopy` → `saveCopy` in `server/canvas/actor/actorBackend.ts` →
   `seedActorCanvas`) has its fresh actor filled with the copy's frames, components with their revisions, tokens and themes
   (`CanvasActor.seed`) before the copy is answered, in parts of at most 4M characters under one seed id, each part
   one transaction, a large copy's from the text it is stored as ([frame-storage.md](frame-storage.md), Copied frames);

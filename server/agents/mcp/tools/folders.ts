@@ -6,7 +6,8 @@ import { copyHome, moveCanvasWorkspace } from '../../../canvas/canvasPlacement.t
 import * as actions from '../../../canvas/actions.ts'
 import { countFolderCanvases } from '../../../canvas/canvasRows.ts'
 import * as folders from '../../../workspaces/folders.ts'
-import { store } from '../../../canvas/store.ts'
+import { duplicateCanvas } from '../../../canvas/canvasCopies.ts'
+import { setFolder } from '../../../canvas/canvasSharing.ts'
 import * as workspaces from '../../../workspaces/workspaces.ts'
 import { isWorkspaceMember, tellMembers } from '../../../workspaces/workspaceMembers.ts'
 import type { ToolContext } from '../context.ts'
@@ -148,7 +149,7 @@ export function registerFolderTools(server: McpServer, ctx: ToolContext): void {
       if (!source) return noCanvas(canvas_id)
       const place = await copyHome(ownerId, source)
       if ('status' in place) return err(place.message ?? place.error)
-      const copy = await store.duplicateCanvas(source.id, ownerId, ctx.owner ?? 'Agent', place)
+      const copy = await duplicateCanvas(source.id, ownerId, ctx.owner ?? 'Agent', place)
       if (!copy) return noCanvas(canvas_id)
       return text({
         id: copy.id,
@@ -223,7 +224,7 @@ export function registerFolderTools(server: McpServer, ctx: ToolContext): void {
             ? `this account may only view the folder "${folder.name}": it cannot add canvases there`
             : "this account cannot add canvases to the workspace's top level",
         )
-      if (!(await store.setFolder(canvas.id, folder?.id))) return err('the canvas could not be moved')
+      if (!(await setFolder(canvas.id, folder?.id))) return err('the canvas could not be moved')
       void tellMembers(workspaceId)
       return moved()
     },

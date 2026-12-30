@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { hasStoredRender, markStored, renderKey } from './renderStore.ts'
 import * as storage from '../assets/storage.ts'
 import * as thumbs from './thumbs.ts'
-import { store } from '../canvas/store.ts'
+import { renderSource } from '../canvas/frames/unloadedFrames.ts'
 import { stampRender } from '../canvas/frames/frameCompose.ts'
 import { renderStamp, stampCurrent, type RenderStamp } from '../canvas/frames/styleVersion.ts'
 import { rateLimiter } from '../http/rateLimit.ts'
@@ -128,7 +128,7 @@ export async function getImage(frame: Frame, req: ImageRequest): Promise<ImageRe
       ? /* renders AND persists — the next cold start serves from storage */
         thumbs.create(frame, stamp).then((buf) => ({ buf }))
       : loadScreenshot().then(async ({ renderFrame }) => {
-          const source = await store.renderSource(frame)
+          const source = await renderSource(frame)
           stampRender(stamp, source)
           const buf = await renderFrame(source, req.scale, {
             type: req.ext === 'jpg' ? 'jpeg' : 'png',

@@ -28,6 +28,7 @@ vi.mock('../server/canvas/actor/actorClient.ts', () => ({
 const actions = await import('../server/canvas/actions.ts')
 const { logActivity } = await import('../server/canvas/actions/effects.ts')
 const { store } = await import('../server/canvas/store.ts')
+const settings = await import('../server/canvas/canvasSettings.ts')
 const { createComponentFromHtml } = await import('../server/canvas/frames/frameComponents.ts')
 const persist = await import('../server/db/persist.ts')
 const { canvases } = await import('../server/db/schema.ts')
@@ -322,7 +323,7 @@ describe('the feeder of an actor canvas', () => {
     const rename = takesRename(frameIds[0]!, 'Kept', ada)
     const run = played.run.getMockImplementation() as (...command: unknown[]) => Promise<unknown>
     const other = openTransaction()
-    other.run(() => store.renameCanvas(canvasId, 'Refused'))
+    other.run(() => settings.renameCanvas(canvasId, 'Refused'))
     played.run.mockImplementationOnce(async (...command) => {
       refuseRows(1)
       await expect(other.commit()).rejects.toMatchObject({ code: 'not_saved' })

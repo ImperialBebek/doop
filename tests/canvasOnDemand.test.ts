@@ -26,6 +26,7 @@ vi.mock('../server/canvas/actor/actorContent.ts', async (importOriginal) => ({
   loadActorContent: async () => ({ components: [], tokens: [], themes: undefined }),
 }))
 
+const { queuePageCopy } = await import('../server/canvas/canvasCopies.ts')
 const { CanvasNotLoadedError, store } = await import('../server/canvas/store.ts')
 const { transaction } = await import('../server/db/writes/journal.ts')
 const { deleteCanvas } = await import('../server/canvas/actions/canvases.ts')
@@ -46,7 +47,7 @@ it('throws on a lookup of a canvas nothing opened, and answers none for one with
   expect(store.getCanvas('missing')).toBeUndefined()
 
   /* another canvas's reader reads a dropped one again, and leaves out one with no row */
-  expect(await store.loadOthers(['kept', 'missing'], { tolerant: false })).toEqual(new Set())
+  expect(await store.content.loadOthers(['kept', 'missing'], { tolerant: false })).toEqual(new Set())
   expect(store.componentsIfLoaded('kept')).toEqual([])
   expect(store.componentsIfLoaded('missing')).toBeUndefined()
 })
@@ -54,10 +55,10 @@ it('throws on a lookup of a canvas nothing opened, and answers none for one with
 it('has what is kept for a canvas read for its other readers, although it is in memory already', async () => {
   await store.open('kept-source')
   const load = vi.fn<(canvasId: string) => Promise<void> | undefined>()
-  store.keepPerCanvas({ load, evict() {} })
+  store.content.keepPerCanvas({ load, evict() {} })
   load.mockReturnValueOnce(Promise.reject(new Error('Postgres is away')))
-  await expect(store.loadOthers(['kept-source'], { tolerant: false })).rejects.toThrow('Postgres is away')
-  await store.loadOthers(['kept-source'], { tolerant: false })
+  await expect(store.content.loadOthers(['kept-source'], { tolerant: false })).rejects.toThrow('Postgres is away')
+  await store.content.loadOthers(['kept-source'], { tolerant: false })
   expect(load.mock.calls).toEqual([['kept-source'], ['kept-source']])
 })
 
@@ -72,6 +73,21 @@ it('drops an idle canvas kept on an actor once its feeder has nothing left to ap
   expect(store.canvasIfLoaded('actor-idle')).toBeUndefined()
   /* and opening it again reads it back */
   expect((await store.open('actor-idle'))?.frameStore).toBe('actor')
+})
+
+it('keeps a canvas while a page of it is being copied', async () => {
+  await store.open('kept-copying')
+  let finish = () => {}
+  const copying = queuePageCopy('kept-copying', () => new Promise<void>((resolve) => (finish = resolve)))
+  await Promise.resolve()
+  store.evictIdle(1_000, Date.now() + 2_000)
+  expect(store.canvasIfLoaded('kept-copying')).toBeDefined()
+  finish()
+  await copying
+  await vi.waitFor(() => {
+    store.evictIdle(1_000, Date.now() + 2_000)
+    expect(store.canvasIfLoaded('kept-copying')).toBeUndefined()
+  })
 })
 
 it('does not take in a canvas deleted while an open was reading it', async () => {
@@ -101,7 +117,7 @@ it('answers none for a canvas while its rows are being deleted, and has it back 
 it('asks again on the next open for a library it could not read', async () => {
   let unread = new Set(['library'])
   let asked = 0
-  store.setContentReach(
+  store.content.setReach(
     () => [],
     async () => {
       asked++

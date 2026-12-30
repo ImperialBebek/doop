@@ -1,5 +1,6 @@
 import { atomic } from '../../db/writes/journal.ts'
 import { InputError } from '../../http/inputError.ts'
+import * as guidelines from '../canvasGuidelines.ts'
 import { store } from '../store.ts'
 import type { Actor, GuidelineDoc } from '../../../shared/types.ts'
 import { broadcast, stored, logActivity, touch } from './effects.ts'
@@ -42,7 +43,7 @@ export const setGuideline = atomic(function setGuideline(
 
   if (!clean) {
     const existing = store.getGuidelines(canvasId).find((d) => d.name === slug)
-    if (!store.deleteGuideline(canvasId, slug)) return store.getCanvas(canvasId) ? null : undefined
+    if (!guidelines.deleteGuideline(canvasId, slug)) return store.getCanvas(canvasId) ? null : undefined
     stored.saveGuidelineVersion(canvasId, slug, '', actor.name, Date.now())
     broadcast(canvasId, { type: 'guidelines', name: slug, doc: null, actor })
     logActivity(canvasId, actor, `deleted the design guide “${existing ? guidelineTitle(existing) : slug}”`)
@@ -53,7 +54,7 @@ export const setGuideline = atomic(function setGuideline(
   const existing = store.getGuidelines(canvasId)
   if (!existing.some((d) => d.name === slug) && existing.length >= MAX_GUIDELINE_DOCS)
     throw new InputError(`this canvas already has ${MAX_GUIDELINE_DOCS} design guides — delete one first`)
-  const doc = store.setGuideline(canvasId, slug, clean, actor.name, pos, cleanTitle)
+  const doc = guidelines.setGuideline(canvasId, slug, clean, actor.name, pos, cleanTitle)
   if (!doc) return undefined
   stored.saveGuidelineVersion(canvasId, slug, clean, actor.name, doc.updatedAt)
   broadcast(canvasId, { type: 'guidelines', name: slug, doc, actor })
@@ -78,7 +79,7 @@ export function patchGuideline(
   if (patch.title !== undefined)
     clean.title = patch.title.replace(/\s+/g, ' ').trim().slice(0, MAX_GUIDELINE_TITLE_CHARS)
   if (Object.keys(clean).length === 0) return false
-  const doc = store.patchGuideline(canvasId, name.trim().toLowerCase(), clean)
+  const doc = guidelines.patchGuideline(canvasId, name.trim().toLowerCase(), clean)
   if (!doc) return false
   broadcast(canvasId, { type: 'guidelines', name: doc.name, doc, actor })
   if (clean.title !== undefined) logActivity(canvasId, actor, `renamed a design guide to “${guidelineTitle(doc)}”`)

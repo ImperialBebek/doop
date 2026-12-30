@@ -40,7 +40,7 @@ export function holdWorkspace(workspaceId: string): Promise<void> | undefined {
 }
 
 /** Wired by server/wiring.ts: a canvas's workspace is held from when the canvas is opened, and let go once no canvas of it
- *  is in memory (store.keepPerCanvas). */
+ *  is in memory (store.content.keepPerCanvas). */
 export const workspacesInUse = {
   load(canvasId: string): Promise<void> | undefined {
     const workspaceId = store.canvasIfLoaded(canvasId)?.workspaceId

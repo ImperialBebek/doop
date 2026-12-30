@@ -4,8 +4,11 @@ import type { AddressInfo } from 'node:net'
 import { afterEach, expect, it, vi } from 'vitest'
 import { extensions } from '../server/extensions.ts'
 import { mountFrameImageRoutes } from '../server/assets/routes/assets.ts'
+import { renderableFrame } from '../server/canvas/frames/unloadedFrames.ts'
 import { store } from '../server/canvas/store.ts'
 import type { Frame } from '../shared/types.ts'
+
+vi.mock('../server/canvas/frames/unloadedFrames.ts', { spy: true })
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -27,7 +30,7 @@ it('downloads a registered frame format and limits expensive renders per IP', as
     updatedBy: 'Ada',
   }
   vi.spyOn(store, 'getFrame').mockReturnValue(frame)
-  const load = vi.spyOn(store, 'renderableFrame').mockResolvedValue(frame)
+  const load = vi.mocked(renderableFrame).mockResolvedValue(frame)
   const render = vi.fn(async (source: Frame) => Buffer.from(source.html))
   const app = express()
   app.set('trust proxy', 'loopback')

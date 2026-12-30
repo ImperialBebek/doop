@@ -11,6 +11,7 @@ vi.mock('../server/assets/fonts.ts', () => ({ fontsForCanvas: () => [] }))
 
 const actions = await import('../server/canvas/actions.ts')
 const { store } = await import('../server/canvas/store.ts')
+const { duplicateCanvas } = await import('../server/canvas/canvasCopies.ts')
 const { createComponentFromHtml, updateComponent } = await import('../server/canvas/frames/frameComponents.ts')
 const propagation = await import('../server/canvas/frames/propagation.ts')
 const { previewDocument } = await import('../server/render/componentPreview.ts')
@@ -367,7 +368,7 @@ describe('design tokens on frame writes', () => {
 
   it('copies tokens with a duplicated canvas', async () => {
     const canvasId = setup()
-    const copy = (await store.duplicateCanvas(canvasId, 'kevin', 'kevin'))!
+    const copy = (await duplicateCanvas(canvasId, 'kevin', 'kevin'))!
     expect(copy.tokens?.map((t) => t.name)).toEqual(['--color-ink', '--color-primary', '--spacing-4'])
   })
 })

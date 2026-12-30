@@ -15,6 +15,7 @@ vi.mock('../server/canvas/actor/actorFrames.ts', async (original) => ({
 }))
 
 const { store } = await import('../server/canvas/store.ts')
+const { frameViewReader } = await import('../server/canvas/frames/unloadedFrames.ts')
 const { firstPage, sentWhole } = await import('../server/canvas/frames/frameViews.ts')
 
 /* The frames of a canvas its actor writes, read for a page of views without opening the canvas. */
@@ -46,7 +47,7 @@ async function read(mode: 'source' | 'composed') {
   const run = vi.spyOn(Piscina.prototype, 'run')
   const resources = { tokens: [], themes: [], components: canvas.components! }
   const whole = (frame: Frame) => sentWhole(frame, resources, mode, false, 'worker')
-  const reader = await store.frameViewReader(canvas, ids, (frames) => firstPage(frames.filter(whole)).full)
+  const reader = await frameViewReader(canvas, ids, (frames) => firstPage(frames.filter(whole)).full)
   const woken = run.mock.calls.length
   run.mockRestore()
   return { reader, woken }

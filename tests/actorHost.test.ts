@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Actor, Frame } from '../shared/types.ts'
 import { activityOf, filedVersions } from './support/persistStandIn.ts'
-import type { PageCopy } from '../server/canvas/store.ts'
+import type { PageCopy } from '../server/canvas/canvasCopies.ts'
 
 /* the component and token rows the server stores, kept to compare */
 const rows = vi.hoisted(() => [] as { canvasId: string; row: string }[])
@@ -37,6 +37,7 @@ vi.mock('../server/workspaces/workspaces.ts', async (original) => ({
 const { actors } = await import('../server/canvas/actor/actorClient.ts')
 const actions = await import('../server/canvas/actions.ts')
 const { store } = await import('../server/canvas/store.ts')
+const { setWorkspace } = await import('../server/canvas/canvasSharing.ts')
 const { createComponentFromHtml, updateComponent } = await import('../server/canvas/frames/frameComponents.ts')
 const { FrameVersionConflict, runCanvasWrite, settleIdleStreams, wireCanvasWrites, WRITE_COMMANDS } =
   await import('../server/canvas/canvasWrites.ts')
@@ -457,7 +458,7 @@ describe.skipIf(!ACTORS)('every command family on the actor host', { timeout: 24
       () => {},
     )
     wireCanvasWrites()
-    for (const id of [local.id, claimed.id, library.id]) await store.setWorkspace(id, WORKSPACE)
+    for (const id of [local.id, claimed.id, library.id]) await setWorkspace(id, WORKSPACE)
     /* what the library publishes: a button naming one of its tokens */
     actions.createTokens(library.id, [{ name: 'space', type: 'spacing', value: '12px' }], ada)
     await createComponentFromHtml(

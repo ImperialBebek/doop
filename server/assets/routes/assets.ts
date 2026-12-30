@@ -4,6 +4,7 @@ import { env } from '../../env.ts'
 import { refuse, routesOn } from '../../http/apiRoute.ts'
 import type express from 'express'
 import { fromNodeHeaders } from 'better-auth/node'
+import { renderableFrame } from '../../canvas/frames/unloadedFrames.ts'
 import { NO_PAGES, store } from '../../canvas/store.ts'
 import { cachedCapture, getImage } from '../../render/previews.ts'
 import { LayerNotFoundError, layerRefFromQuery, layerSelector } from '../../render/layerExport.ts'
@@ -52,7 +53,7 @@ export function mountFrameImageRoutes(app: express.Express): void {
     const { id, ext } = req.params as { id: string; ext: string }
     if (ext !== 'png' && ext !== 'jpg' && !downloads.has(ext)) return res.status(404).end()
     /* metadata only: a cached image needs no html, and a render reads the
-       one frame's html when it starts (store.renderableFrame). A canvas not in
+       one frame's html when it starts (renderableFrame). A canvas not in
        memory is opened (one in memory is not: a cached image is served without
        its actor's content), and kept in memory until the image is sent */
     const frame = store.getFrame(id) ?? (await store.openFrame(id))
@@ -74,7 +75,7 @@ export function mountFrameImageRoutes(app: express.Express): void {
         return res.status(429).json({ error: `${label} export rate limit — wait a minute` })
       }
       try {
-        const source = await store.renderableFrame(id)
+        const source = await renderableFrame(id)
         if (!source) return res.status(404).end()
         const buf = await file.render(source)
         const safe = frame.name.replace(/[^\w\- ]+/g, '').trim() || 'frame'

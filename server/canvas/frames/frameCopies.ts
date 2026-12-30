@@ -14,7 +14,7 @@ import { WORKER_THRESHOLD } from './frameThread.ts'
 import { writtenFrames } from './writeOut.ts'
 
 /**
- * The frames of a copied page or canvas (`store.copyPage`, `store.duplicateCanvas`).
+ * The frames of a copied page or canvas (server/canvas/canvasCopies.ts).
  *
  * A few small frames are copied as memory has them, and stay in memory. More than that is stored
  * and let go of: the copy's frames are out of memory from the start, like any page nobody has

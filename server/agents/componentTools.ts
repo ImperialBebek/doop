@@ -177,7 +177,7 @@ export const COMPONENT_TOOLS: ComponentTool[] = [
     async run({ query, libraries }, { canvas, readableCanvases }) {
       const others = libraries ? await readableCanvases() : []
       /* their components, read now; a canvas whose components could not be read is left out */
-      await store.loadOthers(
+      await store.content.loadOthers(
         others.map((other) => other.id),
         { tolerant: true },
       )
@@ -234,7 +234,7 @@ export const COMPONENT_TOOLS: ComponentTool[] = [
     shape: { component: COMPONENT_REF },
     async run({ component }, { canvas }) {
       /* its earlier revisions are listed with it */
-      await store.loadRevisions(canvas.id)
+      await store.revisions.load(canvas.id)
       const def = findComponent(canvas.id, String(component))
       if (!def) throw new ComponentError(`no component “${String(component)}” on this canvas`)
       return { data: componentDetail(canvas, def) }
@@ -842,7 +842,7 @@ export async function runComponentTool(
      listing, the canvases using a library) loads them itself, leaving out one it cannot read */
   if (name === 'import_component' && typeof input.source_canvas_id === 'string') {
     try {
-      await store.loadOthers([input.source_canvas_id], { tolerant: false })
+      await store.content.loadOthers([input.source_canvas_id], { tolerant: false })
     } catch (error) {
       console.error('[components] a canvas a tool reads could not be read', name, error)
       return { ok: false, error: 'that canvas could not be read just now; try again in a moment' }

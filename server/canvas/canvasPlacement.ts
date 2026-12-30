@@ -1,7 +1,7 @@
 import type { Canvas } from '../../shared/types.ts'
 import { canManageCanvas, hasDurableCanvasAccess, mayFileIn } from '../workspaces/access.ts'
 import { sharingClosed } from '../realtime/access.ts'
-import { store } from './store.ts'
+import { setWorkspace } from './canvasSharing.ts'
 import { holdWorkspace } from './heldWorkspaces.ts'
 import { holdFonts } from './heldFonts.ts'
 import * as workspaces from '../workspaces/workspaces.ts'
@@ -83,8 +83,7 @@ export async function moveCanvasWorkspace(
   const closed =
     !(await workspaces.linkSharingAllowed(target ?? undefined)) &&
     (!!canvas.linkAccess || canvas.publishedAt !== undefined)
-  if (!(await store.setWorkspace(canvas.id, target ?? undefined, closed)))
-    return { status: 404, error: 'canvas not found' }
+  if (!(await setWorkspace(canvas.id, target ?? undefined, closed))) return { status: 404, error: 'canvas not found' }
   if (closed) void sharingClosed(canvas.id)
   return { sharingClosed: closed }
 }

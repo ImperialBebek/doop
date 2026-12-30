@@ -251,12 +251,12 @@ page: [INDEX.md](INDEX.md).
   revisions in reads of at most 4M characters), shared by concurrent calls and kept until the canvas leaves memory, and fails
   when the canvas's own actor does not answer. With it come the canvases reading it reaches into
   (`contentReachOf`: the canvases its linked components came from and its workspace's libraries, not the
-  canvases using a library), through `store.loadOthers(ids, { tolerant })`, the one way other canvases'
+  canvases using a library), through `store.content.loadOthers(ids, { tolerant })`, the one way other canvases'
   content is brought into memory: tolerant, a canvas whose actor is away is logged, left asleep and left out
   (`store.componentsIfLoaded` / `tokensIfLoaded` answer nothing for it, which is how `librariesForCanvas`,
   `libraryConsumers`, `libraryOrigin` and `carryLibraryTokens` read another canvas), and asked again by the
   next call. A canvas loaded with its reach is remembered (`reachLoaded`), so `loadContent` works nothing out
-  for it until `store.reachChanged` (a component linked from another canvas, a publish or withdrawal, a
+  for it until `store.content.reachChanged` (a component linked from another canvas, a publish or withdrawal, a
   workspace move). `loadPages` awaits `loadContent` before any
   frame is woken, as do `loadForFrames` / `loadForPage`, `renderableFrame`, the REST middleware for every
   canvas, frame and comment route (the HTML-free ones load content alone) and the room join. What reads
@@ -295,7 +295,7 @@ page: [INDEX.md](INDEX.md).
   named), falling back to the app API in the same per-frame
   queue. Boot reads no actor canvas, and an idle one leaves memory whole like any other canvas
   ([frame-storage.md](frame-storage.md), Canvases in memory), once its feeder is done. The actor checks a
-  socket's access version on open and on each command. Every access change (`store.setLinkAccess`, `removeMember`, `setWorkspace`, `deleteWorkspace`,
+  socket's access version on open and on each command. Every access change (`server/canvas/canvasSharing.ts`: `setLinkAccess`, `removeMember`, `setWorkspace`, `deleteWorkspace`,
   `workspaces.removeMember`, a ban or account deletion through the auth hooks) calls `revokeActorAccess` after
   commit, retried until the actor confirms, loaded or not (a socket can outlive its canvas's time in memory): a
   canvas not known in memory to be on an actor is looked up by its row (`frame_store`, one query for all the

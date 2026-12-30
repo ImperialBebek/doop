@@ -20,7 +20,7 @@ export interface Hydrated {
  *  comments still anchored the old way. */
 export async function hydrate(): Promise<Hydrated> {
   const legacyComments = await bootComments()
-  /* earlier revisions are read per canvas when something needs them (store.loadRevisions) */
+  /* earlier revisions are read per canvas when something needs them (store.revisions.load) */
   forgetRevisionsFiled()
   return { legacyComments }
 }

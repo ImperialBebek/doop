@@ -15,6 +15,9 @@ vi.mock('../server/db/index.ts', async () => {
 const persist = await import('../server/db/persist.ts')
 const frameHtmlRows = await import('../server/db/frameHtmlRows.ts')
 const { store } = await import('../server/canvas/store.ts')
+const { duplicateCanvas } = await import('../server/canvas/canvasCopies.ts')
+const settings = await import('../server/canvas/canvasSettings.ts')
+const { renderableFrame } = await import('../server/canvas/frames/unloadedFrames.ts')
 const { CanvasLoadConflict } = await import('../server/canvas/canvasLifecycle.ts')
 const { inCanvasOrder } = await import('../server/db/writes/commitQueue.ts')
 const { FrameHtmlNotLoadedError, htmlLoaded } = await import('../server/canvas/frames/frameHtml.ts')
@@ -120,7 +123,7 @@ it('drops an idle canvas, but not one held, in use or waiting on a commit or a w
 
 it('renders one frame of an unloaded canvas without loading the canvas', async () => {
   const { canvasId, secondId } = await bootedCanvas('Render')
-  const frame = await store.renderableFrame(secondId)
+  const frame = await renderableFrame(secondId)
   expect(frame?.html).toBe('<p>second</p>')
   expect(frame?.name).toBe('Second')
   expect(store.isLoaded(canvasId)).toBe(false)
@@ -129,7 +132,7 @@ it('renders one frame of an unloaded canvas without loading the canvas', async (
 
 it('loads the source canvas of a copy', async () => {
   const { canvasId } = await bootedCanvas('Copy source')
-  const copy = await store.duplicateCanvas(canvasId, 'owner', 'owner')
+  const copy = await duplicateCanvas(canvasId, 'owner', 'owner')
   expect(copy!.frames.map((frame) => frame.html).sort()).toEqual(['<p>first</p>', '<p>second</p>'])
   expect(store.isLoaded(copy!.id)).toBe(true)
 })
@@ -315,7 +318,7 @@ async function bootedPages(name: string) {
   const canvas = store.createCanvas(name, 'owner')
   const home = canvas.pages![0]!
   const second = { id: `${canvas.id}-second`, name: 'Second' }
-  store.setPages(canvas.id, [home, second])
+  settings.setPages(canvas.id, [home, second])
   const onHome = store.createFrame(canvas.id, { name: 'Home', html: '<p>home</p>' }, 'owner')!
   const onSecond = store.createFrame(canvas.id, { name: 'Second', pageId: second.id, html: '<p>2</p>' }, 'owner')!
   const main = store.createFrame(canvas.id, { name: 'Main', pageId: second.id, html: '<p>main</p>' }, 'owner')!
@@ -381,16 +384,16 @@ it('keeps only the pages a write works on while it runs, and counts only those a
   try {
     await store.load(canvasId)
     /* a write on the home page, under way through an idle sweep: the other page is not its to keep */
-    await store.withFrames(canvasId, [onHome.id], async () => {
-      store.evictIdle(HOUR / 2, start + HOUR)
-    })
+    const writing = store.hold(canvasId, store.framesScope(canvasId, [onHome.id]))
+    store.evictIdle(HOUR / 2, start + HOUR)
+    writing()
     expect(htmlLoaded(store.getFrame(onHome.id)!)).toBe(true)
     expect(htmlLoaded(store.getFrame(onSecond.id)!)).toBe(false)
 
     /* writes on home go on for a while: releasing them never makes the other page recent */
     await store.load(canvasId)
     now.mockReturnValue(start + HOUR)
-    await store.withFrames(canvasId, [onHome.id], async () => {})
+    store.hold(canvasId, store.framesScope(canvasId, [onHome.id]))()
     store.evictIdle(HOUR / 2, start + HOUR + HOUR / 4)
     expect(htmlLoaded(store.getFrame(onHome.id)!)).toBe(true)
     expect(htmlLoaded(store.getFrame(onSecond.id)!)).toBe(false)
@@ -404,12 +407,12 @@ it('previews a canvas by a thumbnail picked on a page it has not read, and reads
   await store.loadPages(canvasId, [second])
   expect(htmlLoaded(store.getFrame(onHome.id)!)).toBe(false)
 
-  store.setThumbnail(canvasId, onSecond.id)
+  settings.setThumbnail(canvasId, onSecond.id)
   expect(store.getCanvas(canvasId)!.previewFrameId).toBe(onSecond.id)
   expect(htmlLoaded(store.getFrame(onHome.id)!)).toBe(false)
 
   /* back to the default, the first page's first frame: that frame is read to tell it from a shape */
-  store.setThumbnail(canvasId, null)
+  settings.setThumbnail(canvasId, null)
   await expect.poll(() => store.getCanvas(canvasId)!.previewFrameId).toBe(onHome.id)
 })
 

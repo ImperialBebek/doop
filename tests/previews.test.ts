@@ -19,6 +19,7 @@ vi.mock('../server/canvas/frames/frameCompose.ts', () => ({
   stampRender: (stamp: RenderStamp, source: Frame) =>
     stampDependencies(source.canvasId, stamp, [tokenDependency('--ink')]),
 }))
+vi.mock('../server/canvas/frames/unloadedFrames.ts', { spy: true })
 vi.mock('../server/assets/storage.ts', () => ({
   putObject: mocks.putObject,
   getObject: mocks.getObject,
@@ -28,7 +29,7 @@ vi.mock('../server/assets/storage.ts', () => ({
 }))
 
 import { frameScreenshot, getImage } from '../server/render/previews.ts'
-import { store } from '../server/canvas/store.ts'
+import { renderSource } from '../server/canvas/frames/unloadedFrames.ts'
 import {
   bumpStyle,
   stampDependencies,
@@ -439,7 +440,7 @@ describe('getImage, with browsers sent to the bucket for bytes', () => {
   it.each([0, 6])('retires a capture after a frame edit during the source read (%i minutes later)', async (minutes) => {
     vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 14, 12) })
     const f = frame({ canvasId: `style-during-read-${minutes}` })
-    const read = vi.spyOn(store, 'renderSource').mockImplementationOnce(async () => {
+    vi.mocked(renderSource).mockImplementationOnce(async () => {
       const source = { ...f }
       vi.advanceTimersByTime(10)
       f.updatedAt++
@@ -447,7 +448,6 @@ describe('getImage, with browsers sent to the bucket for bytes', () => {
       return source
     })
     expect(bytes(await getImage(f, req()))).toBe('rendered')
-    read.mockRestore()
     expect(mocks.putObject).not.toHaveBeenCalled()
     vi.advanceTimersByTime(minutes * 60_000)
     expect(storedAt(await getImage(f, req()))).toBeDefined()

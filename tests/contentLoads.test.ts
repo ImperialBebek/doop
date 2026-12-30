@@ -3,7 +3,7 @@ import type { LoadedContent } from '../server/canvas/canvasContent.ts'
 import type { ComponentDef } from '../shared/components.ts'
 import type { Canvas } from '../shared/types.ts'
 
-/* store.loadContent and store.loadOthers: a canvas whose components live in its actor must
+/* store.loadContent and store.content.loadOthers: a canvas whose components live in its actor must
    load or fail loudly; a canvas it only reads from (a library) that cannot be read is left
    out; and nothing is worked out again for a canvas that is loaded with its reach. */
 
@@ -48,8 +48,8 @@ beforeEach(() => {
   reach.mockReset()
   store.canvases.clear()
   store.init([source('page'), source('library'), source('away')])
-  store.reachChanged()
-  store.setContentReach(reach)
+  store.content.reachChanged()
+  store.content.setReach(reach)
   actorsHold.set('page', holds('Card'))
   actorsHold.set('library', holds('Button'))
   actorsHold.set('away', new Error('fetch failed'))
@@ -94,7 +94,7 @@ it('works nothing out for a canvas that is loaded with its reach, until its reac
   /* it links a component from another canvas: that canvas is read with it from now on */
   reach.mockReturnValue(['library', 'away'])
   actorsHold.set('away', holds('Badge'))
-  store.reachChanged('page')
+  store.content.reachChanged('page')
   await store.loadContent('page')
   expect(reach).toHaveBeenCalledTimes(2)
   expect(store.contentLoaded('away')).toBe(true)
@@ -107,7 +107,7 @@ it('fails the load of the canvas itself when its own actor is away', async () =>
 })
 
 it('reads other canvases for a caller that can do without one, or that cannot', async () => {
-  expect(await store.loadOthers(['library', 'away', 'gone'], { tolerant: true })).toEqual(new Set(['away']))
+  expect(await store.content.loadOthers(['library', 'away', 'gone'], { tolerant: true })).toEqual(new Set(['away']))
   expect(store.contentLoaded('library')).toBe(true)
-  await expect(store.loadOthers(['away'], { tolerant: false })).rejects.toThrow('fetch failed')
+  await expect(store.content.loadOthers(['away'], { tolerant: false })).rejects.toThrow('fetch failed')
 })

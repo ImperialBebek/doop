@@ -8,7 +8,7 @@ import { nanoid } from 'nanoid'
 import { db } from '../db/index.ts'
 import * as t from '../db/schema.ts'
 import * as authSchema from '../db/authSchema.ts'
-import { store } from '../canvas/store.ts'
+import { closePublicSharing, detachWorkspace } from '../canvas/canvasSharing.ts'
 import { keep } from '../db/writes/journal.ts'
 import { revokeActorAccess } from '../canvas/actor/actorFrames.ts'
 import * as billing from './billing.ts'
@@ -298,7 +298,7 @@ async function setLinkSharing(id: string, linkSharing: LinkSharingPolicy): Promi
   )
   if (!canvases) return
   /* the server's copies of every canvas of it follow, a row made private by hand included */
-  const held = store.closePublicSharing(canvases.all.map((row) => row.id))
+  const held = closePublicSharing(canvases.all.map((row) => row.id))
   const closed = [...new Set([...canvases.closed, ...held])]
   for (const canvasId of closed) sharingClosed(canvasId)
   revokeActorAccess(...closed)
@@ -331,13 +331,13 @@ async function deleteWorkspace(id: string): Promise<void> {
   )
   /* The workspace query now finds nothing. A socket can outlive both eviction and restart. */
   revokeActorAccess(...moved.filter((row) => row.token))
-  store.detachWorkspace(moved.map((row) => row.id))
+  detachWorkspace(moved.map((row) => row.id))
   /* and every open room and actor ticket is decided again: the database may have filed a canvas
      here that the server's copy files elsewhere */
   folders.accessChanged(id)
   notifyUsers(former, { type: 'canvases' })
   /* each canvas now has its owner's personal team: its open room hears it once it has been
-     decided again, so a former member never does (store.onAccessChanged, server/realtime/access.ts) */
+     decided again, so a former member never does (onAccessChanged, server/realtime/access.ts) */
 }
 
 /* ---- invites for people without an account ---- */

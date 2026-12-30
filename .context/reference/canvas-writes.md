@@ -6,6 +6,9 @@ page: [INDEX.md](INDEX.md).
 
 ## Canvas writes
 
+- Memory changes in one place per kind, and only the actions, the write entry and the routes call them: frames,
+  components and tokens in `server/canvas/store.ts`, pages, guides, name and thumbnail in `canvasSettings.ts`, style
+  guides in `canvasGuidelines.ts`, who can open a canvas in `canvasSharing.ts`, copies in `canvasCopies.ts`.
 - `server/canvas/actions.ts` is the public entry point. It lists the exports by module. Within `server/canvas/actions/`,
   import helpers directly from the module that owns them to avoid a cycle through the entry point.
   `effects.ts` handles commit and rollback for the action modules. For a write of a frame's document, start in
@@ -29,7 +32,7 @@ page: [INDEX.md](INDEX.md).
   (a pulled component of an import). No isolation: an undo takes back only its own change (`rememberFields`,
   `server/canvas/ownChange.ts`): field by field, and lists item by item, it leaves what someone else has written since.
   Presence touches are never queued.
-  `store.duplicateCanvas` / `duplicatePage` are durable first and not undone (`stand`, next entry; a page copy of a
+  `duplicateCanvas` / `duplicatePage` are durable first and not undone (`stand`, next entry; a page copy of a
   canvas kept in an actor is the actor's commit instead: actor-writes.md). Every store write and every `storeRow`
   calls `requireBoundary`: outside a transaction and not marked with `outsideOperation(reason, …)`
   it does what `DOOP_WRITE_BOUNDARY` says (`warn` in development, `throw` in the integration

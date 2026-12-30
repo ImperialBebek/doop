@@ -109,7 +109,7 @@ export function mountComponentRoutes(app: express.Express): void {
 
   on('GET /api/canvases/:id/components', viewer, async ({ canvas }) => {
     /* each one's earlier revisions are listed with it */
-    await store.loadRevisions(canvas.id)
+    await store.revisions.load(canvas.id)
     await loadOutlines(canvas.id)
     const placements = placementsOf(canvas)
     return activeComponents(canvas.components).map((def) => componentDetail(canvas, def, placements))
@@ -135,7 +135,7 @@ export function mountComponentRoutes(app: express.Express): void {
         .filter((meta) => meta.id !== canvas.id && !sharedIds.has(meta.id))
         .sort((a, b) => b.updatedAt - a.updatedAt)
       /* every one of them is listed with its components; one that cannot be read just now says so */
-      const unavailable = await store.loadOthers(
+      const unavailable = await store.content.loadOthers(
         others.map((meta) => meta.id),
         { tolerant: true },
       )
@@ -313,7 +313,7 @@ export function mountComponentRoutes(app: express.Express): void {
     const { sourceCanvasId: source, component } = body
     /* the import reads the other canvas's components and tokens: nothing to import without them */
     try {
-      await store.loadOthers([source], { tolerant: false })
+      await store.content.loadOthers([source], { tolerant: false })
     } catch (error) {
       console.error('[store] could not read the canvas to import from', source, error)
       return refuse(503, 'that canvas could not be read just now; try again', { 'Retry-After': '5' })
@@ -365,7 +365,7 @@ export function mountComponentRoutes(app: express.Express): void {
   )
 
   on('GET /api/canvases/:id/components/:componentId/revisions', viewer, async ({ canvas, params }) => {
-    await store.loadRevisions(canvas.id)
+    await store.revisions.load(canvas.id)
     const def = canvas.components?.find((candidate) => candidate.id === params.componentId)
     return def ? { rev: def.rev, revisions: def.history } : refuse(404, 'component not found')
   })

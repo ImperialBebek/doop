@@ -1,4 +1,5 @@
 import { atomic, detached, stand, storeRow, transaction } from '../../db/writes/journal.ts'
+import * as settings from '../canvasSettings.ts'
 import { store } from '../store.ts'
 import * as persist from '../../db/persist.ts'
 import { accessWrite } from '../../workspaces/accessReads.ts'
@@ -39,7 +40,7 @@ export const dropCanvas = atomic(function dropCanvas(canvasId: string): boolean 
  *  null to go back to the default (its first frame). Undefined when the canvas
  *  or the frame on it is gone. */
 export function setCanvasThumbnail(canvasId: string, frameId: string | null, actor: Actor) {
-  const canvas = store.setThumbnail(canvasId, frameId)
+  const canvas = settings.setThumbnail(canvasId, frameId)
   if (!canvas) return undefined
   broadcast(canvasId, { type: 'canvas:thumbnail', frameId, actor })
   const frame = frameId ? store.getFrame(frameId) : undefined
@@ -56,7 +57,7 @@ export function renameCanvas(canvasId: string, name: string, actor: Actor) {
   /* the same name changes nothing, so nobody is told it did */
   const current = store.getCanvas(canvasId)
   if (current?.name === name) return current
-  const canvas = store.renameCanvas(canvasId, name)
+  const canvas = settings.renameCanvas(canvasId, name)
   if (!canvas) return undefined
   broadcast(canvasId, { type: 'canvas:renamed', name, actor })
   logActivity(canvasId, actor, `renamed the canvas to “${name}”`)
