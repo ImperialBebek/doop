@@ -14,20 +14,23 @@ struct AgentLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: AgentActivityAttributes.self) { context in
             AgentStatusCard(state: context.state, stale: context.isStale)
-                .padding(18)
+                .padding(14)
+                .frame(maxHeight: 160)
+                .fixedSize(horizontal: false, vertical: true)
                 .activityBackgroundTint(card)
                 .widgetURL(CanvasLink.url(canvasID: context.attributes.canvasID, serverOrigin: context.attributes.serverOrigin))
                 .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    BrandRow(agentName: context.state.agentName).padding(.leading, 6)
+                    BrandRow(agentName: context.state.agentName)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    ElapsedTime(state: context.state, stale: context.isStale).padding(.trailing, 6)
+                    ElapsedTime(state: context.state, stale: context.isStale)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    AgentStatusBody(state: context.state, stale: context.isStale, recentSteps: 1).padding(.horizontal, 6)
+                    AgentStatusBody(state: context.state, stale: context.isStale, recentSteps: 1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             } compactLeading: {
                 DoopLogo().frame(width: 14, height: 16)
@@ -47,7 +50,7 @@ private struct AgentStatusCard: View {
     let state: AgentActivityState
     let stale: Bool
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack {
                 BrandRow(agentName: state.agentName)
                 Spacer()
@@ -66,23 +69,40 @@ private struct AgentStatusBody: View {
     let stale: Bool
     let recentSteps: Int
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(state.canvasName).font(.subheadline).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
-                Text(stale ? "Status needs updating" : title(state)).font(.title2.weight(.semibold)).lineLimit(1)
-            }
+        VStack(alignment: .leading, spacing: 6) {
+            let canvas = Text(state.canvasName).font(.subheadline).foregroundStyle(.white.opacity(0.75))
+            let phase = Text(stale ? "Status needs updating" : title(state)).font(.title2.weight(.semibold))
+            ViewThatFits(in: .vertical) {
+                VStack(alignment: .leading, spacing: 0) {
+                    canvas
+                    phase
+                }
+                HStack(alignment: .firstTextBaseline) {
+                    phase.layoutPriority(1)
+                    Spacer(minLength: 8)
+                    canvas
+                }
+            }.lineLimit(1)
             if stale {
                 Caption(text: "Open Doop for the latest agent status.")
             } else if state.phase == "working" {
-                StepLog(steps: (state.steps ?? []).suffix(recentSteps), current: state.status)
+                let steps = (state.steps ?? []).suffix(recentSteps)
+                ViewThatFits(in: .vertical) {
+                    StepLog(steps: steps, current: state.status)
+                    StepLog(steps: steps.suffix(1), current: state.status)
+                    StepLog(steps: [], current: state.status)
+                }
             } else if state.isActive {
                 Caption(text: state.status)
             } else {
                 if state.phase == "failed" { Caption(text: state.status) }
-                Text(state.phase == "failed" ? "Open Canvas" : "View Canvas")
-                    .font(.subheadline.weight(.medium))
-                    .frame(maxWidth: .infinity).padding(.vertical, 9)
-                    .background(brand, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                let action = Text(state.phase == "failed" ? "Open Canvas" : "View Canvas")
+                ViewThatFits(in: .vertical) {
+                    action.font(.subheadline.weight(.medium))
+                        .frame(maxWidth: .infinity).padding(.vertical, 7)
+                        .background(brand, in: ContainerRelativeShape())
+                    action.font(.footnote.weight(.semibold))
+                }
             }
         }.foregroundStyle(.white)
     }
@@ -126,7 +146,7 @@ private struct StepLog: View {
     let steps: ArraySlice<String>
     let current: String
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 4) {
             ForEach(Array(steps.enumerated()), id: \.offset) { _, step in
                 HStack(spacing: 9) {
                     Image(systemName: "checkmark").font(.system(size: 8, weight: .heavy)).foregroundStyle(brand)
@@ -148,7 +168,6 @@ private struct Caption: View {
     let text: String
     var body: some View {
         Text(text).font(.footnote).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
-            .frame(maxWidth: .infinity)
     }
 }
 
