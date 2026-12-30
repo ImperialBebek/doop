@@ -1,7 +1,10 @@
 import { useEffect, useId, useState } from 'react'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { api, errorMessage } from '../lib/api'
+import { routeQuery } from '../lib/queries'
 import { useT } from '../lib/i18n'
 import { MAX_SKILL_BODY, MAX_SKILL_DESCRIPTION, MAX_SKILLS, type Skill } from '../../shared/skills'
+import { LoadFailed } from './LoadFailed'
 import { ConfirmDialog } from './ui/alert-dialog'
 import { Button } from './ui/button'
 import { CardDescription, CardHeader, CardRow, CardTitle, SettingsCard } from './ui/card'
@@ -20,14 +23,18 @@ import { Textarea } from './ui/textarea'
  */
 export function Skills({ workspaceId }: { workspaceId?: string }) {
   const t = useT()
-  const [skills, setSkills] = useState<Skill[] | null>(null)
-  const [error, setError] = useState('')
+  const query = useQuery(routeQuery('GET /api/skills', { query: { workspace: workspaceId } }))
+  const skills = query.data
+  const full = (skills?.length ?? 0) >= MAX_SKILLS
+  const remove = useMutation({ mutationFn: (skill: Skill) => api.deleteSkill(skill.handle, workspaceId) })
   /* null: closed; 'new': the create form; a skill: its edit form. The
      composer's "New skill" arrives with ?skill=new, which opens the form once
      the list shows there is room. */
   const [editing, setEditing] = useState<Skill | 'new' | null>(() =>
     new URLSearchParams(location.search).get('skill') === 'new' ? 'new' : null,
   )
+  /* a full scope keeps a ?skill=new form shut; the card says why */
+  if (full && editing === 'new') setEditing(null)
   const [removing, setRemoving] = useState<Skill | null>(null)
 
   /* the form opened once; a reload or Back to this URL should not open it again */
@@ -38,50 +45,16 @@ export function Skills({ workspaceId }: { workspaceId?: string }) {
     history.replaceState(history.state, '', url)
   }, [])
 
-  useEffect(() => {
-    let live = true
-    api.listSkills(workspaceId).then(
-      (list) => {
-        if (!live) return
-        setSkills(list)
-        /* a full scope keeps a ?skill=new form shut; the card says why */
-        if (list.length >= MAX_SKILLS) setEditing((open) => (open === 'new' ? null : open))
-      },
-      (e: unknown) => {
-        if (!live) return
-        setSkills([])
-        setError(errorMessage(e, t('skills.loadFailed')))
-      },
-    )
-    return () => {
-      live = false
-    }
-  }, [workspaceId, t])
-
-  async function remove(skill: Skill) {
-    setError('')
-    try {
-      await api.deleteSkill(skill.handle, workspaceId)
-      setSkills((list) => list?.filter((s) => s.handle !== skill.handle) ?? null)
-    } catch (e) {
-      setError(errorMessage(e, t('skills.removeFailed')))
-    }
-  }
-
-  function saved(skill: Skill) {
-    setSkills((list) =>
-      editing === 'new'
-        ? [...(list ?? []), skill]
-        : (list?.map((s) => (s.handle === skill.handle ? skill : s)) ?? null),
-    )
-    setEditing(null)
-  }
-
-  const full = (skills?.length ?? 0) >= MAX_SKILLS
   const addButton = (
-    <Button size="sm" disabled={skills === null || full} onClick={() => setEditing('new')}>
+    <Button size="sm" disabled={!skills || full} onClick={() => setEditing('new')}>
       <PlusIcon /> {t('skills.add')}
     </Button>
+  )
+  const failures = (
+    <>
+      <LoadFailed query={query} fallback={t('skills.loadFailed')} />
+      {remove.error && <Note tone="error">{errorMessage(remove.error, t('skills.removeFailed'))}</Note>}
+    </>
   )
 
   return (
@@ -95,7 +68,7 @@ export function Skills({ workspaceId }: { workspaceId?: string }) {
 
       {skills?.length === 0 ? (
         <div className="flex flex-col gap-2 px-4 py-5 sm:px-[22px]">
-          {error && <Note tone="error">{error}</Note>}
+          {failures}
           <EmptyState
             variant="dashed"
             className="border"
@@ -106,16 +79,10 @@ export function Skills({ workspaceId }: { workspaceId?: string }) {
         </div>
       ) : (
         <CardRow label={t('skills.yours')} action={addButton}>
-          {error ? (
-            <Note tone="error">{error}</Note>
-          ) : (
-            <Note>
-              {skills === null
-                ? t('skills.loading')
-                : full
-                  ? t('skills.full', { count: MAX_SKILLS })
-                  : t('skills.count', { count: skills.length })}
-            </Note>
+          {failures}
+          {query.isPending && <Note>{t('skills.loading')}</Note>}
+          {skills && (
+            <Note>{full ? t('skills.full', { count: MAX_SKILLS }) : t('skills.count', { count: skills.length })}</Note>
           )}
         </CardRow>
       )}
@@ -139,12 +106,11 @@ export function Skills({ workspaceId }: { workspaceId?: string }) {
         </CardRow>
       ))}
 
-      {editing && skills !== null && (
+      {editing && skills && (
         <SkillForm
           skill={editing === 'new' ? undefined : editing}
           workspaceId={workspaceId}
           onClose={() => setEditing(null)}
-          onSaved={saved}
         />
       )}
 
@@ -156,7 +122,7 @@ export function Skills({ workspaceId }: { workspaceId?: string }) {
         confirmLabel={t('skills.remove')}
         destructive
         onConfirm={() => {
-          if (removing) void remove(removing)
+          if (removing) remove.mutate(removing)
           setRemoving(null)
         }}
       />
@@ -166,17 +132,7 @@ export function Skills({ workspaceId }: { workspaceId?: string }) {
 
 /** Add a skill, or edit one. An existing skill's handle stays: queued work
  *  may name it. */
-function SkillForm({
-  skill,
-  workspaceId,
-  onClose,
-  onSaved,
-}: {
-  skill?: Skill
-  workspaceId?: string
-  onClose: () => void
-  onSaved: (skill: Skill) => void
-}) {
+function SkillForm({ skill, workspaceId, onClose }: { skill?: Skill; workspaceId?: string; onClose: () => void }) {
   const t = useT()
   const ids = useId()
   /* the field's text: empty, or "/" and the handle, so a typed "/" stays and a missing one is added */
@@ -184,23 +140,13 @@ function SkillForm({
   const handle = handleText.slice(1)
   const [description, setDescription] = useState(skill?.description ?? '')
   const [body, setBody] = useState(skill?.body ?? '')
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
-
-  async function save() {
-    setSaving(true)
-    setError('')
-    try {
-      onSaved(
-        skill
-          ? await api.updateSkill(skill.handle, { description, body }, workspaceId)
-          : await api.createSkill({ handle, description, body }, workspaceId),
-      )
-    } catch (e) {
-      setError(errorMessage(e, t('skills.saveFailed')))
-      setSaving(false)
-    }
-  }
+  const save = useMutation({
+    mutationFn: () =>
+      skill
+        ? api.updateSkill(skill.handle, { description, body }, workspaceId)
+        : api.createSkill({ handle, description, body }, workspaceId),
+    onSuccess: onClose,
+  })
 
   return (
     <Modal onClose={onClose} size="lg">
@@ -210,7 +156,7 @@ function SkillForm({
         className="mt-4 flex flex-col gap-3.5"
         onSubmit={(e) => {
           e.preventDefault()
-          void save()
+          save.mutate()
         }}
       >
         <Field label={t('skills.handle')} labelVariant="form" htmlFor={`${ids}-handle`} hint={t('skills.handleHint')}>
@@ -254,13 +200,13 @@ function SkillForm({
             onChange={(e) => setBody(e.target.value)}
           />
         </Field>
-        {error && <Note tone="error">{error}</Note>}
+        {save.error && <Note tone="error">{errorMessage(save.error, t('skills.saveFailed'))}</Note>}
         <ModalActions className="mt-2">
           <Button type="button" variant="bare" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button type="submit" variant="primary" disabled={saving}>
-            {saving ? t('skills.saving') : skill ? t('skills.save') : t('skills.create')}
+          <Button type="submit" variant="primary" disabled={save.isPending}>
+            {save.isPending ? t('skills.saving') : skill ? t('skills.save') : t('skills.create')}
           </Button>
         </ModalActions>
       </form>

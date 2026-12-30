@@ -33,6 +33,7 @@ oxfmt (`.oxfmtrc.jsonc`): no semicolons, single quotes, print width 120, trailin
 
 - Screens compose `src/components/ui`; they draw no buttons, fields, sizes, weights or colors of their own. Read
   [DESIGN.md](DESIGN.md) and [COMPONENTS.md](COMPONENTS.md) before changing anything people see.
+- Off the live canvas, screens load and save as `src/lib/queries.ts` says.
 - UI strings go through `useT()`, with English in `src/lib/i18n/en/` and typed `pt-BR`, `zh-CN` and `ru` catalogs
   ([reference/app-shell.md](reference/app-shell.md)).
 

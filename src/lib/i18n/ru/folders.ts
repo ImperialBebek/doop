@@ -78,6 +78,7 @@ export const folders: Catalog['folders'] = {
   groupNameAria: 'Название группы',
   groupNamePlaceholder: 'Маркетинг',
   createGroup: 'Создать группу',
+  groupsLoadFailed: 'Не удалось загрузить группы.',
   noGroups: 'Групп пока нет',
   noGroupsBody: 'Создайте группу для каждой команды и откройте ей доступ к папкам.',
   addMembers: 'Добавить участников',

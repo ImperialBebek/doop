@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import type { WorkspaceDetail, WorkspaceMember } from '../../shared/types'
 import type { UserGroup } from '../../shared/folders'
 import { api, errorMessage } from '../lib/api'
 import { posthog } from '../lib/posthog'
+import { routeQuery } from '../lib/queries'
 import { useT } from '../lib/i18n'
+import { LoadFailed } from './LoadFailed'
 import { Avatar } from './ui/avatar'
 import { Button } from './ui/button'
 import { CardBody, CardDescription, CardHeader, CardTitle, SettingsCard } from './ui/card'
@@ -25,69 +28,43 @@ import { Skeleton } from './ui/skeleton'
 export function WorkspaceGroups({ ws, onToast }: { ws: WorkspaceDetail; onToast: (message: string) => void }) {
   const t = useT()
   const admin = ws.role !== 'member'
-  const [groups, setGroups] = useState<UserGroup[] | null>(null)
+  const query = useQuery(routeQuery('GET /api/workspaces/:id/groups', { id: ws.id }))
+  const groups = query.data?.groups
+  const change = useMutation({
+    mutationFn: (write: () => Promise<unknown>) => write(),
+    onError: (error) => onToast(errorMessage(error, t('folders.groupFailed'))),
+  })
+  const busy = change.isPending
   const [name, setName] = useState('')
-  const [busy, setBusy] = useState(false)
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null)
   const [deleting, setDeleting] = useState<UserGroup | null>(null)
-  const [adding, setAdding] = useState<UserGroup | null>(null)
+  const [addingTo, setAddingTo] = useState<string | null>(null)
+  const adding = groups?.find((g) => g.id === addingTo)
   // Escape closes the name field, and a browser may blur a field as it is removed: that blur must not save.
   const renameCancelled = useRef(false)
 
-  useEffect(() => {
-    let active = true
-    api
-      .listGroups(ws.id)
-      .then((res) => active && setGroups(res.groups))
-      .catch(() => active && setGroups([]))
-    return () => {
-      active = false
-    }
-  }, [ws.id])
-
-  async function run<T>(work: () => Promise<T>, apply: (result: T) => void) {
-    if (busy) return
-    setBusy(true)
-    try {
-      apply(await work())
-    } catch (caught) {
-      onToast(errorMessage(caught, t('folders.groupFailed')))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const replace = (group: UserGroup) => setGroups((list) => list?.map((g) => (g.id === group.id ? group : g)) ?? null)
-
   function create() {
     const clean = name.trim()
-    if (!clean) return
-    void run(
-      () => api.createGroup(ws.id, clean),
-      (group) => {
+    if (!clean || busy) return
+    change.mutate(
+      async () => {
+        await api.createGroup(ws.id, clean)
         posthog.capture('group_created')
-        setGroups((list) => [...(list ?? []), group].sort((a, b) => a.name.localeCompare(b.name)))
-        setName('')
       },
+      { onSuccess: () => setName('') },
     )
   }
 
   /** Saves the name being edited (Enter, or leaving the field); an empty or unchanged one just closes the field. */
   function rename() {
     const target = renaming
-    if (!target || renameCancelled.current) return
+    if (!target || busy || renameCancelled.current) return
     const clean = target.name.trim()
     if (!clean || clean === groups?.find((g) => g.id === target.id)?.name) {
       setRenaming(null)
       return
     }
-    void run(
-      () => api.renameGroup(ws.id, target.id, clean),
-      (group) => {
-        replace(group)
-        setRenaming(null)
-      },
-    )
+    change.mutate(() => api.renameGroup(ws.id, target.id, clean), { onSuccess: () => setRenaming(null) })
   }
 
   const memberName = (userId: string) => ws.members.find((m) => m.userId === userId)?.name ?? '…'
@@ -123,9 +100,9 @@ export function WorkspaceGroups({ ws, onToast }: { ws: WorkspaceDetail; onToast:
         )}
       </SettingsCard>
 
-      {groups === null ? (
-        <Skeleton shape="card" className="mt-5 max-w-[1000px]" />
-      ) : groups.length === 0 ? (
+      <LoadFailed query={query} fallback={t('folders.groupsLoadFailed')} className="mt-5 max-w-[1000px]" />
+      {query.isPending && <Skeleton shape="card" className="mt-5 max-w-[1000px]" />}
+      {groups?.length === 0 ? (
         <SettingsCard tone="dashed">
           <CardHeader>
             <CardTitle>{t('folders.noGroups')}</CardTitle>
@@ -133,7 +110,7 @@ export function WorkspaceGroups({ ws, onToast }: { ws: WorkspaceDetail; onToast:
           </CardHeader>
         </SettingsCard>
       ) : (
-        groups.map((group) => {
+        groups?.map((group) => {
           return (
             <SettingsCard key={group.id}>
               <CardHeader className="flex flex-row items-center gap-2.5">
@@ -166,7 +143,7 @@ export function WorkspaceGroups({ ws, onToast }: { ws: WorkspaceDetail; onToast:
                       size="sm"
                       disabled={busy}
                       aria-label={t('folders.addMembersAria', { name: group.name })}
-                      onClick={() => setAdding(group)}
+                      onClick={() => setAddingTo(group.id)}
                     >
                       <PlusIcon size="rail" aria-hidden />
                       {t('folders.addMembers')}
@@ -212,7 +189,7 @@ export function WorkspaceGroups({ ws, onToast }: { ws: WorkspaceDetail; onToast:
                             size="sm"
                             aria-label={t('folders.removeMember', { name: memberName(userId), group: group.name })}
                             disabled={busy}
-                            onClick={() => void run(() => api.removeGroupMember(ws.id, group.id, userId), replace)}
+                            onClick={() => change.mutate(() => api.removeGroupMember(ws.id, group.id, userId))}
                           >
                             <XIcon width={14} height={14} />
                           </IconButton>
@@ -227,17 +204,7 @@ export function WorkspaceGroups({ ws, onToast }: { ws: WorkspaceDetail; onToast:
         })
       )}
 
-      {adding && (
-        <AddGroupMembersModal
-          ws={ws}
-          group={adding}
-          onClose={() => setAdding(null)}
-          onAdded={(group) => {
-            replace(group)
-            setAdding(null)
-          }}
-        />
-      )}
+      {adding && <AddGroupMembersModal ws={ws} group={adding} onClose={() => setAddingTo(null)} />}
 
       <ConfirmDialog
         open={!!deleting}
@@ -249,11 +216,7 @@ export function WorkspaceGroups({ ws, onToast }: { ws: WorkspaceDetail; onToast:
         onConfirm={() => {
           const target = deleting
           setDeleting(null)
-          if (target)
-            void run(
-              () => api.deleteGroup(ws.id, target.id),
-              () => setGroups((list) => list?.filter((g) => g.id !== target.id) ?? null),
-            )
+          if (target) change.mutate(() => api.deleteGroup(ws.id, target.id))
         }}
       />
     </>
@@ -271,25 +234,22 @@ function matches(member: WorkspaceMember, query: string) {
  * People are added one request at a time; if one fails the modal stays open
  * with the error, and whoever was already added stays added.
  */
-function AddGroupMembersModal({
-  ws,
-  group,
-  onClose,
-  onAdded,
-}: {
-  ws: WorkspaceDetail
-  group: UserGroup
-  onClose: () => void
-  onAdded: (group: UserGroup) => void
-}) {
+function AddGroupMembersModal({ ws, group, onClose }: { ws: WorkspaceDetail; group: UserGroup; onClose: () => void }) {
   const t = useT()
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
   const outside = ws.members.filter((m) => !group.memberIds.includes(m.userId))
   const shown = outside.filter((m) => matches(m, query))
+  const chosen = outside.filter((m) => picked.has(m.userId))
+  const add = useMutation({
+    mutationFn: async () => {
+      for (const { userId } of chosen) await api.addGroupMember(ws.id, group.id, userId)
+      posthog.capture('group_members_added', { count: chosen.length })
+    },
+    onSuccess: onClose,
+  })
+  const busy = add.isPending
 
   function toggle(userId: string) {
     setPicked((current) => {
@@ -297,23 +257,6 @@ function AddGroupMembersModal({
       if (!next.delete(userId)) next.add(userId)
       return next
     })
-  }
-
-  async function add() {
-    if (busy || picked.size === 0) return
-    setBusy(true)
-    setError(null)
-    let latest = group
-    try {
-      for (const userId of picked) latest = await api.addGroupMember(ws.id, group.id, userId)
-      posthog.capture('group_members_added', { count: picked.size })
-      onAdded(latest)
-    } catch (caught) {
-      setError(errorMessage(caught, t('folders.groupFailed')))
-      setPicked((current) => new Set([...current].filter((id) => !latest.memberIds.includes(id))))
-    } finally {
-      setBusy(false)
-    }
   }
 
   return (
@@ -357,14 +300,16 @@ function AddGroupMembersModal({
           </ul>
         </>
       )}
-      {error && <p className="mt-2 text-label text-accent-ink">{error}</p>}
+      {add.error && (
+        <p className="mt-2 text-label text-accent-ink">{errorMessage(add.error, t('folders.groupFailed'))}</p>
+      )}
       <ModalActions>
         <ModalSpacer />
         <Button onClick={onClose} disabled={busy}>
           {t('common.cancel')}
         </Button>
-        <Button variant="primary" disabled={busy || picked.size === 0} onClick={() => void add()}>
-          {picked.size > 0 ? t('folders.addMembersConfirm', { count: picked.size }) : t('folders.add')}
+        <Button variant="primary" disabled={busy || chosen.length === 0} onClick={() => add.mutate()}>
+          {chosen.length > 0 ? t('folders.addMembersConfirm', { count: chosen.length }) : t('folders.add')}
         </Button>
       </ModalActions>
     </Modal>

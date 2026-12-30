@@ -79,6 +79,7 @@ export const folders: Catalog['folders'] = {
   groupNameAria: '用户组名称',
   groupNamePlaceholder: '市场部',
   createGroup: '创建用户组',
+  groupsLoadFailed: '无法加载用户组。',
   noGroups: '暂无用户组',
   noGroupsBody: '为每个团队创建一个用户组，然后将文件夹共享给该组。',
   addMembers: '添加成员',

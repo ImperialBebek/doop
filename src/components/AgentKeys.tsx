@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import type { AgentKeyInfo } from '../../shared/api/agentSettings'
 import { api, errorMessage } from '../lib/api'
 import { posthog } from '../lib/posthog'
+import { routeQuery } from '../lib/queries'
 import { timeAgo } from '../lib/time'
-import { t as translate, useT } from '../lib/i18n'
+import { useT } from '../lib/i18n'
+import { LoadFailed } from './LoadFailed'
 import { ConfirmDialog } from './ui/alert-dialog'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
@@ -34,55 +37,30 @@ function headlessConfig(secret: string): string {
  *  knows only each key's first characters. */
 export function AgentKeys() {
   const t = useT()
-  const [keys, setKeys] = useState<AgentKeyInfo[] | null>(null)
+  const query = useQuery(routeQuery('GET /api/agent-keys'))
+  const keys = query.data
   const [name, setName] = useState('')
-  const [minting, setMinting] = useState(false)
-  const [error, setError] = useState('')
   /* the one moment the full secret exists client-side */
   const [minted, setMinted] = useState<{ id: string; secret: string } | null>(null)
   /* the key awaiting "are you sure" — an in-app dialog, since window.confirm
      is a silent "cancel" in the desktop shell's webview */
   const [confirmRevoke, setConfirmRevoke] = useState<AgentKeyInfo | null>(null)
 
-  /* `keys === null` is "still loading", and minting stays disabled until it
-     resolves: a list request in flight would otherwise land after the key it
-     doesn't know about and drop it from the list. A failed load still opens
-     the pane — an empty list you can mint into beats a dead card. */
-  useEffect(() => {
-    api.listAgentKeys().then(setKeys, (e: unknown) => {
-      console.error(e)
-      setKeys([])
-      /* the free translator: the effect runs once, and useT's `t` is new every render */
-      setError(errorMessage(e, translate('agentKeys.loadFailed')))
-    })
-  }, [])
-
-  async function mint() {
-    setMinting(true)
-    setError('')
-    try {
-      const { secret, ...info } = await api.createAgentKey(name)
+  const mint = useMutation({
+    mutationFn: () => api.createAgentKey(name),
+    onSuccess: ({ id, secret }) => {
       posthog.capture('agent_key_created')
       setName('')
-      setMinted({ id: info.id, secret })
-      setKeys((current) => [info, ...(current ?? [])])
-    } catch (e) {
-      setError(errorMessage(e, t('agentKeys.createFailed')))
-    } finally {
-      setMinting(false)
-    }
-  }
-
-  async function revoke(key: AgentKeyInfo) {
-    try {
-      await api.deleteAgentKey(key.id)
+      setMinted({ id, secret })
+    },
+  })
+  const revoke = useMutation({
+    mutationFn: (key: AgentKeyInfo) => api.deleteAgentKey(key.id),
+    onSuccess: (_, key) => {
       posthog.capture('agent_key_revoked')
-      setKeys((current) => current?.filter((k) => k.id !== key.id) ?? null)
       if (minted?.id === key.id) setMinted(null)
-    } catch (e) {
-      setError(errorMessage(e, t('agentKeys.revokeFailed')))
-    }
-  }
+    },
+  })
 
   return (
     <SettingsCard>
@@ -94,24 +72,23 @@ export function AgentKeys() {
       <CardRow
         label={t('agentKeys.newKeyRow')}
         action={
-          <Button size="sm" disabled={minting || keys === null} onClick={mint}>
-            {minting ? t('agentKeys.creating') : t('agentKeys.createKey')}
+          <Button size="sm" disabled={mint.isPending} onClick={() => mint.mutate()}>
+            {mint.isPending ? t('agentKeys.creating') : t('agentKeys.createKey')}
           </Button>
         }
         control={
           <Input
             value={name}
-            onChange={(e) => {
-              setName(e.target.value)
-              setError('')
-            }}
+            onChange={(e) => setName(e.target.value)}
             placeholder={t('agentKeys.namePlaceholder')}
             maxLength={60}
             aria-label={t('agentKeys.nameAria')}
           />
         }
       >
-        {error && <Note tone="error">{error}</Note>}
+        {mint.error && <Note tone="error">{errorMessage(mint.error, t('agentKeys.createFailed'))}</Note>}
+        {revoke.error && <Note tone="error">{errorMessage(revoke.error, t('agentKeys.revokeFailed'))}</Note>}
+        <LoadFailed query={query} fallback={t('agentKeys.loadFailed')} />
       </CardRow>
 
       {minted && (
@@ -163,7 +140,7 @@ export function AgentKeys() {
         onConfirm={() => {
           const target = confirmRevoke
           setConfirmRevoke(null)
-          if (target) void revoke(target)
+          if (target) revoke.mutate(target)
         }}
       />
     </SettingsCard>

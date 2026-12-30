@@ -79,6 +79,7 @@ export const folders = {
   groupNameAria: 'Group name',
   groupNamePlaceholder: 'Marketing',
   createGroup: 'Create group',
+  groupsLoadFailed: 'Could not load the groups.',
   noGroups: 'No groups yet',
   noGroupsBody: 'Make one for each team, then share folders with it.',
   addMembers: 'Add members',

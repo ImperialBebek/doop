@@ -14,6 +14,15 @@ export const Fallback: Story = {
   render: () => <ErrorFallback retry={() => {}} className="w-fit" />,
 }
 
+/** What a list that could not be loaded shows (`LoadFailed`). */
+export const InItsOwnWords: Story = {
+  render: () => (
+    <ErrorFallback retry={() => {}} className="w-fit">
+      Could not load the groups.
+    </ErrorFallback>
+  ),
+}
+
 function Fragile({ broken }: { broken: boolean }) {
   if (broken) throw new Error('A panel read a frame it did not expect')
   return <p className="p-4 text-body text-ink">The panel draws normally.</p>

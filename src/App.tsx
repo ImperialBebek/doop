@@ -33,6 +33,7 @@ import { useStore } from './lib/store'
 import { setName } from './lib/identity'
 import { posthog, setSupportWidgetVisible, syncReplayForUser, suspendAnalyticsWhileImpersonating } from './lib/posthog'
 import { useMe } from './lib/me'
+import { useQueriesOf } from './lib/queries'
 import { adminApi } from './lib/api'
 import { Button } from './components/ui/button'
 import { AuthScreen } from './components/ui/screen'
@@ -65,7 +66,9 @@ export function App() {
   if (!sessionChecked && !isPending) setSessionChecked(true)
   const [guestAuth, setGuestAuth] = useState<'signin' | 'signup' | null>(null)
   const signInRequired = useStore((s) => s.signInRequired)
-  const me = useMe(session?.user.id)
+  const userId = session?.user.id
+  const me = useMe(userId)
+  useQueriesOf(userId)
   const identifiedUserId = useRef<string | null>(null)
 
   useEffect(() => {

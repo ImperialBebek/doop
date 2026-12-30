@@ -80,6 +80,7 @@ export const folders: Catalog['folders'] = {
   groupNameAria: 'Nome do grupo',
   groupNamePlaceholder: 'Marketing',
   createGroup: 'Criar grupo',
+  groupsLoadFailed: 'Não foi possível carregar os grupos.',
   noGroups: 'Nenhum grupo ainda',
   noGroupsBody: 'Crie um para cada time e compartilhe pastas com ele.',
   addMembers: 'Adicionar membros',

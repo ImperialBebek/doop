@@ -62,8 +62,16 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, { error: Error |
 }
 
 /** What a failed area shows in its place: a failure mark, one line saying it
- *  could not be shown, and Retry. */
-function ErrorFallback({ retry, className }: { retry: () => void; className?: string }) {
+ *  could not be shown (`children` says it in other words), and Retry. */
+function ErrorFallback({
+  retry,
+  className,
+  children,
+}: {
+  retry: () => void
+  className?: string
+  children?: React.ReactNode
+}) {
   const t = useT()
   return (
     <div
@@ -75,7 +83,7 @@ function ErrorFallback({ retry, className }: { retry: () => void; className?: st
       )}
     >
       <AlertIcon size="rail" className="shrink-0 text-accent-ink" />
-      <span className="min-w-0 flex-1 truncate">{t('ui.errorTitle')}</span>
+      <span className={cn('min-w-0 flex-1', !children && 'truncate')}>{children ?? t('ui.errorTitle')}</span>
       <Button size="sm" variant="ghost" onClick={retry}>
         {t('ui.errorRetry')}
       </Button>

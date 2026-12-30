@@ -75,7 +75,8 @@ shapes they use, are in [DESIGN.md](DESIGN.md#components). Each primitive has a 
   `Disclosure` (`collapsible.tsx`) - the fold-away aside in place of a `<details>`: a label with a
   turning chevron, the body kept mounted while folded.
 - `ErrorBoundary` + `ErrorFallback` (`error-boundary.tsx`) - keeps a render error to its area: one quiet line
-  with the failure-red mark, "This couldn't be shown" and Retry. Every `Panel` and `PanelTabPanel` holds one.
+  with the failure-red mark, "This couldn't be shown" (or its `children`) and Retry. Every `Panel` and `PanelTabPanel`
+  holds one. `LoadFailed` (`src/components/LoadFailed.tsx`) is that line for a query that could not be loaded.
 - `AuthScreen` + `AuthCard` (`screen.tsx`) - every signed-out screen (sign-in, OAuth consent, the
   desktop hand-offs, a missing canvas): the wordmark and a `DashTitle` on one card, with
   `AuthCardText` for its prose and `align="center"` for a centred card. `InstallBlock` - an agent's

@@ -126,12 +126,12 @@ export async function req<T>(url: string, init?: RequestInit, route?: string): P
 }
 
 type CallInput<Key extends ApiRouteKey> = RouteInput<Key> & Pick<RequestInit, 'signal'>
+/** What `call` takes after the key: nothing is needed for a route that asks for nothing. */
+export type CallArgs<Key extends ApiRouteKey> =
+  object extends CallInput<Key> ? [input?: CallInput<Key>] : [input: CallInput<Key>]
 type Sent = { body?: unknown; file?: Blob; signal?: AbortSignal }
 
-export function call<Key extends ApiRouteKey>(
-  key: Key,
-  ...[input]: object extends CallInput<Key> ? [input?: CallInput<Key>] : [input: CallInput<Key>]
-): Promise<RouteAnswer<Key>> {
+export function call<Key extends ApiRouteKey>(key: Key, ...[input]: CallArgs<Key>): Promise<RouteAnswer<Key>> {
   const { body, file, signal } = (input ?? {}) as Sent
   const [method, path] = key.split(' ') as [string, string]
   const init = { method, signal, ...(file ? fileBody(file) : body !== undefined && { body: JSON.stringify(body) }) }
@@ -337,7 +337,6 @@ export const api = {
     call('DELETE /api/canvases/:id/sync-keys/:keyId', { id: canvasId, keyId }),
   syncFlow: (canvasId: string) => call('GET /api/canvases/:id/sync-flow', { id: canvasId }),
   /* agent keys: bearer credentials for headless MCP clients */
-  listAgentKeys: () => call('GET /api/agent-keys'),
   createAgentKey: (name: string) => call('POST /api/agent-keys', { body: { name } }),
   deleteAgentKey: (keyId: string) => call('DELETE /api/agent-keys/:id', { id: keyId }),
   listMcpConnections: () => call('GET /api/mcp-connections'),

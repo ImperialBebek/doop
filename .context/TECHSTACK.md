@@ -13,8 +13,9 @@ everything else goes: [INDEX.md](INDEX.md#where-new-documentation-goes).
 - **Server**: Express 5 (`server/`). A rejected async handler reaches the error handlers, and route paths use
   path-to-regexp 8 syntax: a named wildcard, `/{*splat}`; no `?`, `(` or regex in a path string. `ws` carries one
   realtime room per canvas.
-- **Frontend**: React 19 as a Vite SPA (`src/`, entry `index.html`), Zustand, Tailwind CSS 4, Radix primitives through
-  shadcn. Tokens, type and components: [DESIGN.md](DESIGN.md).
+- **Frontend**: React 19 as a Vite SPA (`src/`, entry `index.html`), Zustand for the open canvas, TanStack Query for what
+  other screens load (`src/lib/queries.ts`), Tailwind CSS 4, Radix primitives through shadcn.
+  Tokens, type and components: [DESIGN.md](DESIGN.md).
 - **Frame runtime** (`src/frame-runtime/`): the script every sandboxed frame iframe runs, bundled by esbuild into one
   IIFE and inlined in the frame's `srcdoc` ([reference/app-shell.md](reference/app-shell.md)).
 - **Data**: drizzle-orm over Postgres. The schema is in `server/db/schema.ts` and `server/db/authSchema.ts`;
