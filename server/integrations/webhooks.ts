@@ -1,7 +1,5 @@
 import { env } from '../env.ts'
 import { createHmac } from 'node:crypto'
-import { lookup } from 'node:dns/promises'
-import { isIP } from 'node:net'
 import { and, desc, eq, getTableColumns, gt, isNull, lt, or, sql } from 'drizzle-orm'
 import { nanoid } from 'nanoid'
 import { db } from '../db/index.ts'
@@ -12,6 +10,12 @@ import { reportError } from '../ops/errorReports.ts'
 import { store } from '../canvas/store.ts'
 import { durableHolders, hasDurableCanvasAccess } from '../workspaces/access.ts'
 import { canvasLink, commentLink, frameLink, settingsLink } from '../lib/links.ts'
+import {
+  fetchResolvedPublicUrl,
+  parsePublicHttpUrl,
+  resolvePublicNetworkUrl,
+  type ResolvedPublicUrl,
+} from '../lib/publicUrl.ts'
 import * as authSchema from '../db/authSchema.ts'
 import { mailerConfigured, sendMail } from '../ops/mailer.ts'
 import { InputError } from '../http/inputError.ts'
@@ -60,48 +64,8 @@ function normalizeEvents(list: unknown): WebhookEventType[] {
 const PRIVATE_MSG =
   'that address is private to the server’s own network — the operator can allow it with WEBHOOK_ALLOW_PRIVATE_URLS=true'
 
-function privateV4(ip: string): boolean {
-  const [a = 0, b = 0] = ip.split('.').map(Number)
-  if (a === 0 || a === 10 || a === 127) return true
-  if (a === 172 && b >= 16 && b <= 31) return true
-  if (a === 192 && b === 168) return true
-  if (a === 169 && b === 254) return true
-  if (a === 100 && b >= 64 && b <= 127) return true
-  return false
-}
-
-/** Loopback, link-local, unique-local, carrier-grade NAT and RFC 1918 — the
- *  addresses a webhook must not reach from inside the deployment. Anything
- *  that is not an IP literal counts as private: it is not an address. */
-export function isPrivateAddress(ip: string): boolean {
-  const version = isIP(ip)
-  if (version === 4) return privateV4(ip)
-  if (version !== 6) return true
-  const lower = ip.toLowerCase()
-  if (lower === '::' || lower === '::1') return true
-  /* IPv4-mapped, in both spellings: the WHATWG URL parser serialises
-     [::ffff:127.0.0.1] as [::ffff:7f00:1], so the dotted form alone would
-     wave a bracketed loopback through */
-  const dotted = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(lower)
-  if (dotted) return privateV4(dotted[1] ?? '')
-  const hex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(lower)
-  if (hex) {
-    const hi = parseInt(hex[1] ?? '0', 16)
-    const lo = parseInt(hex[2] ?? '0', 16)
-    return privateV4(`${hi >> 8}.${hi & 0xff}.${lo >> 8}.${lo & 0xff}`)
-  }
-  const first = parseInt(lower.split(':')[0] || '0', 16)
-  if ((first & 0xfe00) === 0xfc00) return true // fc00::/7
-  if ((first & 0xffc0) === 0xfe80) return true // fe80::/10
-  return false
-}
-
-function hostOf(url: URL): string {
-  return url.hostname.replace(/^\[|\]$/g, '')
-}
-
 /** Why a URL may not be a webhook target, or null when its syntax is fine.
- *  `targetProblem` goes on to check where the name points. */
+ *  `resolveTarget` goes on to check where the name points. */
 export function urlProblem(raw: string): string | null {
   if (raw.length > 2_000) return 'that URL is too long'
   let url: URL
@@ -113,25 +77,25 @@ export function urlProblem(raw: string): string | null {
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return 'the URL must start with https:// or http://'
   if (url.username || url.password) return 'credentials in the URL are not supported — use a secret path or header'
   if (allowPrivate()) return null
-  const host = hostOf(url)
-  if (host === 'localhost' || host.endsWith('.localhost')) return PRIVATE_MSG
-  if (isIP(host) && isPrivateAddress(host)) return PRIVATE_MSG
-  return null
+  try {
+    parsePublicHttpUrl(raw)
+    return null
+  } catch {
+    return PRIVATE_MSG
+  }
 }
 
-export async function targetProblem(raw: string): Promise<string | null> {
-  const syntax = urlProblem(raw)
-  if (syntax || allowPrivate()) return syntax
-  const host = hostOf(new URL(raw))
-  if (isIP(host)) return null
-  let addresses: { address: string }[]
+/** `resolved` holds the addresses that were checked, for `post` to connect to without a second lookup. It is missing
+ *  when the operator allows private addresses, which are not checked. */
+export async function resolveTarget(raw: string): Promise<{ problem: string | null; resolved?: ResolvedPublicUrl }> {
+  const problem = urlProblem(raw)
+  if (problem || allowPrivate()) return { problem }
   try {
-    addresses = await lookup(host, { all: true })
-  } catch {
-    return 'that host name does not resolve'
+    return { problem: null, resolved: await resolvePublicNetworkUrl(raw) }
+  } catch (error) {
+    const lookupFailed = error instanceof Error && 'code' in error
+    return { problem: lookupFailed ? 'that host name does not resolve' : PRIVATE_MSG }
   }
-  if (!addresses.length) return 'that host name does not resolve'
-  return addresses.some((a) => isPrivateAddress(a.address)) ? PRIVATE_MSG : null
 }
 
 /** A hook of this account; with `canvasId`, only one scoped to that canvas: an agent's reach. */
@@ -151,7 +115,7 @@ export async function listWebhooks(userId: string, canvasId?: string): Promise<W
 async function checkedInput(input: { url?: string; events?: unknown }) {
   const url = input.url?.trim()
   if (url !== undefined) {
-    const problem = await targetProblem(url)
+    const { problem } = await resolveTarget(url)
     if (problem) throw new InputError(problem)
   }
   const events = input.events === undefined ? undefined : normalizeEvents(input.events)
@@ -371,7 +335,7 @@ async function post(
   payload: Record<string, unknown>,
   current: () => Promise<WebhookRow | undefined> = async () => hook,
 ): Promise<WebhookDeliveryResult | null> {
-  const problem = await targetProblem(hook.url)
+  const { problem, resolved } = await resolveTarget(hook.url)
   if (problem) return { ok: false, status: null, error: problem }
   let now: WebhookRow | undefined
   try {
@@ -390,7 +354,7 @@ async function post(
   const body = JSON.stringify(payload)
   const timestamp = Date.now()
   try {
-    const res = await fetch(hook.url, {
+    const request = {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -401,9 +365,10 @@ async function post(
         'x-doop-signature': sign(now.secret, timestamp, body),
       },
       body,
-      redirect: 'manual',
+      redirect: 'manual' as const,
       signal: AbortSignal.timeout(TIMEOUT_MS),
-    })
+    }
+    const res = await (resolved ? fetchResolvedPublicUrl(resolved, request) : fetch(hook.url, request))
     await res.body?.cancel().catch(() => {})
     if (res.ok) return { ok: true, status: res.status }
     const redirected = res.status >= 300 && res.status < 400

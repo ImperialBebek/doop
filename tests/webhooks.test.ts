@@ -1,4 +1,7 @@
 import { createHmac } from 'node:crypto'
+import dns from 'node:dns'
+import { createServer, type IncomingMessage } from 'node:http'
+import net, { type AddressInfo, type LookupFunction, type TcpNetConnectOpts } from 'node:net'
 import type { PGlite } from '@electric-sql/pglite'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
@@ -14,7 +17,8 @@ const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
   access: vi.fn((_userId: string, _canvas: unknown) => true),
 }))
-vi.mock('node:dns/promises', () => ({ lookup: mocks.lookup }))
+vi.mock('node:dns/promises', () => ({ default: { lookup: mocks.lookup } }))
+vi.mock('undici', async (original) => ({ ...(await original<object>()), fetch: mocks.fetch }))
 const database = vi.hoisted(() => ({ client: undefined as unknown as PGlite }))
 vi.mock('../server/db/index.ts', async (original) => {
   const { migratedPglite } = await import('./support/pgliteSnapshot.ts')
@@ -102,12 +106,15 @@ beforeEach(async () => {
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
 
 const register = (userId = 'alice', events: unknown = ['comment.created'], url = 'https://hooks.example.com/doop') =>
   webhooks.createWebhook(userId, { url, events })
+
+const sentTo = () => mocks.fetch.mock.calls.map(([url]) => String(url))
 
 describe('address screening', () => {
   it.each([
@@ -119,18 +126,16 @@ describe('address screening', () => {
     ['169.254.169.254', true],
     ['100.64.0.1', true],
     ['0.0.0.0', true],
-    ['::1', true],
-    ['fd12::1', true],
-    ['fe80::1', true],
-    ['::ffff:10.0.0.1', true],
-    ['::ffff:7f00:1', true],
-    ['::ffff:a00:1', true],
-    ['::ffff:5db8:d822', false],
-    ['2606:4700::1', false],
+    ['[::1]', true],
+    ['[fd12::1]', true],
+    ['[fe80::1]', true],
+    ['[::ffff:10.0.0.1]', true],
+    ['[2606:4700::1]', false],
     ['93.184.216.34', false],
-    ['not-an-ip', true],
-  ])('%s private: %s', (ip, expected) => {
-    expect(webhooks.isPrivateAddress(ip)).toBe(expected)
+    ['n8n', true],
+    ['n8n.internal', true],
+  ])('%s private: %s', (host, expected) => {
+    expect(webhooks.urlProblem(`https://${host}/`)).toEqual(expected ? expect.stringMatching(/private/) : null)
   })
 
   it('refuses schemes, credentials and local names before any lookup', () => {
@@ -151,16 +156,18 @@ describe('address screening', () => {
 
   it('refuses a public name that resolves inward, and a name that does not resolve', async () => {
     mocks.lookup.mockResolvedValueOnce([{ address: '10.0.0.5', family: 4 }])
-    expect(await webhooks.targetProblem('https://evil.example.com/')).toMatch(/private/)
-    mocks.lookup.mockRejectedValueOnce(new Error('ENOTFOUND'))
-    expect(await webhooks.targetProblem('https://gone.example.com/')).toMatch(/resolve/)
-    expect(await webhooks.targetProblem('https://hooks.example.com/')).toBeNull()
+    expect((await webhooks.resolveTarget('https://evil.example.com/')).problem).toMatch(/private/)
+    mocks.lookup.mockRejectedValueOnce(Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' }))
+    expect((await webhooks.resolveTarget('https://gone.example.com/')).problem).toMatch(/resolve/)
+    expect((await webhooks.resolveTarget('https://hooks.example.com/')).problem).toBeNull()
   })
 
   it('lets the operator allow private targets', async () => {
     stubEnv('WEBHOOK_ALLOW_PRIVATE_URLS', 'true')
     expect(webhooks.urlProblem('http://n8n:5678/webhook/doop')).toBeNull()
-    expect(await webhooks.targetProblem('http://localhost:5678/hook')).toBeNull()
+    const { info } = await register('alice', ['comment.created'], 'http://localhost:5678/hook')
+    expect(await webhooks.testWebhook('alice', info.id)).toEqual({ ok: true, status: 200 })
+    expect(sentTo()).toEqual(['http://localhost:5678/hook'])
     expect(mocks.lookup).not.toHaveBeenCalled()
   })
 })
@@ -195,7 +202,7 @@ describe('registry', () => {
     expect(await webhooks.listWebhooks('alice')).toEqual([{ ...info, url: 'https://moved.example.com/' }])
     webhooks.onCanvasEvent('c1', { type: 'comment.created', comment: COMMENT, frame: FRAME, actorKind: 'user' })
     await pass(0)
-    expect(mocks.fetch.mock.calls.map(([u]) => u)).toEqual(['https://moved.example.com/'])
+    expect(sentTo()).toEqual(['https://moved.example.com/'])
   })
 
   it('changes nothing when Postgres refuses, and says so', async () => {
@@ -253,9 +260,9 @@ describe('registry', () => {
 
 describe('delivery', () => {
   const lastCall = () => {
-    const call = mocks.fetch.mock.calls.at(-1) as [string, RequestInit] | undefined
+    const call = mocks.fetch.mock.calls.at(-1) as [URL, RequestInit] | undefined
     if (!call) throw new Error('fetch was not called')
-    return { url: call[0], init: call[1], headers: call[1].headers as Record<string, string> }
+    return { url: call[0].href, init: call[1], headers: call[1].headers as Record<string, string> }
   }
 
   it('signs the body over the timestamp and names the event', async () => {
@@ -288,7 +295,7 @@ describe('delivery', () => {
     mocks.access.mockImplementation((userId) => userId === 'alice')
     webhooks.onCanvasEvent('c1', { type: 'comment.created', comment: COMMENT, frame: FRAME, actorKind: 'user' })
     await pass(0)
-    expect(mocks.fetch.mock.calls.map(([u]) => u)).toEqual(['https://hooks.example.com/doop'])
+    expect(sentTo()).toEqual(['https://hooks.example.com/doop'])
   })
 
   it('retries a failed delivery on the schedule, then records the success', async () => {
@@ -334,8 +341,8 @@ describe('delivery', () => {
     webhooks.onCanvasEvent('c1', { type: 'comment.created', comment: COMMENT, frame: FRAME, actorKind: 'user' })
     await pass(0)
     expect(mocks.fetch).toHaveBeenCalledTimes(1)
-    const [url, { headers, body }] = mocks.fetch.mock.calls[0]!
-    expect(url).toBe('https://moved.example.com/doop')
+    const [, { headers, body }] = mocks.fetch.mock.calls[0]!
+    expect(sentTo()).toEqual(['https://moved.example.com/doop'])
     expect(mocks.lookup.mock.calls.map(([host]) => host)).toEqual(['moved.example.com'])
     const signed = createHmac('sha256', secret!).update(`${headers['x-doop-timestamp']}.${body}`).digest('hex')
     expect(headers['x-doop-signature']).toBe(`sha256=${signed}`)
@@ -419,6 +426,49 @@ describe('delivery', () => {
     expect(mocks.fetch).not.toHaveBeenCalled()
   })
 
+  it('connects to the address that was checked, whatever the name answers next', async () => {
+    const { fetch } = await vi.importActual<typeof import('undici')>('undici')
+    mocks.fetch.mockImplementationOnce(fetch)
+    const received: IncomingMessage[] = []
+    const server = createServer((req, res) => {
+      received.push(req)
+      res.end()
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const url = `http://hooks.example.com:${(server.address() as AddressInfo).port}/doop`
+    const { info } = await register('alice', ['comment.created'], url)
+
+    /* a documentation address, so nothing outside is dialled even if the stand-in for `connect` is missed */
+    mocks.lookup
+      .mockResolvedValueOnce([{ address: '3fff::1', family: 6 }])
+      .mockResolvedValue([{ address: '127.0.0.1', family: 4 }])
+    vi.spyOn(dns, 'lookup').mockImplementation(((host, options, answer) => {
+      void mocks.lookup(host, options).then(([found]) => answer(null, found!.address, found!.family))
+    }) as LookupFunction as typeof dns.lookup)
+    const dialled: unknown[] = []
+    const connect = net.connect
+    vi.spyOn(net, 'connect').mockImplementation(((options: TcpNetConnectOpts) =>
+      connect({
+        ...options,
+        autoSelectFamily: false,
+        lookup: (host, lookupOptions, answer) =>
+          (options.lookup ?? (dns.lookup as LookupFunction))(host, lookupOptions, (error, address) => {
+            dialled.push(address)
+            answer(error, '127.0.0.1', 4)
+          }),
+      })) as typeof net.connect)
+
+    try {
+      expect(await webhooks.testWebhook('alice', info.id)).toEqual({ ok: true, status: 200 })
+    } finally {
+      server.close()
+    }
+    expect(dialled).toEqual(['3fff::1'])
+    expect(received.map((req) => [req.method, req.headers.host, req.headers['x-doop-event']])).toEqual([
+      ['POST', new URL(url).host, 'ping'],
+    ])
+  })
+
   it('reports a timeout as such', async () => {
     const { info } = await register()
     const timeout = new Error('aborted')
@@ -454,11 +504,11 @@ describe('agent hooks', () => {
     await register('alice', ['comment.created'], 'https://everywhere.example.com/')
     comment('c2')
     await pass(0)
-    expect(mocks.fetch.mock.calls.map(([u]) => u)).toEqual(['https://everywhere.example.com/'])
+    expect(sentTo()).toEqual(['https://everywhere.example.com/'])
     mocks.fetch.mockClear()
     comment('c1')
     await pass(0)
-    expect(mocks.fetch.mock.calls.map(([u]) => u).sort((a, b) => a.localeCompare(b))).toEqual([
+    expect(sentTo().sort((a, b) => a.localeCompare(b))).toEqual([
       'https://agent.example.com/',
       'https://everywhere.example.com/',
     ])

@@ -10,7 +10,7 @@ export interface PublicAddress {
   family: 4 | 6
 }
 
-interface ResolvedPublicUrl {
+export interface ResolvedPublicUrl {
   url: URL
   addresses: PublicAddress[]
 }
@@ -101,7 +101,7 @@ export async function assertPublicNetworkUrl(raw: string | URL): Promise<URL> {
 
 /** Resolve and retain the approved addresses so the subsequent connection can
  * use exactly those IPs instead of performing a second, rebindable lookup. */
-async function resolvePublicNetworkUrl(raw: string | URL): Promise<ResolvedPublicUrl> {
+export async function resolvePublicNetworkUrl(raw: string | URL): Promise<ResolvedPublicUrl> {
   const url = parsePublicHttpUrl(String(raw))
   const host = url.hostname.replace(/^\[|\]$/g, '')
   const literalFamily = net.isIP(host)
@@ -138,7 +138,7 @@ export function createPinnedLookup(expectedHost: string, addresses: PublicAddres
   }
 }
 
-async function fetchResolvedPublicUrl(
+export async function fetchResolvedPublicUrl(
   resolved: ResolvedPublicUrl,
   init: Omit<UndiciRequestInit, 'dispatcher'> = {},
 ): Promise<Response> {

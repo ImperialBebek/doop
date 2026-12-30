@@ -102,8 +102,9 @@ and an **IF** comparing it with the header, is the whole pipeline.
 ## Private addresses
 
 Because the server opens a connection to whatever URL you give it, addresses on
-its own network are refused by default: `localhost`, loopback, link-local and
-RFC 1918 / unique-local ranges, checked at registration and again at every
-delivery (DNS answers can change). A self-host whose n8n or Mattermost lives on
-the same Docker network opts in by setting `WEBHOOK_ALLOW_PRIVATE_URLS=true` on
-the doop server.
+its own network are refused by default: `localhost`, loopback, link-local,
+RFC 1918 / unique-local and other reserved ranges, and names without a dot or
+ending in `.local` or `.internal`. They are checked at registration and again at
+every delivery (DNS answers can change), which connects to the address it
+checked. A self-host whose n8n or Mattermost lives on the same Docker network
+opts in by setting `WEBHOOK_ALLOW_PRIVATE_URLS=true` on the doop server.

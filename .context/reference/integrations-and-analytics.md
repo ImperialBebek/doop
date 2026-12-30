@@ -176,8 +176,9 @@ Events, payloads, signature check and private addresses are in [docs/webhooks.md
 - Health (`last_status`, `last_at`, `last_error`, `failures`) is kept on the row. `last_at` is when the attempt started,
   and an older attempt changes nothing, so a late failure cannot overwrite a newer success. `DISABLE_AFTER_FAILURES`
   (100) failures in a row pause the hook with the reason in `last_error`, and switching it back on resets the count.
-- Addresses are screened by syntax and by DNS lookup, when saved and before every attempt, and redirects are not
-  followed, so a public URL cannot bounce the request inward.
+- Addresses are screened by syntax and by DNS lookup, when saved and before every attempt (`server/lib/publicUrl.ts`).
+  An attempt looks the name up once, connects to the addresses it checked and follows no redirect, so a public URL
+  cannot bounce the request inward. `WEBHOOK_ALLOW_PRIVATE_URLS` lifts the check.
 - Routes: `/api/webhooks` (list, create), `/api/webhooks/:id` (`PATCH` with `url`, `events` or `enabled`, `DELETE`),
   `/api/webhooks/:id/rotate` and `/api/webhooks/:id/test`, which sends a `ping` and answers with its result. Bad input
   is an `InputError`, answered as a 400 with its message.
