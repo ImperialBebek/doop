@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/render/screenshot'
 import { fixtureUrl, pagePerTest } from './browser'
+import { pageOpened } from './canvasPageFixture'
 import type { Frame } from '../shared/types'
 
 /* the rulers fixture mounts the real Stage; its harness is declared in
@@ -51,6 +52,7 @@ describe.skipIf(!findBrowserPath())('frame size badge', { timeout: 30_000 }, () 
     )
     await page.waitForSelector('[aria-label="Canvas tools"]')
     await page.evaluate(() => window.rulersHarness.viewport({ x: 100, y: 100, zoom: 0.25 }))
+    await pageOpened(page)
   }, 60_000)
 
   afterAll(() => {

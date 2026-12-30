@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/render/screenshot'
 import { fixtureUrl, frameBarrier, pagePerTest } from './browser'
-import { openCanvasPage, showCanvasPage } from './canvasPageFixture'
+import { openCanvasPage, showCanvasPage, pageOpened } from './canvasPageFixture'
 import type { Canvas, Frame } from '../shared/types'
 
 declare global {
@@ -79,6 +79,7 @@ describe.skipIf(!findBrowserPath())('page camera and snapping', { timeout: 30_00
     await page.waitForFunction(() => typeof window.seedPages === 'function')
     await page.evaluate((data) => window.seedPages(data), data)
     await page.waitForSelector('iframe[data-doop-frame]')
+    await pageOpened(page)
   }
 
   /* a menu row by its label, ignoring the chord hint after it */
@@ -129,6 +130,7 @@ describe.skipIf(!findBrowserPath())('page camera and snapping', { timeout: 30_00
     expect(await page.evaluate(() => window.pageState().viewport)).toEqual(before)
 
     // A link to the already visited second page must override its saved fit.
+    await pageOpened(page)
     await page.mouse.wheel({ deltaY: -75 })
     await page.waitForFunction((y) => window.pageState().viewport.y !== y, {}, before.y)
     const fromLink = await page.evaluate(() => {

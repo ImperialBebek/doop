@@ -3,6 +3,7 @@ import type { Page } from 'puppeteer-core'
 import sharp from 'sharp'
 import { findBrowserPath } from '../server/render/screenshot'
 import { fixtureUrl, pagePerTest } from './browser'
+import { pageOpened } from './canvasPageFixture'
 import type { Canvas, Frame } from '../shared/types'
 
 /* the part of the rulers fixture's harness used here (rulers.browser.test.ts
@@ -102,6 +103,7 @@ describe.skipIf(!findBrowserPath())('frame edge', { timeout: 60_000 }, () => {
     )
     await page.waitForSelector('iframe[title="Dark design"]')
     await settle(0.2)
+    await pageOpened(page)
     /* the designs have rendered once the dark frame's middle is dark */
     for (let i = 0; i < 50; i++) {
       const box = await iframeBox(DARK.name)

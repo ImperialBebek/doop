@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/render/screenshot'
 import { fixtureUrl, pagePerTest } from './browser'
+import { pageOpened } from './canvasPageFixture'
 import { MAX_ZOOM } from '../src/lib/layoutZoom'
 import type { ElementComment, Frame } from '../shared/types'
 
@@ -76,6 +77,7 @@ describe.skipIf(!findBrowserPath())('frames far off screen', { timeout: 30_000 }
     /* the stage is 1200 wide: `far` arrives more than two stages to the right, parked before it is ever placed */
     await seed([frame('near', 0), frame('far', 4000)])
     await page.waitForSelector('iframe[title="far"]')
+    await pageOpened(page)
   }
 
   beforeEach(async () => {

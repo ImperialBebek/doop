@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { Frame as PuppeteerFrame, Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/render/screenshot'
 import { fixtureUrl, frameBarrier, nextFrames, pagePerTest } from './browser'
+import { pageOpened } from './canvasPageFixture'
 import type { Canvas, ElementComment, Frame } from '../shared/types'
 
 type Message = { type?: string; interaction?: { action?: string; target?: string } }
@@ -561,6 +562,7 @@ describe.skipIf(!findBrowserPath())('prototype player', { timeout: 30_000 }, () 
     expect(await page.$('[data-prototype-overlay]')).toBeNull()
 
     await page.evaluate(() => (window as unknown as Fixture).mountStage(true))
+    await pageOpened(page)
     /* home → detail and home → menu; detail's Back and menu's Close are badges */
     await page.waitForFunction(() => document.querySelectorAll('[data-proto-connector]').length === 2)
     expect(await page.$eval('[data-flow-start]', (el) => (el as HTMLElement).dataset.flowStart)).toBe('home')
@@ -597,6 +599,7 @@ describe.skipIf(!findBrowserPath())('prototype player', { timeout: 30_000 }, () 
   it('lets a click on a badge reach the design beneath it', async () => {
     await page.evaluate((canvas) => (window as unknown as Fixture).seed(canvas), CANVAS)
     await page.evaluate(() => (window as unknown as Fixture).mountStage(true))
+    await pageOpened(page)
     const shown = (connectors: number, badges: number) =>
       page.waitForFunction(
         (connectors, badges) =>
@@ -634,6 +637,7 @@ describe.skipIf(!findBrowserPath())('prototype player', { timeout: 30_000 }, () 
     )
     await page.evaluate((canvas) => (window as unknown as Fixture).seed(canvas), { ...CANVAS, frames: [modal] })
     await page.evaluate(() => (window as unknown as Fixture).mountStage(true))
+    await pageOpened(page)
     await page.waitForFunction(() => document.querySelectorAll('[data-proto-badge]').length === 2)
     const badges = await page.$$eval('[data-proto-badge]', (els) =>
       els.map((el) => {
@@ -953,6 +957,7 @@ describe.skipIf(!findBrowserPath())('prototype player', { timeout: 30_000 }, () 
       frames: [hiddenHome, ...CANVAS.frames.slice(1)],
     })
     await page.evaluate(() => (window as unknown as Fixture).mountStage(true))
+    await pageOpened(page)
     /* count the hotspot boxes: wait for the count, then hold it a moment, so
        a late scan of the hidden ones would show */
     const counts = () =>
@@ -1271,6 +1276,7 @@ describe.skipIf(!findBrowserPath())('prototype player', { timeout: 30_000 }, () 
 
     it('previews where an anchored overlay opens on the canvas, and a drag moves it', async () => {
       await page.evaluate(() => (window as unknown as Fixture).mountStage(true))
+      await pageOpened(page)
       await page.waitForSelector('iframe[data-doop-frame]')
       await page.evaluate(() => (window as unknown as Fixture).pickElement({ frameId: 'home', selector: '#drop' }))
       const preview = await page.waitForSelector('[data-proto-anchor-preview="dropmenu"]')
@@ -1300,6 +1306,7 @@ describe.skipIf(!findBrowserPath())('prototype player', { timeout: 30_000 }, () 
        through --zoom, so they keep their size at any zoom without a render */
     it('keeps the anchor preview label and the connect handle at their screen size at 25%, 100% and 400%', async () => {
       await page.evaluate(() => (window as unknown as Fixture).mountStage(true))
+      await pageOpened(page)
       await page.waitForSelector('iframe[data-doop-frame]')
       await page.evaluate(() => (window as unknown as Fixture).pickElement({ frameId: 'home', selector: '#drop' }))
       await page.waitForSelector('[data-proto-handle]')

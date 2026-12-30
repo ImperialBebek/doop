@@ -149,6 +149,7 @@ page: [INDEX.md](INDEX.md).
   even out of process. The document keeps its design viewport. The drag preview uses the same
   density. k rounds up to a whole number from 1 to 16 so the iframe box stays on whole pixels.
   Newly mounted frames and standalone shapes start at the current density only on screen.
+  A page that opens gets its density while it is still covered (`usePageCover`), with no wait and no snapshot.
   If the camera zooms out during startup they drop the excess before showing the first document.
   This avoids a stage capture during the next press (`drawingShapes.browser.test.ts`,
   `drawingGeometry.browser.test.ts`, `parkedFrames.browser.test.ts`).

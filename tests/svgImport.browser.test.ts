@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/render/screenshot'
 import { fixtureUrl, pagePerTest } from './browser'
+import { pageOpened } from './canvasPageFixture'
 import type { Frame } from '../shared/types'
 
 /* `window.drawingHarness` is declared by drawingPage.ts, whose fixture this shares */
@@ -73,6 +74,7 @@ describe.skipIf(!findBrowserPath())('importing SVG files', { timeout: 30_000 }, 
     )
     await page.waitForSelector('[aria-label="Canvas tools"]')
     await page.evaluate((viewport) => window.drawingHarness.viewport(viewport), VIEWPORT)
+    await pageOpened(page)
   }
 
   it('reads the paint the browser computes: class rules, currentColor and inherited fills', async () => {

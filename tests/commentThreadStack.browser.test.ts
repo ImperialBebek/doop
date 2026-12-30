@@ -1,7 +1,8 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/render/screenshot'
-import { fixtureUrl, pagePerTest } from './browser'
+import { fixtureUrl, pagePerTest, waitForFrameZoom } from './browser'
+import { pageOpened } from './canvasPageFixture'
 import type { ElementComment, Frame } from '../shared/types'
 
 /* An open comment thread paints above every frame on the page and above any
@@ -72,6 +73,8 @@ describe.skipIf(!findBrowserPath())('comment thread stacking', { timeout: 30_000
     )
     await page.waitForSelector('[aria-label="Canvas tools"]')
     await page.evaluate(() => window.rulersHarness.viewport({ x: 40, y: 40, zoom: 1 }))
+    await pageOpened(page)
+    await waitForFrameZoom(page, seededFrames.length)
   }
 
   afterAll(() => {

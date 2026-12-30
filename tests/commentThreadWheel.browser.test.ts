@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import type { ElementHandle, KeyInput, Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/render/screenshot'
 import { fixtureUrl, pagePerTest } from './browser'
+import { pageOpened } from './canvasPageFixture'
 import type { ElementComment, Frame } from '../shared/types'
 
 /* The wheel over an open comment thread scrolls the thread, not the canvas:
@@ -87,6 +88,7 @@ describe.skipIf(!findBrowserPath())('wheel over a comment thread', { timeout: 30
     )
     await page.waitForSelector('[aria-label="Canvas tools"]')
     await page.evaluate((camera) => window.rulersHarness.viewport(camera), CAMERA)
+    await pageOpened(page)
     await (await page.waitForSelector('[aria-label^="Tester:"]'))!.click()
     await page.waitForSelector('[data-comment-popover]')
     await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))

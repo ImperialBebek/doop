@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Frame as PageFrame, Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/render/screenshot'
 import { fixtureUrl, pagePerTest } from './browser'
+import { pageOpened } from './canvasPageFixture'
 import type { Frame } from '../shared/types'
 
 /* While the canvas zooms, a frame's animations hold still (useHoldAnimationsWhileZooming, the runtime's hold.ts)
@@ -57,6 +58,7 @@ describe.skipIf(!findBrowserPath())('animations while the canvas zooms', { timeo
     await seed([FRAME])
     await page.evaluate(() => window.rulersHarness.viewport({ x: 40, y: 40, zoom: 1 }))
     doc = await mounted('Animated')
+    await pageOpened(page)
     /* the camera the canvas opened on has rested: nothing held */
     await expect.poll(() => clocks(doc), { timeout: 2_000 }).toMatchObject({ rates: [1, 1], svgPaused: false })
   })

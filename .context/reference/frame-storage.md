@@ -416,13 +416,17 @@ page: [INDEX.md](INDEX.md).
   the editor's page and the pages of frames `showFrames` registers, a prototype's screens), which it asks
   for whenever they are not here, after a failed read too, and the room keeps in memory while they are up. `usePageCanvas` /
   `currentPageCanvas` leave a page's frames out until it is ready (`pageReady`). Until the room sends the canvas
-  and the active page is ready, the Stage and its tool rail are inert. After 200 ms the Stage shows a centred
-  "Loading canvas…" on open or "Loading page…" on a switch. An empty page is ready immediately. The Stage
-  fits the page once it is there (a fly-to a frame there glides to its box at once and keeps it). Work on
-  frames that may be elsewhere waits for their pages (`loadPages`; `loadFramePages` follows each frame to the
-  page it is on, and rejects if one is deleted or the canvas changes): a client-drawn export of a frame not on
-  screen (`frameRaster.ts`), undo and redo of an HTML or layer-name step (`history/frameCommands.ts`), undo of a page copy
-  answered without its frames' HTML (`unread` in `history/entries.ts`, so redo can make them again) and deleting a frame
+  and the active page is ready, the Stage and its tool rail are inert. The Stage then stays inert and covered in the
+  page's own color until every frame in view has painted its first document (`doop:painted`, which a design's head
+  scripts can hold back), so the designs appear together (`usePageCover`, `src/components/stage/usePageCover.ts`).
+  Frames out of view come in behind it. The page opens after 8 s with what it has. A rejoin of the page on screen
+  covers nothing; coming back to a page does. After 200 ms without the page the Stage shows a centred "Loading canvas…"
+  on open or "Loading page…" on a switch. An empty page opens immediately. The Stage fits the page once it is there (a
+  fly-to a frame there glides to its box at once and keeps it). Work on frames that may be elsewhere waits for their pages
+  (`loadPages`; `loadFramePages` follows each frame to the page it is on, and rejects if one is deleted or the canvas
+  changes): a client-drawn export of a frame not on screen (`frameRaster.ts`), undo and redo of an HTML or layer-name
+  step (`history/frameCommands.ts`), undo of a page copy answered without its frames' HTML (`unread` in
+  `history/entries.ts`, so redo can make them again) and deleting a frame
   (`history.ts`, so undo brings back the real design); `copyFrames` copies nothing while one's page is on its way, the Inspector's
   HTML field is read-only and empty until then, and `api.updateFrame` refuses HTML for a frame whose page is
   not ready, so a blank or stale copy is never saved.

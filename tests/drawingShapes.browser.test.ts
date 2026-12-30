@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { findBrowserPath } from '../server/render/screenshot'
 import { editingFrame, frameBarrier, nextFrames, screenshotPath, waitForFrameZoom } from './browser'
+import { pageOpened } from './canvasPageFixture'
 import {
   drag,
   drawingPage,
@@ -881,6 +882,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     await page.waitForFunction(() => !!window.drawingHarness)
     await seedFrames([layerFrame('<p id="text" style="width:100px;margin:50px">Edit me</p>')])
     await page.evaluate(() => window.drawingHarness.viewport({ x: 40, y: 20, zoom: 1 }))
+    await pageOpened(page)
     const text = await visibleDrawing('Layers', '#text')
     await frameBarrier(page, 'iframe[title="Layers"]')
     await page.keyboard.press('t')
@@ -900,6 +902,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     const source = layerFrame('<p id="text" style="width:100px;margin:50px">Edit me</p>')
     await seedFrames([source])
     await page.evaluate(() => window.drawingHarness.viewport({ x: 40, y: 20, zoom: 1 }))
+    await pageOpened(page)
     const text = await visibleDrawing('Layers', '#text')
     await frameBarrier(page, 'iframe[title="Layers"]')
     await page.keyboard.press('t')

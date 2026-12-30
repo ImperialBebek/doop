@@ -108,4 +108,10 @@ export async function showCanvasPage(
   await page.evaluate((frames, canvas) => window.canvasPageHarness.seed(frames, canvas), frames, canvas)
   /* an empty canvas has no frame title to wait for: its Layers rail is what shows */
   await page.waitForSelector(frames.length ? '[data-frame-title]' : '[data-slot="pages-panel"]')
+  await pageOpened(page)
+}
+
+/** Until the page is in sight: the stage takes no input before the designs in view are drawn. */
+export async function pageOpened(page: Page): Promise<void> {
+  await page.waitForFunction(() => !!document.querySelector('.stage') && !document.querySelector('[data-page-cover]'))
 }

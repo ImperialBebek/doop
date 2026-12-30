@@ -76,6 +76,7 @@ import { useT, type PlainMessageKey } from '../lib/i18n'
 import { NO_INSETS, fitBox, fitColumnStart, type StageInsets } from '../lib/viewFit'
 import { spaceWouldScroll } from '../lib/spaceScroll'
 import { useCameraHover } from './stage/useCameraHover'
+import { usePageCover } from './stage/usePageCover'
 import { useStageGestures } from './stage/useStageGestures'
 
 /* The Comment tool's cursor wins over everything under the stage — frames
@@ -769,6 +770,7 @@ export function Stage({
     if (saved) setViewport(saved)
     else fitFrames(currentPageCanvas()?.frames ?? [], true)
   }, [canvasId, activePageId, pageLoading, fitFrames, focusFrame, focusPoint, linkSearch, setViewport, pageCameras])
+  const covered = usePageCover(ref, pageLoading)
 
   /* wheel: pan / pinch-zoom — needs a non-passive listener. Trackpads fire
      wheel events faster than the display refreshes, so deltas accumulate and
@@ -1027,7 +1029,7 @@ export function Stage({
       <ContextMenuArea>
         <div
           ref={ref}
-          inert={pageLoading}
+          inert={covered}
           /* `stage` is a behaviour hook, not a style: frameClipboard.ts queries
            `.stage` to map screen coordinates into the canvas. No CSS is
            attached to it — everything visual is in the utilities beside it. */
@@ -1120,12 +1122,15 @@ export function Stage({
           {/* an open comment thread, in screen px above the badges, so no
                 badge covers it; CommentPin keeps it on its pin */}
           <div data-comment-ui className="pointer-events-none absolute inset-0" ref={setThreadLayer} />
+          {covered && (
+            <div data-page-cover className="pointer-events-none absolute inset-0 bg-canvas" style={paperStyle(paper)} />
+          )}
           {showRulers && <Rulers stage={ref} />}
         </div>
       </ContextMenuArea>
       <FollowFrame />
 
-      {pageLoading && <StageLoading opening={!canvasId} area={bounds ?? insets} />}
+      {covered && <StageLoading opening={!canvasId} area={bounds ?? insets} />}
       {/* the tool rail: a vertical island to the right of the Layers panel on desktop
             (the page sets --rail-left and --chrome-top), the same island
             on its side, centred 8px off the bottom, on phones and tablets: the zoom

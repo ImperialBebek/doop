@@ -119,7 +119,9 @@ export function visibleFrameZoom() {
     redraw = false
     const current = generation
     // At high magnification the stretched pixels are particularly visible.
-    // Leave enough time to coalesce successive steps of a pinch.
+    // Leave enough time to coalesce successive steps of a pinch. A page
+    // still out of sight (usePageCover) is to appear sharp.
+    const rest = zoom >= DEEP_ZOOM ? 50 : 250
     settleTimer = window.setTimeout(
       () => {
         void settle(stage, world, layoutZoomFor(zoom, MAX_ZOOM)).finally(() => {
@@ -128,7 +130,7 @@ export function visibleFrameZoom() {
           if (redraw) schedule(stage, world, zoom, 'frames')
         })
       },
-      zoom >= DEEP_ZOOM ? 50 : 250,
+      stage.inert ? 0 : rest,
     )
   }
 
@@ -194,7 +196,8 @@ export function visibleFrameZoom() {
         if (world.contains(frame)) setFrameDensity(frame, density)
       }
     }
-    if (!stage.startViewTransition) return update()
+    // Out of sight there are no old pixels to keep.
+    if (!stage.startViewTransition || stage.inert) return update()
 
     /* After a large overview Chrome can still have seconds of iframe paints
        queued. Starting a capture then can stall the editor's animation frames.

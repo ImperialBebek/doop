@@ -166,6 +166,8 @@ export interface FrameRequests {
   'doop:snapshot': { send: NoFields; reply: { html: string | null } }
   /** two current animation frames after the editor stopped moving the camera */
   'doop:zoom-ready': { send: { since: number; timeout: number }; reply: NoFields }
+  /** answered once the document shown is painted, which its head scripts can hold back */
+  'doop:painted': { send: NoFields; reply: NoFields }
   /** the prototype player's switch; answered once it has taken */
   'doop:proto': { send: { on: boolean; hints?: boolean }; reply: { on: boolean } }
   /** a key offered to the screen's own key interactions */

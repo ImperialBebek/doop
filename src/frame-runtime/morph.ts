@@ -121,6 +121,13 @@ function morphChildren(from: Node, to: Node, staying?: Staying): void {
 let painted = false
 const pending = new Set<HTMLScriptElement>()
 let deadline: number | undefined
+const onceRevealed: (() => void)[] = []
+
+/** Once the design is not kept from being painted, now or when its head scripts are done. */
+export function whenRevealed(then: () => void): void {
+  if (painted || deadline === undefined) then()
+  else onceRevealed.push(then)
+}
 
 function reveal(): void {
   if (painted) return
@@ -130,6 +137,7 @@ function reveal(): void {
     clearTimeout(deadline)
     vSheet?.deleteRule(0)
   }
+  for (const then of onceRevealed.splice(0)) then()
 }
 
 function scriptDone(this: HTMLScriptElement): void {

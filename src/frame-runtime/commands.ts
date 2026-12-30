@@ -46,6 +46,7 @@ import { setCropEditing } from './cropVisibility'
 import { imageCropTarget, replaceImage } from './images'
 import { inspect, rootFill } from './inspect'
 import { editGeometry } from './move'
+import { whenRevealed } from './morph'
 import { pathInfo, setMovingDrawing, setPathEditing } from './paths'
 import { protoHtmlChanged, type ProtoMessageType } from './proto'
 import type { EditorMessage, EditorMessageOf } from './protocol'
@@ -481,6 +482,11 @@ const handlers: { [T in CommandType]: (d: EditorMessageOf<T>, ev: MessageEvent) 
   },
   'doop:locate': locate,
   'doop:zoom-ready': zoomReady,
+  /* the second callback comes after the frame the first one was for has been drawn */
+  'doop:painted': ({ reqId }) =>
+    whenRevealed(() =>
+      requestAnimationFrame(() => requestAnimationFrame(() => answer('doop:painted-result', reqId, {}))),
+    ),
 }
 
 function handle(d: EditorMessage, ev: MessageEvent): void {

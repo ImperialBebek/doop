@@ -5,6 +5,7 @@ import { findBrowserPath } from '../server/render/screenshot'
 import { canvasPages } from '../shared/pages'
 import type { Frame } from '../shared/types'
 import { editingFrame, pagePerTest, serveBuilt, type BuiltServer } from './browser'
+import { pageOpened } from './canvasPageFixture'
 import { Client, freePort, startServer, type Server } from './harness'
 
 /* A person and an agent at work in one frame, over a real server: what the person types is saved as a change to that
@@ -64,6 +65,7 @@ describe.skipIf(!findBrowserPath())('a person and an agent in one frame', { time
     await page.browserContext().setCookie(...cookies)
     await page.goto(`${web.origin}/c/${canvasId}`)
     await shown('Price 10')
+    await pageOpened(page)
   }
   beforeEach(() => {
     line.clear()

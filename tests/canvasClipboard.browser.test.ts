@@ -4,6 +4,7 @@ import type { CanvasRole } from '../shared/canvasRole'
 import type { Frame } from '../shared/types'
 import { findBrowserPath } from '../server/render/screenshot'
 import { fixtureUrl, pagePerTest, waitForFrameZoom } from './browser'
+import { pageOpened } from './canvasPageFixture'
 
 declare global {
   interface Window {
@@ -179,6 +180,7 @@ describe.skipIf(!findBrowserPath() || !CLIPBOARD_IS_RELIABLE)('canvas clipboard 
     await page.waitForSelector('iframe[data-doop-frame]')
     const doc = (await (await page.$('iframe[data-doop-frame]'))!.contentFrame())!
     await doc.waitForSelector('#card')
+    await pageOpened(page)
     await page.evaluate(() => navigator.clipboard.writeText('external text'))
   })
 

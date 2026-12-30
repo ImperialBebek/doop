@@ -3,6 +3,7 @@ import type { Page } from 'puppeteer-core'
 import sharp from 'sharp'
 import { findBrowserPath } from '../server/render/screenshot'
 import { fixtureUrl, pagePerTest } from './browser'
+import { pageOpened } from './canvasPageFixture'
 import type { Canvas, Frame } from '../shared/types'
 
 /* the part of the rulers fixture's harness used here (rulers.browser.test.ts
@@ -125,6 +126,7 @@ describe.skipIf(!findBrowserPath())('a dragged frame', { timeout: 60_000 }, () =
       [FRAME],
     )
     await page.waitForSelector('[data-frame-surface]')
+    await pageOpened(page)
   }
 
   for (const theme of ['dark', 'light'] as const)
