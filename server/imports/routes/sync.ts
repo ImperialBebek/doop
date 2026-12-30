@@ -25,7 +25,7 @@ export function mountIngestRoutes(app: express.Express): void {
   })
 
   app.post('/ingest/:key', express.json({ limit: '10mb', type: () => true }), (req, res, next) => {
-    ingest.handleIngest(req, res).catch((err) => {
+    ingest.handleIngest(req, res).catch((err: unknown) => {
       if (err instanceof RetryLaterError) return next(err)
       /* a refused write undoes the request; a failure after the frame was written leaves it */
       if (isImportWriteFailure(err)) undoRequestWrites(res)

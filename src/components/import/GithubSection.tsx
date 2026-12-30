@@ -50,7 +50,7 @@ export function GithubSection({
     api
       .listGithubConnections(canvasId)
       .then(setConnections)
-      .catch((e) => {
+      .catch((e: unknown) => {
         if (e instanceof ApiError && e.status === 403) setForbidden(true)
         setConnections([])
       })
@@ -66,7 +66,7 @@ export function GithubSection({
     api
       .listInstallationRepos(canvasId, installPass)
       .then(setPickerRepos)
-      .catch((e) => failed(e, translate('canvas.errListRepos')))
+      .catch((e: unknown) => failed(e, translate('canvas.errListRepos')))
   }, [canvasId, installPass])
 
   function failed(caught: unknown, fallback: string) {

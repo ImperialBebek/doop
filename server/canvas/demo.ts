@@ -20,7 +20,7 @@ export function markPending(canvasId: string) {
 
 export function maybePlay(canvasId: string) {
   if (!pending.delete(canvasId)) return
-  play(canvasId).catch((err) => console.error('[demo] failed', err))
+  play(canvasId).catch((err: unknown) => console.error('[demo] failed', err))
 }
 
 const WELCOME_HTML = `<!doctype html>

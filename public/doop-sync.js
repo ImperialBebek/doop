@@ -555,7 +555,7 @@
           })
         })
       })
-      ['catch'](function (err) {
+      ['catch'](function (/** @type {unknown} */ err) {
         /* never break the host app over a sync error — but log it, put the
            drained navigations back so counts don't under-report, and if a
            SNAPSHOT upload failed drop its memo so the next capture retries

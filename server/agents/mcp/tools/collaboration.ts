@@ -114,7 +114,7 @@ export function registerCollaborationTools(server: McpServer, ctx: ToolContext):
         if (gate && ownerId) {
           await allowance
             .refundResidentTask(gate, ownerId)
-            .catch((e) => console.error(`[mcp] could not refund a resident task for ${ownerId}:`, e))
+            .catch((e: unknown) => console.error(`[mcp] could not refund a resident task for ${ownerId}:`, e))
         }
         return err('thread resolved meanwhile')
       }

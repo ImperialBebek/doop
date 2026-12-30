@@ -184,11 +184,7 @@ describe('PostHog response limits', () => {
   })
 
   it('caps the decoded bytes even for compressed responses', async () => {
-    const message = await listProjects({ apiBase: base, apiKey: 'compressed' }).then(
-      () => '',
-      (error: Error) => error.message,
-    )
-    expect(message).toContain('unexpected response')
+    await expect(listProjects({ apiBase: base, apiKey: 'compressed' })).rejects.toThrow('unexpected response')
   })
 })
 

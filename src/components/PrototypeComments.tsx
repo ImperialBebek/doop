@@ -167,7 +167,7 @@ export function PrototypeComments({
         elementOrigin: { x: hit.rect.x, y: hit.rect.y },
       })
       .then(() => posthog.capture('element_comment_created', { via: 'prototype' }))
-      .catch((err) => {
+      .catch((err: unknown) => {
         if (isResidentLimit(err)) useStore.getState().setLimitWall(true)
         else onNotice(errorMessage(err, t('stage.commentFailed')))
       })
@@ -228,7 +228,7 @@ export function PrototypeComments({
                       api
                         .replyComment(c.id, text, mentions)
                         .then(() => posthog.capture('element_comment_replied', { via: 'prototype' }))
-                        .catch((err) => {
+                        .catch((err: unknown) => {
                           if (isResidentLimit(err)) useStore.getState().setLimitWall(true)
                           throw err
                         })
@@ -241,7 +241,7 @@ export function PrototypeComments({
                       setOpenThread(null)
                     }}
                     onRetry={(id) =>
-                      api.retryComment(id).catch((err) => {
+                      api.retryComment(id).catch((err: unknown) => {
                         if (isResidentLimit(err)) useStore.getState().setLimitWall(true)
                         else console.error(err)
                       })

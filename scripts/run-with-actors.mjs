@@ -182,7 +182,7 @@ async function main() {
     process.on(signal, () => {
       signals += 1
       if (signals > 1) forceExit(code)
-      void stop(code).catch((error) => {
+      void stop(code).catch((/** @type {unknown} */ error) => {
         console.error(error)
         forceExit(1)
       })
@@ -217,7 +217,7 @@ async function main() {
             void stop(1)
           }
         },
-        (error) => {
+        (/** @type {unknown} */ error) => {
           if (stopping) return
           console.error(error)
           void stop(1)

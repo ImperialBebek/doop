@@ -102,7 +102,7 @@ export function onFeedback(canvasId: string) {
     return
   }
   detached(() => {
-    sweep(canvasId).catch((err) => console.error('[resident] sweep failed', err))
+    sweep(canvasId).catch((err: unknown) => console.error('[resident] sweep failed', err))
   })
 }
 
@@ -146,7 +146,7 @@ const MAX_CHECK_REMINDERS = 3
 type RunOutcome = 'ran' | 'idle' | 'no-model'
 
 const orNone = <T>(claim: Promise<T[]>): Promise<T[]> =>
-  claim.catch((error) => {
+  claim.catch((error: unknown) => {
     reportError(error, { where: 'resident claim' })
     return []
   })

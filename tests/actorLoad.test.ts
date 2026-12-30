@@ -257,11 +257,11 @@ it.each(['index', 'frames'] as const)('leaves nothing open of a canvas deleted w
   }
   if (call === 'index') actor.index.mockImplementationOnce(delayed(actor.index.getMockImplementation()!))
   else actor.frames.mockImplementationOnce(delayed(actor.frames.getMockImplementation()!))
-  const loading = store.load(id).catch((error: Error) => error.message)
+  const loading = expect(store.load(id)).rejects.toThrow(/was closed while it loaded/)
   await vi.waitFor(() => expect(answer).toBeDefined())
   transaction(() => store.deleteCanvas(id))
   answer!()
-  expect(await loading).toMatch(/was closed while it loaded/)
+  await loading
   expect(store.canvases.has(id)).toBe(false)
   expect(actorBackend.isOpen(id)).toBe(false)
   await persist.settleWrites(() => undefined)

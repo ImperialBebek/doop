@@ -39,8 +39,8 @@ export async function generateActors(check = false) {
   const files = new Map(await generateClientArtifacts(contract))
   // The generated client embeds the MIT-licensed Durable Actors runtime.
   files.set('LICENSE.md', await readFile(path.join(root, 'node_modules/durable-actors/LICENSE.md'), 'utf8'))
-  const existing = await listFiles(output).catch((error) => {
-    if (error.code === 'ENOENT') return []
+  const existing = await listFiles(output).catch((/** @type {unknown} */ error) => {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return []
     throw error
   })
   const unexpected = existing.filter((name) => !files.has(name))

@@ -402,11 +402,11 @@ describe('webpage capture', () => {
       .mockResolvedValueOnce(css("@import url('/deep.css');"))
     const page = stubContextPageWithSheets(['https://example.com/app.css'])
 
-    const error = await importPage('https://example.com').catch((thrown: Error) => thrown)
+    const capture = importPage('https://example.com')
 
-    expect(error).toBeInstanceOf(Error)
-    expect((error as Error).message).toContain('could not be fully loaded')
-    expect((error as Error).message).not.toContain('import limit')
+    await expect(capture).rejects.toBeInstanceOf(Error)
+    await expect(capture).rejects.toThrow('could not be fully loaded')
+    await expect(capture).rejects.not.toThrow('import limit')
     expect(publicUrlMocks.fetchPinned).toHaveBeenCalledTimes(2)
     expect(page.close).toHaveBeenCalledOnce()
   })

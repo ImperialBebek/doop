@@ -103,7 +103,9 @@ export function useCanvasCommands({
         api
           .duplicateCanvas(canvasId)
           .then((made) => navigate(`/c/${made.id}`))
-          .catch((err: Error) => showToast(err.message))
+          .catch((err: unknown) =>
+            showToast(err instanceof Error && err.message ? err.message : translate('home.duplicateFailed')),
+          )
       },
       present: dialogs.present,
       toggleHideUi,

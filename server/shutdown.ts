@@ -67,7 +67,7 @@ export function installShutdown() {
           `[shutdown] done in ${Date.now() - started} ms; had waiting: ${describeWrites(waiting)}; not stored: ${describeWrites(persist.pendingWrites())}`,
         )
       })
-      .catch((err) => console.error('[shutdown] failed', err))
+      .catch((err: unknown) => console.error('[shutdown] failed', err))
       .finally(() => process.exit(0))
   }
   for (const sig of ['SIGINT', 'SIGTERM'] as const) process.once(sig, shutDown)

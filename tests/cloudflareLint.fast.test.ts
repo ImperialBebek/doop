@@ -20,6 +20,7 @@ it('runs Cloudflare and type-aware rules while keeping Doop’s null checks and 
     ['shared/reducer.ts', 'export const copy = [1, 2].reduce((all, n) => all.concat(n), [] as number[])'],
     ['src/compare.ts', 'export const equal = (n: unknown) => n == 1'],
     ['src/missing.ts', 'export const missing = (n: unknown) => n == null'],
+    ['src/rejection.ts', 'export const handled = Promise.resolve().catch((err: Error) => err.message)'],
     ['tests/unsafe.test.ts', 'export const identity = (value: any) => value'],
   ])
   try {
@@ -37,6 +38,10 @@ it('runs Cloudflare and type-aware rules while keeping Doop’s null checks and 
         expect.objectContaining({ filename: 'src/lib/saved.ts', code: 'typescript(no-unsafe-member-access)' }),
         expect.objectContaining({ filename: 'shared/reducer.ts', code: 'quality(no-reduce-accumulator-copy)' }),
         expect.objectContaining({ filename: 'src/compare.ts', code: 'eslint(eqeqeq)' }),
+        expect.objectContaining({
+          filename: 'src/rejection.ts',
+          code: 'typescript(use-unknown-in-catch-callback-variable)',
+        }),
         expect.objectContaining({ filename: 'tests/unsafe.test.ts', code: 'typescript(no-explicit-any)' }),
       ]),
     )

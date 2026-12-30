@@ -221,7 +221,9 @@ export function legacyRestyles<V extends { sent: SentFrames }>(delivery: Deliver
     } finally {
       jobs.delete(id)
       if (sentRevision)
-        await render({ jobId, release: true }).catch((error) => console.error('[room] restyle cleanup failed', error))
+        await render({ jobId, release: true }).catch((error: unknown) =>
+          console.error('[room] restyle cleanup failed', error),
+        )
     }
   }
 

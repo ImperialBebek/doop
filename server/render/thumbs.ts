@@ -107,7 +107,7 @@ export async function getStored(frame: Frame): Promise<Buffer | null> {
   const fresh = stampCurrent(frame, written.get(frame.id))
   const throttled = Date.now() - (lastAttempt.get(frame.id) ?? 0) < MIN_REVALIDATE_MS
   if (!fresh && !throttled && !pending.has(frame.id))
-    create(frame).catch((e) => console.error(`thumb revalidate failed for ${frame.id}:`, e))
+    create(frame).catch((e: unknown) => console.error(`thumb revalidate failed for ${frame.id}:`, e))
   return buf
 }
 

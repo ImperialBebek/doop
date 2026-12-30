@@ -573,7 +573,7 @@ async function chosenImageModel(
 export async function generatorFor(payerId?: string): Promise<Generator> {
   /* A lookup failure must never shift the charge to the server. */
   const accounts = payerId
-    ? await payerAccounts(payerId).catch((err) => {
+    ? await payerAccounts(payerId).catch((err: unknown) => {
         console.error('[image-gen] could not read the connected model accounts', err)
         throw new Error('could not read your connected model accounts — try again in a moment')
       })

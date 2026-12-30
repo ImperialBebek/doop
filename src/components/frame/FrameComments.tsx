@@ -88,7 +88,7 @@ function FramePin({
           api
             .replyComment(root.id, text, mentions)
             .then(() => posthog.capture('element_comment_replied'))
-            .catch((err) => {
+            .catch((err: unknown) => {
               /* the wall explains a hit limit; anything else
                            surfaces in the thread so the draft survives */
               if (isResidentLimit(err)) useStore.getState().setLimitWall(true)
@@ -103,7 +103,7 @@ function FramePin({
           useStore.getState().setOpenCommentThread(null)
         }}
         onRetry={(id) =>
-          api.retryComment(id).catch((err) => {
+          api.retryComment(id).catch((err: unknown) => {
             if (isResidentLimit(err)) useStore.getState().setLimitWall(true)
             else console.error(err)
           })
@@ -167,7 +167,7 @@ function ElementComposer({
               elementOrigin: { x: origin.x, y: origin.y },
             })
             .then(() => posthog.capture('element_comment_created'))
-            .catch((err) => {
+            .catch((err: unknown) => {
               /* an @mention past the free tier raises the wall */
               if (isResidentLimit(err)) useStore.getState().setLimitWall(true)
               else useStore.getState().pushNotice(errorMessage(err, t('stage.commentFailed')))

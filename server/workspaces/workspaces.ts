@@ -438,7 +438,7 @@ on('POST /api/workspaces/:id/members', canGrow, async ({ workspace: ws, user, bo
       to: email,
       subject: `${user.name} invited you to "${ws.name}" on doop`,
       text: `${user.name} invited you to the "${ws.name}" workspace on doop.\n\nCreate an account with this email address and you'll be in:\n\n${ORIGIN}/\n`,
-    }).catch((err) => console.error('[workspaces] invite email failed', err))
+    }).catch((err: unknown) => console.error('[workspaces] invite email failed', err))
   }
   return { invite: { id, email, role, invitedByName: user.name, createdAt }, emailed: mailerConfigured }
 })

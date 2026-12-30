@@ -49,8 +49,15 @@ vi.stubGlobal(
   },
 )
 
-const { uploadImageFrames, pasteFilesCentered, dropFiles, splitIncoming, importDocumentFile, hasIncoming } =
-  await import('../src/lib/frameClipboard')
+const {
+  uploadImageFrames,
+  pasteFilesCentered,
+  dropFiles,
+  splitIncoming,
+  importDocumentFile,
+  hasIncoming,
+  fileImportError,
+} = await import('../src/lib/frameClipboard')
 const { useStore } = await import('../src/lib/store')
 const { isCanvasElement } = await import('../src/lib/drawing')
 const { buildLayerTree } = await import('../src/lib/layers')
@@ -61,6 +68,12 @@ function image(name: string, width: number, height: number): File {
 }
 
 beforeEach(() => vi.clearAllMocks())
+
+it('keeps file import errors readable when a file reader rejects without an Error', () => {
+  expect(fileImportError(new Error('Invalid PDF'))).toBe('Invalid PDF')
+  expect(fileImportError(null)).toBe('import failed')
+  expect(fileImportError(new Error())).toBe('import failed')
+})
 
 describe('optional document formats', () => {
   it.each(['application/pdf', 'image/svg+xml'])('recognizes a custom file even with the %s type', async (type) => {

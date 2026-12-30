@@ -40,7 +40,7 @@ export function FrameHistoryModal({ frame, onClose }: { frame: Frame; onClose: (
     api
       .frameVersions(frame.id)
       .then((list) => alive && setVersions(list))
-      .catch((err) => alive && setError(errorMessage(err, translate('panels.historyLoadFailed'))))
+      .catch((err: unknown) => alive && setError(errorMessage(err, translate('panels.historyLoadFailed'))))
     return () => {
       alive = false
     }
@@ -52,7 +52,7 @@ export function FrameHistoryModal({ frame, onClose }: { frame: Frame; onClose: (
     api
       .frameVersion(frame.id, selected.id)
       .then((version) => alive && setLoaded(version))
-      .catch((err) => alive && setError(errorMessage(err, translate('panels.historyVersionFailed'))))
+      .catch((err: unknown) => alive && setError(errorMessage(err, translate('panels.historyVersionFailed'))))
     return () => {
       alive = false
     }

@@ -8,7 +8,7 @@ export function mountWebhookRoutes(app: express.Express): void {
      the raw body and sits ahead of the JSON parser; no session — Stripe is the
      caller. Everything it does is in server/workspaces/workspaces.ts. */
   app.post('/stripe/webhook', express.raw({ type: '*/*', limit: '1mb' }), (req, res) => {
-    workspaces.handleStripeWebhook(req, res).catch((err) => {
+    workspaces.handleStripeWebhook(req, res).catch((err: unknown) => {
       reportError(err, { where: 'billing.webhook_crashed', req })
       if (!res.headersSent) res.status(500).json({ error: 'webhook handling failed' })
     })

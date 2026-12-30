@@ -49,7 +49,7 @@ function prune() {
     .then((deleted) => {
       if (deleted) console.log(`[mcp-tokens] pruned ${deleted} expired token rows`)
     })
-    .catch((err) => console.error('[mcp-tokens] prune failed', err))
+    .catch((err: unknown) => console.error('[mcp-tokens] prune failed', err))
 }
 
 export function startMcpTokenPrune() {

@@ -334,6 +334,10 @@ export function hasIncoming({ images, vectors, pdfs, documents, markup }: Incomi
   return images.length > 0 || vectors.length > 0 || pdfs.length > 0 || !!documents?.length || !!markup
 }
 
+export function fileImportError(error: unknown): string {
+  return error instanceof Error && error.message ? error.message : t('canvas.errImportFailed')
+}
+
 /** One frame to create, sized and named, with its markup ready. */
 type Prepared = { kind: 'image' | 'vector' | 'pdf' | 'document'; name: string; size: Slot; html: () => Promise<string> }
 

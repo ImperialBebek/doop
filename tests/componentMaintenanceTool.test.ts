@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/pglite'
-import { expect, it } from 'vitest'
+import { assert, expect, it } from 'vitest'
 import { actors } from '../server/canvas/actor/actorClient.ts'
 import { checkAllCanvases, runMaintenance, type Operation } from '../scripts/component-maintenance.ts'
 import type { Db } from '../server/db/index.ts'
@@ -171,13 +171,9 @@ it('runs the Node CLI with only the documented production settings against an is
           BETTER_AUTH_URL: 'https://audit.example.test',
         },
       })
-    const check = await run('check-all').then(
-      () => {
-        throw new Error('Expected unconverted frames')
-      },
-      (error: { code: number; stdout: string }) => error,
-    )
-    expect(check.code).toBe(2)
+    const check = await run('check-all').catch((error: unknown) => error)
+    expect(check).toMatchObject({ code: 2 })
+    assert(check instanceof Error && 'stdout' in check && typeof check.stdout === 'string')
     expect(JSON.parse(check.stdout.trim().split('\n').at(-1)!)).toMatchObject({
       operation: 'check-all',
       canvases: 1,

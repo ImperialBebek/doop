@@ -32,7 +32,7 @@ export function SyncKeysSection({ canvasId, onBack }: { canvasId: string; onBack
     api
       .listSyncKeys(canvasId)
       .then(setKeys)
-      .catch((e) => {
+      .catch((e: unknown) => {
         if (e instanceof ApiError && e.status === 403) setForbidden(true)
         setKeys([])
       })

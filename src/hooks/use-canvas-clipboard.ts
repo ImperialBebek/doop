@@ -5,6 +5,7 @@ import { noteEditFailed } from '../lib/tellEditFailed'
 import { isMenuTarget, isTypingTarget } from '../lib/keys'
 import {
   copyFrames,
+  fileImportError,
   hasFrameClip,
   hasIncoming,
   pasteFilesCentered,
@@ -83,8 +84,8 @@ export function useCanvasClipboard(canvasId: string, setToast: (message: string 
       const captureText = e.clipboardData?.getData('text/plain') ?? ''
       if (isWebCapture(captureText)) {
         e.preventDefault()
-        void pasteWebCapture(canvasId, captureText).catch((error: Error) => {
-          setToast(error.message)
+        void pasteWebCapture(canvasId, captureText).catch((error: unknown) => {
+          setToast(error instanceof Error && error.message ? error.message : translate('canvas.errWebsiteImportFailed'))
           noteEditFailed('Couldn’t paste the web capture', { error, canvasId, shown: true })
           window.setTimeout(() => setToast(null), 4000)
         })
@@ -94,8 +95,8 @@ export function useCanvasClipboard(canvasId: string, setToast: (message: string 
       const incoming = splitIncoming([...(e.clipboardData?.files ?? [])], svgMarkupOf(e.clipboardData))
       if (hasIncoming(incoming)) {
         e.preventDefault()
-        pasteFilesCentered(canvasId, incoming).catch((err: Error) => {
-          setToast(translate('canvas.pasteImageFailed', { error: err.message }))
+        pasteFilesCentered(canvasId, incoming).catch((err: unknown) => {
+          setToast(translate('canvas.pasteImageFailed', { error: fileImportError(err) }))
           noteEditFailed('Couldn’t paste the files', { error: err, canvasId, shown: true })
           window.setTimeout(() => setToast(null), 4000)
         })

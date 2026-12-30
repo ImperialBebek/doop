@@ -374,7 +374,7 @@ function GuideHistory({
       .guidelineHistory(canvasId, doc.name)
       .then((h) => alive && setVersions(h))
       .catch(
-        (e) =>
+        (e: unknown) =>
           alive &&
           setError(e instanceof Error ? e.message.replace(/^\d+\s*/, '') : translate('panels.memoryHistoryFailed')),
       )

@@ -25,7 +25,7 @@ export function startBackfills(data: persist.Hydrated): void {
           `[comments] element ids: ${stamped} comment(s) re-anchored, ${lost} lost their element, ${failed} left for the next boot`,
         ),
       )
-      .catch((err) => console.error('[comments] element id backfill failed:', err))
+      .catch((err: unknown) => console.error('[comments] element id backfill failed:', err))
   }
   /* Until this is through, a workspace's library list misses actor canvases that have no component rows yet. */
   if (env.DURABLE_ACTORS_CONTROL_PLANE_URL)
@@ -34,7 +34,7 @@ export function startBackfills(data: persist.Hydrated): void {
         if (filled || failed)
           console.log(`[canvas actors] components of ${filled} canvas(es) filed, ${failed} left for the next boot`)
       })
-      .catch((err) => console.error('[canvas actors] filing components failed:', err))
+      .catch((err: unknown) => console.error('[canvas actors] filing components failed:', err))
   /* credentials stored before encryption (or under a rotated-out key) are
      sealed now; reads open either form, so serving need not wait for it */
   if (encryptionConfigured()) {
@@ -43,7 +43,7 @@ export function startBackfills(data: persist.Hydrated): void {
         if (resealed || failed)
           console.log(`[secrets] ${resealed} credential(s) sealed, ${failed} left for the next boot`)
       })
-      .catch((err) => console.error('[secrets] reseal failed:', err))
+      .catch((err: unknown) => console.error('[secrets] reseal failed:', err))
   } else {
     console.warn('⟡ secrets           SECRETS_ENCRYPTION_KEYS unset — user credentials are stored unencrypted')
   }

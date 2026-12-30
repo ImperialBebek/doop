@@ -475,7 +475,7 @@ function byoModel(account: ModelAccount): AgentModel {
  */
 export async function pickModel(payerId?: string, pick?: RunnerPick): Promise<AgentModel | null> {
   if (!payerId) return serverTiers[serverProvider()]()
-  const connections = await readConnections(payerId).catch((err): Connections => {
+  const connections = await readConnections(payerId).catch((err: unknown): Connections => {
     console.error('[doop-agent] could not read the connected model accounts', err)
     return { plan: { enabled: false, model: 'default' }, accounts: [], default: undefined }
   })

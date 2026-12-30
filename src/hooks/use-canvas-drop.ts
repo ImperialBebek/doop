@@ -9,7 +9,7 @@ import {
   dropLibraryComponent,
   parseLibraryDrag,
 } from '../lib/components'
-import { dropFiles, hasIncoming, splitIncoming } from '../lib/frameClipboard'
+import { dropFiles, fileImportError, hasIncoming, splitIncoming } from '../lib/frameClipboard'
 import { t as translate } from '../lib/i18n'
 
 export function useCanvasDrop(canvasId: string, setToast: (message: string | null) => void) {
@@ -69,8 +69,8 @@ export function useCanvasDrop(canvasId: string, setToast: (message: string | nul
       }
       const incoming = splitIncoming([...(e.dataTransfer?.files ?? [])])
       if (!hasIncoming(incoming)) return
-      dropFiles(canvasId, incoming, { x: e.clientX, y: e.clientY }).catch((err: Error) => {
-        setToast(translate('canvas.dropImageFailed', { error: err.message }))
+      dropFiles(canvasId, incoming, { x: e.clientX, y: e.clientY }).catch((err: unknown) => {
+        setToast(translate('canvas.dropImageFailed', { error: fileImportError(err) }))
         noteEditFailed('Couldn’t add the dropped files', { error: err, canvasId, shown: true })
         window.setTimeout(() => setToast(null), 4000)
       })

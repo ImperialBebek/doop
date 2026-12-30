@@ -765,7 +765,7 @@ function pumpWorkflows(): void {
     activeWorkflowJobs++
     void job
       .run()
-      .catch((error) => console.error('[automations] workflow job failed', job.id, error))
+      .catch((error: unknown) => console.error('[automations] workflow job failed', job.id, error))
       .finally(() => {
         activeWorkflowJobs--
         workflowJobs.delete(job.id)
@@ -847,10 +847,12 @@ export async function tick(now = Date.now()): Promise<number> {
     if (claimed.length === 0) continue
     fired++
     if (isWatch(row.trigger)) {
-      checkWatch(row, now).catch((err) => console.error('[automations] watch failed', row.id, err))
+      checkWatch(row, now).catch((err: unknown) => console.error('[automations] watch failed', row.id, err))
       continue
     }
-    runAutomation(row.id, { scheduled: true }).catch((err) => console.error('[automations] run failed', row.id, err))
+    runAutomation(row.id, { scheduled: true }).catch((err: unknown) =>
+      console.error('[automations] run failed', row.id, err),
+    )
   }
   return fired
 }
@@ -915,12 +917,12 @@ let timer: NodeJS.Timeout | undefined
 export function startScheduler(): void {
   if (timer) return
   timer = setInterval(() => {
-    tick().catch((err) => console.error('[automations] tick failed', err))
+    tick().catch((err: unknown) => console.error('[automations] tick failed', err))
   }, TICK_MS)
   timer.unref()
-  void tickWorkflows().catch((err) => console.error('[automations] workflow tick failed', err))
+  void tickWorkflows().catch((err: unknown) => console.error('[automations] workflow tick failed', err))
   const workTimer = setInterval(() => {
-    void tickWorkflows().catch((err) => console.error('[automations] workflow tick failed', err))
+    void tickWorkflows().catch((err: unknown) => console.error('[automations] workflow tick failed', err))
   }, 5_000)
   workTimer.unref()
 }

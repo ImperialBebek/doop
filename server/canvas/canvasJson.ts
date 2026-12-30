@@ -97,6 +97,8 @@ export async function sendCanvas(res: express.Response, answer: ClientCanvas) {
     res.off('close', stop)
     downloads.delete(job)
     if (resources)
-      await send({ job, release: true }).catch((error) => console.error('[canvas] worker cleanup failed', error))
+      await send({ job, release: true }).catch((error: unknown) =>
+        console.error('[canvas] worker cleanup failed', error),
+      )
   }
 }

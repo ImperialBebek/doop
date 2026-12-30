@@ -260,7 +260,7 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
         setAutomation(a)
         setDraft(draftOf(a))
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
         if (err instanceof ApiError && err.status === 404) setMissing(true)
         else console.error(err)
       })

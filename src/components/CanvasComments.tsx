@@ -114,7 +114,7 @@ export function CanvasComments({
                 api
                   .replyComment(c.id, text, mentions)
                   .then(() => posthog.capture('element_comment_replied'))
-                  .catch((err) => {
+                  .catch((err: unknown) => {
                     /* the wall explains a hit limit; anything else surfaces
                        in the thread so the draft survives */
                     if (isResidentLimit(err)) useStore.getState().setLimitWall(true)
