@@ -277,6 +277,12 @@ export const TOOL_SHAPES = {
     scale: exportScale(`pixel density, default ${DEFAULT_EXPORT_SCALE}`),
   },
   upload_font: {
+    family: z
+      .string()
+      .trim()
+      .min(1)
+      .optional()
+      .describe('Expected family for the plan check before upload. The file determines the actual family.'),
     source_url: z.string().optional().describe('Public http(s) URL of the font file'),
     local_file: z
       .boolean()

@@ -29,11 +29,15 @@ export class FontLimitError extends InputError {}
 
 /** Refuse a family a Free library has no room for. A face of a family the
  *  library already has is always welcome, so a family stays complete. */
-async function checkFamilyRoom(scope: FontScope, userId: string, family: string): Promise<void> {
+export async function checkFamilyRoom(scope: FontScope, userId: string, family?: string): Promise<void> {
   if (await unlimitedFonts(scope, userId)) return
   const faces = await readFaces(libraryOf(scope, userId))
-  const families = new Set(faces.map((face) => face.family.toLowerCase()))
-  if (families.has(family.toLowerCase()) || families.size < FREE_FONT_FAMILIES) return
+  const families = new Map(faces.map((face) => [face.family.toLowerCase(), face.family]))
+  if (families.size < FREE_FONT_FAMILIES || (family && families.has(family.toLowerCase()))) return
+  if (!family)
+    throw new FontLimitError(
+      `This library has reached the Free plan limit of ${FREE_FONT_FAMILIES} font families. To add a weight or style, pass family with one of ${JSON.stringify([...families.values()])}. For a new family, remove one first or upgrade to Pro.`,
+    )
   throw new FontLimitError(
     `the Free plan holds ${FREE_FONT_FAMILIES} font families and this library has ${families.size}: upgrade to Pro for unlimited fonts, or remove a family first`,
   )

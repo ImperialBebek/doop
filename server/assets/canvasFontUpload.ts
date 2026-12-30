@@ -1,4 +1,4 @@
-import { addFont, canUseScope } from './fonts.ts'
+import { addFont, canUseScope, checkFamilyRoom } from './fonts.ts'
 import { InputError } from '../http/inputError.ts'
 import { store } from '../canvas/store.ts'
 import type { CustomFont, FontScope } from '../../shared/fonts.ts'
@@ -27,6 +27,10 @@ async function scopeFor(canvasId: string, userId: string): Promise<FontScope> {
       "this personal canvas uses its owner's font library, which only they can add to: ask them to upload the font in Settings → Fonts",
     )
   return { personal: true }
+}
+
+export async function checkCanvasFont(canvasId: string, userId: string, family?: string) {
+  await checkFamilyRoom(await scopeFor(canvasId, userId), userId, family)
 }
 
 export async function addCanvasFont(

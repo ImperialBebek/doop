@@ -82,20 +82,19 @@ interface UploadTicket {
 }
 const tickets = new Map<string, UploadTicket>()
 
-export function createUploadTicket(meta: {
-  canvasId: string
-  ownerId?: string
-  uploadedBy: string
-  kind?: 'asset' | 'font'
-}): {
-  token: string
-  expiresAt: number
-} {
-  for (const [k, v] of tickets) if (v.expiresAt < Date.now()) tickets.delete(k)
-  const token = nanoid(24)
-  const expiresAt = Date.now() + TICKET_TTL_MS
-  tickets.set(token, { ...meta, expiresAt, inFlight: false })
-  return { token, expiresAt }
+export function createUploadTickets(meta: Omit<UploadTicket, 'expiresAt' | 'inFlight'>, count: number) {
+  const now = Date.now()
+  for (const [key, ticket] of tickets) {
+    if (ticket.expiresAt >= now) break
+    tickets.delete(key)
+  }
+  const expiresAt = now + TICKET_TTL_MS
+  const tokens = Array.from({ length: count }, () => {
+    const token = nanoid(24)
+    tickets.set(token, { ...meta, expiresAt, inFlight: false })
+    return token
+  })
+  return { tokens, expiresAt }
 }
 
 /** Claim a ticket for an upload attempt. Returns null when the token is
@@ -263,7 +262,11 @@ export async function getAsset(id: string, signal?: AbortSignal): Promise<{ meta
 
 /** Fetch a remote image through the SSRF guard, validating every redirect
  *  hop, with a hard size cap enforced while streaming. */
-export async function fetchRemote(rawUrl: string, maxBytes: number = MAX_ASSET_BYTES): Promise<Buffer> {
+export async function fetchRemote(
+  rawUrl: string,
+  maxBytes: number = MAX_ASSET_BYTES,
+  charge?: (size: number) => void,
+): Promise<Buffer> {
   const { fetchPinnedPublicUrl, parsePublicHttpUrl } = await import('../lib/publicUrl.ts')
   const tooBig = new Error(`file exceeds the ${Math.round(maxBytes / 1024 / 1024)} MB limit`)
   let url = parsePublicHttpUrl(rawUrl)
@@ -289,9 +292,12 @@ export async function fetchRemote(rawUrl: string, maxBytes: number = MAX_ASSET_B
       const { done, value } = await reader.read()
       if (done) break
       total += value.byteLength
-      if (total > maxBytes) {
+      try {
+        if (total > maxBytes) throw tooBig
+        charge?.(value.byteLength)
+      } catch (error) {
         await reader.cancel()
-        throw tooBig
+        throw error
       }
       chunks.push(value)
     }

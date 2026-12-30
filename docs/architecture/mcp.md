@@ -253,7 +253,7 @@ Frames carry markup, never files: pictures and fonts come in as URLs Doop serves
 | `search_icons`     | Icon search                                             | R, X |
 | `search_logos`     | A brand's real logo                                     | R, X |
 | `generate_image`   | Generates an image and saves it as a canvas asset       | W, X |
-| `upload_asset`     | Stores a file from a URL, an upload link, or small data | W, X |
+| `upload_asset`     | Returns upload links or stores a remote or inline image | W, X |
 | `upload_font`      | Adds a font to the library the canvas designs with      | W, X |
 
 ### Websites and inspiration (3)

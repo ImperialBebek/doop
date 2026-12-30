@@ -1,16 +1,16 @@
 /* Limits are local to this process. A refused attempt must not extend the window. */
 
 export interface RateLimiter {
-  /** Takes one slot for `key`: true when it had one, false when its window is full. */
-  take(key: string, now?: number): boolean
-  /** Milliseconds until `key` has a slot again; 0 when it has one now. */
-  retryAfter(key: string, now?: number): number
+  /** Take the whole amount or leave the window unchanged. */
+  take(key: string, now?: number, amount?: number): boolean
+  /** Milliseconds until the requested amount fits. */
+  retryAfter(key: string, now?: number, amount?: number): number
   /** How many keys are held, for tests. */
   readonly size: number
 }
 
 export function rateLimiter({ limit, windowMs }: { limit: number; windowMs: number }): RateLimiter {
-  const hits = new Map<string, number[]>()
+  const hits = new Map<string, { at: number; amount: number }[]>()
   let sweptAt = 0
 
   /** drops every key whose newest take has left the window; a caller's `now` far from the last
@@ -18,27 +18,31 @@ export function rateLimiter({ limit, windowMs }: { limit: number; windowMs: numb
   const sweep = (now: number) => {
     if (Math.abs(now - sweptAt) < windowMs) return
     sweptAt = now
-    for (const [key, times] of hits) if (now - (times.at(-1) ?? 0) >= windowMs) hits.delete(key)
+    for (const [key, times] of hits) if (now - (times.at(-1)?.at ?? 0) >= windowMs) hits.delete(key)
   }
 
   /** the key's takes still inside the window, oldest first */
-  const recent = (key: string, now: number) => (hits.get(key) ?? []).filter((at) => now - at < windowMs)
+  const recent = (key: string, now: number) => (hits.get(key) ?? []).filter(({ at }) => now - at < windowMs)
 
   return {
-    take(key, now = Date.now()) {
+    take(key, now = Date.now(), amount = 1) {
       sweep(now)
       const times = recent(key, now)
-      const allowed = times.length < limit
-      if (allowed) times.push(now)
-      if (times.length) hits.set(key, times)
-      else hits.delete(key)
-      return allowed
+      const used = times.reduce((sum, hit) => sum + hit.amount, 0)
+      if (amount <= 0 || used + amount > limit) return false
+      const last = times.at(-1)
+      if (last?.at === now) last.amount += amount
+      else times.push({ at: now, amount })
+      hits.set(key, times)
+      return true
     },
-    retryAfter(key, now = Date.now()) {
-      const times = recent(key, now)
-      if (times.length < limit) return 0
-      /* the take that frees a slot is the one `limit` back from the newest */
-      return times[times.length - limit]! + windowMs - now
+    retryAfter(key, now = Date.now(), amount = 1) {
+      let total = amount
+      for (const hit of recent(key, now).reverse()) {
+        total += hit.amount
+        if (total > limit) return hit.at + windowMs - now
+      }
+      return 0
     },
     get size() {
       return hits.size

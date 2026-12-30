@@ -14,7 +14,9 @@ page: [INDEX.md](INDEX.md).
   Uploads are TTF/OTF/WOFF/WOFF2 up to 10 MB, one face per file; `fontFile.ts` reads format,
   family (name id 16, else 1), weight (a variable font's `wght` range) and style from the bytes.
   It skips blank names and the placeholder `false` (case-insensitive) before ranking languages.
-  Without a usable family it refuses the upload before checking the plan or storing the file.
+  A file without a usable family is refused. MCP `upload_font` checks library access and plan limits
+  before issuing a local ticket. At the family limit, pass an existing `family` to add or replace a face.
+  Omitting it returns the available names. The server checks the family from the file again before saving.
   It uses zlib for WOFF and brotli for WOFF2, with no font library dependency. Decompression is
   bounded before it starts (1 MB per metadata table, 48 MB for a WOFF2 stream). Bytes are an ordinary `/a/`
   asset, so removing a font never breaks a frame that loads it; re-uploading a face replaces it
@@ -71,6 +73,13 @@ page: [INDEX.md](INDEX.md).
 - Image uploads (`server/assets/assets.ts`) recognize PNG, JPEG, WebP, GIF, SVG and still AVIF by their bytes.
   Doop stores AVIF unchanged and serves it as `image/avif`. As with other raster images, the description
   worker sends the model a JPEG preview and agents get the original image URL.
+
+- MCP `upload_asset` with `local_file=true` returns one `upload_url` and a curl command. With `count`
+  (1–50) it returns `upload_urls` for the whole batch. A successful PUT consumes one URL. A failed PUT
+  leaves it available until its 15-minute expiry. Image and font uploads share a per-account allowance
+  of 120 tickets or direct uploads per minute, five active transfers and 512 MiB per minute by default.
+  Each batch needs enough slots for every ticket. Only transfers use the byte budget. Tests:
+  `rateLimitWiring.test.ts`, `planLimits.server.test.ts`.
 
 - Uploaded assets from the bucket (`GET /a/<id>.<ext>` in `server/assets/routes/assets.ts`, `signedGetUrl` in
   `server/assets/storage.ts`): the URL in frame HTML is always `/a/<id>.<ext>` on Doop's origin. By default the

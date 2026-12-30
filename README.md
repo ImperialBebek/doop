@@ -784,6 +784,10 @@ This is the short list a self-hoster usually touches:
 | Analytics          | `VITE_POSTHOG_KEY` (build time: a Docker build `ARG`), `POSTHOG_KEY`, `POSTHOG_*_HOST`                                                                               | No analytics; when set, the browser reports through the same-origin `/relay` proxy |
 | iOS push           | `DOOP_APNS_TEAM_ID`, `DOOP_APNS_KEY_ID`, `DOOP_APNS_PRIVATE_KEY`, `DOOP_APNS_BUNDLE_ID`                                                                              | No Live Activity pushes; the app polls                                             |
 
+MCP image and font uploads share a per-account limit of 120 files (`MCP_UPLOADS_PER_MIN`) and 512 MiB
+(`MCP_UPLOAD_MIB_PER_MIN`) per minute. Each local upload link uses one file slot when issued.
+Clients can upload up to five files at a time.
+
 ### Optional canvas actors
 
 Doop stores canvases in Postgres or the embedded PGlite database by default. An opted-in
@@ -1032,7 +1036,7 @@ read-only / destructive / idempotent annotations; the server registers no MCP pr
 | `list_backgrounds`       | Curated hero/section/bento backgrounds (glows, grainy meshes, aurora, painterly) as thumbnails                      |
 | `search_inspiration`     | Curated live landing pages with style, color, fonts and sections (One Page Love)                                    |
 | `generate_image`         | Generate an image with the model the user picked in Settings (GPT Image, Nano Banana or Seedream) → asset URL       |
-| `upload_asset`           | Store your own file — from a URL, a one-time local-file upload URL, or inline base64                                |
+| `upload_asset`           | Upload up to 50 local images with `local_file=true` and `count`, or one image from a URL or base64                  |
 | **Web**                  |                                                                                                                     |
 | `view_website`           | Inspect one public page read-only; returns a desktop screenshot and visible text without changing the canvas        |
 | `import_webpage`         | Import one public URL onto a canvas as an editable HTML snapshot/frame                                              |

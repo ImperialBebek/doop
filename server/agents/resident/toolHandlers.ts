@@ -4,7 +4,7 @@ import { store } from '../../canvas/store.ts'
 import { layerExport } from '../../render/layerExport.ts'
 import { fontsForCanvas } from '../../assets/fonts.ts'
 import { describeLibrary, MAX_FONT_BYTES } from '../../../shared/fonts.ts'
-import { addCanvasFont, uploadedFontResult } from '../../assets/canvasFontUpload.ts'
+import { addCanvasFont, checkCanvasFont, uploadedFontResult } from '../../assets/canvasFontUpload.ts'
 import type { Frame } from '../../../shared/types.ts'
 import { rendersOnRead } from '../../canvas/frames/frameHtml.ts'
 import { inspectFrameInstances } from '../../canvas/frames/frameRead.ts'
@@ -367,11 +367,12 @@ export async function runResidentTool(
         )
       }
       case 'upload_font': {
-        const raw = block.input as { source_url?: unknown; file_name?: unknown }
+        const raw = block.input as { source_url?: unknown; file_name?: unknown; family?: unknown }
         if (typeof raw.source_url !== 'string' || !raw.source_url)
           return fail('source_url must be the public URL of a font file')
         /* the library the font joins is the asker's to change: a run nobody asked for adds none */
         if (!runState.requesterId) return fail('fonts are added for the person who asked; this run has none')
+        if (typeof raw.family === 'string') await checkCanvasFont(canvasId, runState.requesterId, raw.family.trim())
         const buf = await assets.fetchRemote(raw.source_url, MAX_FONT_BYTES)
         const name =
           typeof raw.file_name === 'string' && raw.file_name

@@ -16,11 +16,13 @@ let server: Server
 let stripe: StripeStandIn
 let owner: Client
 let canvasId: string
+let secret: string
 
 beforeAll(async () => {
   stripe = await startStripe()
-  server = await startServer(stripe.env)
+  server = await startServer({ ...stripe.env, MCP_UPLOAD_MIB_PER_MIN: '1' })
   owner = await new Client(server).signUp('limits-owner@test.dev', 'Owner')
+  secret = (await (await owner.post('/api/agent-keys', { name: 'Upload tests' })).json()).secret
   canvasId = (await (await owner.post('/api/canvases', { name: 'Mine' })).json()).id
 }, 70_000)
 
@@ -28,6 +30,27 @@ afterAll(async () => {
   await server?.stop()
   stripe?.stop()
 })
+
+async function ticket(name: string, extra: Record<string, unknown> = {}) {
+  const args = { local_file: true, canvas_id: canvasId, agent_name: 'Tester', ...extra }
+  const response = await fetch(`${server.base}/mcp`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json, text/event-stream',
+      Authorization: `Bearer ${secret}`,
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+  })
+  const { result } = await response.json()
+  const text = result.content[0].text
+  if (result.isError) throw new Error(text)
+  return JSON.parse(text)
+}
+
+function put(url: string, bytes: Buffer) {
+  return fetch(url, { method: 'PUT', body: new Uint8Array(bytes) })
+}
 
 function uploadFont(bytes: Buffer, fileName: string) {
   return owner.req('/api/fonts', {
@@ -76,6 +99,16 @@ describe('the Free plan', () => {
     const body = await third.json()
     expect(body.upgrade).toBe('fonts')
     expect(body.error).toMatch(/Pro/)
+
+    await expect(ticket('upload_font')).rejects.toThrow(/Alpha.*Beta|Beta.*Alpha/)
+    await expect(ticket('upload_font', { family: 'Gamma' })).rejects.toThrow(/Free plan/)
+    const { upload_url } = await ticket('upload_font', { family: 'alpha' })
+    const refused = await put(upload_url + 'Gamma.ttf', ttf({ family: 'Gamma' }))
+    expect(refused.status).toBe(400)
+    expect((await refused.json()).error).toMatch(/Free plan/)
+    const retry = await put(upload_url + 'Alpha.ttf', ttf({ family: 'Alpha', weight: 500 }))
+    expect(retry.status).toBe(200)
+    expect((await retry.json()).family).toBe('Alpha')
   })
 
   it('takes images up to 25 MB and says what Pro allows past that', async () => {
@@ -100,5 +133,28 @@ describe('on Pro', () => {
   it('lifts the limits on the member’s personal canvases and library', async () => {
     expect((await png(FREE_UPLOAD_BYTES + 1024)).status).toBe(200)
     expect((await uploadFont(ttf({ family: 'Gamma' }), 'Gamma.ttf')).status).toBe(200)
+    expect(await ticket('upload_font')).toHaveProperty('upload_url')
   })
+})
+
+it('accepts 100 images in two batches, then enforces the shared transfer budget', async () => {
+  const first = await ticket('upload_asset', { count: 50 })
+  const second = await ticket('upload_asset', { count: 50 })
+  const urls: string[] = [...first.upload_urls, ...second.upload_urls]
+  expect(urls).toHaveLength(100)
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')
+  for (let i = 0; i < urls.length; i += 5) {
+    const responses = await Promise.all(urls.slice(i, i + 5).map((url) => put(url, svg)))
+    for (const response of responses) {
+      expect(response.status).toBe(200)
+      expect((await response.json()).url).toMatch(/\/a\/.*\.svg$/)
+    }
+  }
+  expect((await put(urls[0]!, svg)).status).toBe(410)
+  const { upload_url } = await ticket('upload_asset')
+  const over = await put(upload_url, Buffer.concat([svg, Buffer.alloc(1024 * 1024 - svg.length)]))
+  expect(over.status).toBe(429)
+  expect(Number(over.headers.get('Retry-After'))).toBeGreaterThan(0)
+  expect((await over.json()).error).toContain('1 MiB')
+  expect((await put(upload_url, svg)).status).toBe(200)
 })
