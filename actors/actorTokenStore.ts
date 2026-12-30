@@ -24,41 +24,18 @@ import {
 } from './actor-db/rows.ts'
 import { ActorCommandStore, THEMES_KEY } from './actorCommandStore.ts'
 
-/**
- * A canvas actor's SQLite as the design token commands of the canvas write entry read and
- * write it (shared/tokenCommands.ts): its tokens in `design_tokens`, its themes in
- * `canvas_settings`, and the frames a token change restyles, read and written as the frame
- * commands read and write them (actors/actorCommandStore.ts). Made for one command and thrown
- * away; it opens no transaction, whoever runs the command does.
- *
- * The tokens and themes the command leaves are kept here and written to the rows that differ;
- * what the canvas supplies to a restyled frame is read from them as they stand.
- *
- * A restyle reads only the frames it could change (`mayRestyle`, on their stored text), each
- * rendered as anyone is shown it, and keeps no frame's text past its turn but what the answer
- * carries, while that fits one (`RENDERED_ANSWER_CHARS`), and what the next pass of the same
- * command reads of a frame this one wrote.
- */
 export class ActorTokenStore extends ActorCommandStore implements TokenStore {
-  /** the frames a restyle rewrote, each as it last left it: its documents while they fit an answer */
   readonly restyled = new Map<string, RestyledFrame>()
-  /** the frames a restyle read rendered, once a read (the rest it could tell from their text it would not change) */
   readonly rendered: string[] = []
-  /* the characters of the documents kept in `restyled`; past an answer's worth, none are kept */
   private keptChars = 0
   private overflowed = false
-  /* the frames this command's restyle passes wrote, as memory would hold them: a later pass
-     reads them here rather than render them again */
+  /* Later passes must see rewrites from earlier passes of this command. */
   private fresh = new Map<string, string>()
   private kept: TokenState | undefined
-  /* the definitions as the command found them, kept at its first save: a rename's pass renders
-     a frame at rest from these, as the server's memory holds it, and then renames it itself;
-     rendered from the renamed ones, a batch that chains or swaps names would rename it twice */
+  /* Render against the original definitions. Using renamed ones would apply chained renames or swaps twice. */
   private found: readonly ComponentDef[] | undefined
-  /* the frames being streamed into, asked for once a command */
   private streaming: ReadonlySet<string> | undefined
 
-  /** The tokens and themes as the rows held them when the command began, then as it changed them. */
   private get state(): TokenState {
     if (!this.kept) {
       const { tokens, themes } = super.supplies()
@@ -75,12 +52,11 @@ export class ActorTokenStore extends ActorCommandStore implements TokenStore {
     return this.state.themes
   }
 
-  /** What the canvas supplies to a frame now: the tokens and themes as they stand. */
   override supplies(): CanvasSupplies {
     return { tokens: this.state.tokens, themes: this.state.themes, fonts: this.commandSettings.fonts }
   }
 
-  /** No themes is no row, as the server's content flush leaves it (server/canvas/actor/actorContent.ts). */
+  /** Remove the settings row when no themes remain. */
   keepTokens(tokens: readonly DesignToken[], themes: readonly string[]): void {
     const changes = tokenChanges(this.state, { tokens, themes })
     for (const name of changes.removed) deleteTokenRow(this.db, name)
@@ -141,7 +117,6 @@ export class ActorTokenStore extends ActorCommandStore implements TokenStore {
     }).html
   }
 
-  /** A rewritten frame for the answer: its documents while all of them fit one, else sizes alone. */
   private keep(frame: FrameFields, html: string, stored: string) {
     const previous = this.restyled.get(frame.id)
     if (previous?.html !== undefined) this.keptChars -= previous.html.length + (previous.stored?.length ?? 0)
@@ -154,13 +129,11 @@ export class ActorTokenStore extends ActorCommandStore implements TokenStore {
     this.restyled.set(frame.id, this.overflowed ? sizesOf(entry) : entry)
   }
 
-  /** Were any rewritten frames' documents left out of `restyled` for size? */
   get documentsLeftOut(): boolean {
     return this.overflowed
   }
 }
 
-/** A frame a restyle rewrote: its fields, and its documents' sizes, and themselves unless left out. */
 export interface RestyledFrame {
   frame: FrameFields
   htmlLength: number

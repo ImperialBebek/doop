@@ -43,7 +43,7 @@ Run `bun run doc-lint` to check the indexes.
   gets a new page, listed in `reference/INDEX.md`, which names pages, not entries.
 - A UI primitive or variant: `COMPONENTS.md` (its name in `DESIGN.md`'s list). Lint internals: `LINT.md`. How tests
   run: `TESTING.md`.
-- Behaviour that only one module needs to explain: that module's header comment.
+- If a constraint is easy to miss and local to one module, explain it briefly beside the relevant code.
 - A design or a plan for work under way: `plans/`, with its line in that folder's index. When the work ships, its
   behaviour moves to `reference/` and the file is deleted.
 - `docs/architecture/` is the hand-checked overview: update it when a change alters what it describes.

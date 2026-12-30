@@ -35,29 +35,6 @@ import { restingHtml } from './frameRest.ts'
 import { MAX_STACK_WRITES, stackOf, type StackWrite } from './frameStack.ts'
 import { namesFrame, opensFrame, remapFrameTargets } from './prototype.ts'
 
-/**
- * The frame commands of the canvas write entry (server/canvas/canvasWrites.ts) beyond writing a
- * frame's HTML: its metadata (`frame-meta`), places in the stack (`restack-frames`), sign-off
- * (`set-approval`, `agent-approval`), deletion (`delete-frame`), a recorded version put back
- * (`restore-version`), element ids stamped in (`stamp-element-id`, `stamp-element-ids`) and the
- * frames of a page copied onto a new page (`copy-frames`), as every host that keeps a canvas runs
- * them over a store: a canvas actor over its rows (actors/actorCommandStore.ts), the server over
- * its memory (server/canvas/actions/frameDetails.ts). shared/frameCommands.ts holds the HTML commands.
- *
- * The server runs the commands about a frame's details here (`FrameDetailsCommand`). A restore
- * and a page copy it runs as its own (server/canvas/actions/restore.ts, `store.copyPage`), which the
- * parity tests (tests/actorFrameMetaCommands.test.ts) hold against these.
- *
- * What only the server knows travels in the command: whether an agent is streaming into the
- * frame (`streaming`), the version to restore, read from Postgres, where versions stay
- * (`version`, as stored), and the element ids a stamp writes, which the server mints so every
- * host given the command writes the same ones (`elementId`, `ids`: a host mints its own only
- * where none are given, which the server never does). Whether an agent wrote the design a
- * restore replaces (`replacedByAgent`) is the server's in-memory knowledge of who wrote what,
- * and stays there; what the restore replaced (`replaced`) is answered here.
- */
-
-/** The commands, as a host that keeps the canvas takes them. `by` is the writer's name. */
 export type FrameMetaCommand =
   | { type: 'frame-meta'; frameId: string; patch: FrameMetaPatch; by: string }
   | { type: 'restack-frames'; frames: StackWrite[]; by: string }
@@ -73,7 +50,6 @@ export type FrameMetaCommand =
       by: string
       ifUpdatedAt?: number
     }
-  /** an agent's sign-off for the person it works for: `by` is the agent's name */
   | {
       type: 'agent-approval'
       frameId: string
@@ -98,20 +74,14 @@ export type FrameMetaCommand =
       elementId?: string
       ifUpdatedAt?: number
     }
-  /** at most `MAX_STAMPS_PER_WRITE` selectors, `ids` one per selector */
   | { type: 'stamp-element-ids'; frameId: string; selectors: string[]; streaming: boolean; ids?: string[] }
-  /** a page's frames copied onto `pageId`, a page the server adds to its list once this has
-   *  landed (the page list is the server's): each `from` as it is stored, under the id `to`,
-   *  which the server minted. At most `MAX_COPIED_FRAMES` */
+  /** The server adds the destination page after the frames commit. */
   | { type: 'copy-frames'; copies: FrameCopy[]; pageId: string; by: string }
 
-/** One frame of a page copy: the frame copied, and the id its copy is made under. */
 type FrameCopy = { from: string; to: string }
 
-/** How many frames one `copy-frames` copies: far past any page there is, and a bound all the same. */
 const MAX_COPIED_FRAMES = 5_000
 
-/** A recorded version of a frame as the server reads it from design history. */
 type RestoredVersion = { html: string; width: number; height: number }
 
 type FrameMetaCommandType = FrameMetaCommand['type']
@@ -128,29 +98,22 @@ const TYPES: readonly string[] = [
   'copy-frames',
 ] satisfies FrameMetaCommandType[]
 
-/** Is this one of these commands (by its type alone)? */
 export function isFrameMetaCommand(command: { type?: unknown }): boolean {
   return TYPES.includes(command.type as string)
 }
 
-/** The commands about a frame's details: all but the two that write whole documents. */
 export type FrameDetailsCommand = Exclude<FrameMetaCommand, { type: 'restore-version' | 'copy-frames' }>
 
-/** What the commands about a frame's details read and write of one canvas. A frame's HTML is
- *  read and parsed by its host alone, for a stamp: a large one off the server's main thread. */
+/** Most metadata writes need no HTML. Stamping IDs requires a complete render. */
 export interface FrameDetailsStore extends Pick<
   FrameCommandStore,
   'frame' | 'pages' | 'pageFrames' | 'updateFrame' | 'components' | 'saveComponent' | 'frameHoldsMain' | 'compactFrames'
 > {
-  /** remove a frame */
   deleteFrame(frameId: string): void
   /** the canvas's frame ids, back to front (shared/frameStack.ts `byStack`) */
   stackedFrameIds(): readonly string[]
-  /** the id of one element of a frame, and the frame's HTML with it written in, where it was not
-   *  there (shared/elementIds.ts `stampOne`). A frame that cannot be rendered whole refuses the
-   *  command: a stamp is never made into placeholders, which would then be stored */
+  /** Never persist placeholders when stamping a partially rendered frame. */
   stampElement(frameId: string, request: StampRequest): { id: string; html?: string } | undefined
-  /** the same for several elements (`stampAll`) */
   stampElements(
     frameId: string,
     selectors: readonly string[],
@@ -158,55 +121,38 @@ export interface FrameDetailsStore extends Pick<
   ): { html?: string; stamps: StampOutcome[] }
 }
 
-/** What all of these commands do. */
 export interface FrameMetaCommandStore extends FrameCommandStore, FrameDetailsStore {
-  /** a stored document (a recorded version) rendered from the canvas's definitions as a
-   *  reader is shown it, a reference that cannot be rendered a placeholder; going over the
-   *  parse budget refuses the command */
+  /** Resolve historical references against current definitions. */
   wakeHtml(stored: string): string
-  /** a frame's HTML exactly as it is stored (instances as references), unread: what a copy of
-   *  the frame is stored as */
+  /** Copies start from stored HTML with references intact. */
   storedHtml(frameId: string): string | undefined
 }
 
-/** What a command did, or why it did nothing. */
 export type FrameMetaOutcome =
   | {
       ok: true
-      /** the frames it wrote, as it left them; when it wrote nothing (`wrote: false`), the
-       *  frame it names as it stands. None for a deletion */
+      /** A no-op returns the current frame. A deletion returns none here. */
       frames: FrameFields[]
       wrote: boolean
-      /** the HTML it wrote (a restore, a stamp): as memory holds it, and as it is stored */
       html?: { html: string; stored: string }
-      /** the frame it deleted */
       deleted?: FrameFields
-      /** what the restored document's write had to say about its components */
       issues: ComponentIssue[]
       changed: ComponentDef[]
       moved: ComponentDef[]
-      /** `stamp-element-id`: the element's id */
       elementId?: string
       /** `stamp-element-ids`: each selector's outcome, in order */
       stamps?: StampOutcome[]
       /** `restore-version`: the frame's HTML and size the restore replaced (or would have) */
       replaced?: { html: string; width: number; height: number }
     }
-  /** no such frame (for a restack, any one of them) */
   | { ok: false; missing: true }
-  /** the frame has moved past the command's `ifUpdatedAt` */
   | { ok: false; conflict: FrameFields }
-  /** the metadata patch is refused (shared/frameFields.ts `checkFrameMetaPatch`) */
   | { ok: false; refusal: FrameMetaRefusal }
-  /** an agent is streaming into the frame */
   | { ok: false; streaming: true }
   /** the selector names no element in the frame's HTML, or not the one `like` describes */
   | { ok: false; unresolved: true }
-  /** a copy's id is already a frame's: an id is never minted twice */
   | { ok: false; exists: true }
 
-/** Why a frame command wrote nothing: one shape for all of them, as a canvas actor answers it and
- *  the caller's answer is made from it (server/canvas/writeAnswers.ts). */
 type FrameCommandRefusal =
   | { kind: 'missing' }
   | { kind: 'exists' }
@@ -235,9 +181,7 @@ export function refusalOf(outcome: Exclude<FrameCommandOutcome | FrameMetaOutcom
 
 const nothing = { issues: [], changed: [], moved: [] }
 
-/** Run one of these commands over a store. `now` is when it runs. Nothing is rolled back here:
- *  whoever runs it runs it in a transaction. The command is checked first
- *  (`checkFrameMetaCommand`). */
+/** The caller owns rollback. */
 export function runFrameMetaCommand(
   store: FrameMetaCommandStore,
   command: FrameMetaCommand,
@@ -249,7 +193,6 @@ export function runFrameMetaCommand(
   return command.type === 'restore-version' ? restoreVersion(store, command, now) : copyFrames(store, command, now)
 }
 
-/** `runFrameMetaCommand` for the commands about a frame's details, which need less of a host. */
 export function runFrameDetailsCommand(
   store: FrameDetailsStore,
   command: FrameDetailsCommand,
@@ -306,8 +249,6 @@ function restack(store: FrameDetailsStore, command: Of<'restack-frames'>, now: (
   return { ok: true, frames, wrote: frames.length > 0, ...nothing }
 }
 
-/** The version check the entry makes before a command with `ifUpdatedAt` runs
- *  (server/canvas/canvasWrites.ts `checkCommand`), then the frame. */
 function current(
   store: FrameDetailsStore,
   frameId: string,
@@ -319,12 +260,10 @@ function current(
   return before
 }
 
-/** A frame given a status. A status is a human call, separate from ordinary frame editing:
- *  entering a signed-off category (approved, done) is a sign-off of the version the person saw.
- *  An agent may set it for the person it works for: the status stays theirs (`approvedBy`), with
- *  the agent as `approvedVia`. The first draft status clears the record. A frame that has the
- *  status already keeps it as it is, and so does one signed off in another status when no
- *  status is named. */
+/**
+ * Approval belongs to the person whose version was reviewed. Record an agent acting on their behalf in
+ * approvedVia.
+ */
 function approve(
   store: FrameDetailsStore,
   before: FrameFields,
@@ -362,15 +301,13 @@ function setApproval(store: FrameDetailsStore, command: Of<'set-approval'>, now:
   return approve(store, before, command, command.user, command.by, undefined, now)
 }
 
-/** Not a sign-off while the design is still streaming in. */
 function agentApproval(store: FrameDetailsStore, command: Of<'agent-approval'>, now: () => number): FrameMetaOutcome {
   const before = store.frame(command.frameId)
   if (!before) return { ok: false, missing: true }
   return approve(store, before, command, command.user, command.by, command.by, now)
 }
 
-/** The frame goes, and a component whose main was in it points at another frame carrying the
- *  marker, else at no main, so the catalog never hands out a frame that is gone. */
+/** Deleting a main's frame can promote another frame carrying the same marker. */
 function deleteFrame(store: FrameDetailsStore, command: Of<'delete-frame'>, now: () => number): FrameMetaOutcome {
   const before = current(store, command.frameId, command.ifUpdatedAt)
   if ('ok' in before) return before
@@ -384,9 +321,7 @@ function deleteFrame(store: FrameDetailsStore, command: Of<'delete-frame'>, now:
   return { ok: true, frames: [], wrote: true, deleted: before, ...nothing }
 }
 
-/** actions.restoreFrameVersion: the version rendered from the components as they are now and
- *  written as any document is (its HTML and size; name and place stay). Putting back what the
- *  frame already is writes nothing. */
+/** Restore HTML and size using current definitions. Preserve the frame's name and position. */
 function restoreVersion(
   store: FrameMetaCommandStore,
   command: Of<'restore-version'>,
@@ -416,10 +351,7 @@ function restoreVersion(
   }
 }
 
-/** An element id stamped into the frame's HTML as memory holds it: an annotation
- *  (`annotatedFields`). Stored at rest as the server's persist path stores a row (`atRest`):
- *  when making the references fails (the parse budget included), the rendered HTML is stored,
- *  which a read always takes; only the storage failing refuses. */
+/** If compaction fails, expanded HTML remains readable. A failed storage write must still propagate. */
 function annotate(
   store: FrameDetailsStore,
   before: FrameFields,
@@ -440,12 +372,10 @@ function atRest(html: string, defs: readonly ComponentDef[]): string {
   }
 }
 
-/** What a single stamp looks for in the frame and writes there. */
 export function stampRequestOf({ selector, like, elementId: id }: Of<'stamp-element-id'>): StampRequest {
   return { selector, like, id }
 }
 
-/** The id the element carries, else one stamped in. */
 function stampOne(store: FrameDetailsStore, command: Of<'stamp-element-id'>): FrameMetaOutcome {
   const before = current(store, command.frameId, command.ifUpdatedAt)
   if ('ok' in before) return before
@@ -455,7 +385,6 @@ function stampOne(store: FrameDetailsStore, command: Of<'stamp-element-id'>): Fr
   return { ...stampedInto(store, before, stamped.html), elementId: stamped.id }
 }
 
-/** Every selector stamped, then one annotation write. */
 function stampMany(store: FrameDetailsStore, command: Of<'stamp-element-ids'>): FrameMetaOutcome {
   const { frameId, selectors, ids, streaming } = command
   const before = store.frame(frameId)
@@ -465,20 +394,16 @@ function stampMany(store: FrameDetailsStore, command: Of<'stamp-element-ids'>): 
   return { ...stampedInto(store, before, html), stamps }
 }
 
-/** The frame with its stamps written in, or as it stands where there were none to write. */
 function stampedInto(store: FrameDetailsStore, before: FrameFields, html: string | undefined) {
   if (html === undefined) return { ok: true as const, frames: [before], wrote: false, ...nothing }
   const written = annotate(store, before, html)
   return { ok: true as const, frames: [written.frame], wrote: true, html: written.html, ...nothing }
 }
 
-/** store.copyPage, the frames' half: every frame named copied as it is stored onto the new page,
- *  under its new id, links between the copied frames following the copies
- *  (`remapFrameTargets`), not signed off, at the place in the stack its source has, made now by
- *  whoever copies. Every frame is checked before any is written: one that is gone (deleted since
- *  the server listed the page) or an id already taken refuses the whole copy. A copy holds its
- *  source's markup, a main's marker included, as a copy made by the server does; most are not
- *  parsed (`copiedHtml`). */
+/**
+ * Validate all sources and destination IDs before writing any copy. Preserve stacking and main markers, but
+ * clear sign-off.
+ */
 function copyFrames(store: FrameMetaCommandStore, command: Of<'copy-frames'>, now: () => number): FrameMetaOutcome {
   const ids = new Map(command.copies.map((copy) => [copy.from, copy.to]))
   const sources: { fields: FrameFields; stored: string }[] = []
@@ -490,8 +415,7 @@ function copyFrames(store: FrameMetaCommandStore, command: Of<'copy-frames'>, no
     sources.push({ fields, stored })
   }
   const at = now()
-  /* the components whose own markup opens a copied frame: an instance of one takes the link
-     from its template, which its stored reference does not spell out */
+  /* A component template can link to a copied frame even when its instance contains no target ID. */
   const linking = store
     .components()
     .filter((def) => !isDeleted(def) && opensFrame(def, ids))
@@ -515,18 +439,8 @@ function copyFrames(store: FrameMetaCommandStore, command: Of<'copy-frames'>, no
 }
 
 /**
- * A copied frame's HTML as it is stored, its links to copied frames pointed at the copies, as
- * the server's copy leaves it (which remaps the frame as memory holds it, instances written
- * out). Stored, an instance is a reference, and a link it shows may be written nowhere in the
- * frame: its component's template has it, or a prop, an override or a slot of the reference
- * does, in a form the remap does not read. So a frame holding a reference is rendered, remapped
- * and put at rest again (the changed links kept by the instance, the shared template as it was)
- * when it holds a reference to a component that links to a copied frame (`linking`: the id is
- * looked for as text, so a component nested in another's template is found by its own template
- * when it is used) or still names a copied frame once its own attributes are remapped. Every
- * other frame, which is most, is remapped as text and never parsed. The round is on the
- * command's parse budget: a page whose linked instances need more than one command may parse is
- * refused whole (`ParseBudgetError`), nothing copied.
+ * Links can hide in templates, props, overrides or slots. Expand affected instances to remap links locally
+ * without changing shared definitions. Exceeding the parse budget aborts the whole copy.
  */
 function copiedHtml(
   store: FrameMetaCommandStore,
@@ -542,16 +456,10 @@ function copiedHtml(
   if (!viaInstance) return plain
   const rendered = store.wakeHtml(stored)
   const remapped = remapFrameTargets(rendered, ids)
-  /* nothing it shows opens a copied frame after all: it stays as stored */
   if (remapped === rendered) return plain
   return store.compactFrames ? atRest(remapped, store.components()) : remapped
 }
 
-/* ------------------------------------------------------------------ */
-/* A command's shape, checked where it arrives                         */
-/* ------------------------------------------------------------------ */
-
-/* the commands that are refused while an agent streams into their frame */
 const STREAMED: readonly unknown[] = ['agent-approval', 'stamp-element-id', 'stamp-element-ids']
 
 const META_FIELDS = {
@@ -579,10 +487,7 @@ function user(value: unknown) {
     throw new InvalidCommandError('user is not { id, name }')
 }
 
-/** One of these commands as it arrives (over the network, as JSON): of its shape, or an
- *  `InvalidCommandError` saying what is wrong, before anything is read or written. A turn that
- *  is a number but not a finite one is the command's refusal (`bad_rotation`), as the server
- *  answers it, not a malformed command. */
+/** Non-finite numeric rotations reach the command so callers get bad_rotation. */
 export function checkFrameMetaCommand(command: unknown): asserts command is FrameMetaCommand {
   checkCommandObject(command)
   if (!isFrameMetaCommand(command)) throw new InvalidCommandError(`unknown type ${String(command.type)}`)

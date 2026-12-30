@@ -13,83 +13,24 @@ interface $CanvasActorContract {
         accessVersion(): Promise<number>
         acknowledgePropertyVersion(frameId: string, requestId: string): Promise<void>
         /**
-         * A browser's edit the server forwards: one the browser could not see answered on
-         * the socket (it timed out, or the socket closed) and sent through the app API under the same
-         * request id. Run as the socket's edit is (`editAsCommand`), with the server's settings: an
-         * edit already committed under that id is answered as committed (`repeated`) and not run
-         * again, so a lost answer never makes a second write. Beside the answer, the event it
-         * committed as (the first time's, for a repeat), for the server to file through its feeder,
-         * which files a revision once.
+         * The API retries a lost socket edit with the same ID. Return the original event so the server can file it
+         * once by revision.
          */
         browserEdit(request: BrowserEditRequest, settings: DryRunSettings): Promise<BrowserEditResult>
-        /** These components whole, in the order asked; one that is gone is left out. */
         componentsOf(ids: string[]): Promise<ActorComponent[]>
         /**
-         * The settings a browser's edit is run with (.context/reference/actor-writes.md):
-         * what `run` takes from the server with each command, which a browser's socket message cannot
-         * carry. The server sends them when it opens the canvas and whenever they change (the font
-         * library, the page list, a move to another workspace; server/canvas/actor/actorEditSettings.ts). Until
-         * they come a browser's edit is answered `unconfigured` and saved through the app API. The
-         * higher `version` wins, so settings arriving out of order never replace newer ones; the
-         * server derives its next version from the one held (`kept`, `editSettingsHeld`). `streams`
-         * and `seed` are not kept: the actor's own streams are the canvas's, and a browser's edit mints
-         * its ids at random, as the server's own saves do.
+         * Only the server supplies edit settings. Ignore out-of-order updates and send edits through the API until
+         * configured.
          */
         configure(settings: DryRunSettings, options: ConfigureOptions): Promise<ConfigureResult>
-        /** What the canvas's frames are rendered from, small at any canvas size: which components
-         *  it keeps and which of their earlier revisions, each with its size in bytes (read whole, a
-         *  bounded few at a time, with `componentsOf` and `revisionsOf`), every token, and the
-         *  canvas's settings. One call runs at a time here, so the four reads are of one state. */
-        content(): Promise<CanvasContent>
-        /** Delete everything the canvas keeps here (the canvas was deleted) and close every socket. */
-        destroy(): Promise<void>
         /**
-         * A dry run of one of the canvas write entry's commands (server/canvas/canvasWrites.ts): what it
-         * would commit here, worked out over this actor's own SQLite and then undone. The command
-         * runs in a transaction that is rolled back, so nothing is written, and the definitions
-         * held here are as they were (the write replaced them in a list of its own). No part of the
-         * app calls it: tests read what a command answers here without committing it (`run`
-         * commits the same code).
-         *
-         * The frame HTML commands run as shared/frameCommands.ts runs them, over
-         * actors/actorCommandStore.ts: the write pipeline, escaped markup repaired, what the canvas
-         * supplies (the tokens and themes kept here, the library fonts in `settings`) and lean
-         * storage's stripping, the frame's fields and sign-off as the server's store writes them.
-         * The design token commands run as shared/tokenCommands.ts runs them, over
-         * actors/actorTokenStore.ts: the tokens and themes kept here, and every frame a rename or a
-         * change of what the canvas supplies restyles (in this one call, on its parse budget).
-         * The commands beyond a frame's HTML (its metadata, stack, sign-off, deletion, a version
-         * restored, element ids stamped) run as shared/frameMetaCommands.ts runs them, over
-         * actors/actorCommandStore.ts, and answer the frames they would write (`DryRunFramesAnswer`).
-         * The component commands (components made, changed, deleted and restored, instances placed
-         * and changed) run as shared/componentCommands.ts runs
-         * them, over actors/actorComponentStore.ts, and answer what the server's entry answers of them,
-         * the definitions they would save and the frames they would write
-         * (`DryRunComponentsAnswer`). A changed main writes no other frame here: frames are rendered
-         * from the definitions when read.
-         * The stream commands (a chunk appended, an idle stream settled or closed) run as
-         * shared/streamCommands.ts runs them, over actors/actorStreamStore.ts: the stream is kept in
-         * its row beside the frame (`streams`), and a command may carry the stream as the server
-         * holds it (`stream`), which is kept in place of the row first (`DryRunStreamAnswer`).
-         * The library commands (`DryRunLibraryCommand`) run as shared/libraryCommands.ts runs
-         * them, over actors/actorComponentStore.ts, with what they read of other canvases attached by
-         * the server (server/canvas/components/libraryAttachment.ts).
-         *
-         * A command whose writes name a component the canvas does not have is refused (`needs`),
-         * unless it says its sender resolved what the workspace libraries publish (`libraryChecked`:
-         * the name is unknown) or attaches what they resolve to (`library`): the server resolves, the
-         * actor applies (.context/reference/actor-writes.md). Applied, the publication and
-         * what it is built from are taken up in this transaction as the server takes them up, and
-         * the library tokens they name created (`library` in the answer). The whole command is one
-         * piece of work on one parse budget, and the frames it looks into for a component's main
-         * share a second budget of the same limits: one that needs more is refused by rejecting
-         * the call. A command refused for anything else is answered (`refusal`). What it answers is
-         * bounded: the documents and definitions themselves only while they fit an answer
-         * (`tooLarge` otherwise), their sizes always.
+         * Fetch definitions and revisions separately by size. Even one component's history can exceed the response
+         * limit.
          */
+        content(): Promise<CanvasContent>
+        destroy(): Promise<void>
+        /** Exercise the same transaction as run, then force a rollback. See .context/reference/actor-writes.md. */
         dryRun(command: DryRunCommand, settings: DryRunSettings): Promise<DryRunAnswer>
-        /** The settings a browser's edit would run with now, with the version they were sent at; none
-         *  when none were sent. */
         editSettingsHeld(): Promise<HeldEditSettings | null>
         frame(id: string): Promise<ActorFrame | null>
         /** For a room opening without documents. Only rows that differ from the server
@@ -103,15 +44,10 @@ interface $CanvasActorContract {
             revision: number
             streaming: string[]
         }>
-        /** Which frames the canvas holds, at which version and how large, without
-         *  their HTML: small at any canvas size. The reader then fetches the HTML in
-         *  bounded batches (`frames`), since one answer carrying every frame whole
-         *  stopped coming back once a canvas held tens of megabytes. How large is the
-         *  stored HTML's size in bytes (`octet_length`), which SQLite takes from the
-         *  row's header without loading the HTML: `length()` reads every frame whole
-         *  to count its characters, most of a second on the largest canvases. A size in
-         *  bytes is never below the length in characters (UTF-8 against UTF-16), so a
-         *  read sized by it stays within its bound. */
+        /**
+         * SQLite's octet_length reads the row header. Counting characters would scan each document.
+         * UTF-8 bytes give a safe upper bound on UTF-16 units for batching.
+         */
         index(): Promise<FramesIndex>
         /** Maintenance RPC for an offline writer. Never exposed as a socket
          * command. No history, approval or user attribution changes. */
@@ -123,89 +59,27 @@ interface $CanvasActorContract {
          * The same transaction keeps the exact compact version for the history writer. */
         propertyEdit(frameId: string, principal: string, command: Json, by: Attribution): Promise<ActorPropertyResult>
         /**
-         * These frames rendered: every component reference written out from the definitions
-         * kept here, and instances stored written out brought up to their component's current
-         * markup. The same HTML the server makes of the same stored frame and definitions when
-         * it reads a page (`store.wakeHtml`): a reference that cannot be rendered stays in the
-         * frame as a visible placeholder, never dropped. In the order asked, each id once; a
-         * frame that is gone is left out. Nothing is written: a frame brought up to date is
-         * stored as it was.
-         *
-         * An answer is bounded by what it carries, not by what is stored (a frame of references
-         * is several times larger written out): at most `RENDERED_ANSWER_CHARS` of HTML, counted
-         * as the answer's strings are (UTF-16 units), and always the first frame asked for,
-         * however large. The frames that did not fit come back in `remaining`, in order, to ask
-         * for again. Rows are read a small step at a time until the answer is full, a step sized
-         * by the stored HTML's size in bytes (`octet_length`, as `index` gives it: an estimate
-         * at or above its length), so little is read that is then not answered; a frame that is rendered
-         * and then does not fit is kept for the call that asks for it next.
-         *
-         * A frame is rendered per turn of the event loop, and on a parse budget of its own (the
-         * server's defaults, or `options`: shared/parseBudget.ts), so a read is never one long
-         * synchronous stretch here. No other call runs meanwhile (calls to an actor run one at a
-         * time, and this is not marked to interleave); should the actor's revision move between
-         * turns all the same, the read stops there, keeps nothing, and hands the rest back in
-         * `remaining`. A frame that cannot be rendered in full (it throws, or needs more than its
-         * budget) does not fail the call: it is answered as the server reads such a frame, its
-         * references as placeholders, and named in `failed`.
-         *
-         * A reference to a component this actor does not hold is a placeholder too, and whether
-         * that is a component that is gone or an actor without its copy of the canvas's
-         * components, only the caller can tell: `lost` names the frames answered with such
-         * placeholders, and `components` says how many definitions they were rendered from.
+         * Budget expanded HTML in UTF-16 units. Always return the first available frame, even oversized, so callers
+         * can make progress. Yield between frames and stop if the revision changes. Rendering never updates storage.
          */
         renderedFrames(ids: string[], options?: RenderOptions): Promise<RenderedFrames>
         /**
-         * The stored HTML a browser's edit at `revision` replaced in each of these frames, while it is
-         * kept (`keepReplaced`): what the server files a version from when the frame's HTML is not in
-         * its memory (the `committed-write` event carries no document). A frame left out of the
-         * answer has none kept: its version is not filed.
+         * The server needs this for history when the previous HTML was absent from memory. Missing entries cannot be
+         * filed.
          */
         replacedHtml(revision: number, frameIds: string[]): Promise<ReplacedHtml[]>
-        /** These kept revisions, in the order asked; one that is gone is left out. A caller
-         *  sizes what it asks for by the lengths `content` gives: one component's revisions
-         *  can be more than one answer carries. */
+        /** Missing revisions are skipped. Size requests using content(). */
         revisionsOf(keys: RevisionKey[]): Promise<ActorRevision[]>
         /** Close every socket and void tickets issued before (an access change). */
         revokeAccess(): Promise<void>
         /**
-         * One of the canvas write entry's commands run for real (.context/reference/actor-writes.md):
-         * the very code `dryRun` runs, committed.
-         *
-         * One command, one transaction. An answer that is not `ok` (a refusal of the command's own,
-         * or `needs`: names a workspace library may publish, which the server resolves and sends the
-         * command again with attached) commits nothing; neither does a call that rejects (the parse
-         * budget, a frame it cannot render whole, the storage). An `ok` answer commits everything the
-         * command wrote (frames, definitions and their revisions, tokens and themes, a stream's row);
-         * once its request id is kept the revision moves on, and every socket hears a small
-         * `committed-write` event (the revision, the request id, each frame's version and whether its
-         * HTML changed, the frames whose design changed, the activity lines; never a document).
-         *
-         * `requestId` names the command: a repeat of a committed one (its answer lost on the way) is
-         * answered `repeated`, as it was the first time but without its documents (the HTML, the
-         * definitions, the HTML replaced: a repeat reads its frames with `renderedFrames`), and not
-         * run again while the id is kept (`write_requests`, which keeps only that slim answer so the
-         * window of ids stays wide); the same id
-         * with another command or other settings is refused (`request`). An answer that committed
-         * nothing is not kept: a repeat runs again, as it would write nothing either.
-         *
-         * Beside the answer, what the server files from it (`RunEffects`, actors/actorRuns.ts): the
-         * frames the command created, changed or deleted, each with its fields before and after and,
-         * where a version is filed (a write of the HTML; for a stream only its close), the stored HTML
-         * it replaced while one answer has room for it with everything else (by length only past
-         * that); the frames whose design changed, whose sign-off the server withdraws in Postgres; and
-         * the activity lines the command's own code said. The server files them best effort:
-         * nothing of them is kept here.
+         * Only successful commands commit. While a request ID is retained, a retry gets the original result without
+         * documents. Reusing the ID with different inputs fails. Refusals leave the ID free for a corrected command.
          */
         run(command: DryRunCommand, settings: DryRunSettings, options: RunOptions): Promise<RunResult>
         /**
-         * Fill an empty actor (a new canvas, with nothing; a copied canvas, server/canvas/actor/actorFrames.ts
-         * `seedActorCanvas`): frames as stored, components with their earlier revisions, tokens and
-         * canvas settings. A copy larger than one request comes in parts under one `seedId`, each part
-         * one transaction; the last (`done`) commits the seed as revision 1. Until then the actor has
-         * committed nothing and nobody reads it (the copy is not handed out before its seed is done).
-         * Refused, with nothing written, unless the actor holds nothing and has committed nothing, or
-         * holds only this seed's earlier parts, so a seed never writes over a canvas.
+         * Each part commits separately. Only the same seed may resume, and the server must keep the copy private until
+         * the final part advances the revision.
          */
         seed(part: ActorSeed, options: SeedOptions): Promise<SeedResult>
     }
@@ -291,7 +165,6 @@ type ActorSeed = {
     /** earlier revisions of components, theirs in this part or an earlier one */
     revisions: ActorRevision[]
     tokens: ActorToken[]
-    /** canvas settings by key: the token themes */
     settings: Record<string, unknown>
 }
 type ActorToken = {
@@ -352,8 +225,7 @@ type CommittedFrame = {
     /** A fields-only update keeps the HTML of exactly this preceding version. */
     previousUpdatedAt?: number
     htmlChanged: boolean
-    /** a browser's edit: the frame's fields after it, never its document, so the server
-     *  reads the document only where the HTML changed */
+    /** Browser edits carry fields so the server only needs to fetch changed HTML. */
     after?: Omit<ActorFrame, "html">
 }
 type CommittedWrite = {
@@ -391,11 +263,8 @@ type DryRunAnswer =
     | {
           ok: true
           revision: number
-          /** the frame's fields as the command would leave them */
           frame: Omit<ActorFrame, "html">
-          /** its HTML as memory would hold it (every instance written out) and as it would be
-           *  stored (null: the command left the HTML alone): their lengths always, themselves
-           *  unless `tooLarge` */
+          /** Expanded and stored HTML. Null means the command left HTML untouched. */
           htmlLength: number
           storedLength: number | null
           html?: string
@@ -407,16 +276,12 @@ type DryRunAnswer =
           /** components whose main this command changed, and whose main only moved */
           changed: string[]
           moved: string[]
-          /** the definitions it would save, by id, and themselves with their earlier revisions
-           *  (`ComponentDef`) unless `tooLarge` */
           savedIds: string[]
           saved?: Json[]
           /** the HTML arrived escaped, and was decoded */
           repaired: boolean
-          /** what it took from the workspace libraries, when anything */
           library?: DryRunLibraryEffects
-          /** the documents and definitions together are more than one answer carries
-           *  (`RENDERED_ANSWER_CHARS`): only their sizes and ids are answered */
+          /** Oversized responses retain lengths and IDs in place of documents and definitions. */
           tooLarge: boolean
       }
     | DryRunTokenAnswer
@@ -665,8 +530,7 @@ type DryRunComponentResult =
           waiting: number
           updated: string[]
       }
-    /** what moved, how many frames follow and how many of those lose sign-off, and the refusal a
-     *  pull met part of the way (what was pulled before it stands) */
+    /** A partial pull keeps the changes made before the refusal. */
     | {
           type: "pull-library"
           updated: string[]
@@ -697,8 +561,6 @@ type DryRunComponentsAnswer = {
     kind: "components"
     revision: number
     result: DryRunComponentResult
-    /** the frames it would write: a new main's, an edited main's, the frames instances were
-     *  placed, changed or linked in, frames a deletion stores again */
     frames: DryRunWrittenFrame[]
     /** what each frame's last write would have to say about its components */
     issues: Record<
@@ -710,18 +572,14 @@ type DryRunComponentsAnswer = {
     >
     /** pages it would add to the canvas (a Components page), which the server keeps */
     pages: string[]
-    /** the components whose frames the server would queue to follow them (on this canvas a
-     *  frame follows when it is read) */
+    /** The server queues propagation. Actor frames resolve changes on read. */
     queued: string[]
-    /** the definitions it would save, by id, and themselves unless `tooLarge` */
     savedIds: string[]
     saved?: Json[]
-    /** what it took from the workspace libraries, when anything */
     library?: DryRunLibraryEffects
     /** how many written frames were left off the end of `frames` for size */
     omitted: number
-    /** everything together is more than one answer carries (`RENDERED_ANSWER_CHARS`): the
-     *  documents and definitions are left out, their sizes and ids answered */
+    /** Oversized responses retain lengths and IDs in place of documents and definitions. */
     tooLarge: boolean
 }
 type DryRunFrameCopy = {
@@ -779,8 +637,7 @@ type DryRunFrameMetaCommand =
           }
           by: string
       } & DryRunLibraryFields)
-    /** `elementId`, `ids`: the ids to write where an element has none, minted by the server so
-     *  both hosts write the same; minted here only when none are given */
+    /** Prefer server-minted IDs so both hosts stamp the same elements. */
     | ({
           type: "stamp-element-id"
           frameId: string
@@ -798,8 +655,7 @@ type DryRunFrameMetaCommand =
           streaming: boolean
           ids?: string[]
       } & DryRunLibraryFields)
-    /** a page's frames copied onto `pageId`, a page the server adds to its own list once this has
-     *  landed: each `from` as stored, under the id `to` the server minted */
+    /** The server adds the destination page only after the copy commits. */
     | {
           type: "copy-frames"
           copies: DryRunFrameCopy[]
@@ -819,14 +675,11 @@ type DryRunFramesAnswer = {
     ok: true
     kind: "frames"
     revision: number
-    /** the frames the command would write, as it would leave them; when it would write nothing
-     *  (`wrote: false`), the frame it names as it stands. None for a deletion */
+    /** A no-op returns the current frame. A deletion returns none here. */
     frames: Omit<ActorFrame, "html">[]
     wrote: boolean
-    /** the frame it would delete */
     deleted?: Omit<ActorFrame, "html">
-    /** the HTML it would write (a restore, a stamp), as memory would hold it and as it would be
-     *  stored: their lengths always, themselves unless `tooLarge` */
+    /** Lengths survive even when tooLarge excludes documents and definitions. */
     htmlLength?: number
     storedLength?: number
     html?: string
@@ -837,11 +690,8 @@ type DryRunFramesAnswer = {
     }[]
     changed: string[]
     moved: string[]
-    /** the definitions it would save (a deletion releases the mains it held), by id, and
-     *  themselves unless `tooLarge` */
     savedIds: string[]
     saved?: Json[]
-    /** `stamp-element-id`: the element's id */
     elementId?: string
     /** `stamp-element-ids`: each selector's id, `lost` where it names nothing, or the error */
     stamps?: (
@@ -855,15 +705,13 @@ type DryRunFramesAnswer = {
               error: string
           }
     )[]
-    /** `restore-version`: the size and HTML the restore replaces (the HTML unless `tooLarge`).
-     *  Whether an agent wrote it is the server's to know, and stays there */
+    /** Size and HTML before a restore. Large responses omit the HTML. */
     replaced?: {
         width: number
         height: number
         htmlLength: number
         html?: string
     }
-    /** what it took from the workspace libraries, when anything */
     library?: DryRunLibraryEffects
     tooLarge: boolean
 }
@@ -960,11 +808,9 @@ type DryRunLibraryCommand =
 type DryRunLibraryEffects = {
     adopted: string[]
     carried: string[]
-    /** the frames the new tokens restyled (with lean storage off a frame holds its token block),
-     *  as they would be left; the command's own frame among them is answered as left, too */
+    /** Includes the command's own frame if importing tokens restyled it. */
     restyled?: DryRunRestyledFrame[]
-    /** every token of the canvas once the carried ones were created (with `carried`): what the
-     *  server takes into memory without asking again */
+    /** Full canvas token set after the import. */
     tokens?: Json[]
 }
 type DryRunLibraryFields = {
@@ -1016,12 +862,10 @@ type DryRunRefusal =
     | {
           kind: "supplied"
       }
-    /** an element edit (shared/elementEdit.ts `ElementLeft`) */
     | {
           kind: "element"
           left: "gone" | "changed" | "malformed"
       }
-    /** a token theme list (or its renames) refused as asked, nothing written */
     | {
           kind: "themes"
           message: string
@@ -1042,13 +886,11 @@ type DryRunRefusal =
     | {
           kind: "unresolved"
       }
-    /** a component command refused as asked (shared/componentCommands.ts `ComponentError`) */
     | {
           kind: "component"
           message: string
       }
-    /** an agent's write refused for what it would leave behind, or for a stream open into the frame: `abandoned`,
-     *  where that is all that stands in its way (shared/writeRefusal.ts) */
+    /** Set abandoned only if settling the idle stream could unblock the write. */
     | {
           kind: "refused"
           message: string
@@ -1057,9 +899,7 @@ type DryRunRefusal =
               lastActivity: number
           }
       }
-    /** names the canvas does not have that a workspace library may publish: the server resolves
-     *  them (server/canvas/components/libraryAttachment.ts) and sends the command again with what they resolve to
-     *  attached (`library`), or with `libraryChecked` */
+    /** Resolve the missing names on the server and retry with the library attachment. */
     | {
           kind: "needs"
           names: string[]
@@ -1077,21 +917,13 @@ type DryRunSettings = {
     parseMb?: number
     parseMs?: number
     fonts: ActorFont[]
-    /** the canvas's page ids, in order: the page list is the server's. A frame with no page of
-     *  its own is on the first; a create or a move to a page not listed is refused (`missing`) */
+    /** Ordered page IDs. Unassigned frames belong to the first page. */
     pages: string[]
-    /** the canvas's Components page (one of `pages`), where a new main goes, when it has one;
-     *  a component command that needs one without it adds one (`DryRunComponentsAnswer.pages`) */
+    /** If absent, a command that needs this page returns it in pages. */
     componentsPage?: string
-    /** the streams open into the canvas's frames as the server holds them (server/canvas/actions.ts
-     *  `openStreams`, without their bases): kept in place of this actor's before the command
-     *  runs, every other one dropped, so a command whose outcome depends on them (a token
-     *  restyle defers a frame being streamed into; an HTML write closes its stream) runs from
-     *  the server's state. Left out, the actor's own are read. */
+    /** When present, replaces all actor streams before the command. Omit to use the actor's rows. */
     streams?: DryRunCarriedStream[]
-    /** the seed every element id and part key the command mints is drawn from
-     *  (shared/elementId.ts `withIdStream`): the server mints it, so a repeat of the command
-     *  mints the same ids. Left out, they are random */
+    /** A server seed makes generated IDs and part keys repeatable on retry. */
     seed?: string
 }
 type DryRunSnapshotKey = {
@@ -1102,8 +934,7 @@ type DryRunStream = {
     actor: DryRunStreamWriter
     escaped: boolean
     lastActivity: number
-    /** the design the stream replaced: only a chunk's inline-data guard reads it, so it may be
-     *  left out once the actor holds the stream (then the actor's is kept) */
+    /** The inline-data check needs the original design. Omit only when the actor already holds it. */
     base?: string
     tail: string
     issues: {
@@ -1125,8 +956,7 @@ type DryRunStreamAnswer = {
     frame?: Omit<ActorFrame, "html">
     /** how many times it would write the frame (a chunk, then its close) */
     writes: number
-    /** its HTML as memory would hold it and as stored (null: not written): their lengths
-     *  always, themselves unless `tooLarge` */
+    /** Null means no HTML write. Oversized responses retain only lengths. */
     htmlLength?: number
     storedLength: number | null
     html?: string
@@ -1137,24 +967,18 @@ type DryRunStreamAnswer = {
     }[]
     changed: string[]
     moved: string[]
-    /** components the chunk took up from the workspace library (what the server attached) */
     adopted: string[]
     savedIds: string[]
     saved?: Json[]
-    /** what it took from the workspace libraries and the tokens it created, when anything */
     library?: DryRunLibraryEffects
-    /** the chunk opened the stream */
     started: boolean
-    /** the stream as the command would leave it, null once closed; its `base` (the design it
-     *  replaced, a whole document) as its length and a SHA-256 hash, never the text */
+    /** Null once closed. Identify the previous design by length and digest to avoid sending it. */
     stream:
         | (Omit<DryRunStream, "base"> & {
               baseLength: number
               baseHash: string
           })
         | null
-    /** the documents and the definitions together are more than one answer carries
-     *  (`RENDERED_ANSWER_CHARS`): only their sizes and ids are answered */
     tooLarge: boolean
 }
 type DryRunStreamCommand =
@@ -1197,18 +1021,13 @@ type DryRunTokenAnswer = {
     themes: string[]
     tokens: Json[]
     restyled: number
-    /** the definitions a rename gave a new revision (shared/tokenCommands.ts
-     *  `renameInComponents`), by id, and themselves with their earlier revisions (`ComponentDef`;
-     *  absent from a run answered as a repeat, which keeps no documents: `slimRun`) */
+    /** Renaming a token can also create new component revisions. */
     savedIds: string[]
     saved?: Json[]
     frames: DryRunRestyledFrame[]
-    /** how many restyled frames were left off the end of `frames` for size (the answer would
-     *  have been over `RENDERED_ANSWER_CHARS` with their fields alone) */
+    /** Number of trailing frames excluded for size. */
     omitted: number
-    /** everything the answer carries (results, tokens, themes, frames and their documents)
-     *  together is more than one answer carries (`RENDERED_ANSWER_CHARS`): the frames' documents
-     *  are left out, their fields and sizes answered, and `omitted` says how many frames more */
+    /** Even listed frames may lack documents when the response is too large. */
     tooLarge: boolean
 }
 type DryRunTokenCommand =
@@ -1354,7 +1173,6 @@ type FramesRead = {
     failed: string[]
     /** of `frames`, those answered with a reference no definition here renders */
     lost: string[]
-    /** how many definitions the frames were rendered from */
     components: number
     /** the read failed: nothing was answered, ask again */
     error?: string
@@ -1382,21 +1200,17 @@ type RenderOptions = {
     parseMs?: number
 }
 type RenderedFrames = {
-    /** the actor's revision when the frames were read */
     revision: number
-    /** how many component definitions the actor holds, which the frames were rendered from */
     components: number
-    /** the frames that fitted, rendered, in the order asked */
     frames: ActorFrame[]
     /** ids asked for and not answered, since the answer was full: ask for them again */
     remaining: string[]
-    /** frames in `frames` that could not be rendered in full, and why: one whose rendering
-     *  threw or went over its parse budget is answered with its references as placeholders
-     *  (as stored, should that fail too); one whose written-out instances could not be
-     *  brought up to their components is answered with those as they were stored */
+    /** Rendering threw or exhausted its budget. The returned frame may contain placeholders. */
     failed: RenderFailure[]
-    /** frames in `frames` answered with a reference kept as a placeholder, since no
-     *  definition here renders it: the component is gone, or this actor does not have it */
+    /**
+     * Missing definitions leave placeholders. Only the caller can distinguish a deleted component from a missing
+     * copy.
+     */
     lost: string[]
 }
 type ReplacedHtml = {
@@ -1418,7 +1232,6 @@ type RunEffects = {
     frames: RunFrameEffect[]
     /** frames whose HTML or size changed: the server withdraws their sign-off */
     designChanged: string[]
-    /** lines for the activity feed the command's own code said (a component made, …) */
     activity: string[]
     /** a replaced document was left out for size (`replacedLength` only) */
     replacedLeftOut: boolean
@@ -1433,7 +1246,6 @@ type RunFrameEffect = {
     replaced?: string
 }
 type RunOptions = {
-    /** names the command, so a repeat of it (its answer lost on the way) is not run twice */
     requestId: string
 }
 type RunResult =
@@ -1470,7 +1282,6 @@ type ViewsRead = {
     type: "views-read"
     readId: string
     views: ActorView[]
-    /** the read failed: nothing was answered */
     error?: string
 }
 type WriteRefusal = {

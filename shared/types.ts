@@ -252,7 +252,6 @@ export interface Canvas {
   guides?: CanvasGuide[]
   /** the print color map: design colors that print with exact inks (shared/printColors.ts) */
   printColors?: PrintColor[]
-  /** named design docs (brand rules, style recipes) every actor on the canvas follows */
   guidelines?: GuidelineDoc[]
   /** All sources of new Memory decisions are enabled unless explicitly switched off. */
   decisionCaptureEnabled?: boolean
@@ -360,9 +359,7 @@ export interface DesignDecision {
   id: string
   /** the human's words — what they asked to change */
   text: string
-  /** the generalized preference distilled from the raw words shortly after
-   *  capture (e.g. "Prefer white and blue; no italic serif") — what the UI
-   *  leads with; absent until the summarizer has run (or without an API key) */
+  /** Absent until summarized or when no API key is available. */
   summary?: string
   /** where the decision came from: task feedback, an @agent element comment,
    *  or the human's own conversation with a connected agent (save_decision) */
@@ -377,19 +374,16 @@ export interface DesignDecision {
   distilledAt?: number
 }
 
-/** A rule edit the distiller proposes from accumulated decisions. Nothing is
- *  written to a guide until a human accepts — memory is curated, not scraped. */
+/** A proposal changes a guide only after human approval. */
 export interface MemoryProposal {
   id: string
-  /** slug of the guide the rule should land in (existing or new) */
   guideName: string
-  /** pretty display name, used when the guide doesn't exist yet */
+  /** Used when creating a guide. */
   guideTitle?: string
-  /** markdown to append to the guide (usually one bullet) */
+  /** Markdown to append. */
   rule: string
-  /** why the distiller thinks this is a rule, in one sentence */
   rationale: string
-  /** decision ids this was distilled from */
+  /** Source decision IDs. */
   basedOn: string[]
   at: number
   status: 'pending' | 'accepted' | 'dismissed'
@@ -397,18 +391,14 @@ export interface MemoryProposal {
   resolvedAt?: number
 }
 
-/** A named design markdown attached to a canvas — palettes, fonts, layout
- *  recipes, asset URLs. Written for agents, readable by humans. Rendered as
- *  a pinned "style guide" card on the canvas next to the frames. */
 export interface GuidelineDoc {
-  /** slug, unique per canvas (e.g. "feature-image") */
+  /** Slug unique within the canvas. */
   name: string
-  /** pretty display name (e.g. "Featured Images"); fall back to the slug */
   title?: string
   markdown: string
   updatedAt: number
   updatedBy: string
-  /** world position of the card on the canvas; unset = auto-placed */
+  /** Legacy canvas coordinates retained in saved guides. */
   x?: number
   y?: number
 }
@@ -825,7 +815,7 @@ export type ServerMessage =
   | { type: 'team'; team: AgentRole[] }
   /** the canvas's workspace changed its frame statuses, or the canvas moved */
   | { type: 'frame-statuses'; statuses: FrameStatus[] }
-  /** a style-guide doc was written, moved (doc set) or deleted (doc null) */
+  /** Null removes the guide. */
   | { type: 'guidelines'; name: string; doc: GuidelineDoc | null; actor: Actor }
   /** the canvas's design tokens changed: the whole list after the change */
   | { type: 'tokens'; tokens: DesignToken[]; themes: string[]; actor: Actor }

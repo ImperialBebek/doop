@@ -15,27 +15,11 @@ import {
   streams,
 } from './schema.ts'
 
-/**
- * The rows a canvas actor keeps its components and frames in, read and written
- * synchronously. Everything in the actor that runs the component engine needs that: the
- * engine is synchronous, and reads a definition's earlier states, and saves a definition,
- * in the middle of its work. The actor's own operations use the Drizzle adapter over the
- * same SQLite, which is asynchronous; here each statement is built from the same schema
- * (actors/actor-db/schema.ts, so a renamed table or column fails type-checking here too) and
- * run through the database's own `exec`, which is not.
- *
- * It is also the one place a component, its revisions and their pruning are written: a seed
- * (`CanvasActor.seed`) and a write prepared in the actor (actors/actorWriteStore.ts) both go
- * through `writeComponent`.
- */
-
-/** The part of an actor's database this needs (`this.db`), or any SQLite of that shape. */
 export interface SqlDatabase {
   exec<Row extends object>(sql: string, ...bindings: (string | number | null)[]): Row[]
 }
 
-/** The actor's storage could not be read or written. A fault of the host, not of any
- *  markup: it fails the call it happened in and is never shown as a placeholder. */
+/** Propagate storage failures even where malformed markup would fall back to placeholders. */
 export class StorageError extends HostFault {
   constructor(cause: unknown) {
     super(`the actor’s storage failed: ${cause instanceof Error ? cause.message : String(cause)}`, { cause })
@@ -43,7 +27,7 @@ export class StorageError extends HostFault {
   }
 }
 
-/* builds statements from the schema and never runs one */
+/* Build SQL with Drizzle, then execute it synchronously for the component engine. */
 const build = drizzle(async () => ({ rows: [] }))
 
 type Statement = { toSQL(): { sql: string; params: unknown[] } }
@@ -68,7 +52,6 @@ export function chunks<T>(items: readonly T[], size: number): T[][] {
 
 export type ComponentVersion = { id: string; rev: number; updatedAt: number }
 
-/** Which components are kept and at which version: small at any canvas size. */
 export function componentVersions(db: SqlDatabase): ComponentVersion[] {
   return run(
     db,
@@ -76,7 +59,6 @@ export function componentVersions(db: SqlDatabase): ComponentVersion[] {
   )
 }
 
-/** These components whole, their definition as the JSON text it is kept as. */
 export function componentDefinitions(db: SqlDatabase, ids: readonly string[]): (ComponentVersion & { def: string })[] {
   return chunks(ids, STATEMENT_ROWS).flatMap((some) =>
     run<ComponentVersion & { def: string }>(
@@ -89,7 +71,7 @@ export function componentDefinitions(db: SqlDatabase, ids: readonly string[]): (
   )
 }
 
-/** A component's newest kept revisions, oldest first, each as the JSON text it is kept as. */
+/** Return the most recent revisions in chronological order. */
 export function keptSnapshots(db: SqlDatabase, componentId: string, limit: number): string[] {
   return run<{ snapshot: string }>(
     db,
@@ -104,7 +86,6 @@ export function keptSnapshots(db: SqlDatabase, componentId: string, limit: numbe
     .map((row) => row.snapshot)
 }
 
-/** A frame's HTML as it is stored and the version it is at, or undefined for a frame that is not held. */
 export function storedFrame(db: SqlDatabase, frameId: string): { html: string; updatedAt: number } | undefined {
   return run<{ html: string; updatedAt: number }>(
     db,
@@ -154,12 +135,10 @@ export const FRAME_FIELDS = {
   approval: frames.approval,
 }
 
-/** A frame's row without its HTML, or undefined for a frame that is not held. */
 export function frameFields(db: SqlDatabase, frameId: string): FrameFieldsRow | undefined {
   return run<FrameFieldsRow>(db, build.select(FRAME_FIELDS).from(frames).where(eq(frames.id, frameId)))[0]
 }
 
-/** What placing and stacking a frame on a page reads of the frames there. */
 export function pageFrameBoxes(
   db: SqlDatabase,
   pageId: string,
@@ -176,27 +155,22 @@ export function pageFrameBoxes(
   )
 }
 
-/** A frame's fields as its row holds them, by the rule every frames table is written with
- *  (shared/frameFields.ts `frameRowFields`). */
 export function frameRowOf(frame: FrameRowSource): Omit<typeof frames.$inferInsert, 'html'> {
   return frameRowFields(frame)
 }
 
-/** Insert a new frame's row. One that is already held fails as a storage fault: a caller
- *  checks first (an id is never minted twice). */
+/** Check IDs before insertion. A duplicate here is a storage error. */
 export function insertFrameRow(db: SqlDatabase, row: typeof frames.$inferInsert) {
   capturePrior(db, row.id, row.html)
   run(db, build.insert(frames).values(row))
 }
 
-/** Write a held frame's fields, and its HTML when `html` is in the row. */
 export function updateFrameRow(db: SqlDatabase, row: Omit<typeof frames.$inferInsert, 'html'> & { html?: string }) {
   const { id, createdAt: _createdAt, ...set } = row
   capturePrior(db, id, row.html)
   run(db, build.update(frames).set(set).where(eq(frames.id, id)))
 }
 
-/** Remove a frame's row. */
 export function deleteFrameRow(db: SqlDatabase, frameId: string) {
   capturePrior(db, frameId)
   run(db, build.delete(propertyHistory).where(eq(propertyHistory.frameId, frameId)))
@@ -206,12 +180,10 @@ export function deleteFrameRow(db: SqlDatabase, frameId: string) {
 
 export type FrameDigestRow = typeof frameDigests.$inferSelect
 
-/** What is kept of these frames' renderings (actors/actorViews.ts), a bounded few at a time. */
 export function frameDigestRows(db: SqlDatabase, frameIds: readonly string[]): FrameDigestRow[] {
   return run(db, build.select().from(frameDigests).where(inArray(frameDigests.frameId, frameIds)))
 }
 
-/** Keep a frame's digest, in place of the one it had. */
 export function writeFrameDigest(db: SqlDatabase, row: FrameDigestRow) {
   const { frameId: _frameId, ...set } = row
   run(db, build.insert(frameDigests).values(row).onConflictDoUpdate({ target: frameDigests.frameId, set }))
@@ -229,7 +201,6 @@ export function stackedFrameIds(db: SqlDatabase): string[] {
   ).map((row) => row.id)
 }
 
-/** Every design token, its JSON text, in the order the canvas lists them. */
 export function designTokenTexts(db: SqlDatabase): string[] {
   return run<{ token: string }>(
     db,
@@ -237,7 +208,6 @@ export function designTokenTexts(db: SqlDatabase): string[] {
   ).map((row) => row.token)
 }
 
-/** A canvas setting's JSON text, or undefined when it is not set. */
 export function canvasSettingText(db: SqlDatabase, key: string): string | undefined {
   return (
     run<{ value: string | null }>(
@@ -247,7 +217,6 @@ export function canvasSettingText(db: SqlDatabase, key: string): string | undefi
   )
 }
 
-/** Every frame the actor holds, by id. */
 export function heldFrameIds(db: SqlDatabase): string[] {
   return run<{ id: string }>(db, build.select({ id: frames.id }).from(frames)).map((row) => row.id)
 }
@@ -264,25 +233,21 @@ export type StreamRow = {
   renames: string
 }
 
-/** The stream open into a frame, or undefined when none is. */
 export function streamRow(db: SqlDatabase, frameId: string): StreamRow | undefined {
   return run<StreamRow>(db, build.select().from(streams).where(eq(streams.frameId, frameId)))[0]
 }
 
-/** Keep a frame's stream, in place of the one it had. */
 export function writeStreamRow(db: SqlDatabase, row: typeof streams.$inferInsert) {
   const { frameId: _frameId, ...set } = row
   run(db, build.insert(streams).values(row).onConflictDoUpdate({ target: streams.frameId, set }))
 }
 
-/** A kept stream's row after a chunk: everything but its base, which is written once, when the
- *  stream opens (the whole design it replaced). */
+/** The base is a whole document. Write it only when the stream opens. */
 export function updateStreamRow(db: SqlDatabase, row: Omit<typeof streams.$inferInsert, 'base'>) {
   const { frameId, ...set } = row
   run(db, build.update(streams).set(set).where(eq(streams.frameId, frameId)))
 }
 
-/** The frames a stream is open into. */
 export function streamFrameIds(db: SqlDatabase): string[] {
   return run<{ frameId: string }>(db, build.select({ frameId: streams.frameId }).from(streams)).map(
     (row) => row.frameId,
@@ -294,7 +259,6 @@ export function deleteStreamRow(db: SqlDatabase, frameId: string) {
   run(db, build.delete(streams).where(eq(streams.frameId, frameId)))
 }
 
-/** Write a design token's row, in place of the one kept under its name. */
 export function writeTokenRow(db: SqlDatabase, row: typeof designTokens.$inferInsert) {
   const { name: _name, ...set } = row
   run(db, build.insert(designTokens).values(row).onConflictDoUpdate({ target: designTokens.name, set }))
@@ -308,7 +272,6 @@ export function deleteCanvasSetting(db: SqlDatabase, key: string) {
   run(db, build.delete(canvasSettings).where(eq(canvasSettings.key, key)))
 }
 
-/** Write a canvas setting, as JSON. */
 export function writeCanvasSetting(db: SqlDatabase, key: string, value: unknown) {
   run(
     db,
@@ -324,11 +287,6 @@ export interface ComponentWrite {
   keep?: number
 }
 
-/**
- * Write a component: its definition in place of the one kept, the revisions given beside
- * the ones kept (a revision is written once: one already kept is never written over), and
- * then the newest `keep` of them left.
- */
 export function writeComponent(
   db: SqlDatabase,
   component: typeof components.$inferInsert,
@@ -341,13 +299,12 @@ export function writeComponent(
   if (keep !== undefined) pruneRevisions(db, component.id, keep)
 }
 
-/** Earlier revisions of components, beside the ones kept: one already kept is never written over. */
+/** Existing revisions are immutable. */
 export function writeRevisions(db: SqlDatabase, revisions: readonly (typeof componentRevisions.$inferInsert)[]) {
   for (const some of chunks(revisions, STATEMENT_ROWS))
     run(db, build.insert(componentRevisions).values(some).onConflictDoNothing())
 }
 
-/** Keep a component's newest `keep` earlier revisions; none at all for zero. */
 function pruneRevisions(db: SqlDatabase, componentId: string, keep: number) {
   const ofComponent = eq(componentRevisions.componentId, componentId)
   if (keep === 0) {
@@ -368,21 +325,14 @@ function pruneRevisions(db: SqlDatabase, componentId: string, keep: number) {
   run(db, build.delete(componentRevisions).where(and(ofComponent, lt(componentRevisions.rev, oldestKept.rev))))
 }
 
-/* ------------------------------------------------------------------ */
-/* A part of a command undone, inside the command's transaction        */
-/* ------------------------------------------------------------------ */
-
 type RawRow = Record<string, string | number | null>
 
-/** The rows a part of a command is about to change, as they are (`snapshotRows`): a
- *  component's definition and revisions, a frame, a design token or a canvas setting. */
 export interface RowsSnapshot {
   kind: 'component' | 'frame' | 'token' | 'setting'
   id: string
   rows: { table: string; row: RawRow }[]
 }
 
-/* each kind's tables, and the column that names the thing */
 const SNAPSHOT_TABLES: Record<RowsSnapshot['kind'], readonly (readonly [string, string])[]> = {
   component: [
     ['components', 'id'],
@@ -402,10 +352,8 @@ function raw<Row extends object>(db: SqlDatabase, sql: string, ...bindings: (str
 }
 
 /**
- * The rows of a component (its definition and revisions) or of a frame, as they are now: what
- * `restoreRows` puts back when the part of a command that wrote them is undone while the rest
- * goes on (one entry of `create-components` refused). The command's transaction is the
- * actor's one unit; this is the part inside it, done without a savepoint.
+ * Snapshot rows before the first change so a refused batch entry can roll back inside the command's transaction
+ * without a savepoint.
  */
 export function snapshotRows(db: SqlDatabase, kind: RowsSnapshot['kind'], id: string): RowsSnapshot {
   const rows = SNAPSHOT_TABLES[kind].flatMap(([table, key]) =>
@@ -414,7 +362,6 @@ export function snapshotRows(db: SqlDatabase, kind: RowsSnapshot['kind'], id: st
   return { kind, id, rows }
 }
 
-/** Put a component's or a frame's rows back as `snapshotRows` found them. */
 export function restoreRows(db: SqlDatabase, snapshot: RowsSnapshot): void {
   if (snapshot.kind === 'frame') capturePrior(db, snapshot.id)
   for (const [table, key] of SNAPSHOT_TABLES[snapshot.kind])
@@ -428,24 +375,13 @@ export function restoreRows(db: SqlDatabase, snapshot: RowsSnapshot): void {
   if (snapshot.kind === 'frame') recaptureHtml(db, snapshot)
 }
 
-/* ------------------------------------------------------------------ */
-/* What a committed command replaced                                   */
-/* ------------------------------------------------------------------ */
-
-/** A frame's row before a command first wrote it, without its HTML (flags as 0, 1 or null, the
- *  sign-off as JSON text), with the HTML's length and, once a write of the command gave the
- *  frame new HTML and while the capture's room lasted, the HTML itself; null where the frame
- *  was not held. */
+/** Null means the frame did not exist before the command. */
 export type CapturedFrame = { row: RawRow; htmlLength: number; html?: string } | null
 
-/** A stream whose row a command removed: the base the row kept when it went (the whole design
- *  the stream replaced, as the stream holds it), its length always and itself while the
- *  capture's room for it lasts. */
+/** History needs the original design even if closing the stream writes no HTML. */
 type EndedStream = { baseLength: number; base?: string }
 
-/** What a capture keeps while a command runs. */
 export interface FrameCapture {
-  /** frame id → its row before the command first wrote it */
   prior: Map<string, CapturedFrame>
   /** frame id → whether the HTML it holds now differs from what it held before the command:
    *  for the frames a write gave HTML, recorded at each such write and again when a part of
@@ -467,18 +403,11 @@ function digestOf(html: string): HtmlDigest {
   return { length: html.length, hash: createHash('sha256').update(html).digest('hex') }
 }
 
-/* database → the capture of the command running over it */
 const captures = new WeakMap<SqlDatabase, FrameCapture>()
 
 /**
- * Keep each frame's row as it was before a command first writes it, for as long as `work`
- * runs (CanvasActor.run), whichever store wrote the frame, since every frame write goes through
- * this module: its fields and the length of its HTML always. The earlier HTML is read only by a
- * write that carries new HTML, once a frame (it is still in the row then): kept itself while
- * `room` characters last (what an answer can carry), else as its length and hash, so each such
- * write records whether the frame's HTML now differs from what it held before the command
- * (`htmlDiffers`). A metadata write or a delete reads no HTML. A frame written twice keeps its
- * first state. With `closing`, the base of that frame's stream is kept as its row goes.
+ * Keep the state before the first write, even if a command rewrites a frame twice. Read previous HTML only on
+ * replacement and retain a digest when it exceeds the reply budget.
  */
 export function capturingFrames<T>(
   db: SqlDatabase,
@@ -503,7 +432,6 @@ export function capturingFrames<T>(
 const FIELDS_AND_LENGTH =
   'SELECT "id", "canvasId", "pageId", "name", "x", "y", "width", "height", "createdAt", "updatedAt", "updatedBy", "demo", "hidden", "locked", "z", "rotation", "approval", length("html") AS "htmlLength" FROM frames WHERE "id" = ?'
 
-/** A frame's row without its HTML, with the HTML's length; undefined for a frame not held. */
 export function frameRowAndLength(db: SqlDatabase, frameId: string): { row: RawRow; htmlLength: number } | undefined {
   const found = raw<RawRow & { htmlLength: number }>(db, FIELDS_AND_LENGTH, frameId)[0]
   if (!found) return undefined
@@ -523,7 +451,6 @@ function capturePrior(db: SqlDatabase, frameId: string, html?: string) {
  *  write had already removed the row (then the frame counts as changed). */
 function noteHtml(db: SqlDatabase, capture: FrameCapture, frameId: string, html: string) {
   const prior = capture.prior.get(frameId)
-  /* a frame the command made: new whatever it holds */
   if (!prior) return
   if (prior.html === undefined && !capture.originals.has(frameId)) {
     const earlier = storedFrame(db, frameId)?.html
@@ -554,7 +481,6 @@ function recaptureHtml(db: SqlDatabase, snapshot: RowsSnapshot) {
   capture.htmlDiffers.set(snapshot.id, differs(capture, snapshot.id, restored))
 }
 
-/** The stream row of the frame a command may close is about to go: keep its base. */
 function captureStreamEnd(db: SqlDatabase, frameId: string) {
   const capture = captures.get(db)
   if (!capture?.closing || capture.closing.frameId !== frameId) return

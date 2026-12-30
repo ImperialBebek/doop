@@ -18,58 +18,28 @@ import { EMBEDDED_MIN_LENGTH, newInlineData, type InlineData, type Surface } fro
 import { applyRename, type TokenRename } from './tokenCommands.ts'
 import type { Frame } from './types.ts'
 
-/**
- * Streams into a frame (`append_frame_html`): the commands of the canvas write entry that
- * carry one (server/canvas/canvasWrites.ts: `append-frame-html`, one chunk; `settle-stream`, an idle
- * stream's whole-document pass and its close; `close-stream`, a close without it), as one
- * host that keeps a canvas runs them, and the rules both hosts run them by.
- *
- * A stream's state (`StreamRecord`: who streams, whether it arrived escaped, when it last
- * received a chunk, the design it replaced, the end of what it sent, what its chunks had to
- * say about the uses they expanded, the token renames it still has to take) is kept by the
- * host beside the frame, through `StreamStore`: the server in memory (server/canvas/actions.ts),
- * a canvas actor in a row of its own (`streams`, actors/actor-db/schema.ts), since an actor
- * forgets what is not stored when it sleeps.
- *
- * The rules, which the server's actions call as they are: what a chunk writes and the stream
- * it leaves (`chunkWrite`), the inline-data check of a chunk joined to the end of its stream
- * (`chunkInlineData`), the document a stream closes with (`streamClosing`), what settling an
- * idle stream writes (`settlingWrite`), and a token rename held for a frame being streamed
- * into (`deferRename`). The server adds around them what only it does (the room, design
- * history, activity, the playback, propagation). A canvas actor runs the commands whole here
- * (`runStreamCommand`, actors/actorStreamStore.ts), today only as dry runs (`CanvasActor.dryRun`,
- * .context/reference/canvas-actors.md). The parity tests
- * (tests/actorStreamCommands.test.ts) hold the two against each other.
- */
-
-/** Who streams: a name at least. The server keeps its `Actor`, which the room is told of. */
 export interface StreamWriter {
   name: string
 }
 
-/** One stream into a frame, as a host keeps it. */
 export interface StreamRecord<W extends StreamWriter = StreamWriter> {
   actor: W
   /** the opening chunk was HTML-escaped: every chunk of the stream is decoded */
   escaped: boolean
   /** when it last received a chunk: an idle stream is settled only while this is still so */
   lastActivity: number
-  /** the frame's HTML before the opening chunk replaced it: what a later chunk may carry over
-   *  (shared/inlineData.ts compares against it) */
+  /** The design before the first chunk determines which inline data can be reused. */
   base: string
-  /** the end of the agent's stream as it sent it, before components expanded: what the next
-   *  chunk is joined to, so base64 split across chunks is seen whole */
+  /** Raw tail before component expansion, used to detect inline data split across chunks. */
   tail: string
-  /** what the chunks had to say about the uses they expanded, for the done chunk */
+  /** Report issues from earlier chunks when the stream finishes. */
   issues: ComponentIssue[]
   /** token renames the frame has to take when the stream closes (done chunk or idle) */
   renames: TokenRename[]
 }
 
-/** Where a host keeps its streams, by frame. */
 export interface StreamStore<W extends StreamWriter = StreamWriter> {
   stream(frameId: string): StreamRecord<W> | undefined
-  /** keep this as the frame's stream, in place of any it had */
   keepStream(frameId: string, record: StreamRecord<W>): void
   dropStream(frameId: string): void
 }
@@ -78,13 +48,8 @@ export interface StreamStore<W extends StreamWriter = StreamWriter> {
    base64 characters, while the tail includes their separators. */
 const STREAM_TAIL_CHARS = 2 * EMBEDDED_MIN_LENGTH
 
-/** What a stream's chunks and its settling are prepared with: the canvas's definitions and
- *  what it supplies, how it stores frames, and the two passes of the write pipeline as the
- *  host runs them (the server's with its library adoption and the room, an actor's over its
- *  rows). */
 export interface StreamHost<W extends StreamWriter = StreamWriter>
   extends StreamStore<W>, Pick<FrameCommandStore, 'leanFrames' | 'components' | 'supplies' | 'prepareWhole'> {
-  /** a chunk's own pass: its `<doop-use>` expanded (shared/framePipeline.ts `prepareChunk`) */
   prepareChunk(
     piece: string,
     soFar: string,
@@ -92,17 +57,13 @@ export interface StreamHost<W extends StreamWriter = StreamWriter>
   ): { html: string; issues: ComponentIssue[]; adopted: ComponentDef[] }
 }
 
-/** What a chunk writes: the frame's HTML as memory would hold it, and the stream it leaves
- *  (kept; on the done chunk `streamClosing` drops it). */
 export interface ChunkWrite<W extends StreamWriter = StreamWriter> {
   /** the chunk opens the stream: it replaced the design (`start`) or no stream was open */
   starting: boolean
   html: string
-  /** the done chunk: what its whole-document pass found, carried issues included */
   issues: ComponentIssue[]
   changed: ComponentDef[]
   moved: ComponentDef[]
-  /** components the chunk's own pass took up from the workspace library */
   adopted: ComponentDef[]
   stream: StreamRecord<W>
 }
@@ -110,23 +71,13 @@ export interface ChunkWrite<W extends StreamWriter = StreamWriter> {
 export interface ChunkOptions {
   start?: boolean
   done?: boolean
-  /** an agent's chunk: a `<doop-use>` its override markup leaves open is refused at once (no
-   *  later chunk can close it), and the done chunk's whole pass refuses one left open anywhere
-   *  (shared/writeRefusal.ts). Refused, nothing is written and the stream stays as it was */
+  /** Reject an unclosed <doop-use> inside an override immediately. Later chunks cannot close it. */
   refuseUnclosed?: boolean
 }
 
 /**
- * The next chunk of a stream into a frame holding `prior` (as memory holds it). An agent that
- * escapes its opening chunk escapes the whole stream, so the verdict is latched there: a chunk
- * mid-design can hold a legitimate `&lt;` (a code sample) and is never sniffed on its own. The
- * chunk's uses are expanded as it arrives; until the done chunk the document gets the canvas's
- * tokens and fonts once its top has settled, so a mid-stream screenshot shows them, except
- * while a token rename waits for the stream to close (the block stays as written, under the
- * names the frame uses). The done chunk settles the whole document: a `<doop-use>` split
- * across chunks, the component stylesheets, a main written in the stream, the faces of the
- * library fonts it names. The stream is kept as this chunk leaves it. `open` is the frame's
- * stream as the caller has already read it.
+ * Detect escaping only on the first chunk. A later literal &lt; could belong to a code sample. The final pass
+ * resolves tags split across chunks.
  */
 export function chunkWrite<W extends StreamWriter>(
   host: StreamHost<W>,
@@ -142,8 +93,6 @@ export function chunkWrite<W extends StreamWriter>(
   const escaped = starting ? looksEscapedHtml(chunk) : open.escaped
   const piece = escaped ? decodeEscapedHtml(chunk) : chunk
   const chunked = host.prepareChunk(piece, opts.start ? '' : prior, actor.name)
-  /* a tag left open in an override is whole already: no later chunk closes it, and waiting for
-     the done chunk would leave this one saved, so the chunk is refused now */
   if (opts.refuseUnclosed) refuseUnclosedUses(chunked.issues.filter((issue) => issue.inOverride))
   const carried = [...(starting ? [] : open.issues), ...chunked.issues]
   const joined = opts.start ? chunked.html : prior + chunked.html
@@ -178,9 +127,7 @@ export function chunkWrite<W extends StreamWriter>(
   }
 }
 
-/** A document still streaming in, in the form memory holds it: once its top has settled, with
- *  what the canvas supplies (shared/frameCommands.ts `withCanvasSupplies`), which is only
- *  read then. Each pass replaces the blocks the last one wrote, so chunks never stack them. */
+/** Replace generated blocks between chunks so previews stay styled without accumulating duplicate tags. */
 function midStreamDocument(
   html: string,
   components: readonly ComponentDef[],
@@ -190,14 +137,10 @@ function midStreamDocument(
   return storedForm(topSettled(html) ? withCanvasSupplies(html, supplies()) : html, components, leanFrames)
 }
 
-/** What a chunk adds of inline data, read as the agent wrote it: the end of its stream so far
- *  joined to this chunk, so a data: URI's prefix split across chunks is caught, and so is a
- *  block of base64 text sent in pieces each too short to be one. Never the HTML of a stream in
- *  progress, where a component's image expanded mid-stream would read as an upload; a chunk
- *  appended after its stream ended is joined to the frame as memory holds it. Compared with the
- *  design the stream replaced: a rework may carry over what the frame had. `completes`: the
- *  chunk alone adds none, it completes what earlier chunks began (already in the frame). Null
- *  for nothing found. */
+/**
+ * Check raw chunks together to catch split data URIs and base64. Expanded HTML can contain component images the
+ * agent never uploaded. completes flags a match that began in an earlier chunk.
+ */
 export function chunkInlineData(
   chunk: string,
   { start, stream, html }: { start?: boolean; stream: Pick<StreamRecord, 'base' | 'tail'> | undefined; html: string },
@@ -209,16 +152,14 @@ export function chunkInlineData(
   return { found, completes: !!before && !(chunk && newInlineData(chunk, base).length) }
 }
 
-/** The stream is the one found idle: open, and with no chunk since (`lastActivity`). */
 export function isIdleStream<R extends StreamRecord>(record: R | undefined, lastActivity: number): record is R {
   return !!record && record.lastActivity === lastActivity
 }
 
-/** A stream's close: it is dropped, and the frame (when there is one, holding `html` as memory
- *  holds it) takes the renames it waited for and the canvas's styles and supplies, which a
- *  stream ending without its done chunk (the agent went idle, a replace cut it off) never got.
- *  `html` in the answer only when that changes what is stored (a finished stream already has
- *  them). Undefined when the frame has no stream. */
+/**
+ * A stream may close without a final chunk. Apply deferred renames and styles, returning HTML only if storage
+ * changes.
+ */
 export function streamClosing<W extends StreamWriter>(
   host: Pick<StreamHost<W>, 'stream' | 'dropStream' | 'components' | 'supplies' | 'leanFrames'>,
   frameId: string,
@@ -235,9 +176,7 @@ export function streamClosing<W extends StreamWriter>(
   return sameSource(next, html, components, host.leanFrames) ? { stream } : { stream, html: next }
 }
 
-/** An idle stream's whole-document pass over the frame's HTML as memory holds it (a component
- *  change skipped while it streamed, the stylesheets, a main written in it); `html` only when
- *  that changes what is stored. The close follows (`streamClosing`). */
+/** Idle settlement catches component changes skipped during streaming. */
 export function settlingWrite(
   host: Pick<StreamHost, 'prepareWhole' | 'components' | 'leanFrames'>,
   frameId: string,
@@ -258,32 +197,20 @@ export function deferRename(store: StreamStore, frameId: string, renames: readon
   return true
 }
 
-/** A stream as a caller hands it over: its `base` (the whole design it replaced) may be left
- *  out once the host holds the stream, which then keeps the base it has. */
 export type CarriedStream = Omit<StreamRecord, 'base'> & { base?: string }
 
-/** Keep the stream a caller handed over as the frame's (null: none is open), so a host that
- *  has not kept streams itself runs from the caller's state. A stream with no `base` keeps
- *  the one the host holds, or none when it holds no stream. */
+/** An omitted base reuses the host's previous design if available. */
 export function carryStream(store: StreamStore, frameId: string, carried: CarriedStream | null) {
   if (carried === null) return store.dropStream(frameId)
   const base = carried.base ?? store.stream(frameId)?.base ?? ''
   store.keepStream(frameId, { ...carried, base })
 }
 
-/** A stream's base as an answer carries it: its length and a hash, never the document. */
 export function baseDigest(base: string): { baseLength: number; baseHash: string } {
   return { baseLength: base.length, baseHash: createHash('sha256').update(base).digest('hex') }
 }
 
-/* ------------------------------------------------------------------ */
-/* The commands, over a store                                          */
-/* ------------------------------------------------------------------ */
-
-/** The stream commands, as a host that keeps the canvas takes them. `stream`: the frame's
- *  stream as the caller holds it, kept in place of the host's own before the command runs
- *  (`carryStream`; null: none is open), so a host that has not kept streams itself runs the
- *  command from the same state; left out, the host's own is read. */
+/** Omit stream to use the host's record. Null clears it, and a value replaces it before dispatch. */
 export type StreamCommand =
   | {
       type: 'append-frame-html'
@@ -292,7 +219,6 @@ export type StreamCommand =
       actor: StreamWriter
       start?: boolean
       done?: boolean
-      /** written only while the frame is still at this version */
       ifUpdatedAt?: number
       inline?: Surface
       stream?: CarriedStream | null
@@ -302,24 +228,19 @@ export type StreamCommand =
 
 export const STREAM_COMMAND_TYPES: readonly string[] = ['append-frame-html', 'settle-stream', 'close-stream']
 
-/** What a host that runs the stream commands whole reads and writes. */
 export interface StreamCommandStore extends FrameCommandStore, StreamHost {}
 
-/** A frame write of a stream: the frame as memory would hold it and its HTML as stored. */
 interface StreamFrameWrite {
   frame: Frame
   stored: string
 }
 
-/** What a stream command did. `applied: false`: a settle or close of a stream that is not the
- *  one found idle (gone, or sent to since), which writes nothing. */
+/** A stale idle check leaves the stream open and returns applied=false. */
 export type StreamCommandOutcome =
   | {
       ok: true
       applied: boolean
-      /** the frame as the command leaves it, absent when the frame is gone */
       frame?: Frame
-      /** its HTML as stored, when the command wrote it */
       stored: string | null
       /** how many times the frame was written (a chunk, then its close) */
       writes: number
@@ -327,17 +248,13 @@ export type StreamCommandOutcome =
       changed: ComponentDef[]
       moved: ComponentDef[]
       adopted: ComponentDef[]
-      /** the stream as the command leaves it: null once closed */
       stream: StreamRecord | null
-      /** the chunk opened the stream */
       started: boolean
     }
   | { ok: false; missing: true }
   | { ok: false; conflict: FrameFields }
   | { ok: false; inline: InlineData[]; completes: boolean }
 
-/** Run a stream command over a store, in the order the server's local host runs it
- *  (server/canvas/canvasWrites.ts). `now` is when it runs. Checked first (`checkStreamCommand`). */
 export function runStreamCommand(
   store: StreamCommandStore,
   command: StreamCommand,
@@ -362,9 +279,7 @@ function appendChunk(
   if (!before) return { ok: false, missing: true }
   if (command.ifUpdatedAt !== undefined && before.updatedAt !== command.ifUpdatedAt)
     return { ok: false, conflict: before }
-  /* what the chunk is joined to is derived from: the frame rendered whole */
   const prior = store.frameHtml(command.frameId) ?? ''
-  /* read once: the guard and the chunk both work from it */
   const open = store.stream(command.frameId)
   const inline = chunkInlineData(command.chunk, { start: command.start, stream: open, html: prior })
   if (inline) return { ok: false, inline: inline.found, completes: inline.completes }
@@ -408,7 +323,6 @@ function settle(store: StreamCommandStore, frameId: string, record: StreamRecord
   return { ...closed, issues: settled.issues, changed: settled.changed, moved: settled.moved }
 }
 
-/** The close of a stream, after `written` if the command wrote the frame first. */
 function close(
   store: StreamCommandStore,
   frameId: string,
@@ -456,8 +370,7 @@ function quiet(store: StreamCommandStore, frameId: string): StreamCommandOutcome
   }
 }
 
-/** A frame's HTML written as the server's store writes it (store.updateFrame): a version past
- *  the one it had, the writer's name, sign-off sent back to review by a design change. */
+/** Stream writes advance the frame version. */
 function writeHtml(
   store: StreamCommandStore,
   before: FrameFields,
@@ -476,10 +389,6 @@ function fieldsOf(frame: Frame): FrameFields {
   const { html: _html, rendered: _rendered, ...fields } = frame
   return fields
 }
-
-/* ------------------------------------------------------------------ */
-/* A command's shape, checked where it arrives                         */
-/* ------------------------------------------------------------------ */
 
 function checkWriter(actor: unknown, what: string) {
   if (!isRecord(actor) || typeof actor.name !== 'string') throw new InvalidCommandError(`${what} has no writer`)
@@ -502,14 +411,11 @@ function checkRenames(renames: unknown) {
     throw new InvalidCommandError('stream.renames is not a list of renames')
 }
 
-/** A stream as the caller sends it: null, or every field of its kind. */
 function checkRecord(stream: unknown) {
   if (stream === null || stream === undefined) return
   checkCarriedStream(stream)
 }
 
-/** A stream as a caller hands it over (`CarriedStream`): every field of its kind, the base
- *  optional, or an `InvalidCommandError`. */
 export function checkCarriedStream(stream: unknown) {
   if (!isRecord(stream)) throw new InvalidCommandError('stream is not a stream')
   checkWriter(stream.actor, 'stream')
@@ -525,8 +431,6 @@ export function isStreamCommand(command: { type?: unknown }): boolean {
   return STREAM_COMMAND_TYPES.includes(command.type as string)
 }
 
-/** A stream command as it arrives (over the network, as JSON): one of these, of its shape, or
- *  an `InvalidCommandError` saying what is wrong, before anything is read or written. */
 export function checkStreamCommand(command: unknown): asserts command is StreamCommand {
   if (!isRecord(command)) throw new InvalidCommandError('not an object')
   if (!isStreamCommand(command)) throw new InvalidCommandError(`unknown type ${String(command.type)}`)

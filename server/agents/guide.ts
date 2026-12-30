@@ -564,7 +564,7 @@ ${LEAN_FRAMES}
 
 Canvases can carry named style guides: markdown packs of brand and style rules
 (palettes, fonts, layout recipes, asset URLs) that every frame on the canvas must
-follow. Humans see them as pinned cards on the canvas itself. get_canvas lists them
+follow. People can read and edit them in the Memory panel. get_canvas lists them
 with one-line summaries; list_guidelines shows the same list on demand.
 
 - Before creating or restyling frames on a canvas that has style guides, call

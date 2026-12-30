@@ -3,6 +3,12 @@
 What lint, the formatter and the hooks enforce is named here only so you write it right the first time; the rest is
 yours to follow.
 
+## Comments
+
+Briefly explain a constraint, decision or failure mode only when a reader could easily miss it.
+Skip implementation summaries, feature lists, repeated constants and change history. Prefer tests
+for behavior. Keep tooling directives and required documentation.
+
 ## Formatting
 
 oxfmt (`.oxfmtrc.jsonc`): no semicolons, single quotes, print width 120, trailing commas. `bun run format` writes,

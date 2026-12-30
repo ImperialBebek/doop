@@ -8,7 +8,6 @@ import { THEMES_KEY, type CommandSettings } from './actorCommandStore.ts'
 import { ActorTokenStore, type RestyledFrame } from './actorTokenStore.ts'
 import type { WriteStoreOptions } from './actorWriteStore.ts'
 
-/** What a carry did: the tokens it created, by name, and the frames their restyle rewrote. */
 export interface LibraryCarry {
   created: string[]
   restyled: RestyledFrame[]
@@ -18,7 +17,6 @@ export interface LibraryCarry {
  *  themes it may declare, and each frame its restyle rewrites. */
 export type BeforeCarryWrite = (kind: 'token' | 'setting' | 'frame', id: string) => void
 
-/** The token store a carry writes through: a frame it restyles is announced before it is written. */
 class CarryTokenStore extends ActorTokenStore {
   private readonly beforeWrite: BeforeCarryWrite
 
@@ -40,18 +38,8 @@ class CarryTokenStore extends ActorTokenStore {
 }
 
 /**
- * The library's tokens that components a command took up name, created in the canvas actor's
- * SQLite where the canvas lacks them, as the server's carry creates them
- * (server/canvas/actions.ts `carryLibraryTokens`, the rule in shared/libraryCommands.ts): from the
- * tokens the server attached (`LibraryAttachment.tokens`), aliases after what they read, through
- * the same create-tokens batch, frames restyled as any token write restyles them (answered:
- * with lean storage off a frame holds its token block, and takes the new tokens). Inside the
- * command's transaction, so the definitions and their tokens land together, stamped by the
- * host's clock.
- *
- * The token store reads the definitions as this transaction has them, not the ones the actor
- * holds (it is given none): the command may have saved some, and what the actor holds must stay
- * as it was until a commit says otherwise.
+ * Import tokens in the definitions' transaction. Read definitions from SQLite because the actor cache cannot
+ * reflect uncommitted changes.
  */
 export function carryLibraryTokensIn(
   db: SqlDatabase,

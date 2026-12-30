@@ -4,24 +4,16 @@ import { store } from '../store.ts'
 import type { Actor, GuidelineDoc } from '../../../shared/types.ts'
 import { broadcast, stored, logActivity, touch } from './effects.ts'
 
-/* ------------------------------------------------------------------ */
-/* Design guidelines: named markdown docs on a canvas (brand rules,    */
-/* style recipes). Written mostly for agents; humans read/edit them    */
-/* in the Guidelines panel.                                            */
-/* ------------------------------------------------------------------ */
-
 export const MAX_GUIDELINE_CHARS = 24_000
 const MAX_GUIDELINE_DOCS = 20
 export const GUIDELINE_NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/
 export const MAX_GUIDELINE_TITLE_CHARS = 80
 
-/** Display name of a design guide: the pretty title, else the prettified slug. */
 export function guidelineTitle(doc: Pick<GuidelineDoc, 'name' | 'title'>): string {
   return doc.title ?? doc.name.replace(/-/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase())
 }
 
-/** First heading or non-empty line — the one-liner shown before an agent
- *  decides whether to fetch the full doc. */
+/** Agents see this summary before deciding which guides to fetch. */
 export function guidelineSummary(doc: GuidelineDoc): string {
   for (const raw of doc.markdown.split('\n')) {
     const line = raw.replace(/^#+\s*/, '').trim()
@@ -30,9 +22,7 @@ export function guidelineSummary(doc: GuidelineDoc): string {
   return ''
 }
 
-/** Upsert (or, with empty markdown, delete) a design doc. Returns the doc,
- *  null for a deletion, undefined when the canvas is missing; throws on
- *  invalid input with a message meant for the caller's error channel. */
+/** Empty markdown deletes a guide. Return null for deletion and undefined for a missing canvas. */
 export const setGuideline = atomic(function setGuideline(
   canvasId: string,
   name: string,
@@ -72,8 +62,7 @@ export const setGuideline = atomic(function setGuideline(
   return doc
 })
 
-/** Patch design-guide metadata (card position, display title) without touching
- *  the content: no version snapshot, position changes make no activity noise. */
+/** Metadata changes skip history. Only title changes appear in the activity feed. */
 export function patchGuideline(
   canvasId: string,
   name: string,
@@ -96,9 +85,7 @@ export function patchGuideline(
   return true
 }
 
-/* Per-process memory of which agents have read a canvas's design docs —
-   worst case after a restart is one extra nudge, same trade-off as the
-   task log's announce tracking. */
+/* Losing this on restart only repeats a reminder. */
 const guidelinesSeen = new Set<string>()
 
 export function markGuidelinesSeen(canvasId: string, agentKey: string) {

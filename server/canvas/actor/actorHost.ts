@@ -65,41 +65,14 @@ import {
 import { bumpRevision } from '../../../shared/framePipeline.ts'
 
 /**
- * canvas-actors: the actor host of the canvas write entry (server/canvas/canvasWrites.ts,
- * .context/reference/actor-writes.md). For a canvas kept in an actor
- * (server/canvas/actor/actorWriters.ts) a command is not run here: it is sent to the actor (`run`), which
- * commits it, and what the actor committed is applied to memory by one function, the feeder
- * (`applyCommitted`, reached through `deliver`, which keeps every revision once and in order),
- * which also files what the server keeps in Postgres (frame versions, activity, sign-off
- * withdrawn on a design change) and tells the room, best effort. The entry then answers the
- * same typed result the local host answers, read from memory as the feeder left it, so every
- * caller (REST through Express 5, MCP, the resident) is unchanged.
- *
- * The ids a command mints are minted here and handed over (`withMintedIds`, the seed in the
- * settings); a command the actor answers `needs` for is sent again with
- * what the workspace libraries publish attached, under the same request id, and committed
- * then. A call that times out or fails on the way is sent again under the same request id, so
- * the actor answers a repeat of a committed command with its first answer; one that fails
- * every attempt reads the canvas again from its actor (`recover`), since it may have landed.
- * A refusal (another command under the same request id) rejects.
- *
- * Every command of the entry runs here on an actor canvas (5a-3; how each is built, filed and
- * answered is server/canvas/actor/actorHostCommands.ts): frames, tokens and their themes, components and
- * instances, the workspace library, streams, version restores and element ids are the actor's;
- * the background queue's turns and queueing every instance's detach are the server's own (a
- * propagation turn renders memory again, a detach turn is sent on as `change-instances`).
- * A new canvas's writes wait for its actor's seed (`pendingSeed`, server/canvas/actor/actorCanvases.ts).
+ * The actor commits first. The server applies replies and socket events through one ordered queue per canvas,
+ * then updates history, activity and the room. See .context/reference/actor-writes.md.
  */
-
-/** How the host reaches a canvas's actor: the generated client, or a test's stand-in. */
 export type HostActor = {
   run(command: DryRunCommand, settings: DryRunSettings, options: RunOptions): Promise<RunResult>
   renderedFrames(ids: string[]): Promise<RenderedFrames>
   index(): Promise<FramesIndex>
-  /** a new canvas's actor, filled with nothing */
   seed(part: ActorSeed, options: SeedOptions): Promise<SeedResult>
-  /** what the canvas's frames are rendered from: the tokens a command created besides a token
-   *  command's own (a library's, carried along) are read from it */
   content(): Promise<CanvasContent>
   componentsOf(ids: string[]): Promise<ActorComponent[]>
   revisionsOf(keys: RevisionKey[]): Promise<ActorRevision[]>
@@ -108,29 +81,21 @@ export type HostActor = {
 }
 let actorFor: (canvasId: string) => HostActor = (canvasId) => actors.CanvasActor.get(canvasId)
 
-/** For tests: the actor a canvas's commands go to. */
 export function setHostActor(get: (canvasId: string) => HostActor) {
   actorFor = get
 }
 
-/** How many times a call that failed on the way is sent again, under the same request id. */
 export const RUN_ATTEMPTS = 3
 
-/** The actor refused the command. */
 class ActorRefusedError extends Error {
   constructor(canvasId: string, kind: string) {
     super(`canvas ${canvasId}'s actor refused the write (${kind})`)
     this.name = 'ActorRefusedError'
   }
 }
-/* ------------------------------------------------------------------ */
-/* Timeouts and retries                                                 */
-/* ------------------------------------------------------------------ */
 
-/** How long a `run` or `renderedFrames` call is waited for. */
 const ACTOR_CALL_MS = 30_000
 
-/** The actor a canvas's commands go to. */
 export function hostActorOf(canvasId: string): HostActor {
   return actorFor(canvasId)
 }
@@ -151,9 +116,7 @@ function timed<T>(what: string, call: Promise<T>): Promise<T> {
   return Promise.race([call, timeout]).finally(() => clearTimeout(timer))
 }
 
-/** A failure on the way that may not happen again: a timeout or the transport. Anything the
- *  actor itself threw (a malformed command, the parse budget, a frame it cannot render whole,
- *  its storage) is the same every time, and is not retried. */
+/** Retry transport failures only. Replaying a command cannot fix an actor error. */
 function isTransient(error: unknown): boolean {
   if (!(error instanceof Error)) return false
   if (error instanceof ActorCallTimeout) return true
@@ -171,9 +134,7 @@ function isTransient(error: unknown): boolean {
   )
 }
 
-/** The actor's parse budget refusing a command (its `ParseBudgetError`, or the budget for the
- *  other frames a write looks into), as the server's own `WorkBudgetError`: the same wording to
- *  an agent, the same 422 over REST. Undefined for any other failure. */
+/** Report actor parse limits like local work budget failures. */
 function budgetRefusal(error: unknown, canvasId: string): WorkBudgetError | undefined {
   if (!(error instanceof Error)) return undefined
   const text = `${error.name} ${error.message}`
@@ -201,17 +162,9 @@ async function withRetries<T>(what: string, call: () => Promise<T>): Promise<T> 
   throw failure instanceof Error ? failure : new Error(String(failure))
 }
 
-/* ------------------------------------------------------------------ */
-/* Running a command                                                    */
-/* ------------------------------------------------------------------ */
-
-/** Run a write on an actor canvas's actor, apply what it committed and answer as the local
- *  host answers. Rejects as the local host would throw, for a refusal by the actor, a command
- *  not supported yet, and a call that failed every attempt (then, since the actor may have
- *  committed it, the canvas is read again from its actor: `recover`). */
 export async function runOnActor(canvas: Canvas, given: CanvasWrite): Promise<unknown> {
   const { id: canvasId } = canvas
-  /* the queue's turns and the like are the server's own; a detach turn is sent on */
+  /* Queue management stays local. A detach can change frames, so it goes to the actor. */
   const own = await runOnServer(canvasId, given, (command) => runOnActor(canvas, command))
   if (own) return answerWrite(canvasId, given, own.result, {})
   restOn(canvasId)
@@ -219,7 +172,7 @@ export async function runOnActor(canvas: Canvas, given: CanvasWrite): Promise<un
   const prepared = await prepareForActor(canvasId, given, seed)
   if ('answer' in prepared) return prepared.answer
   const { command, dry, before } = prepared
-  /* the actor's own streams are its state: the server's copy is not sent in their place */
+  /* Sending the server's copy would overwrite the actor's current streams. */
   const { streams: _streams, ...shared } = dryRunSettingsFor(canvas)
   const settings: DryRunSettings = { ...shared, seed }
   const requestId = nanoid()
@@ -230,17 +183,15 @@ export async function runOnActor(canvas: Canvas, given: CanvasWrite): Promise<un
     forgetPlannedCopy(before)
     return answer
   } catch (error) {
-    /* a call that failed on the way may have landed: a page copy's plan is kept for the re-read */
+    /* A lost reply can hide a successful copy. Recovery still needs its page plan. */
     if (!isTransient(error)) forgetPlannedCopy(before)
     throw error
   } finally {
-    /* settled: an event of it still waiting is filed now, without its reply */
     awaiting.delete(requestId)
     if (lanes.get(canvasId)?.waiting.size) void drain(canvasId)
   }
 }
 
-/** `runOnActor` once the command is prepared and its request id is awaited. */
 async function runAwaited(
   canvasId: string,
   command: CanvasWrite,
@@ -251,14 +202,15 @@ async function runAwaited(
   awaited: Awaited,
 ): Promise<unknown> {
   const actor = actorFor(canvasId)
-  /* What the actor takes stays, so what others have on their way on the canvas is stored first: a frame would be out
-     of reach on a page that is then refused. From the check on, nothing waits until the command is sent. */
+  /*
+   * Wait for pending page writes or an actor could commit a frame to a rejected page. Do not yield between the
+   * checks and dispatch.
+   */
   await lastCommit(canvasId)
   mustHold()
   /* somebody may have opened a text of the frame meanwhile */
   refuseOverTyping(command)
-  /* an element's id that is made for a comment is nothing anyone asked for. Where it is all that was asked for (a link,
-     an opened text), the route keeps it once it is stored */
+  /* The route decides when to keep a stamp because it can be a side effect of another operation. */
   if (command.type !== 'stamp-element-id') stand()
   const send = async (): Promise<RunResult> => {
     try {
@@ -273,7 +225,7 @@ async function runAwaited(
       )
       return result
     } catch (error) {
-      /* it may have landed: memory is brought to the actor whatever became of the reply */
+      /* A transport failure leaves the commit outcome unknown. */
       if (isTransient(error)) recoverLater(canvasId)
       throw budgetRefusal(error, canvasId) ?? error
     }
@@ -284,8 +236,7 @@ async function runAwaited(
     if (!result.answer.ok && result.answer.refusal.kind === 'conflict') await reach(canvasId, result.answer.revision)
     return answerFor(canvasId, command, result.answer, before)
   }
-  /* its event, filed first, read what the server knew before it was applied: the reply's
-     answer reads the same */
+  /* If the event arrived first, reuse the state it captured before applying the commit. */
   if (awaited.filed) Object.assign(before, awaited.filed)
   else beforeFiling(command, before)
   await deliver(canvasId, {
@@ -297,16 +248,9 @@ async function runAwaited(
   return answerFor(canvasId, command, result.answer, before)
 }
 
-/* ------------------------------------------------------------------ */
-/* The feeder                                                           */
-/* ------------------------------------------------------------------ */
-
-/** How a commit is filed: as a write the server ran itself is, with what a commit has besides.
- *  Built by `filingOf` (server/canvas/actor/actorHostCommands.ts). */
 export interface Filing extends actions.FrameFiling {
-  /** a token command: which */
   tokens?: TokenCommand['type']
-  /** a stream's step: which, and the stream as the actor left it (null once closed) */
+  /** A null record means the stream closed. */
   stream?: {
     frameId: string
     step: 'chunk' | 'settle' | 'close'
@@ -315,47 +259,34 @@ export interface Filing extends actions.FrameFiling {
     applied: boolean
     record: Omit<StreamRecord<Actor>, 'base'> | null
   }
-  /** a version restore: whose version it put back */
   restore?: { savedBy: string }
 }
 
-/** A commit to apply: what `run` answered (with its documents unless it was a repeat), or
- *  what a `committed-write` event said (frames by id and version only). */
+/** Only an original command reply can carry documents. Replays and events may need another read. */
 export type Commit = {
   revision: number
   effects: RunEffects | EventEffects
   answer?: DryRunAnswer
   how: Filing
-  /** from an event of a command the server sent, under this request id: applied only when its
-   *  reply has not come (`fileBackstop`) */
+  /** Use the event only if the reply fails to arrive in time. */
   backstop?: { requestId: string }
-  /** a browser's edit (`browserCommit`): it carries no answer, yet writes only frames,
-   *  never definitions, tokens or themes, so no content is read for it; and the documents it
-   *  is known to have left, by frame, which then need no read */
+  /** Direct browser edits cannot change definitions or tokens. Known documents need no further read. */
   browser?: { documents: Record<string, string> }
 }
 
-/** What a `committed-write` event says of a commit, as the feeder reads it. */
 type EventEffects = Pick<CommittedWrite, 'frames' | 'designChanged' | 'activity'>
 
-/** How long a commit waits for an earlier revision to arrive before the canvas is read again
- *  from its actor, and how long an event of a command waits for the command's own reply.
- *  A re-read that fails is tried again after `recoverBaseMs`, doubling up to `recoverMaxMs`;
- *  after `recoverAttempts` failures in a row the callers waiting on the lane are rejected
- *  (`ActorBehindError`), and the lane goes on trying, on its timer and on the next commit. */
+/** The retry limit bounds how long queued callers wait. Recovery continues after they give up. */
 export const feederLimits = {
   gapMs: 2_000,
   backstopMs: 2_000,
   recoverBaseMs: 250,
   recoverMaxMs: 30_000,
   recoverAttempts: 5,
-  /** how long the lane waits for what a browser's edit replaced (its version) before it applies
-   *  the edit without filing one */
   replacedMs: 5_000,
 }
 
-/** The actor committed what the caller asked for, but the server's copy could not be brought
- *  to it: memory is behind the actor until a later re-read succeeds. */
+/** The write committed, but the server still needs to refresh its copy. */
 export class ActorBehindError extends Error {
   constructor(canvasId: string, cause: unknown) {
     super(
@@ -368,26 +299,21 @@ export class ActorBehindError extends Error {
 }
 
 type Lane = {
-  /** commits that arrived ahead of the next revision, by revision */
   waiting: Map<number, { commit: Commit; at: number; done: Settle[] }>
   draining: boolean
   timer?: ReturnType<typeof setTimeout>
-  /** the canvas is to be read again from its actor, in the lane: whoever waits on that, each
-   *  rejected as soon as a re-read fails (a commit that could not be applied, `recover`) */
+  /** Reject these waiters on the first failed recovery read. */
   recover?: Settle[]
-  /** re-reads failed in a row, and when the next may be tried */
   failures: number
   retryAt?: number
-  /** frames the feeder made, by the revision that made them: a re-read whose index is older
-   *  never takes them away */
+  /** An older index must never cause recovery to delete a newer frame. */
   created: Map<string, number>
 }
 type Settle = { resolve: () => void; reject: (error: unknown) => void }
 
 const lanes = new Map<string, Lane>()
 
-/** Is the canvas's feeder still at work: commits waiting, one being applied, or a re-read on its
- *  way or due again? The canvas stays in memory until it is not (store.evictIdle). */
+/** Pending work pins the canvas in memory. */
 export function actorFeeding(canvasId: string): boolean {
   const lane = lanes.get(canvasId)
   return !!lane && (lane.draining || lane.waiting.size > 0 || lane.recover !== undefined)
@@ -399,21 +325,11 @@ function laneOf(canvasId: string): Lane {
   return lane
 }
 
-/**
- * Hand a commit to the one feeder of an actor canvas, which applies every revision of the
- * actor exactly once and in order: one at or below what memory holds is already in (by an
- * earlier reply, an event or a re-read); one ahead of a missing revision waits for it, and
- * past `feederLimits.gapMs` the canvas is read again from its actor (`recover`), which takes
- * memory to the actor's revision whatever was missed. A command's event waits for the
- * command's own reply, which carries the documents and the attribution, for
- * `feederLimits.backstopMs`, and stands in for it when it never came. Resolves once this
- * revision is in memory; rejects (`ActorBehindError`) when it could not be brought there.
- */
+/** Resolve once memory includes this revision. A reply, event and recovery read can all report the same commit. */
 export function deliver(canvasId: string, commit: Commit): Promise<void> {
   const held = appliedRevision(canvasId)
   if (held !== undefined && commit.revision <= held) return Promise.resolve()
   const lane = laneOf(canvasId)
-  /* a lane that gave up waiting tries again at once on a new commit */
   if (lane.failures >= feederLimits.recoverAttempts) lane.retryAt = undefined
   return new Promise<void>((resolve, reject) => {
     const waiting = lane.waiting.get(commit.revision)
@@ -431,8 +347,7 @@ function wakeLater(canvasId: string, lane: Lane, ms: number) {
   lane.timer.unref?.()
 }
 
-/** The lane of an actor canvas: its commits applied in order, and its re-reads, one at a
- *  time, never beside a commit being applied. */
+/** Never apply commits concurrently with recovery or with one another. */
 async function drain(canvasId: string) {
   const lane = laneOf(canvasId)
   if (lane.draining) return
@@ -440,7 +355,6 @@ async function drain(canvasId: string) {
   try {
     for (;;) {
       const held = appliedRevision(canvasId)
-      /* already in memory: settle them */
       for (const [revision, entry] of lane.waiting)
         if (held !== undefined && revision <= held) {
           lane.waiting.delete(revision)
@@ -478,9 +392,7 @@ async function drain(canvasId: string) {
         continue
       }
       if (!lane.waiting.size) return
-      /* nothing says where memory stands (a seed whose baseline is still being read, raced by
-         the follower): the order replies arrive in says nothing of the order
-         they committed in, so memory is read again from the actor, which notes the baseline */
+      /* A follower can race the initial load. Establish a baseline from the actor before ordering replies. */
       if (held === undefined && store.canvasIfLoaded(canvasId)) {
         lane.recover ??= []
         continue
@@ -496,8 +408,7 @@ async function drain(canvasId: string) {
           await applyCommitted(canvasId, due)
           for (const settle of entry.done) settle.resolve()
         } catch (error) {
-          /* landed in the actor all the same: memory is read again from it, and the callers
-             hear once that is done (or could not be) */
+          /* The actor already committed. Let recovery settle the callers. */
           console.error('[canvas actors] could not apply a commit; reading the canvas again', canvasId, error)
           lane.recover = [...(lane.recover ?? []), ...entry.done]
         }
@@ -506,7 +417,6 @@ async function drain(canvasId: string) {
       const oldest = Math.min(...[...lane.waiting.values()].map((waiting) => waiting.at))
       const left = backstop && 'waitMs' in backstop ? backstop.waitMs : feederLimits.gapMs - (now - oldest)
       if (left <= 0) {
-        /* a gap that did not fill: whatever was missed is read from the actor */
         lane.recover ??= []
         continue
       }
@@ -518,17 +428,8 @@ async function drain(canvasId: string) {
 }
 
 /**
- * Apply one commit of an actor canvas's actor to memory: the one feeder. In an operation of
- * its own, detached from whatever operation sent the command, so a caller that throws later
- * cannot undo in memory what the actor keeps; the revision counts as applied only once that
- * operation has committed. It stands (`stand`, server/db/writes/journal.ts): rows that Postgres does not
- * take (activity, the canvas's own) are stored later. Each frame the commit created, changed or
- * deleted is filed as a write the server ran itself is (`fileEntry`), so the room, activity and
- * design history follow the same way. Definitions the commit saved come into memory, the loaded
- * frames using them are rendered again (memory only), and the commit's own activity lines are
- * filed. Documents the answer does not carry are read from the actor (`renderedFrames`, every
- * frame it has left to give); one it could not render is not adopted as the design: the frame
- * keeps what memory held, and that is logged.
+ * Detach so a later caller rollback cannot undo a committed actor write. Advance the revision only after the
+ * local transaction commits. Keep existing HTML if rendering fails.
  */
 async function applyCommitted(canvasId: string, commit: Commit): Promise<void> {
   const documents = commit.answer
@@ -549,8 +450,7 @@ async function applyCommitted(canvasId: string, commit: Commit): Promise<void> {
       if (read.bad.has(frame.id)) documents.delete(frame.id)
       else documents.set(frame.id, html)
     }
-    /* a new frame with no document to show is asked for once more before it is taken in
-       without one (its fields alone, never a blank design) */
+    /* Retry before accepting fields alone. Never substitute a blank document. */
     const missingNew = entries
       .filter((entry) => entry.change === 'created' && !documents.has(entry.id))
       .map((entry) => entry.id)
@@ -569,15 +469,12 @@ async function applyCommitted(canvasId: string, commit: Commit): Promise<void> {
         `[canvas actors] frame ${id} of canvas ${canvasId} could not be rendered whole; memory keeps its copy`,
       )
   }
-  /* a commit without its answer (a repeat, an event standing in for a lost reply, a re-read)
-     brings what it did to definitions, tokens and themes from the actor's content */
+  /* Recover definitions and tokens from the actor when the reply is missing. */
   const content = commit.answer || commit.browser ? undefined : await contentChanges(canvasId)
   const saved = commit.answer ? savedDefinitions(canvasId, commit.answer) : (content?.defs ?? [])
   const tokens = commit.answer
     ? (tokensOf(commit.answer) ?? (await carriedTokens(canvasId, commit.answer)))
     : content?.tokens
-  /* pages the command added: the answer's, and any a frame it made sits on that memory lacks
-     (only a Components page is ever added by a command) */
   const pages = [
     ...(componentsAnswer(commit.answer)?.pages ?? []),
     ...entries.flatMap((entry) => {
@@ -585,8 +482,6 @@ async function applyCommitted(canvasId: string, commit: Commit): Promise<void> {
       return entry.change !== 'deleted' && pageId ? [pageId] : []
     }),
   ]
-  /* a browser's edit to frames whose HTML is not in memory: what it replaced, for their
-     versions, read here in the lane and filed with the edit itself (`replacedOf`) */
   const replaced =
     commit.browser && !commit.how.property
       ? await replacedOf(canvasId, commit.revision, entries)
@@ -597,24 +492,21 @@ async function applyCommitted(canvasId: string, commit: Commit): Promise<void> {
   const lane = laneOf(canvasId)
   await detached(() =>
     asFeeder(() =>
-      /* a promise, so that its commit is waited for; it awaits nothing itself, since `asFeeder`
-         covers only what runs at once */
+      /* asFeeder covers only synchronous work. Await the commit outside it. */
       transaction(async () => {
         stand()
         const { how } = commit
-        /* a page the command added (a Components page, a page copy's), before the frames that
-           go on it */
         const copied = addPages(canvasId, pages, how.actor)
         for (const def of saved) store.saveComponent(canvasId, def)
-        /* what it took up from a library is said first, as a write's pass says it */
         const adopted = commit.answer ? announceAdopted(canvasId, commit.answer, how.actor) : new Set<string>()
-        /* a frame write tells the room of the mains it changed as it prepares the frame, ahead of
-           it; a component command tells of its definitions once its frames are written */
+        /*
+         * For frame writes, announce changed mains before the frame. Component commands announce definitions
+         * afterward.
+         */
         const ofComponents = !!componentsAnswer(commit.answer)
         const told = saved.filter((def) => !adopted.has(def.id))
         if (!ofComponents) for (const def of told) actions.broadcastComponent(canvasId, def, how.actor)
         const tokensChanged = !!tokens && store.setTokens(canvasId, tokens.tokens, tokens.themes)
-        /* nothing says what changed them: the room hears the tokens as they are */
         if (tokensChanged && !commit.answer) actions.tellTokens(canvasId, how.actor)
         let streamed: Entry | undefined
         for (const entry of entries) {
@@ -627,8 +519,7 @@ async function applyCommitted(canvasId: string, commit: Commit): Promise<void> {
               replaced: replaced.get(entry.id),
               copied: !!after?.pageId && copied.has(after.pageId),
             })
-          /* where the frame's writes go, and which revision made it (a re-read never takes a
-             frame made after its index away) */
+          /* Recovery compares each frame's creation revision with the index it read. */
           if (entry.change === 'created') {
             lane.created.set(entry.id, commit.revision)
             noteActorFrame(entry.id, canvasId)
@@ -648,10 +539,7 @@ async function applyCommitted(canvasId: string, commit: Commit): Promise<void> {
   noteAppliedBaseline(canvasId, Math.max(appliedRevision(canvasId) ?? commit.revision, commit.revision))
 }
 
-/** A `committed-write` event from an actor canvas's actor, to the same feeder: a command the
- *  server sent as the backstop of its reply; a browser's edit as it comes, made a
- *  `Commit` by `browserCommit` (the version of a frame out of memory is read in the lane as it
- *  is applied, `replacedOf`). */
+/** Command events cover lost replies. Browser edits have no server reply to wait for. */
 export function applyCommittedWrite(canvasId: string, event: CommittedWrite): Promise<void> {
   if (event.source.kind === 'browser') return deliver(canvasId, browserCommit(event))
   return deliver(canvasId, {
@@ -662,28 +550,21 @@ export function applyCommittedWrite(canvasId: string, event: CommittedWrite): Pr
   })
 }
 
-/** A command this server sent to an actor and is still awaiting the reply of. */
 type Awaited = {
   command: CanvasWrite
   before: Before
-  /** what the server knew before it, as its event was filed (the reply's answer reads it) */
   filed?: Before
 }
 const awaiting = new Map<string, Awaited>()
 
-/** A commit nobody in particular is known to have made: filed as a person, never an agent
- *  (which would replay its design and open a "Designing" task), and as no one by name. */
+/** Attributing an unknown write to an agent would replay the design and open a task. */
 function unattributedFiling(): Filing {
   return { actor: actions.resolveActor({ kind: 'user' }), kind: 'write' }
 }
 
 /**
- * A command's event standing in for its reply: due now (`due`, filed as it will be applied), or
- * in `waitMs`. One this server still awaits waits `feederLimits.backstopMs` for the reply, then
- * is filed as the reply would have filed it, from the command (its author, and its kind: a
- * sign-off, an annotation, a restore), except a stream's step, which only its reply's stream
- * can file as a step and is filed unattributed. One not awaited (its run settled without it,
- * another server's) is due at once, unattributed.
+ * A pending command supplies attribution after the wait expires. Stream steps require the reply itself, so their
+ * fallback stays unattributed.
  */
 function backstopOf(commit: Commit, waited: number): { due: Commit } | { waitMs: number } {
   const awaited = awaiting.get(commit.backstop!.requestId)
@@ -696,10 +577,6 @@ function backstopOf(commit: Commit, waited: number): { due: Commit } | { waitMs:
   return { due: { ...commit, how: filingOf(awaited.command, undefined, before) } }
 }
 
-/** The one place a browser's commit becomes a `Commit`: the event's frames with their fields,
- *  marked a browser's (no answer, and no content to read: a browser's edit never changes
- *  definitions or tokens), and, from the app API's way in, the frame as the actor answered the
- *  edit, whose document then needs no read. */
 export function browserCommit(event: CommittedWrite, answered?: Omit<ActorFrame, 'html'> & { html?: string }): Commit {
   if (event.source.kind !== 'browser') throw new Error('not a browser commit')
   return {
@@ -728,8 +605,6 @@ function isLoaded(frameId: string): boolean {
   return !!frame && htmlLoaded(frame)
 }
 
-/** These frames rendered by the actor, every one it has to give (`remaining` asked again),
- *  with those it could not render whole (`failed`, `lost`) named apart. */
 async function renderedAll(canvasId: string, ids: string[]): Promise<{ frames: ActorFrame[]; bad: Set<string> }> {
   const actor = actorFor(canvasId)
   const frames: ActorFrame[] = []
@@ -752,19 +627,16 @@ async function renderedAll(canvasId: string, ids: string[]): Promise<{ frames: A
   return { frames, bad }
 }
 
-/** A frame's fields as memory holds them, from the actor's. */
 function committedFields(canvasId: string, frame: Omit<ActorFrame, 'html'>) {
   return normalizeFrameFields({ ...frame, canvasId })
 }
 
-/** What a commit did to one frame, filed as the local host files a write of its own
- *  (server/canvas/actions/frameFiling.ts). `html`: its document, where the actor could give it. */
 function fileEntry(
   canvasId: string,
   entry: Entry,
   html: string | undefined,
   how: Filing,
-  /** `copied`: made by a page copy, and said by the page's one line */
+  /** A page copy has one activity entry for the whole page. */
   { replaced, copied }: { replaced?: ReplacedHtml; copied: boolean },
 ) {
   const { id, change, after, htmlChanged } = entry
@@ -786,12 +658,10 @@ function fileEntry(
     actions.fileFrame({ fields, committed }, how)
     return
   }
-  /* a browser's edit to a frame whose page was read in while what it replaced was being read:
-     that is its version, as it would have been filed out of memory */
+  /* The page may have loaded while we fetched the previous HTML. Use its version if available. */
   if (replaced && htmlChanged && html === undefined) actions.fileReplacedVersion(id, replaced, how.actor)
   const document = htmlChanged ? html : undefined
-  /* stored again in another form (a deleted component's instances written out), shown the
-     same and at the same version: nothing for memory, the room or history */
+  /* A storage-only rewrite leaves the visible design and version unchanged. */
   if ((document === undefined || document === frame.html) && isDeepStrictEqual(fields, frameFields(frame))) return
   const write = { fields, html: document, committed }
   if (how.restore) actions.adoptRestoredVersion(write, how.actor, how.restore.savedBy)
@@ -799,12 +669,8 @@ function fileEntry(
 }
 
 /**
- * What a browser's commit replaced in the frames it changed the HTML of whose HTML is not in
- * memory: their versions (the event carries no document). Read in the lane, before the commit is
- * applied, so the version is filed with the edit in one step, whichever way the frame stands
- * then (out of memory, or read in meanwhile: `fileEntry`). Bounded (`feederLimits.replacedMs`):
- * a read that fails or takes longer, or a frame whose replaced HTML the actor no longer keeps,
- * files no version, said in one line, and the edit is applied all the same.
+ * Fetch the previous HTML for unloaded frames before applying the edit. If the read times out or the snapshot
+ * expired, skip that history entry and apply the edit.
  */
 async function replacedOf(canvasId: string, revision: number, entries: Entry[]): Promise<Map<string, ReplacedHtml>> {
   const ids = entries
@@ -840,9 +706,6 @@ async function replacedOf(canvasId: string, revision: number, entries: Entry[]):
   return kept
 }
 
-/** A stream's step (a chunk, a settle, a close), filed as the server's own steps are: its frame's
- *  new document when it wrote one, and the server's copy of the stream as the actor left it
- *  (actions.adoptStreamWrite). */
 function fileStreamStep(canvasId: string, how: Filing, entry: Entry | undefined, html: string | undefined) {
   const { frameId, step, started, done, applied, record } = how.stream!
   /* not the stream found idle (a chunk came since): it stays open, nothing is filed */
@@ -864,10 +727,7 @@ function fileStreamStep(canvasId: string, how: Filing, entry: Entry | undefined,
   })
 }
 
-/** Pages a command added, ahead of the frames that go on them: the page of a page copy the
- *  server planned (server/canvas/actor/actorHostCommands.ts `plannedCopies`), added as that copy, by whoever
- *  copied it; any other is a component command's Components page, named as the local host names
- *  it. Answers the copied pages. */
+/** Install pages before their frames. Use the copy plan to distinguish copied pages from the Components page. */
 function addPages(canvasId: string, ids: readonly string[], actor: Actor): Set<string> {
   const copied = new Set<string>()
   const canvas = store.getCanvas(canvasId)
@@ -889,10 +749,7 @@ function addPages(canvasId: string, ids: readonly string[], actor: Actor): Set<s
   return copied
 }
 
-/** What the actor's content holds that memory does not, for a commit that came without its
- *  answer: the definitions whose version memory lacks or holds older (read whole, with their
- *  revisions), and the tokens and themes. Undefined when memory does not hold the canvas's
- *  content (it is read with it then). */
+/** Without a reply, refresh stale definitions with their history and reload all tokens and themes. */
 async function contentChanges(canvasId: string): Promise<
   | {
       defs: ComponentDef[]
@@ -933,13 +790,11 @@ async function contentChanges(canvasId: string): Promise<
   }
 }
 
-/** How many definitions or revisions one content read asks for. */
 const CONTENT_BATCH = 50
 /** Where the actor keeps the canvas's token themes (actors/actorCommandStore.ts `THEMES_KEY`). */
 const THEMES_KEY = 'tokenThemes'
 
-/** The tokens a command created besides a token command's own (a library's, carried along with
- *  what it took up): undefined when it created none. */
+/** Return all canvas tokens and themes if the command added library tokens, otherwise undefined. */
 async function carriedTokens(
   canvasId: string,
   answer: DryRunAnswer,
@@ -948,7 +803,7 @@ async function carriedTokens(
   const library = answer.ok && 'library' in answer ? answer.library : undefined
   if (library?.tokens)
     return { tokens: library.tokens as unknown as DesignToken[], themes: store.getTokenThemes(canvasId) }
-  /* an actor deployed before its answer carried them: asked */
+  /* Older actors omit tokens from the reply. */
   const content = await withRetries('content', () => actorFor(canvasId).content())
   return {
     tokens: content.tokens.map((row) => row.token as unknown as DesignToken),
@@ -956,7 +811,6 @@ async function carriedTokens(
   }
 }
 
-/** The tokens a command created for what it took up from a library, by name. */
 function createdTokens(answer: DryRunAnswer): string[] {
   if (!answer.ok) return []
   const carried = 'library' in answer ? (answer.library?.carried ?? []) : []
@@ -965,8 +819,6 @@ function createdTokens(answer: DryRunAnswer): string[] {
   return [...new Set([...carried, ...created])]
 }
 
-/** What a commit took up from a workspace library, told to the room and the activity feed as
- *  the local host tells it (actions.announceAdopted); answers their ids. */
 function announceAdopted(canvasId: string, answer: DryRunAnswer, actor: Actor): Set<string> {
   const library = answer.ok && 'library' in answer ? answer.library : undefined
   const adopted = (library?.adopted ?? []).flatMap(
@@ -982,8 +834,6 @@ function announceAdopted(canvasId: string, answer: DryRunAnswer, actor: Actor): 
   return new Set(adopted.map((def) => def.id))
 }
 
-/** The tokens a command wrote, told as the local host tells them: a token command's own, or a
- *  library's tokens carried along with what it took up. */
 function announceTokens(canvasId: string, answer: DryRunAnswer, how: Filing, tokensChanged: boolean) {
   const outcome = how.tokens && tokenOutcome(how.tokens, answer, tokensChanged)
   if (outcome) return actions.announceTokens(canvasId, how.actor, outcome)
@@ -1081,17 +931,7 @@ function rerenderUsing(
   actions.logComponent(canvasId, actor, `updated ${names.join(', ')} in ${count} frame${count === 1 ? '' : 's'}`)
 }
 
-/* ------------------------------------------------------------------ */
-/* Recovery: memory read again from the actor                           */
-/* ------------------------------------------------------------------ */
-
-/**
- * An actor canvas's actor was found at `revision`, ahead of what memory holds (its follower's
- * index on a reconnect: a commit made while the socket was down came as no event). Given the
- * grace `deliver` gives a gap (`feederLimits.gapMs`), so a command's reply on its way is filed
- * with its documents and attribution first; memory is read again from the actor only if it is
- * still behind then.
- */
+/** On reconnect, allow in-flight replies to supply documents and attribution before recovering gaps. */
 export function catchUpTo(canvasId: string, revision: number) {
   const timer = setTimeout(() => {
     const held = appliedRevision(canvasId)
@@ -1100,11 +940,7 @@ export function catchUpTo(canvasId: string, revision: number) {
   timer.unref?.()
 }
 
-/**
- * Resolves once memory holds the canvas as of `revision`, or could not be brought to it: a write the actor refused
- * because the frame had moved on is answered with that frame, and its sender looks at what it says now. The commit it
- * lost to is on its way here, and is given the grace `catchUpTo` gives one.
- */
+/** Give the winning commit time to arrive so a conflict response can include the current frame. */
 async function reach(canvasId: string, revision: number) {
   const behind = () => (appliedRevision(canvasId) ?? -1) < revision
   const until = Date.now() + feederLimits.gapMs
@@ -1113,7 +949,6 @@ async function reach(canvasId: string, revision: number) {
   if (behind()) await recover(canvasId).catch(() => {})
 }
 
-/** How often a write that lost to another looks whether that one is in memory. */
 const REACH_POLL_MS = 20
 
 function recoverLater(canvasId: string) {
@@ -1122,13 +957,7 @@ function recoverLater(canvasId: string) {
   )
 }
 
-/**
- * Bring an actor canvas's memory to what its actor holds, whatever commits were missed (a
- * reply lost, a gap that did not fill, a commit that could not be applied), in the canvas's
- * lane: never beside a commit being applied. Resolves once memory holds the actor as of a
- * revision at least the one it held; rejects (`ActorBehindError`) when the actor could not be
- * read, and the lane tries again later.
- */
+/** Recovery runs in the same queue as commits. A failed read rejects these callers but leaves a retry scheduled. */
 export function recover(canvasId: string): Promise<void> {
   const lane = laneOf(canvasId)
   return new Promise<void>((resolve, reject) => {
@@ -1139,11 +968,8 @@ export function recover(canvasId: string): Promise<void> {
 }
 
 /**
- * Read the canvas again from its actor: its index, then every frame memory lacks, holds at
- * another version or holds that the actor no longer does, through the same feeder (as updates
- * by nobody in particular: no version and no activity can be told for what was missed). A
- * frame the feeder made at a revision past the index's is never taken away, and the revision
- * memory counts as holding never goes back.
+ * An index may already be stale. Never remove newer frames or move the applied revision backward. Missed events
+ * cannot supply history or activity.
  */
 async function recoverNow(canvasId: string, lane: Lane): Promise<void> {
   /* a canvas that left memory has nothing to bring in line: it is read from its actor when it opens */
@@ -1173,7 +999,6 @@ async function recoverNow(canvasId: string, lane: Lane): Promise<void> {
   noteAppliedBaseline(canvasId, Math.max(appliedRevision(canvasId) ?? index.revision, index.revision))
 }
 
-/** The documents an answer carries, by frame, as memory holds them (instances written out). */
 function documentsOf(answer: DryRunAnswer): Map<string, string> {
   const documents = new Map<string, string>()
   if (!answer.ok) return documents
@@ -1190,9 +1015,7 @@ function documentsOf(answer: DryRunAnswer): Map<string, string> {
   return documents
 }
 
-/** The definitions an answer saved, as memory keeps them: with the earlier revisions the
- *  answer carried, else memory's own with the revision this save replaced added
- *  (`bumpRevision`'s rule), so the revisions persist files are the local host's. */
+/** When the reply omits history, reconstruct it with the same revision rule as local writes. */
 function savedDefinitions(canvasId: string, answer: DryRunAnswer): ComponentDef[] {
   if (!answer.ok || !('saved' in answer) || !answer.saved) return []
   return answer.saved.map((json) => {

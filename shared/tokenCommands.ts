@@ -31,76 +31,39 @@ import { TokenDraft, type TokenWrite } from './tokenState.ts'
 import { WEB_FONTS } from './webFonts.ts'
 import { DOOP_ATTR } from './doopAttrs.ts'
 
-/**
- * The design token commands of the canvas write entry (server/canvas/canvasWrites.ts:
- * `create-tokens`, `set-tokens`, `set-token-themes`), over a store any host that keeps a
- * canvas implements: what each command checks, in which order, what the canvas's tokens and
- * themes become (shared/tokenState.ts) and which frames it restyles. The server runs them over
- * its memory (server/canvas/actions/tokens.ts, which tells the room and the activity feed), a canvas
- * actor over its rows (actors/actorTokenStore.ts).
- *
- * A token's value is not in a frame where frames are stored lean (it is composed in where
- * the frame is rendered, shared/frameCompose.ts), so a value change writes a frame only when
- * its source changes (a font face that comes or goes). A rename of a token or a theme
- * rewrites the frames naming it (`var(--old)`, `data-doop-theme`), as an annotation: the
- * store keeps sign-off and files no version. It reaches the canvas's own component
- * definitions first (`renameInComponents`), since their markup and rules are composed into
- * every frame using them: each one naming it gets a revision with the new name, and the
- * instances marked with its old revision are marked with the new one as their frames are
- * rewritten, so the renamed markup is never read as an override.
- */
-
-/** A token or theme renamed: what the frames naming it are rewritten for. */
 export type TokenRename = { kind: 'token' | 'theme'; from: string; to: string }
 
-/** A component a rename gave a new revision whose markup moved: its instances marked `from`
- *  render as it does now once their own markup is renamed, so they are marked `to`. */
+/** Advance only instances marked with the revision that changed. */
 export type MarkAdvance = { id: string; from: number; to: number }
 
-/** One rename of a write, with the instance marks it moved (`renameInComponents`). */
 export type RenameStep = { rename: TokenRename; marks: readonly MarkAdvance[] }
 
-/** What a restyle is for: the renames of tokens or themes one write made, in order, applied to
- *  each frame in one pass; or the token values a write set while renaming nothing, each theme's
- *  value included. */
+/** Apply renames in order so chained renames reach the final name. */
 export type RestyleCause = { renames: readonly RenameStep[] } | { values: readonly string[] }
 
-/** One pass a token write makes over the canvas's frames: the renames, and what the frames are
- *  composed from after them. */
 export interface RestylePass {
   steps: readonly RenameStep[]
   source: RestyleSource
 }
 
-/** What the token commands read and write of one canvas. Synchronous. */
 export interface TokenStore {
-  /** the canvas's tokens, in its order */
   tokens(): readonly DesignToken[]
-  /** the canvas's token themes, in order */
   themes(): readonly string[]
-  /** keep these in place of the canvas's (shared/tokenState.ts `tokenChanges`: what that writes) */
   keepTokens(tokens: readonly DesignToken[], themes: readonly string[]): void
   /** every definition the canvas has, deleted ones too, as it stands now */
   components(): readonly ComponentDef[]
-  /** keep this definition in place of the one with its id (a new revision: `bumpRevision`),
-   *  setting its `renderRev` as every save does (shared/components.ts `markRenderRev`) */
+  /** Saving a revision must also update renderRev. */
   saveComponent(def: ComponentDef): void
-  /** what the canvas's frames are composed from, as it stands now */
   restyleSource(): RestyleSource
-  /** a pass over the canvas's frames begins: their ids */
   framesFor(pass: RestylePass): readonly string[]
-  /** a frame being streamed into takes the change, and any rename, when its stream closes
-   *  (shared/streamCommands.ts `deferRename`); whether it is one */
+  /** Defer renames until the stream closes. */
   deferRename(frameId: string, renames: readonly TokenRename[]): boolean
   /** the frame's HTML after the pass, null where the pass leaves it (`restyledFrame`) */
   htmlAfter(frameId: string, pass: RestylePass): string | null
-  /** keep the frame's new HTML as an annotation: its author and its sign-off stand, and no
-   *  version is filed */
+  /** A restyle preserves the author and approval and creates no history entry. */
   annotateFrame(frameId: string, html: string): void
 }
 
-/** The token commands as a host takes them; `by` is the writer's name. Entries arrive as an
- *  agent or the panel sent them, and are checked here. */
 export type TokenCommand =
   | { type: 'create-tokens'; tokens: unknown[]; by: string }
   | { type: 'set-tokens'; edits: TokenEdit[]; by: string }
@@ -113,16 +76,12 @@ interface TokenBatch {
   restyled: number
 }
 
-/** What a theme list came to: the list as kept, whether anything changed, and how many
- *  frames were restyled. */
 interface ThemesOutcome {
   themes: readonly string[]
   changed: boolean
   restyled: number
 }
 
-/** A theme list (or its renames) that `setTokenThemesIn` refuses as asked: the caller's answer
- *  is "invalid themes" with this message. Anything else it throws is not a refusal of the list. */
 export class TokenThemesError extends Error {
   constructor(message: string) {
     super(message)
@@ -130,11 +89,6 @@ export class TokenThemesError extends Error {
   }
 }
 
-/* ------------------------------------------------------------------ */
-/* Renames in frames                                                   */
-/* ------------------------------------------------------------------ */
-
-/** Every `var(--from …)` reference to a token, renamed. */
 function renameTokenRefs(html: string, from: string, to: string): string {
   const escaped = from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   return html.replace(new RegExp(`var\\(\\s*${escaped}(?=\\s*[,)])`, 'g'), `var(${to}`)
@@ -146,13 +100,11 @@ export function applyRename(html: string, rename: TokenRename): string {
     : renameThemeAttrs(html, rename.from, rename.to)
 }
 
-/** Does a rename on this canvas reach this definition? Its own active ones with markup: a
- *  linked library definition is changed on its library canvas, a deleted one is frozen. */
+/** Linked definitions change at their source. Deleted definitions stay frozen. */
 function followsRenames(def: ComponentDef): boolean {
   return !def.source?.library && !isDeleted(def) && !isHollow(def)
 }
 
-/** A definition's markup and rules with the rename applied, or null when it names neither. */
 function renamedContent(
   def: ComponentDef,
   rename: TokenRename,
@@ -170,11 +122,8 @@ function renamedContent(
 }
 
 /**
- * Every definition of the canvas the rename reaches (`followsRenames`) that names the old
- * name, saved as a new revision with the new one, before any frame is rewritten. Returns the
- * instance marks to move: a revision that changed the markup (`renderRev`, which the save
- * decides) leaves the instances marked with the old one behind, and their frames' markup is
- * renamed alike, so they are marked with the new one rather than read against the old.
+ * Rename definitions before frames. Advance matching instance revisions too, or the renderer will mistake
+ * renamed markup for a local override.
  */
 export function renameInComponents(
   store: Pick<TokenStore, 'components' | 'saveComponent'>,
@@ -204,27 +153,17 @@ function advanceInstanceMarks(html: string, marks: readonly MarkAdvance[]): stri
   })
 }
 
-/** What a frame's restyle reads of its canvas: the definitions, what the canvas supplies to
- *  every frame, and whether frames are stored lean (the server's `DOOP_LEAN_FRAME_STORAGE`). */
 export interface RestyleSource {
   components: readonly ComponentDef[]
   supplies: CanvasSupplies
   leanFrames: boolean
 }
 
-/** The frame's HTML with each rename applied in turn, and the instance marks each moved advanced. */
 function renamedHtml(html: string, renames: readonly RenameStep[]): string {
   return renames.reduce((renamed, { rename, marks }) => advanceInstanceMarks(applyRename(renamed, rename), marks), html)
 }
 
-/**
- * A frame's HTML (as memory holds it) after a token change, or null when storing it would
- * change nothing: the renames applied (and the instance marks they moved advanced), composed with
- * the components' stylesheets and what the canvas supplies (`composeWithSupplies`), and brought
- * to its stored form (`storedForm`); a frame still holding blocks from before lean storage is
- * unchanged when its source is (`sameSource`). The same rule as every server write's
- * (server/canvas/frames/frameCompose.ts).
- */
+/** Return null if persisted source would be unchanged, even if a legacy frame still contains generated blocks. */
 export function restyledHtml(html: string, renames: readonly RenameStep[], source: RestyleSource): string | null {
   const { components, supplies, leanFrames } = source
   const renamed = renamedHtml(html, renames)
@@ -232,16 +171,11 @@ export function restyledHtml(html: string, renames: readonly RenameStep[], sourc
   return sameSource(next, html, components, leanFrames) ? null : next
 }
 
-/** A frame's HTML (as memory holds it) after a pass, or null where the pass leaves it. */
 export function restyledFrame(html: string, { steps, source }: RestylePass): string | null {
   const renames = steps.map((step) => step.rename)
   return mayRestyle(html, renames, source.supplies) ? restyledHtml(html, steps, source) : null
 }
 
-/** What in a frame's text anything `restyledHtml` composes in or strips out is keyed on:
- *  a token reference, a component reference, placeholder, instance or main (whose stylesheet
- *  names tokens and families), and the blocks the canvas supplies (component stylesheets and
- *  head tags, the token block, the hosted fonts' link). */
 const RESTYLE_MARKERS = [
   'var(',
   '<doop-use',
@@ -253,14 +187,8 @@ const RESTYLE_MARKERS = [
 ]
 
 /**
- * Could `restyledHtml` change this frame? A cheap test on its text, at rest or as memory holds
- * it, that is never narrower than the rule: false only where `restyledHtml` gives null. With
- * none of the markers above, a frame names no token and no component, so nothing is composed
- * in but fonts and nothing is stripped out; a rename needs an old name in the text; and a
- * font face or link is added only for a family the text names (shared/fonts.ts `usesFamily`:
- * its words, whatever their case, apart by any run of whitespace). A frame at rest with
- * neither a `<doop-use`, a placeholder nor an instance needs no waking, so its stored text is
- * the text memory holds.
+ * False must guarantee that restyledHtml would return null for either stored or expanded HTML. Include component
+ * markers because a stylesheet can introduce a token or font indirectly.
  */
 export function mayRestyle(text: string, renames: readonly TokenRename[], supplies: CanvasSupplies): boolean {
   if (RESTYLE_MARKERS.some((marker) => text.includes(marker))) return true
@@ -269,13 +197,11 @@ export function mayRestyle(text: string, renames: readonly TokenRename[], suppli
   return [...supplies.fonts, ...WEB_FONTS].some((font) => flat.includes(familyWords(font.family)))
 }
 
-/** The values a token write sets: its default and each theme's. */
 function valuesOf(token: Pick<TokenWrite, 'value' | 'themes'>): string[] {
   return [token.value, ...Object.values(token.themes ?? {})]
 }
 
-/** The values, with those of every token they reach through `var()`, whole aliases and
- *  references inside an expression alike, each theme's included. */
+/** Follow references inside expressions as well as whole-value aliases, across all themes. */
 function reachedValues(values: readonly string[], tokens: readonly DesignToken[]): string[] {
   const reached = [...values]
   const seen = new Set<string>()
@@ -291,14 +217,8 @@ function reachedValues(values: readonly string[], tokens: readonly DesignToken[]
 }
 
 /**
- * Can a restyle for this cause leave every frame as it is without reading one? Where frames
- * are stored lean, the token block is composed in on the way out and never stored, so a write
- * that renames nothing changes a frame only through a font: the @font-face rules and the
- * hosted-font link for a family the composed document names stay in the frame
- * (shared/fonts.ts, shared/webFonts.ts), and both only ever add. A write whose values (and the
- * values they alias) name no family the canvas can load adds none, so no frame changes. Other
- * drift a full pass would mend in passing (a font uploaded since a frame was written) waits for
- * that frame's own next write, as it would on a canvas that changed no token.
+ * With lean storage, value changes can still add font rules or links through aliases. Unrelated drift such as a
+ * newly uploaded font waits until the next frame write.
  */
 export function restylesNoFrame(cause: RestyleCause, supplies: CanvasSupplies, leanFrames: boolean): boolean {
   if (!leanFrames || 'renames' in cause) return false
@@ -313,7 +233,6 @@ function familyWords(family: string): string {
   return family.trim().toLowerCase().split(/\s+/).join(' ')
 }
 
-/** Rewrite every frame whose source the change moves; how many it rewrote. */
 function restyleFrames(store: TokenStore, cause: RestyleCause): number {
   const source = store.restyleSource()
   if (restylesNoFrame(cause, source.supplies, source.leanFrames)) return 0
@@ -329,10 +248,6 @@ function restyleFrames(store: TokenStore, cause: RestyleCause): number {
   }
   return rewritten
 }
-
-/* ------------------------------------------------------------------ */
-/* Checks                                                              */
-/* ------------------------------------------------------------------ */
 
 function tokenError(name: string, message: string): TokenResult {
   return { name, result: 'error', message }
@@ -390,7 +305,6 @@ function cleanThemes(
   return { themes, removed }
 }
 
-/** Declare any theme a token names that the canvas does not have yet. */
 function declareThemes(draft: TokenDraft, themes: Record<string, string>): string | null {
   const known = draft.themes
   const fresh = Object.keys(themes).filter((theme) => !known.includes(theme))
@@ -407,20 +321,13 @@ function cleanDescription(value: unknown): string | undefined | null {
   return text.length > MAX_TOKEN_DESCRIPTION ? null : text
 }
 
-/* ------------------------------------------------------------------ */
-/* The commands                                                        */
-/* ------------------------------------------------------------------ */
-
 const draftOf = (store: TokenStore, by: string, now: number) =>
   new TokenDraft({ tokens: store.tokens(), themes: store.themes() }, by, now)
 
-/** Add tokens; one result per entry, errors in-band so a batch with one bad entry still
- *  lands the rest. Frames that already name a new token (a recreate, an agent that wrote
- *  `var()` first) are restyled. */
+/** Report errors per entry and keep valid additions. A frame can already reference a newly created token. */
 export function createTokensIn(store: TokenStore, inputs: readonly unknown[], by: string, now: number): TokenBatch {
   const results: TokenResult[] = []
   const draft = draftOf(store, by, now)
-  /* every value this batch sets, each theme's included: what a font could come from */
   const written: string[] = []
   for (const raw of inputs) {
     const input = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {}
@@ -477,11 +384,8 @@ export function createTokensIn(store: TokenStore, inputs: readonly unknown[], by
   return { results, restyled: restyleFrames(store, { values: written }) }
 }
 
-/** Did this entry of a batch write anything? */
 const landed = ({ result }: TokenResult) => result !== 'error'
 
-/** Change, rename or delete tokens by name, in order; one result per entry. Every frame
- *  naming a renamed token is rewritten, and every frame restyled, before this returns. */
 function setTokensIn(store: TokenStore, edits: readonly TokenEdit[], by: string, now: number): TokenBatch {
   const results: TokenResult[] = []
   const draft = draftOf(store, by, now)
@@ -554,8 +458,7 @@ function setTokensIn(store: TokenStore, edits: readonly TokenEdit[], by: string,
     }
     if (newName !== name) {
       draft.rename(name, newName)
-      /* every var() reference to the old name in another token's values
-         follows it, whole-value aliases and references inside expressions alike */
+      /* Rewrite references inside expressions as well as aliases. */
       const referencing = tokenReaders(draft.tokens, name).map((t) => ({
         name: t.name,
         type: t.type,
@@ -585,17 +488,12 @@ function setTokensIn(store: TokenStore, edits: readonly TokenEdit[], by: string,
   if (!results.some(landed)) return { results, restyled: 0 }
   store.keepTokens(draft.tokens, draft.themes)
   if (!renames.length) return { results, restyled: restyleFrames(store, { values: written }) }
-  /* every rename of the batch in one pass over the frames, however many there are; it composes
-     each frame with the tokens as the batch leaves them, so the values it set need no pass of
-     their own (a frame it could change by a value it reads too: `mayRestyle` with renames is
-     never narrower than without) */
+  /* The rename pass sees the batch's final values, so value changes need no separate pass. */
   const steps = renames.map((rename) => ({ rename, marks: renameInComponents(store, rename, by) }))
   return { results, restyled: restyleFrames(store, { renames: steps }) }
 }
 
-/** Replace the canvas's token themes (order included), after renaming those in `renames`: a
- *  theme that leaves takes its values with it, and every frame is restyled. Throws
- *  `TokenThemesError` on a bad list: every check is against the draft, before anything is written. */
+/** Validate the draft before writing. Removing a theme also drops its values. */
 function setTokenThemesIn(
   store: TokenStore,
   themes: unknown,
@@ -639,20 +537,15 @@ function setTokenThemesIn(
   }
   draft.setThemes(names)
   store.keepTokens(draft.tokens, draft.themes)
-  /* a theme that leaves takes values out of the token block, and nothing else changes */
   restyled += restyleFrames(store, { values: [] })
   return { themes: names, changed: true, restyled }
 }
 
-/** What a token command came to. */
 export type TokenCommandOutcome =
   | ({ ok: true; type: 'create-tokens' | 'set-tokens' } & TokenBatch)
   | ({ ok: true; type: 'set-token-themes' } & ThemesOutcome)
-  /** the theme list was refused, nothing written */
   | { ok: false; themes: string }
 
-/** Run a token command over a store. The command is one already checked (`checkTokenCommand`)
- *  where it arrived. Nothing is rolled back here: whoever runs it runs it in a transaction. */
 export function runTokenCommand(store: TokenStore, command: TokenCommand): TokenCommandOutcome {
   const { type, by } = command
   const now = Date.now()
@@ -666,9 +559,7 @@ export function runTokenCommand(store: TokenStore, command: TokenCommand): Token
   }
 }
 
-/** A token command as it arrives (over the network, as JSON): one of these, of its shape, or
- *  an `InvalidCommandError` saying what is wrong. Its entries and its theme list are checked
- *  by the command itself, as the server checks them, and answered in-band or refused. */
+/** Validate the envelope here. Entry and theme errors belong to the command. */
 export function checkTokenCommand(command: unknown): asserts command is TokenCommand {
   checkCommandObject(command)
   if (typeof command.by !== 'string') throw new InvalidCommandError('no writer')
@@ -685,5 +576,4 @@ export function checkTokenCommand(command: unknown): asserts command is TokenCom
   throw new InvalidCommandError(`unknown type ${command.type}`)
 }
 
-/** The types of the token commands: a command of one of these is checked by `checkTokenCommand`. */
 export const TOKEN_COMMAND_TYPES: readonly string[] = ['create-tokens', 'set-tokens', 'set-token-themes']

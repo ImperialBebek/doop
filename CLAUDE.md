@@ -34,6 +34,8 @@ in the `local-app` skill.
 
 Always use the `clean-code:typescript` skill when writing or reviewing TypeScript code in this repo.
 
+Default to no code comments.
+
 ## Running tests
 
 Run only the tests your change can affect: `bunx vitest run --changed origin/main` for unit tests, plus the server and
