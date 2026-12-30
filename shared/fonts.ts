@@ -1,17 +1,5 @@
 import { firstBlock, withoutBlock } from './htmlBlocks.ts'
 import { placeInHead } from './htmlSlots.ts'
-
-/**
- * Custom fonts: font files uploaded to a library (a workspace's, or a
- * person's own for their personal canvases) and used in frames by family
- * name. A frame stays self-contained: the @font-face rules for the library
- * families it uses live in its own HTML, in one managed
- * `<style data-doop-fonts>` block, so every renderer that reads frame HTML
- * (the canvas, screenshots, PDF/PSD/Figma export, the iOS app) gets the font
- * without knowing about libraries. `withFontFaces` adds that block; the
- * browser runs it on its saves, the server on every frame write.
- */
-
 import { DOOP_ATTR } from './doopAttrs.ts'
 
 const FONT_FORMATS = ['woff2', 'woff', 'truetype', 'opentype'] as const

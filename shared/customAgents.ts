@@ -1,14 +1,3 @@
-/**
- * Custom agents: specialists a person or a workspace adds to the built-in team
- * (shared/agents.ts). One is an ordinary `AgentRole` with `custom: true`; the
- * resident agent runs it the way it runs the Copywriter, with the agent's
- * instructions as its specialty. A canvas has its workspace's custom agents,
- * or on a personal canvas its owner's, the way it has a font library.
- *
- * The handle (its role id, what people @mention) and the name (the identity it
- * works under in presence, tasks and comment threads) are fixed once it
- * exists: open work points at them. Everything else can change.
- */
 import type { AgentRole } from './agents.ts'
 
 export const MAX_CUSTOM_AGENTS = 20
@@ -34,6 +23,7 @@ export const CUSTOM_AGENT_COLORS = [
 /** Where a custom agent lives: one workspace, or one person's own canvases. */
 export type AgentScope = { workspaceId: string } | { personal: true }
 
+/* Existing tasks and mentions depend on the agent's original name and handle. */
 export interface CustomAgent extends AgentRole {
   custom: true
   createdAt: number

@@ -1,15 +1,4 @@
-/**
- * What someone pastes to name a GitHub repository: its link as the browser
- * shows it (`https://github.com/owner/repo`, a `/tree/<branch>` or file link,
- * with or without `www.` or the scheme), a clone URL (`.git`, `git@github.com:`)
- * or plain `owner/repo`. Another host, or one of GitHub's own pages
- * (`/orgs/…`, `/settings/…`), is not a repository.
- *
- * A `/tree/…` or `/blob/…` link cannot say where its branch name ends
- * (`feature/login` is one branch), so it is read as `treePath`, every segment
- * after `tree` or `blob`, and the server finds the longest prefix that is a
- * branch. A `.` or `..` segment is refused: it would change the API path.
- */
+/** Branch names can contain slashes, so the server resolves the branch boundary in treePath. */
 export type RepoRef = { repo: string; treePath?: string[] }
 
 /* GitHub account names: letters, digits and single hyphens */

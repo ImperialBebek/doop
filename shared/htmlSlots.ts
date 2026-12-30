@@ -1,19 +1,6 @@
 import { htmlTokens } from './htmlTokens.ts'
 
-/**
- * Where a tag goes in a frame's source so the browser puts it in the document's `<head>` (or
- * `<body>`): the one way to find that place. A design's tokens, fonts, component stylesheets and
- * an import's marker, policy and base all go in this way, by inserting text at an offset, so
- * nothing else in the document is re-serialized: agents edit the source by find-and-replace, an
- * approval holds while the design's bytes do, and element ids are stamped by offset
- * (shared/elementIds.ts). Never search the source for `<head` yourself: that also finds
- * `<header>`, and a `<head>` in a comment, a script's string or an attribute's value.
- *
- * The document is read with shared/htmlTokens.ts, the way the tokenizer reads it, up to where
- * the parser would leave the head. Every kind of document gets a place: a whole one, one with no
- * `<head>` tag (the parser makes one, and hoists a leading `<style>`, `<link>` or `<meta>` into
- * it), a fragment, a doctype alone, and a stream cut mid-tag, whose unfinished tag is never split.
- */
+/* Insert by source offset. Reserializing the document would invalidate exact text edits. */
 
 /* what the parser keeps in the head when it meets it there (the "in head" insertion mode) */
 const HEAD_CONTENT = new Set([

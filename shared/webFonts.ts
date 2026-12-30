@@ -1,16 +1,3 @@
-/**
- * Web fonts: the open families the Design panel's font menu offers, served by
- * Google Fonts. Like a library font (shared/fonts.ts), one is used by naming
- * its family in CSS; the frame then carries the stylesheet link that loads it,
- * in one managed `<link data-doop-webfonts>`, so the canvas, screenshots, PDF
- * export and every collaborator's machine render the same glyphs at the same
- * metrics. `withWebFontLinks` adds that link; the browser runs it on its saves,
- * the server on every frame write, next to `withFontFaces`.
- *
- * Only roster families are ever linked: a frame that names some other family
- * gains no network dependency it did not ask for.
- */
-
 import { decodeQuotes, usesFamily, type CustomFont } from './fonts.ts'
 import { DOOP_ATTR } from './doopAttrs.ts'
 import { placeInHead } from './htmlSlots.ts'
@@ -29,7 +16,7 @@ export interface WebFont {
 const VARIABLE = 'ital,wght@0,100..900;1,100..900'
 const UPRIGHT = 'wght@100..900'
 
-/** The menu, in the order it is shown: sans, then serif, then mono. */
+/* Only listed families may trigger an automatic Google Fonts request. */
 export const WEB_FONTS: readonly WebFont[] = [
   { family: 'Inter', category: 'sans', axes: 'ital,opsz,wght@0,14..32,100..900;1,14..32,100..900' },
   { family: 'Geist', category: 'sans', axes: UPRIGHT },

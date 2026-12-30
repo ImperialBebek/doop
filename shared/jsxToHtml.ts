@@ -1,16 +1,4 @@
-/**
- * Static JSX to HTML, without running it.
- *
- * A design tool that exports a layer as JSX (Paper's `get_jsx`) writes markup with no logic in
- * it: elements, literal attributes, a `style` object, text. This reads exactly that and writes
- * the HTML React DOM would render for it, so a design moves into a frame as it was drawn, with no
- * React, no bundler and no model in between. It is checked against React's own server renderer
- * (tests/jsxToHtml.test.ts), markup and pixels.
- *
- * Nothing is evaluated. An expression that is not a literal (a variable, a call, a `.map`) is a
- * `JsxError` naming where it is, never a guess; event handlers, `key` and `ref` are left out, as
- * React leaves them out of markup.
- */
+/* Treat imported JSX as data. Never evaluate its expressions. */
 
 export class JsxError extends Error {
   readonly line: number

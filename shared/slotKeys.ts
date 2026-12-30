@@ -2,16 +2,7 @@ import { DOOP_ATTR } from './doopAttrs.ts'
 import { htmlTokens } from './htmlTokens.ts'
 import { holdsOverrides, readValue, valuesInTag, writeValue } from './quotedValues.ts'
 
-/**
- * How a stored reference says which slot its content is in: `<template slot="<name>"
- * data-doop-slot-key="<part key>">` (`slotFill`, shared/componentEngine.ts). The key stays the
- * slot's when it is renamed, so it decides; the name is for reading. References stored before
- * there were keys have the name alone and are not rewritten for it, so stored text is compared
- * here with either form taken for the other.
- *
- * Only a tag counts, in the markup itself or in what an overrides attribute holds: a text, a
- * script, a comment or any other attribute that spells one out is content.
- */
+/* Slot keys survive renames. Older references may have only a name. */
 
 interface SlotFill {
   /** as the attributes have them, escaped */
