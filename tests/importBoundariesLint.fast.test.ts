@@ -6,7 +6,7 @@ import { type Diagnostic, lint, scratchRepo } from './lintHarness.ts'
 
 /**
  * The layer-boundary rules (scripts/lint-import-boundaries.mjs), run the way `bun run lint` runs
- * it: this repo's .oxlintrc.json and oxlint, over probe files laid out like the repo in a scratch
+ * it: this repo's oxlint.config.ts and oxlint, over probe files laid out like the repo in a scratch
  * directory (tests/lintHarness.ts says why). The probes import files that need not exist; the rule
  * only resolves paths.
  */

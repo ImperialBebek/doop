@@ -1,6 +1,6 @@
 import globals from 'globals'
 
-/* Isolated functions, as an oxlint JS plugin (`jsPlugins` in .oxlintrc.json; .context/CODESTYLE.md#isolated-functions).
+/* Isolated functions, as an oxlint JS plugin (`jsPlugins` in oxlint.config.ts; .context/CODESTYLE.md#isolated-functions).
    A function handed to a browser page is sent as its source text and runs there alone, so it may use what it
    declares itself, its arguments, the language's globals and the browser's, and nothing else from its file.
 

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { AREAS, LOOSE, POINTING_UP, TOP } from './lint-server-areas.mjs'
 
 /* The layer boundaries between shared/, src/, actors/ and server/, as an oxlint JS plugin
-   (`jsPlugins` in .oxlintrc.json; .context/CODESTYLE.md#layer-boundaries). Each import is
+   (`jsPlugins` in oxlint.config.ts; .context/CODESTYLE.md#layer-boundaries). Each import is
    resolved to the file it names, both ends are put in a layer (the top folder), and an import the
    importing layer may not make is reported with what to do instead: ONLY lists all that shared/
    and actors/ may import, FORBIDDEN what src/ and server/ may not. It resolves paths, so an import is judged

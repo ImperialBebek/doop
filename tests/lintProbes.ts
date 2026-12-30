@@ -152,7 +152,7 @@ export const NO_UNDEF_PROBES: LintProbe[] = [
     [undef(4, 'console')],
   ],
   /* a `global` comment declares nothing (ESLint read it, and reported only line 3): a file's globals are listed in
-     .oxlintrc.json */
+     oxlint.config.ts */
   [
     'tools/declared.js',
     '/* global DOMParser */\nnew DOMParser()\nnew XMLSerializer()\n',

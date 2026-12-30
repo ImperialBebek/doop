@@ -10,7 +10,7 @@ Everything else is read on demand: open every page your change could affect.
 - [DESIGN.md](DESIGN.md) - Design tokens, type scale, shapes, theme and the UI component list. Read it before changing
   anything people see: a screen, a component, a style.
 - [COMPONENTS.md](COMPONENTS.md) - What each UI primitive is for, its variants and sizes. Read it with DESIGN.md.
-- [LINT.md](LINT.md) - How lint is put together and tested. Read it before changing `.oxlintrc.json` or a lint plugin.
+- [LINT.md](LINT.md) - How lint is put together and tested. Read it before changing `oxlint.config.ts` or a lint plugin.
 - [TESTING.md](TESTING.md) - Test projects, browser fixtures, the CI browser and the Linux container. Read it before
   writing or debugging a server or browser test.
 - [RELEASE.md](RELEASE.md) - Versioning, self-hosting and release instructions.

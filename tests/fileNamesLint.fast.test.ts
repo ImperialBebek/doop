@@ -5,7 +5,7 @@ import { lint, scratchRepo } from './lintHarness.ts'
 
 /**
  * How files are named, by folder (.context/CODESTYLE.md#file-names). Which style counts depends on the order of three
- * overrides in this repo's .oxlintrc.json, so oxlint itself is asked, with that config, over files laid out like the
+ * overrides in this repo's oxlint.config.ts, so oxlint itself is asked, with that config, over files laid out like the
  * repo in a scratch directory (tests/lintHarness.ts).
  */
 

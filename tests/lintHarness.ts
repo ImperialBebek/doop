@@ -1,11 +1,11 @@
 import { spawnSync } from 'node:child_process'
-import { copyFile, mkdir, mkdtemp, readFile, readdir, symlink, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readdir, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 /**
- * Lint as `bun run lint` does it, over probe files: this repo's .oxlintrc.json, its plugins and oxlint itself, run on
+ * Lint as `bun run lint` does it, over probe files: this repo's oxlint.config.ts, its plugins and oxlint itself, run on
  * files laid out like the repo in a scratch directory. The rules that are JS plugins (`jsPlugins` in the config) are
  * tested this way rather than on their own because JS plugins are an alpha oxlint API: an upgrade that stopped
  * loading a plugin or calling a rule would otherwise pass lint in silence. The probes need not type-check or import
@@ -30,11 +30,6 @@ interface RawDiagnostic {
   labels: { span: { line: number } }[]
 }
 
-/** .oxlintrc.json carries `//` comments, which oxlint accepts and JSON.parse does not. */
-function withoutComments(jsonc: string): string {
-  return jsonc.replace(/("(?:[^"\\]|\\.)*")|\/\/[^\n]*/g, (_match, text: string | undefined) => text ?? '')
-}
-
 /**
  * A scratch copy of the repo's lint setup holding `probes`, each a path and its source. Answers the scratch
  * directory, to remove afterwards; the copy is its `repo` folder.
@@ -45,15 +40,7 @@ export async function scratchRepo(
   const scratch = await mkdtemp(path.join(tmpdir(), 'doop-lint-'))
   const dir = path.join(scratch, 'repo')
   await mkdir(path.join(dir, 'scripts'), { recursive: true })
-  /* the repo's own config, minus what needs the real project: type-aware rules want its tsconfig, and the schema
-     path its node_modules */
-  const config = JSON.parse(withoutComments(await readFile(path.join(root, '.oxlintrc.json'), 'utf8'))) as {
-    $schema?: string
-    options?: { typeAware?: boolean }
-  }
-  delete config.$schema
-  delete config.options?.typeAware
-  await writeFile(path.join(dir, '.oxlintrc.json'), JSON.stringify(config))
+  await copyFile(path.join(root, 'oxlint.config.ts'), path.join(dir, 'oxlint.config.ts'))
   /* the local plugins, and the packages they and the config load (a junction on Windows, which needs no rights) */
   for (const script of await readdir(path.join(root, 'scripts'))) {
     if (script.startsWith('lint-'))
@@ -70,7 +57,7 @@ export async function scratchRepo(
 /** Every report oxlint makes on the files under `cwd`, a scratch repo or a link to one. */
 export function lint(cwd: string): Diagnostic[] {
   const oxlint = path.join(root, 'node_modules/oxlint/bin/oxlint')
-  const run = spawnSync(process.execPath, [oxlint, '-c', '.oxlintrc.json', '-f', 'json', '.'], {
+  const run = spawnSync(process.execPath, [oxlint, '-c', 'oxlint.config.ts', '-f', 'json', '.'], {
     cwd,
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,

@@ -5,7 +5,7 @@ import { type Diagnostic, lint, scratchRepo } from './lintHarness.ts'
 
 /**
  * The fast-test-file rule (scripts/lint-fast-tests.mjs), run the way `bun run lint` runs it: this repo's
- * .oxlintrc.json and oxlint, over probe files laid out like the repo in a scratch directory (tests/lintHarness.ts
+ * oxlint.config.ts and oxlint, over probe files laid out like the repo in a scratch directory (tests/lintHarness.ts
  * says why). A *.fast.test.ts file runs without isolation (unit-fast in vite.config.ts), so it may not use what
  * needs a fresh module graph or leaves the shared worker changed.
  */

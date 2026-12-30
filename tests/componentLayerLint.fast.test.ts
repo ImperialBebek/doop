@@ -4,7 +4,7 @@ import { type Diagnostic, lint, reportsIn, scratchRepo } from './lintHarness.ts'
 import { COMPONENT_LAYER_PROBES, type LintProbe } from './lintProbes.ts'
 
 /**
- * The component-layer rule (`eslint-js/no-restricted-syntax` over the screens, in .oxlintrc.json), run the way
+ * The component-layer rule (`eslint-js/no-restricted-syntax` over the screens, in oxlint.config.ts), run the way
  * `bun run lint` runs it: every banned pattern is reported once, with its own message, and the named scale, tokens
  * and Pressable-free markup it steers people to pass. The cases are in tests/lintProbes.ts, each a screen of its
  * own; most sit under src/pages, which nothing exempts.

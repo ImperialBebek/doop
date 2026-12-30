@@ -116,7 +116,7 @@ White system (Doop UI v2, canvas guideline `doop-ui-system`): neutral greys, no 
 ## Components
 
 Screens compose the primitives in `src/components/ui`; they do not draw their own buttons, fields, sizes, weights or
-colors (a `no-restricted-syntax` rule in `.oxlintrc.json` holds `src/pages/**`, `src/components/**` and
+colors (a `no-restricted-syntax` rule in `oxlint.config.ts` holds `src/pages/**`, `src/components/**` and
 `src/integrations/**` to it, banning raw elements and `role="button"` divs, arbitrary and stock Tailwind type sizes
 and radii, `leading-[…]` / `tracking-[…]`, weights past `font-semibold` and hex colors; nothing outside
 `src/components/ui` is exempt). What each one is for, with its variants and sizes, is in

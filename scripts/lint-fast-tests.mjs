@@ -1,4 +1,4 @@
-/* Fast test files, as an oxlint JS plugin (`jsPlugins` in .oxlintrc.json, on tests/**\/*.fast.test.{ts,tsx}).
+/* Fast test files, as an oxlint JS plugin (`jsPlugins` in oxlint.config.ts, on tests/**\/*.fast.test.{ts,tsx}).
    A file named *.fast.test.ts runs in vitest's unit-fast project (vite.config.ts) with `isolate: false`: a worker
    imports the modules once and runs file after file on them. So such a file must leave nothing behind that the next
    file would run on, and must not need a fresh module graph of its own:

@@ -24,10 +24,10 @@ Common types: `feat`, `fix`, `chore`, `refactor`, `style`, `docs`, `test`, `ci`,
 
 ## Code style
 
-- **Prettier** formats everything (`bun run format`); no semicolons, single quotes, 120 columns.
-- **oxlint** (`bun run lint`, type-aware via tsgolint) covers TS + React hooks, the `process.env` ban and the component-layer rules. Warnings fail CI like errors.
+- **Oxfmt** formats everything (`bun run format`); no semicolons, single quotes, 120 columns.
+- **Oxlint** (`bun run lint`) extends Cloudflare’s preset with [Doop’s rules](.context/LINT.md). Warnings fail CI like errors.
 - **`bun run typecheck`** must pass.
 
-A pre-commit hook (husky + lint-staged) runs oxlint and Prettier on staged files, and a commit-msg hook validates the message. Hooks install automatically via `bun install` (the `prepare` script).
+A pre-commit hook (husky + lint-staged) runs Oxlint and Oxfmt on staged files, and a commit-msg hook validates the message. Hooks install automatically via `bun install` (the `prepare` script).
 
 CI runs typecheck, lint, format check, build and the test suite (in four shards) as parallel jobs on every push and PR.
