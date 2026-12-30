@@ -21,7 +21,7 @@ page: [INDEX.md](INDEX.md).
   `<doop-use component="<id>" id="…" …>` with its props, overrides and slot content. The content of a slot is a
   `<template slot="<name>" data-doop-slot-key="<part key>">`: read back it goes to the slot with that key, else to the
   one with that name, and is shown nowhere while the component has neither, so renaming, swapping or removing slots
-  moves no content (`assignSlots` in `shared/componentEngine.ts`). Content stored before the keys goes by name, or to
+  moves no content (`assignSlots` in `shared/componentEngine/useAttrs.ts`). Content stored before the keys goes by name, or to
   the first slot, until the frame is next saved: stored text is compared through `sameStored`
   (`shared/slotKeys.ts`), which takes either form for the other, so those rows stay editable and none is rewritten
   for its keys. A frame in memory when a slot it fills is renamed is written with the new name. A component's
@@ -159,7 +159,7 @@ page: [INDEX.md](INDEX.md).
   stores the result as source, and refuses an edit that only touched what the canvas supplies, or
   one whose replacement opens or closes more `<doop-use>` / `<template>` tags than its find text,
   or closes one ahead of its opening further than the find text does, so the tags around it would
-  pair up wrongly (`tagBalance` in `shared/componentEngine.ts`, `unbalancedEdit`; it reads the
+  pair up wrongly (`tagBalance` in `shared/componentEngine/useScan.ts`, `unbalancedEdit`; it reads the
   command alone, so `runCanvasWrite` refuses it before any host, an actor's included;
   `tests/editFrameHtmlBalance.test.ts`).
   `asset_refs` are projected from the composed document (`persist.viewAssetsThrough`), so an asset

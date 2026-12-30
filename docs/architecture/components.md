@@ -349,7 +349,7 @@ not with today's template.
 
 | Area                        | Files                                                                                                                           |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Engine                      | `shared/componentEngine.ts`, `shared/components.ts`, `shared/framePipeline.ts`                                                  |
+| Engine                      | `shared/componentEngine.ts` and its folder, `shared/components.ts`, `shared/framePipeline.ts`                                   |
 | Storage forms               | `shared/frameRest.ts` (short form at rest), `shared/frameCompose.ts` (CSS and tokens on read)                                   |
 | Server side                 | `server/canvas/components/components.ts`, `server/canvas/frames/propagation.ts`, `server/canvas/components/componentLibrary.ts` |
 | Agent tools (MCP, resident) | `server/agents/componentTools.ts`; agent guidance is `COMPONENTS` in `server/agents/guide.ts`                                   |
