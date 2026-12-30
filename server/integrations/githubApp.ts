@@ -4,44 +4,8 @@ import type { InstallationRepo } from '../../shared/api/github.ts'
 import { createHmac, createSign, randomBytes, timingSafeEqual } from 'node:crypto'
 
 /**
- * GitHub App plumbing for the repo import source: the click-to-install flow
- * that replaces pasting a PAT. The app (registered once, credentials in env)
- * authenticates as itself with a short-lived RS256 JWT and mints per-call
- * installation tokens — nothing durable is ever stored per connection, and
- * users revoke from GitHub's own installation settings.
- *
- * Enabled by five env vars; when any is absent every helper reports the
- * app as off and the UI falls back to the PAT form:
- *   GITHUB_APP_ID             numeric app id
- *   GITHUB_APP_SLUG           the app's URL slug (github.com/apps/<slug>)
- *   GITHUB_APP_PRIVATE_KEY    PKCS#1/PKCS#8 PEM, raw or base64-encoded
- *   GITHUB_APP_CLIENT_ID/_SECRET  OAuth creds — the app must have
- *     "request user authorization during installation" on, because the
- *     OAuth code is how the setup callback proves who installed (below)
- * plus BETTER_AUTH_SECRET: the handoff signatures must never fall back to
- * the public dev secret while real installations are bindable.
- *
- * Connect starts on GitHub's authorize screen, not the install screen
- * (`signFindState`): connections belong to one canvas, and for someone who
- * already installed the app the install screen is a settings page that never
- * returns. The code that comes back lists the user's installations; none
- * sends them on to install (`signInstallState`).
- *
- * Install handoff integrity: installation ids are small guessable integers,
- * so binding one to a canvas requires proof the round-trip actually happened
- * for THAT canvas and that GitHub's user can access the installation. The
- * setup callback verifies both and issues `issueInstallPass`, which the
- * client must echo to list repos or create a connection. HMAC over the auth
- * secret, 15-minute expiry.
- *
- * What a pass grants is what GITHUB'S USER may reach, not what the app may:
- * an organization installation's token lists every repo the org granted the
- * app, while a member of that org may be allowed into only some of them. So
- * the callback asks GitHub, with the user's own one-shot token, for the repos
- * the user can access through each installation (`userAccess`), keeps that
- * snapshot server-side under a nonce the pass carries, and both the repo
- * picker and the connect step read from the snapshot alone — the
- * installation token is never used to decide what a user may see or bind.
+ * An installation ID is guessable and its token can see more repositories than the user. Bind the handoff to the
+ * canvas and authorize against the user's repository grants at both selection and connection time.
  */
 
 function privateKey(): string | undefined {
@@ -70,16 +34,10 @@ export function appSlug(): string {
   return env.GITHUB_APP_SLUG ?? ''
 }
 
-/* ------------------------------------------------------------------ */
-/* App JWT + installation tokens                                       */
-
 function b64url(input: Buffer | string): string {
   return Buffer.from(input).toString('base64url')
 }
 
-/** Compact RS256 JWT authenticating as the app itself — no jose dependency,
- *  node:crypto signs it. Backdated 30s against clock skew, 8 min lifetime
- *  (GitHub caps at 10). */
 export function appJwt(now = Date.now()): string {
   const key = privateKey()
   if (!key) throw new Error('GitHub App is not configured')
@@ -194,19 +152,12 @@ async function userPages<T>(token: string, path: string, pick: (body: unknown) =
   return items
 }
 
-/** Installations of this app the user token can access. Installation ids
- *  are guessable integers, so this list is the only thing that may put an
- *  installation into a pass. */
 async function installationIdsOf(token: string): Promise<string[] | undefined> {
   return userPages(token, '/user/installations', (body) =>
     (body as { installations: { id: number }[] }).installations.map((i) => String(i.id)),
   )
 }
 
-/** The repos the user token may reach through one installation — GitHub's
- *  user-scoped listing, which an org member sees narrowed to their own
- *  access, unlike the installation token's listing of everything the org
- *  granted the app. */
 async function userReposIn(token: string, installationId: string): Promise<InstallationRepo[] | undefined> {
   return userPages(token, `/user/installations/${encodeURIComponent(installationId)}/repositories`, (body) =>
     (body as { repositories: { full_name: string; private: boolean }[] }).repositories.map((r) => ({
@@ -223,15 +174,10 @@ export async function userInstallationIds(code: string): Promise<string[] | unde
   return token ? installationIdsOf(token) : undefined
 }
 
-/** What the OAuth code's user may reach: every installation of theirs (or
- *  only those in `only`, for a fresh install naming one), each with the
- *  repos GitHub lets THIS user see through it. An installation whose listing
- *  fails (removed since the installations were listed, a passing GitHub
- *  error) drops out so the others still open the picker; undefined when
- *  GitHub would not identify the user or no listing succeeded; empty when
- *  the user has no installation (or none of `only`). The callback's
- *  ownership proof — an installation the user cannot see never becomes a
- *  grant — and the only source of what a pass may list or bind. */
+/**
+ * Undefined means verification failed. An empty list means no matching installations. Never grant access from an
+ * unverified listing.
+ */
 export async function userAccess(code: string, only?: string[]): Promise<InstallationGrant[] | undefined> {
   const token = await userToken(code)
   if (!token) return undefined
@@ -245,9 +191,6 @@ export async function userAccess(code: string, only?: string[]): Promise<Install
   })
   return chosen.length && !grants.length ? undefined : grants
 }
-
-/* ------------------------------------------------------------------ */
-/* Signed install handoff                                              */
 
 const STATE_TTL_MS = 15 * 60_000
 
@@ -277,9 +220,7 @@ function unpack(kind: string, value: string, fieldCount: number): string[] | und
   return parts.slice(1, -1)
 }
 
-/** Goes out with the install link as `state`; proves the round-trip began
- *  on this canvas. Dots would collide with the separator, but canvas ids
- *  and user ids are nanoid/uuid-shaped — reject anything else. */
+/** Bind the install round trip to both the initiating canvas and user. */
 export function signInstallState(canvasId: string, userId: string, now = Date.now()): string {
   if (/[.]/.test(canvasId + userId)) throw new Error('invalid id')
   return pack('gh-state', [canvasId, userId], now + STATE_TTL_MS)
@@ -290,16 +231,10 @@ export function verifyInstallState(state: string): { canvasId: string; userId: s
   return fields ? { canvasId: fields[0]!, userId: fields[1]! } : undefined
 }
 
-/** The grants behind outstanding passes, by the nonce each pass carries.
- *  In memory, like the installation token cache: a restart turns an open
- *  picker into "handoff expired — connect again", which is the safe way
- *  round. Pruned whenever a pass is issued. */
+/** Store grants by nonce to keep repository lists out of URLs. Restarting expires outstanding passes. */
 const passGrants = new Map<string, { canvasId: string; grants: InstallationGrant[]; expiresAt: number }>()
 
-/** Issued by the setup callback after GitHub redirects back; the client
- *  echoes it to list the grants' repos and bind one to the canvas. The pass
- *  itself carries only the canvas and a nonce — a grant can hold hundreds of
- *  repo names, which no query string should. */
+/** Only issue a pass after verifying the installation under the user's identity. */
 export function issueInstallPass(canvasId: string, grants: InstallationGrant[], now = Date.now()): string {
   const kept = grants.slice(0, MAX_PASS_INSTALLATIONS)
   if (!kept.length || /[.]/.test(canvasId) || !kept.every((g) => /^\d+$/.test(g.installationId)))
@@ -321,10 +256,7 @@ export function redeemInstallPass(pass: string, canvasId: string): InstallationG
   return entry.grants
 }
 
-/** Goes out with the authorize link "Connect GitHub" opens first: the code
- *  it brings back lists the installations the user already has, so a new
- *  canvas reaches the repo picker without visiting the install screen —
- *  which, for an installed app, is GitHub's settings page with no way back. */
+/** Check for existing installations first because the settings screen may not redirect back. */
 export function signFindState(canvasId: string, userId: string, now = Date.now()): string {
   if (/[.]/.test(canvasId + userId)) throw new Error('invalid id')
   return pack('gh-find', [canvasId, userId], now + STATE_TTL_MS)
@@ -339,15 +271,7 @@ export function installUrl(state: string): string {
   return `https://github.com/apps/${appSlug()}/installations/new?state=${encodeURIComponent(state)}`
 }
 
-/* ------------------------------------------------------------------ */
-/* Already-installed bounce                                            */
-
-/** When the app is ALREADY installed on the chosen GitHub account, the
- *  install screen becomes a configure screen and GitHub redirects back
- *  WITHOUT an OAuth code — leaving the ownership check nothing to verify.
- *  This second signed token carries the canvas + installation through an
- *  explicit OAuth authorize round-trip that exists purely to produce that
- *  code; the callback then verifies ownership exactly like a fresh install. */
+/** An existing install can return without a code. Obtain one through OAuth before verifying access. */
 export function signOauthState(canvasId: string, installationId: string, now = Date.now()): string {
   if (/[.]/.test(canvasId + installationId)) throw new Error('invalid id')
   return pack('gh-oauth', [canvasId, installationId], now + STATE_TTL_MS)
@@ -358,9 +282,6 @@ export function verifyOauthState(state: string): { canvasId: string; installatio
   return fields ? { canvasId: fields[0]!, installationId: fields[1]! } : undefined
 }
 
-/** GitHub's authorize screen, returning to the setup callback — instant for
- *  a user who already authorized the app. Carries a find state or an
- *  already-installed bounce state. */
 export function oauthBounceUrl(oauthState: string): string {
   const params = new URLSearchParams({
     client_id: env.GITHUB_APP_CLIENT_ID ?? '',

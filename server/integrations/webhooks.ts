@@ -26,32 +26,9 @@ import type { CanvasEvent } from '../canvas/events.ts'
 import type { AgentTask, Canvas, ElementComment, Frame } from '../../shared/types.ts'
 
 /**
- * Outbound webhooks: the push counterpart of polling get_comments over MCP.
- * A person registers a URL and the events they care about; doop POSTs each
- * matching event on every canvas that person durably has access to (owner,
- * invited member, workspace member — the same rule as design-sync keys, so
- * a share-link visit never subscribes anyone to a canvas for good).
- *
- * Deliveries are signed (X-Doop-Signature, HMAC-SHA256 over
- * `<timestamp>.<body>` with the hook's secret) and retried a few times from
- * memory on failure. There is no durable queue: an event that fails every
- * retry is dropped, and a hook that fails DISABLE_AFTER_FAILURES times in a
- * row pauses itself until re-enabled. Delivery health is kept on the row.
- *
- * The URL is user input the server will connect to, so it is screened for
- * loopback, link-local and private ranges — at registration and again at
- * every delivery (DNS can change) — unless the operator opts in with
- * WEBHOOK_ALLOW_PRIVATE_URLS=true (a self-host whose n8n lives on the same
- * Docker network). Redirects are never followed for the same reason.
- *
- * Agents make hooks too (MCP `create_webhook`, server/agents/mcp/tools/webhooks.ts), with
- * less reach than a person's: one canvas only (`canvasId`), at most
- * MAX_AGENT_WEBHOOKS_PER_CANVAS of them there, marked with the agent's name
- * (`createdByAgent`), and the owner is emailed when one is made. An agent
- * reads text other people wrote, so a hook it was talked into must not
- * stream every canvas the account can reach, nor go unnoticed. An agent
- * sees, tests and removes only the hooks on the canvas it names; account-wide
- * hooks are Settings' alone.
+ * Share links cannot authorize ongoing deliveries. Limit agent-created hooks to one canvas because an agent can
+ * act on untrusted text. Recheck destinations before delivery since DNS can change, and never follow redirects.
+ * Retries are in memory and do not survive restart.
  */
 
 export const MAX_WEBHOOKS = 10
@@ -79,10 +56,6 @@ function normalizeEvents(list: unknown): WebhookEventType[] {
   const known = new Set<string>(WEBHOOK_EVENTS)
   return [...new Set(list.filter((e): e is WebhookEventType => typeof e === 'string' && known.has(e)))]
 }
-
-/* ------------------------------------------------------------------ */
-/* URL screening                                                       */
-/* ------------------------------------------------------------------ */
 
 const PRIVATE_MSG =
   'that address is private to the server’s own network — the operator can allow it with WEBHOOK_ALLOW_PRIVATE_URLS=true'
@@ -160,10 +133,6 @@ export async function targetProblem(raw: string): Promise<string | null> {
   if (!addresses.length) return 'that host name does not resolve'
   return addresses.some((a) => isPrivateAddress(a.address)) ? PRIVATE_MSG : null
 }
-
-/* ------------------------------------------------------------------ */
-/* Registry                                                            */
-/* ------------------------------------------------------------------ */
 
 /** A hook of this account; with `canvasId`, only one scoped to that canvas: an agent's reach. */
 const owned = (userId: string, id: string, canvasId?: string) =>
@@ -308,10 +277,6 @@ export async function rotateWebhookSecret(userId: string, id: string): Promise<s
   return hook && secret
 }
 
-/* ------------------------------------------------------------------ */
-/* Payloads                                                            */
-/* ------------------------------------------------------------------ */
-
 function publicComment(c: ElementComment) {
   return {
     id: c.id,
@@ -393,10 +358,6 @@ function deliveryBody(canvas: Pick<Canvas, 'id' | 'name'>, event: CanvasEvent): 
   }
 }
 
-/* ------------------------------------------------------------------ */
-/* Delivery                                                            */
-/* ------------------------------------------------------------------ */
-
 /** `sha256=<hex>` over `<timestamp>.<body>`: the timestamp in the signed
  *  string lets a receiver reject stale replays. */
 function sign(secret: string, timestamp: number, body: string): string {
@@ -458,9 +419,7 @@ async function post(
   }
 }
 
-/** Keep on the row how an attempt went. Attempts to one hook can overlap (a slow failure, then a quick success): only
- *  the latest-started one may speak for the hook's health, so `lastAt` is when an attempt started. Of those started
- *  in the same millisecond, one that got through does. One that is not stored is reported, and the delivery goes on. */
+/** Record the latest start time because attempts can finish out of order. Prefer success on a tie. */
 async function record(id: string, startedAt: number, result: WebhookDeliveryResult): Promise<void> {
   const error = result.error ?? 'failed'
   const sameMoment = and(eq(table.lastAt, startedAt), result.ok ? undefined : gt(table.failures, 0))
@@ -492,9 +451,7 @@ async function enabledHook(id: string): Promise<WebhookRow | undefined> {
   return hook
 }
 
-/** The hook as it is now, if an event on this canvas is still its to receive: its
- *  owner can still open the canvas, and it is not deleted or paused. Asked right
- *  before every POST: either can change during a DNS lookup. */
+/** Recheck before each POST. Access or scope can change during DNS resolution. */
 async function stillDeliverable({ id, userId }: WebhookRow, canvasId: string): Promise<WebhookRow | undefined> {
   const canvas = store.canvasIfLoaded(canvasId) ?? (await store.open(canvasId))
   if (!canvas || !(await hasDurableCanvasAccess(userId, canvas))) return undefined

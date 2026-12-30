@@ -12,23 +12,6 @@ import type { Frame } from '../../shared/types.ts'
 import { branchCandidates, parseRepoRef } from '../../shared/githubRepo.ts'
 import { placeInHead } from '../../shared/htmlSlots.ts'
 
-/**
- * GitHub repo as an import source — a ONE-TIME, CODE-ONLY job: connect a
- * repo (GitHub App install or fine-grained PAT), let doop enumerate its
- * screens from framework routing conventions, and queue the selected ones as
- * cards. The resident Doop agent works the cards one by one
- * (server/integrations/githubRecon.ts): repo HTML lands as-is, and a screen that only
- * exists as code is designed from its source. Nothing in this flow touches
- * the live site — capturing deployed pages belongs to the website importer,
- * and logged-in screens to the design-sync snippet.
- *
- * Provenance follows the design-sync pattern: a marker meta stamped into the
- * frame HTML (`doop-github-screen`), which every save of the frame notes in its
- * row (`frames.imported_from`, server/canvas/frames/importMarker.ts). The marker
- * carries the connection's id — never the token — so frame HTML stays safe to
- * read for everyone on the canvas.
- */
-
 export interface GithubConnection {
   id: string
   canvasId: string
@@ -58,9 +41,6 @@ function connectionAuth(conn: Pick<GithubConnection, 'token' | 'installationId'>
   return Promise.reject(new Error('connection has no credential — reconnect the repository'))
 }
 
-/* ------------------------------------------------------------------ */
-/* GitHub API client — thin fetch wrappers, no SDK                     */
-
 async function gh(token: string, path: string, accept = 'application/vnd.github+json'): Promise<Response> {
   return fetch(env.GITHUB_API_URL + path, {
     headers: {
@@ -83,13 +63,7 @@ async function ghJson<T>(token: string, path: string): Promise<T> {
   return res.json() as Promise<T>
 }
 
-/* ------------------------------------------------------------------ */
-/* Connection CRUD                                                     */
-
-/** The branch a `/tree/…` or `/blob/…` link names: the longest prefix of its
- *  path that is a branch of the repo, so `feature/login/src` finds
- *  `feature/login`. The default branch is the usual answer and costs no
- *  request; the other prefixes are asked about at once. */
+/** Branch names can contain slashes. Match the longest prefix before treating the rest as a file path. */
 async function linkedBranch(auth: string, repo: string, treePath: string[], defaultBranch: string): Promise<string> {
   const candidates = branchCandidates(treePath)
   const longerThanDefault = candidates.filter((name) => name.length > defaultBranch.length)
@@ -114,9 +88,7 @@ export async function createConnection(input: {
   repo: string
   /** PAT mode; mutually exclusive with installationId */
   token?: string
-  /** app mode — the grants of a verified install handoff (pass): the repos
-   *  GitHub lets the connecting user reach through each installation; the
-   *  installation that grants the repo is bound */
+  /** Grants are limited to repositories verified for the installing user. */
   grants?: githubApp.InstallationGrant[]
   branch?: string
   createdBy: string
@@ -125,9 +97,7 @@ export async function createConnection(input: {
   if (!ref) throw new Error('paste the repository’s GitHub link, e.g. https://github.com/owner/repo')
   const { repo } = ref
   const token = input.token?.trim() || null
-  /* App mode grants exactly what GitHub showed the user — refuse anything
-     the install did not select, or that the user may not reach even though
-     the installation covers it. */
+  /* Installation access alone does not establish that the user can read this repository. */
   let installationId: string | null = null
   if (input.grants?.length) {
     installationId = githubApp.installationForRepo(input.grants, repo) ?? null
@@ -135,19 +105,13 @@ export async function createConnection(input: {
   }
   if (!token && !installationId) throw new Error('a fine-grained personal access token is required')
 
-  /* Verify reachability up front and pick up the default branch when none
-     was given. Import is a one-time, code-only job: what lands on the canvas
-     comes from the repository itself — live-site capture belongs to the
-     website importer and stays out of this flow entirely. */
   const auth = await connectionAuth({ token, installationId })
   const meta = await ghJson<{ default_branch: string }>(auth, `/repos/${repo}`)
   const branch =
     input.branch?.trim() ||
     (ref.treePath ? await linkedBranch(auth, repo, ref.treePath, meta.default_branch) : meta.default_branch)
 
-  /* connecting a repo this canvas already has (a token that expired, an
-     analysis that failed) gives that connection the new credential rather
-     than a second row */
+  /* Reconnecting should preserve existing references to this connection. */
   const [existing] = await db
     .select()
     .from(githubConnections)
@@ -207,9 +171,6 @@ export async function deleteConnection(canvasId: string, id: string): Promise<bo
   return gone.length > 0
 }
 
-/* ------------------------------------------------------------------ */
-/* Screen detection — pure functions over the repo's file listing      */
-
 type ScreenKind = RepoScreen['kind']
 
 const MAX_SCREENS = 300
@@ -246,9 +207,7 @@ function appRouterRoute(dir: string): string {
   return '/' + parts.join('/')
 }
 
-/** Enumerate screens from file paths + package.json. Pure and conservative:
- *  convention-matched routes only — a repo this misses still gets the static
- *  and story sweeps below. */
+/** Infer screens without running repository code. */
 export function detectScreens(paths: string[], pkg: Record<string, unknown> | null): RepoScreen[] {
   const framework = detectFramework(pkg)
   const screens: RepoScreen[] = []
@@ -309,9 +268,6 @@ export function detectScreens(paths: string[], pkg: Record<string, unknown> | nu
     screens.push({ kind: 'story', route: p, sourcePath: p, title: m[1]!, dynamic: false, source: 'placeholder' })
   }
 
-  /* The component library: PascalCase modules under components/ui dirs — the
-     design system made concrete. Small and self-contained, so these
-     reconstruct far more faithfully than whole pages. */
   const MAX_COMPONENTS = 60
   let components = 0
   for (const p of paths) {
@@ -396,9 +352,6 @@ export async function fetchTreePaths(conn: GithubConnection): Promise<string[]> 
 
 const MAX_FILE_BYTES = 1_500_000
 
-/** Raw bytes of a repo file — image assets the reconstruction transplants
- *  into doop's asset store so private-repo logos/screenshots render for
- *  every canvas viewer. */
 export async function fetchRepoBinary(conn: GithubConnection, path: string): Promise<Buffer> {
   const res = await gh(
     await connectionAuth(conn),
@@ -422,9 +375,6 @@ export async function fetchRepoFile(conn: GithubConnection, path: string): Promi
   if (text.length > MAX_FILE_BYTES) throw new Error(`${path} exceeds the 1.5 MB import limit`)
   return text
 }
-
-/* ------------------------------------------------------------------ */
-/* Marker + frame HTML                                                 */
 
 /** Same lockdown the importer and ingest stamp on their snapshots. */
 const SNAPSHOT_CSP = [
@@ -452,9 +402,7 @@ function injectHead(html: string, inject: string): string {
   return out
 }
 
-/** Repo HTML → frame HTML: scrub, stamp marker + CSP, and point relative
- *  asset URLs at raw.githubusercontent.com (resolves for public repos; for
- *  private ones same-repo assets simply won't load — the markup still does). */
+/** Relative assets on a private repository may be inaccessible from the raw content URL. */
 export function wrapRepoHtml(
   html: string,
   conn: Pick<GithubConnection, 'id' | 'repo' | 'branch'>,
@@ -469,9 +417,7 @@ export function wrapRepoHtml(
   return injectHead(sanitizeSnapshotHtml(html), inject)
 }
 
-/** A model-generated reconstruction → frame HTML: same scrub + marker as
- *  repo HTML, but no raw.githubusercontent base — the document is
- *  self-contained by instruction. */
+/** Generated documents are self-contained and need no repository base URL. */
 export function wrapGeneratedHtml(
   html: string,
   conn: Pick<GithubConnection, 'id' | 'repo' | 'branch'>,
@@ -481,9 +427,6 @@ export function wrapGeneratedHtml(
   return injectHead(sanitizeSnapshotHtml(html), inject)
 }
 
-/* ------------------------------------------------------------------ */
-/* Import + resync                                                     */
-
 const MAX_IMPORT_SCREENS = 40
 
 /** A screen's identity across analyze → import → resync. */
@@ -491,12 +434,7 @@ function screenIdentity(s: { kind: string; route: string; sourcePath: string }):
   return `${s.kind}|${s.route}|${s.sourcePath}`
 }
 
-/** Resolve the client-echoed selection against a manifest the server just
- *  computed. The request body only ever picks WHICH manifest screens to
- *  import — kind, lane, path, and title all come from the manifest, so a
- *  crafted sourcePath can never read an arbitrary repo file into frame HTML
- *  that every canvas viewer can open. Unknown entries are reported, not
- *  imported. */
+/** Treat the client selection as identifiers only. Resolve every field against a fresh server manifest. */
 export function matchSelection(manifest: RepoScreen[], raw: unknown): { screens: RepoScreen[]; rejected: string[] } {
   if (!Array.isArray(raw)) throw new Error('screens must be an array')
   if (!raw.length) throw new Error('select at least one screen')

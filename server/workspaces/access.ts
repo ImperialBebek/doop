@@ -23,45 +23,16 @@ import {
 import { store } from '../canvas/store.ts'
 
 /**
- * Canvas access, Figma-style: private by default. A personal canvas is its
- * owner's and its invited members'. A workspace canvas is what the workspace
- * says: its owners and admins get everything, and a member gets the canvas's
- * folder role (shared/folders.ts: the top-level folder's access for everyone
- * else plus its grants to people and groups), or edit on the workspace's top
- * level. Inside a workspace having made the canvas grants nothing of itself,
- * so a person who leaves the workspace or a folder loses its canvases with it.
- * An invite to the one canvas (at view, comment or edit) and the share link
- * (linkAccess 'view' | 'comment' | 'edit' — unset means 'none') add to that.
- * A person's role is the highest of everything that applies: grants add up,
- * nothing takes access away. Ownerless (pre-auth/legacy) canvases stay open
- * so they can be claimed.
- *
- * Every canvas-scoped surface — REST, the WS join, MCP tools — must gate
- * through canvasRole and the helpers built on it: canAccessCanvas (read),
- * canCommentCanvas, canEditCanvas and canApproveCanvas. A write gated on read
- * alone hands a view link edit rights.
- *
- * The decisions are pure (`roleFrom` and its neighbours) over what
- * server/workspaces/accessReads.ts reads from Postgres: the person's side and the
- * canvas's. A canvas with no row gives nobody anything. The helpers read, then
- * decide, so each is async; a person's canvas list reads the person once and
- * their canvases' rows in one query (`listedCanvasesFor`), and a loop over
- * several canvases reads the person once and those canvases' rows in one
- * query (`canvasesAllowing`, `canvasesHeld`).
+ * Check the role required for the operation. Read access alone can come from a view link. Creating a workspace
+ * canvas grants no lasting right to it after workspace access is lost.
  */
 /**
- * Instance admins. Deliberately NOT consulted by canAccessCanvas: that gate
- * is shared with MCP, so an admin branch there would hand every agent holding
- * an admin's OAuth token read/write on every canvas in the instance. Admins
- * get their own routes (server/accounts/routes/admin.ts), and reach a specific canvas by
- * impersonating its owner — which goes through the gate below as that owner,
- * leaving session.impersonatedBy behind as the audit trail.
+ * Never grant instance admins blanket canvas access here. MCP agents using their OAuth tokens share this gate.
+ * Admin impersonation has a separate audit trail.
  */
 export function isAdmin(user: { role?: string | null } | undefined): boolean {
   return user?.role === 'admin'
 }
-
-/* ---- decisions over what was read (server/workspaces/accessReads.ts) ---- */
 
 /** What this person may do on this canvas, or null for no access at all. */
 function roleFrom(person: PersonAccess | undefined, canvas: CanvasAccess | undefined): CanvasRole | null {
@@ -82,9 +53,7 @@ function durableFrom(person: PersonAccess | undefined, canvas: CanvasAccess | un
   return higherRole(role && canvasRoleOf(role), invited)
 }
 
-/** What the canvas's workspace gives this person on it: its owner and admins
- *  approve everywhere; a member gets the folder's role, or edit on the top
- *  level. Null for someone outside the workspace, or a canvas not in one. */
+/** A workspace role can grant access independently of a canvas invitation. */
 function workspaceRoleOn(
   person: PersonAccess,
   canvas: Pick<CanvasAccess, 'workspaceId' | 'folderId'>,
@@ -95,9 +64,7 @@ function workspaceRoleOn(
   return canvas.folderId ? memberFolderRole(person, canvas.folderId, canvas.workspaceId) : 'edit'
 }
 
-/** A plain member's role in a folder: what its top-level folder gives everyone,
- *  or what it gives them and their groups, whichever is more. A folder that is
- *  gone gives nothing, so its canvases fail closed. */
+/** Subfolders inherit access from their top-level folder. */
 function memberFolderRole(person: PersonAccess, folderId: string, workspaceId?: string): FolderRole | null {
   const root = topFolder(person.folders, folderId)
   /* a folder of another workspace than the canvas's gives nothing either */
@@ -105,35 +72,24 @@ function memberFolderRole(person: PersonAccess, folderId: string, workspaceId?: 
   return higherFolderRole(accessRole(root.access), person.grants.get(root.id) ?? null)
 }
 
-/** The level the canvas's share link grants right now: what its owner set,
- *  unless its workspace has switched link sharing off, which closes every
- *  link in it whatever was stored. */
+/** Enforce workspace policy even if a stale row still grants link access. */
 function sharedLinkLevel(canvas: CanvasAccess): 'view' | 'comment' | 'edit' | null {
   if (canvas.linkSharing === 'off' || canvas.linkAccess === 'none') return null
   return canvas.linkAccess
 }
 
-/** May this person mark the canvas's frames approved? Anyone who can edit it,
- *  unless its workspace keeps approval to approvers: then its owner and
- *  admins, and the people and groups its folder grants `approve`. */
+/** Approval can require additional workspace rights even for editors. */
 function approverFrom(person: PersonAccess | undefined, canvas: CanvasAccess | undefined): boolean {
   if (!canvas || !roleAllows(roleFrom(person, canvas), 'edit')) return false
   if (!canvas.workspaceId || canvas.approvals !== 'approvers') return true
   return !!person && workspaceRoleOn(person, canvas) === 'approve'
 }
 
-/** What a signed-out visitor may do: look, at most, and only at a canvas
- *  the owner shared by link (any level; the link's comment and edit rights
- *  need an account). An ownerless legacy canvas is left out, since anyone
- *  signed in can claim it. Only the room and the frames it names (`GET
- *  /api/canvases/:id/frame-views`) grant this: the rest of REST and MCP
- *  need a session. */
+/** A signed-out visitor can only view a shared canvas. Ownerless legacy canvases require sign-in. */
 function guestRoleFrom(canvas: CanvasAccess | undefined): 'view' | null {
   if (!canvas?.ownerId) return null
   return sharedLinkLevel(canvas) ? 'view' : null
 }
-
-/* ---- reading, then deciding ---- */
 
 /** The canvas's access as the database has it; undefined when it has no row. */
 async function canvasAccess(canvas: Pick<Canvas, 'id'>): Promise<CanvasAccess | undefined> {
@@ -199,11 +155,7 @@ export async function canApproveCanvas(userId: string | undefined, canvas: Canva
   return approverFrom(...(await both(userId, canvas)))
 }
 
-/** Durable access only: the owner, invited members, and its workspace and
- *  folder — NOT share-link visitors at any level. Gates anything that would
- *  outlive the visit itself, like design-sync keys: a bearer secret minted or
- *  read through a share link would keep writing frames long after the owner
- *  turns the link off. `need` is edit unless the caller asks for less. */
+/** Access that outlives a visit must exclude grants from share links. */
 export async function hasDurableCanvasAccess(
   userId: string | undefined,
   canvas: Pick<Canvas, 'id'>,
@@ -229,9 +181,6 @@ export async function readersOf(userIds: readonly string[], canvas: Canvas): Pro
   return userIds.filter((id) => roleFrom(people.get(id), access) !== null)
 }
 
-/** Several connections' access, from one read of their canvases and one of their people: what an
- *  access change re-decides for the rooms it touches. Only the ids are needed, so a canvas out of
- *  memory is decided without being opened. */
 export async function connectionsAccess(
   connections: readonly { canvasId: string; userId?: string }[],
 ): Promise<{ role: CanvasRole | null; approver: boolean }[]> {
@@ -247,10 +196,6 @@ export async function connectionsAccess(
   })
 }
 
-/** Which of these canvases this person may use at `need` at least (view unless asked), share link
- *  included: their access (cached while fresh) and the canvases' rows in one query, each decided
- *  like a single canvas. Signed out, nothing. For a loop over several canvases; one on its own is
- *  `canvasRole`. */
 export async function canvasesAllowing(
   userId: string | undefined,
   canvasIds: readonly string[],
@@ -279,14 +224,10 @@ async function decideEach(
   return new Set([...canvases.values()].filter((canvas) => allows(person, canvas)).map((canvas) => canvas.id))
 }
 
-/** Every canvas a user has for good, newest change first, as their dashboard lists it: read from
- *  Postgres (accessReads.ts `readCanvasesReaching`), each row decided like a single canvas.
- *  `people` is its owner, then the people invited to it. */
+/** Dashboard listings exclude access granted solely by a link. */
 export async function listedCanvasesFor(userId: string): Promise<{ meta: CanvasMeta; people: string[] }[]> {
   const rows = await heldRows(userId)
-  /* its name, last change and frames come from the server's copy: a content save reaches the row
-     a moment after it, and Home shows a rename or an edit at once. Taken before the query below,
-     which a canvas may leave memory during */
+  /* Loaded state can be newer than its database row while a content save is pending. */
   const held = new Map(
     rows.flatMap(({ access }) => {
       const canvas = store.canvasIfLoaded(access.id)
@@ -349,10 +290,7 @@ export async function canvasesFor(userId: string): Promise<CanvasMeta[]> {
   return (await listedCanvasesFor(userId)).map(({ meta }) => meta)
 }
 
-/** Is this person the canvas's owner, and still able to edit it for good? What
- *  only an owner may do (its share link, its Community listing) ends with the
- *  workspace or folder access that let them in: inside a workspace, having made
- *  a canvas grants nothing of itself, and a share link does not count. */
+/** Ownership alone is insufficient after losing durable edit access. */
 function ownsFrom(person: PersonAccess | undefined, canvas: CanvasAccess | undefined): boolean {
   return !!person && !!canvas && canvas.ownerId === person.userId && roleAllows(durableFrom(person, canvas), 'edit')
 }
@@ -361,18 +299,12 @@ export async function ownsCanvas(userId: string | undefined, canvas: Canvas): Pr
   return ownsFrom(...(await both(userId, canvas)))
 }
 
-/** Who may delete a canvas, move it out of its workspace or folder, or say who
- *  is invited to it: its owner while they can still edit it, and the
- *  owner/admins of the workspace it lives in — the org keeps control of the
- *  work done in its space. */
 export async function canManageCanvas(userId: string | undefined, canvas: Canvas): Promise<boolean> {
   if (!userId) return false
   const [person, access] = await both(userId, canvas)
   const role = access?.workspaceId ? person?.workspaces.get(access.workspaceId) : undefined
   return (!!role && role !== 'member') || ownsFrom(person, access)
 }
-
-/* ---- folders ---- */
 
 /** What this person may do in a folder: null when they may not see it at all. */
 function folderRoleOn(person: PersonAccess, folderId: string): FolderRole | null {
@@ -394,9 +326,7 @@ export async function folderAccess(userId: string | undefined): Promise<{
   return {
     role: (folderId) => (person ? folderRoleOn(person, folderId) : null),
     root: (folderId) => person && topFolder(person.folders, folderId),
-    /* a top-level folder, whose sharing decides who sees what, is the workspace owner's and
-       admins'; a subfolder is for sorting, and anyone who edits in it may. Its sharing is
-       admins' alone */
+    /* Only top-level folders define sharing boundaries. */
     manages: (folderId) => {
       const folder = person?.folders.get(folderId)
       if (!person || !folder) return false
@@ -429,9 +359,7 @@ export async function mayFileIn(userId: string | undefined, workspaceId: string,
   return (await folderAccess(userId)).mayFileIn(workspaceId, folderId)
 }
 
-/** The role an inbound room (WebSocket) message needs: cursors and viewports
- *  for anyone who can read, anything that marks or moves a frame for editors
- *  only. Unknown messages need edit, so a new type is closed until placed. */
+/** Require edit rights for unknown message types so a new mutation cannot default to read access. */
 export function roomMessageNeeds(msg: ClientMessage): CanvasRole {
   switch (msg.type) {
     case 'join':

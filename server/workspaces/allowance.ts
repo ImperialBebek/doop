@@ -10,29 +10,11 @@ import { mustSave } from '../db/writes/notSaved.ts'
 import { oauthAccessToken, oauthClient } from '../db/authSchema.ts'
 import type { Allowance } from '../../shared/api/agentSettings.ts'
 
-/**
- * Free-tier metering for the resident design team. Anything that triggers
- * resident work consumes one of RESIDENT_TASK_LIMIT free tasks: a prompt,
- * an element comment that @mentions a resident, feedback on a task, and every
- * retry. Connecting a model account lifts the meter entirely — the Doop Agent
- * itself then runs on the user's ChatGPT subscription or OpenAI key,
- * immediately, without spending remaining free tasks first.
- *
- * Connecting an MCP agent (Claude Code, Codex) does NOT lift it: those
- * sessions run on the user's own model already, but resident tasks still
- * bill a credential, and an OAuth token ever issued must not turn into
- * unlimited runs on the server's key.
- *
- * The default is 0: the Doop Agent runs on an account the user connects, from
- * the first task. Self-hosters footing their own model bill can grant an
- * allowance via RESIDENT_TASK_LIMIT.
- */
+/** Connecting an external MCP agent alone does not pay for resident tasks. */
 
 export const RESIDENT_TASK_LIMIT = env.RESIDENT_TASK_LIMIT
 
-/** An OAuth access token ever issued to this user = an agent of their own
- *  completed the connect flow. Expired rows still count — the point is proof
- *  they can connect, not a live session. */
+/** An issued OAuth token records a connection even after expiry. */
 async function hasOwnAgent(userId: string): Promise<boolean> {
   const [row] = await db
     .select({ id: oauthAccessToken.id })
@@ -42,9 +24,6 @@ async function hasOwnAgent(userId: string): Promise<boolean> {
   return !!row
 }
 
-/** The client of the agent this person connected most recently ("Claude
- *  Code (doop)", "Cursor"…), from its OAuth client, for opening that
- *  agent with a prompt. Undefined when none ever connected. */
 export async function latestAgentClient(userId: string): Promise<string | undefined> {
   const [row] = await db
     .select({ name: oauthClient.name })
@@ -99,9 +78,7 @@ export async function getAllowance(userId: string): Promise<Allowance> {
 
 type Gate = Allowance & { ok: boolean }
 
-/** Spend one resident task. ok:false = the free tier is used up and the user
- *  has no model account for the Doop Agent to run on. Spent in an operation, it is given back
- *  should that be undone: what was refused costs nothing. */
+/** Return metered usage on rollback so rejected work costs nothing. */
 export function consumeResidentTask(userId: string): Promise<Gate> {
   recordUndo(() => swallow(giveBack(spent, userId), 'allowance.refund'))
   const spent = spend(userId)
@@ -134,9 +111,7 @@ async function spend(userId: string): Promise<Gate> {
 
 const refunded = new WeakSet<Gate>()
 
-/** Give back a task that was spent but never turned into work — the thread
- *  closed or its frame vanished between metering and the write. Only a
- *  metered spend (not a byo-model pass) is returned, once, never below zero. */
+/** An operation can fail after metering. Refund a given spend at most once. */
 export async function refundResidentTask(gate: Gate, userId: string): Promise<void> {
   if (!gate.ok || gate.byoModel || refunded.has(gate)) return
   refunded.add(gate)

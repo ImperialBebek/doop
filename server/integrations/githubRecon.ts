@@ -28,18 +28,7 @@ import { fromGithub } from '../canvas/frames/importMarker.ts'
 import { frameImportedFrom } from '../canvas/frames/storedText.ts'
 import type { Actor, AgentTask, Frame, RepoScreenRef } from '../../shared/types.ts'
 
-/**
- * The GitHub import's runner: the resident Doop agent hands every repo card
- * it claims to runRepoCards. A design-system card distills the repo's theme
- * into a pinned canvas guideline; a sketch card reads one screen's source
- * closure from the repo, has the model rewrite it into ONE self-contained
- * HTML document, and lands it as a properly sized frame next to its siblings
- * from the same import. Nothing exists on the canvas until a card finishes,
- * so a failed card leaves no debris — it waits for a retry.
- *
- * This is the one-time, code-only contract: everything the model sees comes
- * from the repository. Nothing here touches the live site.
- */
+/** Reconstruct from repository files only. A deployment can differ from the selected branch. */
 
 /** Bounded source closure: the screen's file, its resolvable local imports
  *  (depth-first, small), and the styling context that shapes every screen. */
@@ -108,9 +97,7 @@ async function collectClosure(
   const queue: string[] = [screen.sourcePath]
   const seen = new Set<string>(queue)
 
-  /* styling and copy context first-class: the app shell, global styles,
-     theme modules and the page's locale files shape what the screen ACTUALLY
-     looks and reads like — without them the model invents a brand */
+  /* Include global styles and locale files even when the screen has no direct import. */
   const root = screen.sourcePath.includes('/app/')
     ? screen.sourcePath.slice(0, screen.sourcePath.indexOf('/app/') + 5)
     : screen.sourcePath.includes('/pages/')
@@ -216,10 +203,6 @@ export function treeExcerpt(paths: string[], sourcePath: string): string {
  *  lines never begin with `<`, so a tag mentioned mid-sentence is skipped. */
 const FRAGMENT_START = /^[ \t]*<[a-z][a-z0-9-]*[\s>/]/im
 
-/** Turn whatever the model returned into a full document string: a
- *  `<!doctype>` document as-is, a bare `<html>` document with a doctype
- *  added, or a component fragment wrapped in a minimal document. `undefined`
- *  when none of those appear in `raw`. */
 function normalizeToDocument(raw: string): string | undefined {
   const doctypeAt = raw.search(/<!doctype/i)
   if (doctypeAt !== -1) return raw.slice(doctypeAt)
@@ -355,11 +338,7 @@ const TRANSPARENT_PX = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAA
 /* asset URLs must be absolute inside sandboxed frame iframes */
 const ORIGIN = env.BETTER_AUTH_URL
 
-/** Transplant the repository's real image assets: every src="repo:<path>"
- *  the model emitted is fetched through the connection and re-hosted in
- *  doop's asset store, so private-repo logos and screenshots render for
- *  every viewer. Unresolvable refs collapse to a transparent pixel rather
- *  than a broken image. */
+/** Rehost private repository images so viewers never need the connection's credentials. */
 async function resolveRepoAssets(conn: GithubConnection, html: string, pathSet: Set<string>): Promise<string> {
   const wanted = [...new Set([...html.matchAll(REPO_REF_RE)].map((m) => m[2]!))]
     .filter((p) => pathSet.has(p))
@@ -379,9 +358,6 @@ async function resolveRepoAssets(conn: GithubConnection, html: string, pathSet: 
   return html.replace(REPO_REF_RE, (_full, pre, p, post) => pre + (urls.get(p) ?? TRANSPARENT_PX) + post)
 }
 
-/* ------------------------------------------------------------------ */
-/* Frame placement                                                     */
-
 const PAGE_W = 1280
 const COMPONENT_W = 640
 const STATIC_H = 900
@@ -389,11 +365,6 @@ const GAP = 80
 /** how wide a repo's import grid grows before a new row starts */
 const ROW_WIDTH = 3200
 
-/** Where the next frame from this connection goes: frames flow in rows
- *  from the import's origin — right of the row's last frame while it fits,
- *  else a fresh row under everything the connection has landed so far. The
- *  grid is derived from the frames on the canvas, not remembered, so it
- *  survives restarts and frames finishing in any order. */
 export function nextRepoFramePosition(
   frames: readonly Frame[],
   connectionId: string,
@@ -425,9 +396,6 @@ export function designSystemSlug(repo: string): string {
     .replace(/[^a-z0-9-]+/g, '-')}-design-system`
 }
 
-/* ------------------------------------------------------------------ */
-/* The runner                                                          */
-
 type RepoCard = AgentTask & { payload: NonNullable<AgentTask['payload']> }
 
 function isRepoCard(card: AgentTask): card is RepoCard {
@@ -446,10 +414,7 @@ function failureReason(err: unknown): string {
   return `Doop could not finish this: ${message.slice(0, 200)}. Retry when you are ready.`
 }
 
-/** A billing/auth failure is account-wide — one card proving it is enough;
- *  the rest fail with the same reason without another model call each. The
- *  server tier rewraps ModelAuthError with its own wording (cause kept), so
- *  the cause chain is checked, not just the top error. */
+/** One account-wide rejection is enough to stop retrying the same credentials for every card. */
 function isAccountError(err: unknown): boolean {
   for (let e = err, depth = 0; e instanceof Error && depth < 5; e = e.cause, depth++) {
     if (e instanceof ModelAuthError || e instanceof ModelUnavailableError) return true
@@ -458,14 +423,6 @@ function isAccountError(err: unknown): boolean {
   return false
 }
 
-/**
- * Work the repo cards one claim handed over. The sweep already resolved the
- * model (the requester's account, else the server tier) and claimed the
- * cards, so every outcome here is a card outcome: advanced on success,
- * failed with a reason otherwise. Design-system cards run first — the guide
- * they pin grounds the sketches — then sketches, a couple at a time.
- * A card that is over meanwhile (`isOver`), as when a person stops it, is not worked on.
- */
 export async function runRepoCards(
   canvasId: string,
   cards: AgentTask[],
@@ -504,13 +461,9 @@ export async function runRepoCards(
       continue
     }
 
-    /* an account-wide failure (auth, billing, quota) anywhere in the group
-       fails every card still waiting with the same reason — no card repeats
-       a request the account already turned down */
     let accountDead: string | undefined
 
-    /* the design system first: it becomes a pinned canvas guideline every
-       agent follows, and it grounds the sketches below */
+    /* Extract the design system first so the sketches can use the resulting style guide. */
     for (const card of group.filter((c) => c.kind === 'design-system')) {
       if (isOver(card)) continue
       if (accountDead) {
@@ -681,10 +634,6 @@ async function sketchScreen(
     actor,
   )
 
-  /* Doop's own doctrine: never ship without looking. Render the draft,
-     show the model its own output, and let it fix what is visibly
-     wrong — the single biggest quality lever short of executing the
-     app. Draft stays on the canvas while the fix round runs. */
   for (let round = 0; round < REVIEW_ROUNDS; round++) {
     let fix: { html: string; height: number }
     try {
@@ -732,9 +681,6 @@ async function sketchScreen(
       })) ?? frame
   }
 }
-
-/* ------------------------------------------------------------------ */
-/* Cards built by the requester's own MCP agent                        */
 
 /** What an agent needs to start a repo card: the tree to investigate and the
  *  frame width the screen is designed at. */
@@ -787,12 +733,6 @@ export async function readRepoFilesFor(
   return files
 }
 
-/**
- * An agent finished a sketch card: its document lands as the screen's frame,
- * placed beside the import's other frames, marked with the repo provenance,
- * `repo:` image references transplanted from the repository. A static screen
- * (repo HTML) needs no document: the repository's own file lands as it is.
- */
 async function landSketchFromAgent(
   canvasId: string,
   card: AgentTask,
@@ -832,8 +772,6 @@ async function landSketchFromAgent(
   return frame
 }
 
-/** An agent finished a design-system card: its markdown becomes the pinned
- *  guideline the repo's screens follow. Returns the guideline's name. */
 async function landDesignSystemFromAgent(
   canvasId: string,
   card: AgentTask,
@@ -844,7 +782,6 @@ async function landDesignSystemFromAgent(
   return landDesignSystem(canvasId, card, card.payload.repo, markdown.trim(), actor)
 }
 
-/** Store a repo's design system as its guideline, then move the card on. */
 async function landDesignSystem(canvasId: string, card: AgentTask, repo: string, markdown: string, actor: Actor) {
   const name = designSystemSlug(repo)
   await unattended(async () =>
@@ -860,12 +797,7 @@ const MAX_AGENT_DOCUMENT_CHARS = 1_000_000
 /* cards whose delivery is under way: a retried call must not land twice */
 const delivering = new Set<string>()
 
-/**
- * Land what an agent made for a repo card it holds, then advance the card: a
- * design-system card's markdown becomes the pinned guideline, a screen's
- * document its frame. A second delivery of a card already being delivered,
- * or already done, is refused.
- */
+/** A repeated delivery must never create a second frame. */
 export async function deliverRepoCard(
   canvasId: string,
   card: AgentTask,
@@ -937,12 +869,6 @@ const HARNESS_TOOLS: Anthropic.Tool[] = [
 
 const HARNESS_SYSTEM = `You are Doop's designer, importing a product into a Doop canvas from its GitHub repository. Fidelity to the real product is the whole job: never invent the brand or the copy. For every card, investigate with read_repo_files first (styling: theme and token modules, global CSS, tailwind config; copy: locale and content files; shared layout like nav and footer), then deliver it with finish_repo_card. Do the design-system card first; follow what it found in every screen. Each screen is ONE self-contained HTML document with real inline CSS, no <script>, ending with <!-- doop-height: N -->. Finish every card, or fail it with a reason.`
 
-/**
- * Repo cards on a connection that runs whole agent sessions (the Claude Plan
- * on the person's desktop): one session gets every card with its tree, reads
- * the repo through read_repo_files and lands each card with finish_repo_card.
- * A card the session leaves unfinished fails with its reason, never silently.
- */
 async function runRepoCardsOnHarness(
   canvasId: string,
   cards: AgentTask[],

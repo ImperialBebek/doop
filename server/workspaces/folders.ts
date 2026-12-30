@@ -16,20 +16,8 @@ import {
 } from '../../shared/folders.ts'
 
 /**
- * Folders and user groups of a workspace (shared/folders.ts), read from and written to Postgres:
- * nothing of them is kept in memory. Who they let open which canvas is read by
- * server/workspaces/accessReads.ts and decided by server/workspaces/access.ts; this module knows nothing of workspace
- * roles.
- *
- * Access is set on top-level folders only: `access` for the workspace's other members, and grants
- * to people and groups. A subfolder is for sorting and follows its top-level folder.
- *
- * Every change is stored before it answers and before anyone hears of it (`accessChanged`), and
- * one Postgres refuses changes nothing: a change of who sees what (a folder made or deleted, its
- * access, a grant, a group made or gone, a member in or out of one) fails with AccessNotSaved
- * (`accessWrite`), a rename with NotSaved (`mustSave`). What two changes at once could break (a
- * group's name taken twice, a folder filled as it is deleted) is decided inside the write's
- * transaction, and the function says so.
+ * Subfolders inherit grants from their top-level folder. Persist changes before invalidating cached access or
+ * notifying listeners.
  */
 
 export interface FolderRecord {
@@ -74,8 +62,6 @@ export function onAccessChanged(listener: (workspaceId: string) => void) {
 export function accessChanged(workspaceId: string) {
   accessListener(workspaceId)
 }
-
-/* ---- reads ---- */
 
 type FolderRow = typeof t.folders.$inferSelect
 
@@ -166,8 +152,6 @@ export async function groupsIn(workspaceId: string): Promise<GroupRecord[]> {
   return (await readGroups(eq(t.userGroups.workspaceId, workspaceId))).sort(byName)
 }
 
-/* ---- folder writes ---- */
-
 /** 'too_deep', and nothing made, in a folder as deep as folders go. */
 export async function createFolder(
   workspaceId: string,
@@ -253,10 +237,7 @@ export async function setFolderAccess(
   return folderOf(row)
 }
 
-/** Remove an empty folder with its grants. False, and nothing removed, when it holds a canvas or
- *  a subfolder: the folder's row is taken first, which a move into it and a subfolder made in it
- *  hold (`persist.writeCanvasAccess`, `createFolder`), so one that lands while this runs is either
- *  seen here or refused there. */
+/** A nonempty folder must keep its grants if deletion fails. */
 export async function deleteFolder(folder: FolderRecord): Promise<boolean> {
   const deleted = await accessWrite(
     db.transaction(async (tx) => {
@@ -308,8 +289,6 @@ export async function setGrant(
   )
   accessChanged(folder.workspaceId)
 }
-
-/* ---- group writes ---- */
 
 /** Has the workspace another group of this name, in whatever case? Its row is held until the
  *  transaction ends, so of two groups given one name at the same moment the second is told. */
@@ -395,8 +374,6 @@ export async function removeGroupMember(group: GroupRecord, userId: string): Pro
   accessChanged(group.workspaceId)
   return now
 }
-
-/* ---- a member leaves ---- */
 
 const foldersOfWorkspace = (tx: Pick<Db, 'select'>, workspaceId: string) =>
   tx.select({ id: t.folders.id }).from(t.folders).where(eq(t.folders.workspaceId, workspaceId))

@@ -37,10 +37,6 @@ import {
 import { POSTHOG_WATCH_INTERVAL_MS } from '../../shared/posthogAutomation.ts'
 import { frameStatusOf, isReopened } from '../../shared/frameStatuses.ts'
 
-/** Workflows share one durable runner for schedules and design approvals.
- * Approval receipts prevent duplicate dispatch after restarts or log pruning.
- * Agent steps wait for their card; delivery steps receive source/result links. */
-
 type AutomationRow = typeof automations.$inferSelect
 type RunRow = typeof automationRuns.$inferSelect
 
@@ -48,9 +44,6 @@ const TICK_MS = 60_000
 const RUNS_PAGE = 20
 /** the number of runs kept per automation; older ones are pruned on write */
 const RUNS_KEEP = 100
-
-/* ------------------------------------------------------------------ */
-/* Rows                                                                */
 
 function toRun(row: RunRow): AutomationRun {
   return {
@@ -153,10 +146,7 @@ async function readWatch(row: Pick<AutomationRow, 'ownerId' | 'trigger'>): Promi
   }
 }
 
-/** Which of the canvases an automation names the owner durably reaches, read once (and before
- *  any transaction, which an access read must not wait inside). A canvas not named is not reached.
- *  The canvases it reaches are opened and held here too, for what reads them next, until the
- *  caller's `release`: never one it does not reach. */
+/** Resolve durable access before entering the transaction to avoid waiting on access reads under lock. */
 type Reach = (canvasId: string) => boolean
 
 async function reachOf(
@@ -262,9 +252,7 @@ export async function updateAutomation(
   id: string,
   asked: AutomationFields,
 ): Promise<Automation | undefined> {
-  /* read, merge and write under a row lock: the next run is derived from
-     the row as it is AFTER this request, never from a copy another request
-     may already have changed */
+  /* Derive the next run from the locked row so concurrent edits cannot overwrite scheduling changes. */
   /* the canvases the row names, read before the lock: one it names only after a change made
      meanwhile is not reached, and the update is refused */
   const [stored] = await db
@@ -359,9 +347,6 @@ export async function listRuns(ownerId: string, id: string, before?: number): Pr
     .limit(RUNS_PAGE)
   return rows.map(toRun)
 }
-
-/* ------------------------------------------------------------------ */
-/* Running                                                             */
 
 const running = new Set<string>()
 
@@ -845,14 +830,7 @@ async function pruneRuns(automationId: string): Promise<void> {
     )
 }
 
-/* ------------------------------------------------------------------ */
-/* Scheduler                                                           */
-
-/** Fire every automation whose time has come. The claim is one conditional
- *  update — move `next_run_at` forward only if it still holds the value we
- *  read — so with several server replicas on one database exactly one of
- *  them runs each occurrence, and a crash mid-run costs that occurrence
- *  rather than leaving a stuck row. */
+/** Claim by comparing the observed next run time so only one replica fires it. */
 export async function tick(now = Date.now()): Promise<number> {
   const due = await db
     .select()
@@ -877,12 +855,7 @@ export async function tick(now = Date.now()): Promise<number> {
   return fired
 }
 
-/** One reading of a watch trigger. A reading above the line starts a run,
- *  at most once per window: a page that stays bad for a week gets one
- *  redesign, not one every quarter hour. The latest run, whoever started
- *  it, is the record of that: checked here before PostHog is asked, and
- *  again under the automation's lock when the run is created. A rejected
- *  connection stays visible until a reading succeeds. */
+/** A sustained breach should trigger at most one run per window. */
 async function checkWatch(row: AutomationRow, now: number): Promise<void> {
   if (!isWatch(row.trigger) || (await isBanned(row.ownerId))) return
   const windowMs = row.trigger.days * 86_400_000
@@ -951,9 +924,6 @@ export function startScheduler(): void {
   }, 5_000)
   workTimer.unref()
 }
-
-/* ------------------------------------------------------------------ */
-/* REST                                                                */
 
 export const automationsRouter = express.Router()
 const on = routesOn(automationsRouter, '/api/automations')
