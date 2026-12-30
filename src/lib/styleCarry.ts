@@ -1,14 +1,3 @@
-/** A layer leaving its frame takes the CSS it relies on along: a frame's
- *  classes are styled by its own <style> blocks, and markup alone would land
- *  unstyled in the destination. The carried sheet holds what the subtree
- *  uses — rules whose selector matches something in it, the @keyframes and
- *  @font-face those name, the custom properties they read — and every rule
- *  is scoped to the moved markup through a `data-doop-carried-scope` mark on
- *  its root, so a `.card` rule carried in cannot restyle the destination's
- *  own cards. Group rules (@media and the like) stay around what they
- *  enclosed. It travels as one `<style data-doop-carried>` in the
- *  destination head, deduplicated by content. Uploaded capture sheets participate in the same selection as inline sheets. */
-
 import { componentsUsedBy, syncComponentHead } from '../../shared/frameCompose'
 import { useStore } from './store'
 import { captureSheet } from './captureStyleAssets'
@@ -30,18 +19,15 @@ const GENERIC_FONTS = new Set([
   'unset',
 ])
 
-/* states the subtree cannot be in while parsed: a rule for them is kept
-   when the selector matches without them */
+/* Detached nodes cannot reproduce interaction states. Keep rules they could match in those states. */
 const STATE_PSEUDO =
   /::?(hover|focus|focus-within|focus-visible|active|visited|link|target|checked|disabled|enabled|placeholder-shown|empty|before|after|first-line|first-letter|placeholder|selection|marker|backdrop|file-selector-button|-webkit-[\w-]+|-moz-[\w-]+)(\([^)]*\))?/g
 /* a pseudo-element has to stay at the end of the scoped selector */
 const TRAILING_PSEUDO_ELEMENT =
   /(::?(before|after|first-line|first-letter|placeholder|selection|marker|backdrop|file-selector-button|-webkit-[\w-]+|-moz-[\w-]+)(\([^)]*\))?)$/
-/* animation shorthand tokens that are not the name */
 const ANIMATION_KEYWORD =
   /^(none|infinite|ease|ease-in|ease-out|ease-in-out|linear|step-start|step-end|steps\(|cubic-bezier\(|normal|reverse|alternate|alternate-reverse|forwards|backwards|both|running|paused|[\d.])/
 
-/** A fresh scope mark for one move or copy. */
 export function newScope(): string {
   return Math.random().toString(36).slice(2, 8)
 }
@@ -54,7 +40,6 @@ function serialize(doc: Document): string {
   return '<!doctype html>\n' + doc.documentElement.outerHTML
 }
 
-/* top-level selector list split, leaving commas inside parens, brackets and quotes alone */
 function splitSelectors(text: string): string[] {
   const parts: string[] = []
   let depth = 0
@@ -78,14 +63,7 @@ function splitSelectors(text: string): string[] {
 
 const STATE = new RegExp(STATE_PSEUDO.source)
 
-/* The selector as it would read in any state: state pseudo-classes and
-   pseudo-elements taken out, so the parsed subtree (never hovered, never
-   focused) can be asked whether the rule could apply to it. The static
-   checks inside a functional pseudo-class stay: `:is(.special:hover)` reads
-   `:is(.special)`, `:has(.flag:hover)` reads `:has(.flag)`. An argument that
-   was nothing but state is satisfiable: it leaves `:is(…)` / `:where(…)`
-   whole, and it drops out of `:not(…)`, as does any argument a state could
-   make false. */
+/* Match the base selector without requiring the detached subtree to be hovered or focused. */
 function withoutStates(selector: string): string {
   return splitSelectors(selector)
     .map((part) => {
@@ -130,8 +108,6 @@ function stripStates(compound: string): string {
   return out.replace(TRAILING_PSEUDO_ELEMENT, '')
 }
 
-/* which of `els` the selector matches, as indexes; states the parsed
-   subtree cannot be in are tried without */
 function matchIndexes(els: Element[], selector: string): Set<number> {
   /* the union over both readings: whatever the rule could reach in any
      state (a detached clone's root is also, by accident, a first child) */
@@ -158,8 +134,6 @@ function sameSet(a: Set<number>, b: Set<number>): boolean {
   return a.size === b.size && [...a].every((i) => b.has(i))
 }
 
-/* `[mark] > :nth-child(a) > :nth-child(b)`: the element at `index` of the
-   subtree's element list, named by its place under the moved root */
 function pathSelector(els: Element[], index: number, scope: string): string {
   const steps: string[] = []
   for (let el = els[index]!; el !== els[0]; el = el.parentElement!) {
@@ -169,9 +143,7 @@ function pathSelector(els: Element[], index: number, scope: string): string {
   return [`[${DOOP_ATTR.carriedScope}="${scope}"]`, ...steps].join(' > ')
 }
 
-/* the pseudo-classes of one compound, at its top level and whole:
-   `.card:not(:hover):nth-child(2)` gives `:not(:hover)` and `:nth-child(2)`,
-   never the `:hover` inside the `:not()`; pseudo-elements are left out */
+/* A functional pseudo-class can contain its own pseudo-classes. Inspect only the outer level here. */
 function pseudoClasses(compound: string): string[] {
   const out: string[] = []
   let depth = 0
@@ -215,17 +187,10 @@ function pseudoClasses(compound: string): string[] {
   return out
 }
 
-/* a pseudo-class about where an element sits among its siblings: settled
-   for the moved root in its source, and not something its new place can
-   be asked again */
+/* The moved root loses its old sibling position. */
 const POSITIONAL = /^:(nth-|first-|last-|only-)/
 
-/* The pseudo-class with the root's old sibling position resolved out of
-   it, as it stood in the source. A bare positional check held, so it goes.
-   Inside `:not(…)` the positional arguments were false, so they go and the
-   rest stays (`:not(:first-child, :hover)` becomes `:not(:hover)`). Inside
-   `:is(…)` / `:where(…)` a positional argument the root matched satisfied
-   the whole condition, so it all goes; otherwise only those arguments do. */
+/* Resolve positional tests in the source while preserving state tests such as :hover in the destination. */
 function resolvePositional(pseudo: string, root: Element): string {
   if (POSITIONAL.test(pseudo)) return ''
   const m = /^:(not|is|where)\((.*)\)$/s.exec(pseudo)
@@ -247,18 +212,13 @@ function resolvePositional(pseudo: string, root: Element): string {
   return rest.length ? `:${name}(${rest.join(', ')})` : ''
 }
 
-/* a selector scoped by an earlier move: the wrapper comes off before the
-   rule is judged and scoped again, or the new wrapper would demand both marks */
+/* Reusing the previous scope would require the moved layer to match both marks. */
 const SCOPE = `\\[${DOOP_ATTR.carriedScope}="[^"]*"\\]`
 const SCOPED = new RegExp(`^:is\\(${SCOPE}, ${SCOPE} \\*\\):is\\((.*)\\)((?:::?[\\w-]+(?:\\([^)]*\\))?)?)$`)
-/* the root block of an earlier move's custom properties */
 const SCOPE_MARK = new RegExp(`^${SCOPE}$`)
-/* the move a scoped part names */
 const SCOPE_VALUE = new RegExp(`${DOOP_ATTR.carriedScope}="([^"]*)"`)
 
-/* the selector's parts with an earlier move's wrapper taken off — only
-   where that move's mark is on the subtree or above it; a part scoped to
-   some other layer in the frame is not this layer's rule and is dropped */
+/* Ignore rules scoped to a different layer on a previous move. */
 function unscope(selector: string, marks: Set<string>): string[] {
   const parts: string[] = []
   for (const part of splitSelectors(selector)) {
@@ -269,25 +229,19 @@ function unscope(selector: string, marks: Set<string>): string[] {
   return parts
 }
 
-/* (ids, classes and the like, types) of one compound selector; a functional
-   pseudo-class counts as one class, close to the spec's "most specific
-   argument" for the simple arguments seen here */
 type Specificity = [number, number, number]
 
 const add = (a: Specificity, b: Specificity): Specificity => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 const higher = (a: Specificity, b: Specificity): Specificity =>
   a[0] !== b[0] ? (a[0] > b[0] ? a : b) : a[1] !== b[1] ? (a[1] > b[1] ? a : b) : a[2] >= b[2] ? a : b
 
-/* a selector list's specificity: that of its most specific selector */
 function listSpecificity(list: string): Specificity {
   return splitSelectors(list)
     .map((part) => compounds(part).items.reduce<Specificity>((sum, item) => add(sum, specificity(item)), [0, 0, 0]))
     .reduce<Specificity>(higher, [0, 0, 0])
 }
 
-/* one compound's specificity, as the cascade counts it: `:is()`, `:not()`
-   and `:has()` weigh as their most specific argument, `:where()` weighs
-   nothing, `:nth-child(… of S)` adds S's weight to its own */
+/* Functional pseudo-classes can take the specificity of their strongest argument. :where() contributes zero. */
 function specificity(compound: string): Specificity {
   let total: Specificity = [0, 0, 0]
   let rest = compound
@@ -316,15 +270,11 @@ function specificity(compound: string): Specificity {
   return add(total, [ids, classes, types])
 }
 
-/* inert steps that add the given specificity: nothing has an id, class or
-   tag of these names, and :not() of a selector that matches nothing matches
-   everything */
+/* Restore lost specificity without requiring extra matches. */
 function padding([ids, classes, types]: [number, number, number]): string {
   return ':not(#\\0)'.repeat(ids) + ':not(.\\0)'.repeat(classes) + ':not(doop-nil)'.repeat(types)
 }
 
-/* a complex selector's compounds and the combinators between them, split
-   at the top level only */
 function compounds(part: string): { items: string[]; joins: string[] } {
   const items: string[] = []
   const joins: string[] = []
@@ -358,19 +308,13 @@ function compounds(part: string): { items: string[]; joins: string[] } {
   return { items, joins }
 }
 
-/* The selector with the ancestors the subtree leaves behind cut off:
-   `.wrapper .card` still styled `.card` in the source through a wrapper that
-   is not coming along, so the rule becomes `.card`, the longest suffix the
-   subtree matches on its own (a clone of it, detached, stands in for the
-   destination) — provided it matches the same elements the rule matched in
-   the source. Where a suffix would reach more (an outer `.card` holding
-   another), the matched elements are named by their place under the moved
-   root instead. A selector the subtree matches whole stays whole, and a
-   cut-down one keeps the weight of what was cut. */
+/*
+ * Shorten a selector only if it still matches exactly the same elements. Otherwise target the original matches
+ * by path within the moved subtree.
+ */
 function localize(part: string, els: Element[], localEls: Element[], scope: string): string {
   const matched = matchIndexes(els, part)
   const pseudo = TRAILING_PSEUDO_ELEMENT.exec(part)?.[1] ?? ''
-  /* the pseudo-element rides along at the end and carries its own weight */
   const { items, joins } = compounds(pseudo ? part.slice(0, -pseudo.length) : part)
   for (let k = 0; k < items.length; k++) {
     const suffix = items
@@ -381,12 +325,9 @@ function localize(part: string, els: Element[], localEls: Element[], scope: stri
     if (!local.size) continue
     if (k === 0) return part
     if (!sameSet(local, matched)) break
-    /* a condition on what is cut off (`.wrapper:hover > .card`) cannot be
-       asked in the destination, where that ancestor is not: the rule is
-       left behind rather than carried as always-on */
+    /* Dropping an ancestor's hover condition would make the rule unconditional. */
     if (items.slice(0, k).some(stateful)) return ''
-    /* the compounds cut off carried weight in the cascade: `.wrapper .card`
-       beat a later `.card`, and still has to once it is `.card` itself */
+    /* Removing an ancestor must preserve the rule's priority in the cascade. */
     const lost = items.slice(0, k).reduce<[number, number, number]>(
       (sum, item) => {
         const [a, b, c] = specificity(item)
@@ -397,9 +338,6 @@ function localize(part: string, els: Element[], localEls: Element[], scope: stri
     return `${suffix}${padding(lost)}${pseudo}`
   }
   if (!matched.size) return part
-  /* the first compound that lands inside the subtree (on the root or
-     below it): everything before it is an ancestor left behind, and a
-     condition on one of those cannot be asked in the destination */
   let inside = items.length - 1
   for (let j = 0; j < items.length; j++) {
     const prefix = items
@@ -419,13 +357,8 @@ function localize(part: string, els: Element[], localEls: Element[], scope: stri
     },
     [0, 0, 0],
   )
-  /* the compounds inside the subtree stay, their states with them (a
-     hovered root above a nested title); the subject is then pinned to each
-     element it matched by its place under the root, through a `:where()`
-     that weighs nothing, and the padding restores the ancestors' weight */
   const kept = items.slice(inside)
-  /* the first kept compound may sit on the root itself (a descendant is
-     the subject): its old sibling position goes the same way */
+  /* The first remaining compound can match the root itself. */
   const firstOnRoot =
     kept.length > 1 &&
     matchesAny(
@@ -446,8 +379,7 @@ function localize(part: string, els: Element[], localEls: Element[], scope: stri
   const subject = kept[kept.length - 1] ?? ''
   return [...matched]
     .map((i) => {
-      /* the root's place among its old siblings is gone; what is inside the
-         subtree keeps its structure, so a descendant keeps every check */
+      /* Only the root loses its original sibling position. */
       const own =
         i === 0 && kept.length === 1
           ? resolveOnRoot(subject, els[0]!)
@@ -458,24 +390,18 @@ function localize(part: string, els: Element[], localEls: Element[], scope: stri
     .join(', ')
 }
 
-/* the compound with the root's old sibling position resolved out of its
-   pseudo-classes, and the weight that went with it, to be restored */
 function resolveOnRoot(compound: string, root: Element): { text: string; lost: Specificity } {
   const all = pseudoClasses(compound)
   const base = all.reduce((rest, p) => rest.replace(p, ''), compound)
   const states = all.map((p) => resolvePositional(p, root)).join('')
-  /* what is left of the checks weighs nothing (`:where()`), and the checks'
-     whole original weight is restored, so the rule's priority is exactly
-     what it was however the resolution changed their shape */
+  /* Neutralize the rewritten tests with :where() before restoring their original specificity. */
   return { text: `${base}${states ? `:where(${states})` : ''}`, lost: specificity(all.join('')) }
 }
 
-/* a compound that asks for a state (`:hover`, `:focus-within`, `:checked`) */
 function stateful(compound: string): boolean {
   return pseudoClasses(compound).some((p) => STATE.test(p))
 }
 
-/* the selector, limited to the moved root and what is inside it */
 function scopeSelector(selector: string, scope: string): string {
   const mark = `[${DOOP_ATTR.carriedScope}="${scope}"]`
   return splitSelectors(selector)
@@ -499,7 +425,6 @@ function fontNames(value: string): string[] {
     .filter((f) => f && !GENERIC_FONTS.has(f) && !/^(normal|bold|italic|oblique|\d)/.test(f))
 }
 
-/* every value of `property` in the declarations, in order */
 function declarations(cssText: string, property: string): string[] {
   const re = new RegExp(`(?:^|[;{\\s])${property.replace(/-/g, '\\-')}\\s*:\\s*([^;}]+)`, 'gi')
   return [...cssText.matchAll(re)].map((m) => m[1]!.trim())
@@ -516,7 +441,6 @@ function head(cssText: string): string {
   return (open >= 0 ? cssText.slice(0, open) : cssText).trim()
 }
 
-/* text inside its enclosing group rules, innermost last */
 function wrap(wrappers: string[], text: string): string {
   return wrappers.reduceRight((inner, outer) => `${outer} {\n${inner}\n}`, text)
 }
@@ -525,17 +449,13 @@ type Uses = {
   fonts: Set<string>
   animations: Set<string>
   vars: Set<string>
-  /* custom properties read where a font family or an animation name goes:
-     their values name fonts and animations too, once resolved */
+  /* A font or animation name can come from a custom property. */
   fontVars: Set<string>
   animationVars: Set<string>
 }
 
 const VAR = /var\(\s*(--[\w-]+)/g
 
-/* fonts, animations and custom properties the declarations read, the
-   shorthands included: `font: 16px/1.4 Inter, serif` names Inter after its
-   size, `animation: 1s ease pop` names pop among its keywords */
 function noteUses(uses: Uses, cssText: string) {
   const fontValues = [
     ...declarations(cssText, 'font-family'),
@@ -567,13 +487,11 @@ function animationNames(value: string): string[] {
 type Deferred = {
   keyframes: { rule: CSSRule; wrappers: string[] }[]
   fonts: { rule: CSSRule; wrappers: string[] }[]
-  /* declaration blocks that may define custom properties the subtree
-     inherits: root rules, `*` resets and rules matching an ancestor */
+  /* Include ancestor declarations that supply inherited variables. */
   roots: { body: string; wrappers: string[]; rank: number }[]
 }
 
-/* A nested style rule read flat: `&` stands for the parent, a child with no
-   `&` is a descendant of it; a parent that is a list reads as `:is(list)`. */
+/* Nested selectors without an explicit parent still depend on the enclosing rule. */
 function nestedSelector(parent: string, child: string): string {
   const base = splitSelectors(parent).length > 1 ? `:is(${parent})` : parent
   return splitSelectors(child)
@@ -581,16 +499,11 @@ function nestedSelector(parent: string, child: string): string {
     .join(', ')
 }
 
-/* a style rule's own declarations, without any rule nested inside it */
 function ownDeclarations(rule: CSSRule): string {
   const style = (rule as { style?: { cssText?: string } }).style
   return typeof style?.cssText === 'string' && style.cssText ? style.cssText : block(rule.cssText)
 }
 
-/** The rules the subtree needs, scoped, in order, as CSS text; groups
- *  (@media, @supports, @layer, @container) stay around their kept children.
- *  @keyframes, @font-face and custom-property sources are collected with
- *  their groups for a second pass. */
 function keepRules(
   rules: CSSRuleList,
   els: Element[],
@@ -613,13 +526,7 @@ function keepRules(
       const selectorText = parent ? nestedSelector(parent, rule.selectorText) : rule.selectorText
       const selectors = unscope(selectorText, marks)
       const body = ownDeclarations(rule)
-      /* root rules, `*` resets, an earlier move's own root block (where its
-         mark is this layer's or above it) and the moved root's ancestors
-         are where the custom properties it inherits live; they are not
-         carried whole (that would restyle the destination), only the
-         properties read. The nearest source of a property wins, as it did
-         in the source: the root's own `*` first, then each ancestor by
-         distance, the document's root rules last */
+      /* Root declarations can supply inherited values even when no descendant matches the selector. */
       const global = selectors.filter(
         (s) => /^(:root|html|body|\*)$/i.test(s) || (SCOPE_MARK.test(s) && marks.has(/"([^"]*)"/.exec(s)?.[1] ?? '')),
       )
@@ -638,8 +545,7 @@ function keepRules(
         const local = matching
           .map((part) => localize(part, els, localEls, scope))
           .filter(Boolean)
-          /* a rule an earlier move pinned to the root's mark is pinned to
-             the new one, which replaces it; marks deeper in the subtree stay */
+          /* Rebind rules from an earlier move to the new scope. */
           .map((part) =>
             rootMark
               ? part.split(`[${DOOP_ATTR.carriedScope}="${rootMark}"]`).join(`[${DOOP_ATTR.carriedScope}="${scope}"]`)
@@ -651,7 +557,6 @@ function keepRules(
           noteUses(uses, `{${body}}`)
         }
       }
-      /* rules nested inside this one read with it as their parent */
       const nested = (rule as { cssRules?: CSSRuleList }).cssRules
       if (nested && nested.length)
         out.push(...keepRules(nested, els, localEls, ancestors, marks, scope, uses, deferred, wrappers, selectorText))
@@ -674,8 +579,6 @@ function keepRules(
   return out
 }
 
-/** `outerHtml` with the scope mark on each of its top-level elements, so
- *  the carried sheet for `scope` applies to them and nothing else. */
 export function scopeMarkup(outerHtml: string, scope: string): string {
   const tpl = document.createElement('template')
   tpl.innerHTML = outerHtml
@@ -683,14 +586,10 @@ export function scopeMarkup(outerHtml: string, scope: string): string {
   return tpl.innerHTML
 }
 
-/** The carried sheet with every `#id` selector and `url(#id)` reference
- *  following the ids the destination renamed on insertion. A `#abc` inside
- *  a declaration is a color, not an id, and stays. */
 export function renameInCss(css: string, renamed: Record<string, string> | undefined): string {
   if (!renamed || !Object.keys(renamed).length) return css
   const rename = (id: string) => renamed[id] ?? id
-  /* text up to a `{` is a selector or prelude, text up to a `}` or `;` is a
-     declaration: ids are renamed in the former, only url(#…) in the latter */
+  /* Rewrite ID selectors in selectors and fragment URLs in declarations. Leave color literals alone. */
   return css.replace(/[^{};]*([{};]|$)/g, (chunk, end: string) =>
     end === '{'
       ? chunk.replace(/#([\w-]+)/g, (_, id: string) => `#${rename(id)}`)
@@ -753,12 +652,9 @@ function captureInheritance(root: Element, ancestors: Element[], sheets: CSSStyl
     : ''
 }
 
-/** The CSS a subtree of `sourceHtml` relies on, scoped to `scope`; empty
- *  when the frame's own sheets style nothing in it. */
+/** Scope transferred rules to the moved subtree so they cannot restyle unrelated layers. */
 export function carriedCss(sourceHtml: string, selector: string, scope: string): string {
-  /* the store's frame is its source: the stylesheets of the components it uses are the
-     canvas's, composed in here so a part taken out of an instance keeps their rules.
-     Token values are not: the destination resolves them from the canvas, live */
+  /* A frame's source can omit the styles supplied by its components. */
   const components = useStore.getState().canvas?.components ?? []
   const doc = parse(syncComponentHead(sourceHtml, componentsUsedBy(sourceHtml, components)))
   let root: Element | null
@@ -769,14 +665,12 @@ export function carriedCss(sourceHtml: string, selector: string, scope: string):
   }
   if (!root || typeof CSSStyleSheet === 'undefined' || !('replaceSync' in CSSStyleSheet.prototype)) return ''
   const els = [root, ...root.querySelectorAll('*')]
-  /* the subtree on its own, as the destination will hold it */
   const detached = document.createElement('template')
   detached.content.append(root.cloneNode(true))
   const localRoot = detached.content.firstElementChild!
   const localEls = [localRoot, ...localRoot.querySelectorAll('*')]
   const ancestors: Element[] = []
   for (let el = root.parentElement; el && el !== doc.documentElement; el = el.parentElement) ancestors.push(el)
-  /* the marks of earlier moves this subtree is under: their rules are its */
   const marks = new Set(
     [...els, ...ancestors].map((el) => el.getAttribute(DOOP_ATTR.carriedScope)).filter((m): m is string => !!m),
   )
@@ -787,16 +681,12 @@ export function carriedCss(sourceHtml: string, selector: string, scope: string):
     fontVars: new Set(),
     animationVars: new Set(),
   }
-  /* inline styles read fonts, animations and variables too */
   for (const el of els) {
     const inline = el.getAttribute('style')
     if (inline) noteUses(uses, `{${inline}}`)
   }
   const deferred: Deferred = { keyframes: [], fonts: [], roots: [] }
   const out: string[] = []
-  /* every sheet of the frame, sheets carried in earlier included (they are
-     scoped again for this subtree); one inside the subtree travels with the
-     markup already */
   const sheets: CSSStyleSheet[] = []
   for (const node of doc.querySelectorAll('style, head link[rel~="stylesheet"]')) {
     if (root.contains(node)) continue
@@ -820,11 +710,9 @@ export function carriedCss(sourceHtml: string, selector: string, scope: string):
     out.push(inherited)
     noteUses(uses, inherited)
   }
-  /* custom properties: what the kept rules and inline styles read, plus
-     what those values read in turn; every definition is kept in its own
-     group (a dark-mode @media keeps its override), on the moved root */
+  /* Follow variable references transitively to include indirect dependencies. */
   const defined = new Map<string, { value: string; wrappers: string[] }[]>()
-  /* farthest source first, nearest last, so the nearest wins as it did */
+  /* Apply the closest ancestor last to preserve inheritance. */
   const sources = deferred.roots.map((root, order) => ({ ...root, order }))
   sources.sort((a, b) => b.rank - a.rank || a.order - b.order)
   for (const { body, wrappers } of sources)
@@ -844,7 +732,7 @@ export function carriedCss(sourceHtml: string, selector: string, scope: string):
     for (const { value } of definitions) {
       for (const m of value.matchAll(VAR)) {
         queue.push(m[1]!)
-        /* a property read where a font or animation goes passes that on */
+        /* A variable used as a font or animation name can itself reference another variable. */
         if (uses.fontVars.has(name)) uses.fontVars.add(m[1]!)
         if (uses.animationVars.has(name)) uses.animationVars.add(m[1]!)
       }
@@ -878,9 +766,6 @@ export function carriedCss(sourceHtml: string, selector: string, scope: string):
 
 const KEYFRAMES = /@(-webkit-)?keyframes\s+([\w-]+)/g
 
-/* `text` with the animation names in `renamed` replaced, inside animation
-   declarations, @keyframes heads and the custom properties an animation
-   reads (`animationVars`) only */
 function renameAnimations(text: string, renamed: Map<string, string>, animationVars: Set<string>): string {
   const swap = (value: string) => value.replace(/[\w-]+/g, (token) => renamed.get(token) ?? token)
   return text
@@ -893,11 +778,8 @@ function renameAnimations(text: string, renamed: Map<string, string>, animationV
     )
 }
 
-/* an animation or animation-name declaration, -webkit- prefixed or not, and
-   not a custom property whose name ends in one */
 const ANIMATION_DECLARATION = /((?<![\w-])(?:-webkit-)?animation(?:-name)?\s*:\s*)([^;}]*)/g
 
-/* the families the @font-face rules of `css` define */
 function fontFaceFamilies(css: string): string[] {
   const out: string[] = []
   for (const face of css.matchAll(/@font-face\s*\{[^}]*\}/g)) {
@@ -907,21 +789,14 @@ function fontFaceFamilies(css: string): string[] {
   return out
 }
 
-/* `text` with the families in `renamed` replaced wherever a family is
-   named: @font-face heads, font-family and font declarations */
-/* the custom properties a text reads where a font family goes, chains
-   (`--type: var(--brand-type)`) followed */
 function fontVariables(text: string): Set<string> {
   return variablesReadIn(text, /font(?:-family)?\s*:\s*([^;}]*)/gi)
 }
 
-/* the custom properties a text reads where an animation name goes, chains followed */
 function animationVariables(text: string): Set<string> {
   return variablesReadIn(text, ANIMATION_DECLARATION)
 }
 
-/* the custom properties the values of `declaration` read, and the ones
-   those read in turn; the value is the regex's last group */
 function variablesReadIn(text: string, declaration: RegExp): Set<string> {
   const vars = new Set<string>()
   for (const m of text.matchAll(declaration)) for (const v of m[m.length - 1]!.matchAll(VAR)) vars.add(v[1]!)
@@ -953,8 +828,7 @@ function renameFamilies(text: string, renamed: Map<string, string>, fontVars: Se
   return (
     text
       .replace(/(font-family\s*:\s*)([^;}]*)/gi, (_, head: string, value: string) => `${head}${swapList(value)}`)
-      /* a family kept in a custom property a font reads (`--type: Inter`)
-         is renamed there too; one that names something else is not */
+      /* A renamed font can be referenced indirectly through a custom property. */
       .replace(/((--[\w-]+)\s*:\s*)([^;}]*)/g, (hit, head: string, name: string, value: string) =>
         fontVars.has(name) ? `${head}${swapList(value)}` : hit,
       )
@@ -965,25 +839,16 @@ function renameFamilies(text: string, renamed: Map<string, string>, fontVars: Se
   )
 }
 
-/** `destHtml` with `css` in its head as a carried sheet; unchanged when
- *  empty or when the same sheet is already there. A carried @keyframes or
- *  @font-face whose name the destination already defines is renamed, in
- *  the sheet and in the inline styles of the markup under `scopes`, so the
- *  destination's own animations and fonts keep their meaning. One sheet
- *  serves every scope given. */
-/** Carried sheets of subtrees from one document, joined into one with each
- *  repeated rule kept once. Their scoped rules differ by scope, but the
- *  `@font-face`, `@keyframes` and other unscoped rules they share come once
- *  from every subtree. The last copy of a rule is the one kept, which the
- *  cascade treats the same; a statement such as `@import` or `@layer a;`
- *  keeps its every place, since where it stands matters. */
+/**
+ * Keep the last copy of repeated rules to preserve the cascade. Leave statements such as @import and @layer in
+ * place because their order is significant.
+ */
 export function joinCarriedSheets(sheets: readonly string[]): string {
   const rules = sheets.flatMap(topLevelRules)
   const last = new Map(rules.map((rule, i) => [rule, i]))
   return rules.filter((rule, i) => rule.endsWith(';') || last.get(rule) === i).join('\n')
 }
 
-/* the sheet's top-level rules and statements, whole, in order */
 function topLevelRules(css: string): string[] {
   const rules: string[] = []
   let depth = 0
@@ -1053,7 +918,6 @@ export function withCarriedCss(destHtml: string, css: string, scopes?: string | 
   if (renamedFamilies.size) sheet = renameFamilies(sheet, renamedFamilies, fontVars)
   if (renamedAnimations.size || renamedFamilies.size)
     for (const mark of marks)
-      /* every root wearing a scope: a paste of several layers marks each */
       for (const root of doc.querySelectorAll(`[${DOOP_ATTR.carriedScope}="${mark}"]`))
         for (const el of [root, ...root.querySelectorAll('[style]')]) {
           const inline = el.getAttribute('style')

@@ -71,8 +71,6 @@ export {
 } from './layerTargets'
 export { detachLayer, transferLayer, transferLayers, type StackRoom } from './layerTransfers'
 
-/* ---- element edits shared by the Layers rail and the element panel ---- */
-
 /* Serializing renames gives each save a confirmed predecessor. A second
    failed rename must never roll back to the first failed, optimistic name. */
 const pendingRenames = new Map<string, Promise<void>>()
@@ -93,8 +91,7 @@ function queueRename(frameId: string, edit: (frame: Frame) => Promise<void>) {
   trackSave(pending)
 }
 
-/** `record: false` saves without an undo step, for a name that follows another
- *  change that has none of its own (a component's rename). */
+/** Skip a separate undo step when the name follows another operation. */
 export function renameFrame(frameId: string, value: string, { record = true }: { record?: boolean } = {}) {
   const name = value.trim()
   if (!name) return
@@ -134,8 +131,7 @@ export function renameLayer(frameId: string, selector: string, value: string) {
     if (isLayerLocked(frame, selector) || linkedLayers(frame, [selector]) === 'internal') return
     const before = elementName(frame.html, selector)
     if (before === name) return
-    /* the element's identity for undo and redo: the id it wears, else one
-       stamped with the name, so a sibling added later cannot shift the target */
+    /* Use a stable ID for undo because positional paths can change. */
     const elementId = elementIdAt(frame.html, selector) ?? freshElementId(frame.html)
     const entry = recordLayerName(frame.id, selector, before, name, elementId)
     const session = editorSession()
@@ -155,24 +151,14 @@ export function saveFrameHtml(frame: Frame, html: string) {
   commitFrameEdit(frame.id, { html: frame.html }, { html }, true)
 }
 
-/* ---- locks ---- */
-
-/** Set or clear the element's own lock; false when the selector no longer
- *  resolves. The live document gets the attribute at once: a save made
- *  before the new html is shown there serializes that document — without the
- *  attribute in it, the save would silently drop the lock. */
 export function setLayerLocked(frame: Frame, selector: string, locked: boolean): boolean {
   return setLayersLocked(frame, [selector], locked)
 }
 
-/** Lock or unlock frames together, as one undo step. Frames already in the
- *  wanted state are left alone. */
 export function setFramesLocked(frames: Frame[], locked: boolean) {
   commitFrameFlag(frames, 'locked', locked, (frame) => `Couldn’t ${locked ? 'lock' : 'unlock'} “${frame.name}”`)
 }
 
-/** Set or clear the own lock of every element as one undo step; false when
- *  any selector no longer resolves. */
 function setLayersLocked(frame: Frame, selectors: string[], locked: boolean): boolean {
   // A saved child lock prevents reset and detach. Allow clearing it.
   if (locked && linkedLayers(frame, selectors) === 'internal') return false
@@ -188,10 +174,7 @@ function setLayersLocked(frame: Frame, selectors: string[], locked: boolean): bo
   return true
 }
 
-/** ⌘⇧L: picked layers toggle their own locks — together, unlocking only
- *  once every one is locked; otherwise the selected frames lock together the
- *  same way (a mixed selection locks the rest first, as Figma does). False
- *  when nothing is selected. */
+/** A mixed selection locks together. Unlock only when every layer is locked. */
 export function toggleLockSelection(): boolean {
   const s = useStore.getState()
   const frames = s.canvas?.frames ?? []
@@ -209,20 +192,11 @@ export function toggleLockSelection(): boolean {
   return true
 }
 
-/** Remove one element; false when the selector no longer resolves (a
- *  collaborator rewrote the frame under the pick), in which case the stale
- *  pick is dropped so it cannot stand in for a frame selection. A locked
- *  element stays, and stays picked, so it can be unlocked. */
 export function deleteLayer(frame: Frame, selector: string): boolean {
   return deleteLayers(frame, [selector])
 }
 
-/** Remove the elements together, as one undo step; as for one element, a
- *  locked one keeps the whole set (and the pick) in place. A standalone
- *  element's shell was only ever that one layer: deleting the layer deletes
- *  the shell frame with it, whichever surface asked (the canvas's ⌫, the
- *  element's context menu, the Layers rail), rather than leaving an empty,
- *  invisible frame on the canvas. */
+/** A locked member blocks the whole deletion. Deleting a standalone shape must also remove its shell frame. */
 export function deleteLayers(frame: Frame, selectors: string[]): boolean {
   if (linkedLayers(frame, selectors) === 'internal') return false
   if (selectors.some((selector) => isLayerLocked(frame, selector))) return false
@@ -231,8 +205,7 @@ export function deleteLayers(frame: Frame, selectors: string[]): boolean {
   if (standalone && selectors.includes(standalone)) {
     store.setSelectedElement(null)
     store.setElementPanelOpen(false)
-    /* undo brings back what goes here: the frame as the store holds it, not
-       the caller's copy, which can be from before a move (a Layers row's) */
+    /* Capture the current frame for undo because the selection can predate another edit. */
     deleteFramesTracked([store.canvas?.frames.find((f) => f.id === frame.id) ?? frame])
     return true
   }
@@ -244,11 +217,7 @@ export function deleteLayers(frame: Frame, selectors: string[]): boolean {
   return true
 }
 
-/** ⌫ on the canvas: a picked element is always what goes, never the frame
- *  around it — a pick whose frame or selector no longer exists (deleted or
- *  rewritten by a collaborator) is dropped rather than falling through to
- *  the frames. Frames only go when nothing is picked, and locked frames
- *  never go from here. Returns false when the key had nothing to act on. */
+/** Deleting a selection inside a frame must never delete the frame itself. */
 export function deleteSelection(): boolean {
   const s = useStore.getState()
   const frames = s.canvas?.frames ?? []
@@ -259,18 +228,13 @@ export function deleteSelection(): boolean {
     else s.pickElement(null)
     return true
   }
-  /* a shape locked on its own layer is as locked as a locked frame */
   const selected = frames.filter((f) => s.selectedIds.includes(f.id) && !isStackLocked(f))
   if (!selected.length) return false
   deleteFramesTracked(selected)
   return true
 }
 
-/** Cut copies the frames, then removes what Delete would once the clipboard took
- *  them. The clipboard is written asynchronously, so the frames are read again by
- *  id when it lands, and that one read is both what is copied and what is deleted:
- *  an edit made meanwhile rides along in the copy, a frame deleted meanwhile is not
- *  deleted twice, and a locked frame or a shape locked on its own layer stays, as on ⌫. */
+/** Only delete frames after a successful copy, using the same snapshot. */
 export function cutFrames(frames: Frame[]) {
   const ids = new Set(frames.map((f) => f.id))
   if (!ids.size) return
@@ -300,14 +264,11 @@ export function nudgeSelection(dx: number, dy: number): boolean {
   return true
 }
 
-/** Copy each element in place, right after itself, as one undo step. When
- *  the copies were made from the pick, the copies become the pick: the
- *  originals' positional paths would now point at shifted elements. */
+/** Select the copies because insertion can shift the original selectors. */
 export function duplicateLayers(frame: Frame, selectors: string[]) {
   if (linkedLayers(frame, selectors) === 'internal') return
   if (frame.locked || selectors.some((selector) => isLayerLocked(frame, selector))) return
-  /* a standalone element's shape is the element: its copy is a second
-     element on the canvas, not a second shape inside its shell */
+  /* A standalone shape needs its own frame when duplicated. */
   if (isStandalonePick(frame, selectors)) {
     duplicateFrames([frame])
     return
@@ -322,28 +283,16 @@ export function duplicateLayers(frame: Frame, selectors: string[]) {
   for (const selector of duplicated.selectors) store.toggleElement({ frameId: frame.id, selector })
 }
 
-/* ---- stacking: which frame or shape is in front ---- */
-
-/** A frame, or a standalone element, locked against moving in the stack:
- *  the frame's lock, or the shape's own (⌘⇧L sets that one). */
 export function isStackLocked(frame: Frame): boolean {
   const shape = standaloneSelector(frame)
   return !!frame.locked || (!!shape && isElementLocked(frame.html, shape))
 }
 
-/** Move a frame (or a standalone element, which is one) to `index` of its
- *  page's back-to-front order, `frames` — the page's frames as the stage
- *  paints them. One undo step and one request, however many frames had to
- *  be renumbered to make room; a refused save puts every frame back. A
- *  locked frame or shape stays where it is. */
 export function restackFrame(frames: Frame[], frameId: string, index: number) {
   restackFrames(frames, [frameId], index)
 }
 
-/** Move `ids` — a group drag's frames — to `index` of the back-to-front
- *  order without them, landing as one run in their current stack order.
- *  The same undo step and request as one frame's move; locked members stay
- *  where they are while the rest go. */
+/** The target index refers to the stack after removing the moving group. */
 export function restackFrames(frames: Frame[], ids: readonly string[], index: number) {
   const movable = ids.filter((id) => {
     const frame = frames.find((f) => f.id === id)
@@ -362,10 +311,7 @@ export function restackFrames(frames: Frame[], ids: readonly string[], index: nu
   )
 }
 
-/** Make room for a new frame at `index` of the page's back-to-front order
- *  (`frames`): when its neighbours leave none, the page is renumbered
- *  first, keeping its order, so the frame lands where it was dropped
- *  rather than in front. Null when the renumbering was refused. */
+/** When neighbors leave no gap, renumber first. A refused renumber cancels the insertion. */
 export async function stackRoom(frames: Frame[], index: number): Promise<StackRoom | null> {
   const { z, renumber } = roomAt(frames, index)
   if (!renumber.length) return { z, stack: null }
@@ -379,18 +325,11 @@ export async function stackRoom(frames: Frame[], index: number): Promise<StackRo
   }
 }
 
-/** ⌥↑ / ⌥↓ on a frame row: one step toward the front (-1, up the list) or
- *  the back (1, down it). */
 export function shiftFrame(frames: Frame[], frameId: string, dir: 1 | -1) {
   const index = frames.findIndex((f) => f.id === frameId)
   if (index !== -1) restackFrame(frames, frameId, index - dir)
 }
 
-/* ---- the eye: hiding and showing, frames and elements alike ---- */
-
-/** Hide the frames from the stage, or bring them back, as one undo step.
- *  A hidden frame keeps its row, its HTML and its exports — only the canvas
- *  stops drawing it. Frames already in the asked-for state are left alone. */
 export function setFramesHidden(frames: Frame[], hidden: boolean) {
   commitFrameFlag(frames, 'hidden', hidden, (frame) => `Couldn’t ${hidden ? 'hide' : 'show'} “${frame.name}”`)
 }
@@ -399,31 +338,21 @@ export function setFrameHidden(frame: Frame, hidden: boolean) {
   setFramesHidden([frame], hidden)
 }
 
-/** Hide one element inside the frame, or show it again; false when the
- *  selector no longer resolves. The mark lives in the frame's HTML, so it
- *  rides the same save as any other layer edit. */
 export function setLayerHidden(frame: Frame, selector: string, hidden: boolean): boolean {
   return setLayersHidden(frame, [selector], hidden)
 }
 
-/** Hide or show every element as one undo step; false when any selector no
- *  longer resolves. */
 export function setLayersHidden(frame: Frame, selectors: string[], hidden: boolean): boolean {
   if (linkedLayers(frame, selectors) === 'internal') return false
   const html = setElementsHidden(frame.html, selectors, hidden)
   if (html === null) return false
   if (html !== frame.html) saveFrameHtml(frame, html)
-  // A save the iframe makes before the new HTML is shown there serializes it as it is.
+  // Keep the live DOM in sync so an intervening iframe save cannot restore the old visibility.
   for (const selector of selectors) void requestFrame(frame.id, 'doop:visibility', { selector, hidden })
   return true
 }
 
-/** ⌘⇧H: picked elements move together — all shown when every one is
- *  hidden, hidden otherwise; with nothing picked the selected frames do the
- *  same. False when the key had nothing to act on. */
-/** ⌘B, ⌘I, ⌘U, ⌘⇧X and ⌘⇧7 / ⌘⇧8 on picked text layers: the format toggles
- *  over each whole layer. True when an element was picked, whether or not it
- *  held text; the selection follows a layer whose tag changed. */
+/** A selected layer consumes the shortcut even if it contains no text. */
 export function formatSelectionText(command: TextFormatCommand): boolean {
   const s = useStore.getState()
   const picked = s.selectedElement
@@ -434,7 +363,7 @@ export function formatSelectionText(command: TextFormatCommand): boolean {
   const selectors = pickedSelectors(s)
   formatElementText(picked.frameId, selectors, command)
     .then((after) => {
-      /* the frame focused its layer for the command; the canvas's shortcuts listen on this window */
+      /* Return focus to the canvas for subsequent shortcuts. */
       const active = document.activeElement
       if (active instanceof HTMLIFrameElement) active.blur()
       const primary = after?.[selectors.indexOf(picked.selector)]
@@ -442,7 +371,6 @@ export function formatSelectionText(command: TextFormatCommand): boolean {
       const unchanged =
         now.selectedElement?.frameId === picked.frameId && pickedSelectors(now).join() === selectors.join()
       if (!after || !primary || after.join() === selectors.join() || !unchanged) return
-      /* the whole picked set follows its layers' new selectors, the primary staying primary */
       useStore.setState({ selectedElement: { frameId: picked.frameId, selector: primary }, selectedElements: after })
     })
     .catch(console.error)
@@ -466,7 +394,6 @@ export function toggleSelectionHidden(): boolean {
   return true
 }
 
-/** Swap one element's markup; false when the selector no longer resolves or the element is locked. */
 export function replaceLayerHtml(frame: Frame, selector: string, outerHtml: string): boolean {
   if (isLayerLocked(frame, selector)) return false
   const html = replaceElement(frame.html, selector, outerHtml)
@@ -475,8 +402,6 @@ export function replaceLayerHtml(frame: Frame, selector: string, outerHtml: stri
   return true
 }
 
-/* a moved element keeps the selection: its selector changes with its
-   position, so the rail and the frame outline have to be pointed at the new one */
 function commitMove(frame: Frame, moved: MovedElement | null): boolean {
   if (!moved) return false
   saveFrameHtml(frame, moved.html)
@@ -486,31 +411,19 @@ function commitMove(frame: Frame, moved: MovedElement | null): boolean {
   return true
 }
 
-/** Drop the element next to, or into, another; false when nothing moved. */
 function moveLayer(frame: Frame, selector: string, target: DropTarget, flow?: FlowPlacement): boolean {
   if (isLayerLocked(frame, selector) || linkedLayers(frame, [selector]) === 'internal') return false
   if (linkedDrop(frame, target)) return false
   return commitMove(frame, moveElement(frame.html, selector, target, flow))
 }
 
-/** Finish a drag that began on `pressed`: the element is moved in the frame
- *  as the store holds it now, unless its HTML changed during the gesture.
- *  A path selector can survive a collaborator's edit while pointing at a
- *  different element (a same-tag sibling inserted above shifts every
- *  nth-of-type below it), so a changed frame drops nothing. False when
- *  nothing moved. */
+/** Cancel if the frame changed during the drag. A positional path could now resolve to another sibling. */
 export function dropLayer(pressed: Frame, selector: string, target: DropTarget, flow?: FlowPlacement): boolean {
   const frame = useStore.getState().canvas?.frames.find((f) => f.id === pressed.id)
   if (!frame || frame.html !== pressed.html) return false
   return moveLayer(frame, selector, target, flow)
 }
 
-/** Finish a group drag that began on `pressed`: the picked elements move
- *  together, as one run in document order, the pick following them with
- *  its primary (the last of `selectors`, as pickedSelectors gives them)
- *  last. The same changed-frame guard as dropLayer, and — as reorderLayers
- *  refuses — a locked member drops the whole move. False when nothing
- *  moved. */
 export function dropLayers(
   pressed: Frame,
   selectors: string[],
@@ -531,10 +444,6 @@ export function dropLayers(
   return true
 }
 
-/** Finish an ⌥ drag that began on `pressed`: a copy of the element lands
- *  next to, or into, the target and the original stays, one undo step. The
- *  target was found in the document holding the copy right after the
- *  original, which is the one the copy is moved in. */
 export function dropLayerCopy(pressed: Frame, selector: string, target: DropTarget, flow?: FlowPlacement): boolean {
   const frame = useStore.getState().canvas?.frames.find((f) => f.id === pressed.id)
   if (
@@ -547,31 +456,19 @@ export function dropLayerCopy(pressed: Frame, selector: string, target: DropTarg
   const duplicated = styledCopy(frame.html, selector)
   const copy = duplicated?.selector
   if (!duplicated || !copy || linkedDrop({ html: duplicated.html }, target)) return false
-  /* the copy takes room in the flow right after the original, so a drag
-     that ends on that room is no move: the copy stays there */
+  /* A drop in the space already occupied by the new copy needs no further move. */
   const moved =
     moveElement(duplicated.html, copy, target, flow) ??
     (inOwnSlot(duplicated.html, copy, target) ? { html: duplicated.html, selector: copy } : null)
   return commitMove(frame, moved)
 }
 
-/** The frame's HTML with a copy of the element right after it, and the
- *  copy's path. A copy takes fresh HTML ids, so the rules that styled the
- *  original by its ids would miss it: when any id was renamed, the rules
- *  the original relies on come along, scoped to the copy and renamed with
- *  it, as they would for a copy into another frame. */
 export function styledCopy(html: string, selector: string): { html: string; selector: string } | null {
   const duplicated = styledCopies(html, [selector])
   const copy = duplicated?.selectors[0]
   return duplicated && copy ? { html: duplicated.html, selector: copy } : null
 }
 
-/** styledCopy for several elements at once, each copy right after its
- *  original, with one id renaming between them. `selectors` are outermost
- *  and in document order (outermostSelectors gives them so): the copies'
- *  paths come back in the same order. Each copy wears a scope of its own,
- *  so the rules carried for one never reach another (a copy taken from a
- *  dark section keeps its colors to itself), as a paste of several does. */
 export function styledCopies(html: string, selectors: string[]): { html: string; selectors: string[] } | null {
   const scopes = selectors.map(() => newScope())
   const duplicated = duplicateElements(html, selectors, { name: DOOP_ATTR.carriedScope, value: scopes })
@@ -583,12 +480,10 @@ export function styledCopies(html: string, selectors: string[]): { html: string;
       )
     : ''
   if (css.trim()) return { html: withCarriedCss(duplicated.html, css, scopes), selectors: duplicated.selectors }
-  /* nothing to carry: the copies need no scope mark either */
   const plain = duplicateElements(html, selectors)
   return plain && plain.selectors.length === selectors.length ? { html: plain.html, selectors: plain.selectors } : null
 }
 
-/* a drop that would put the element where it already is */
 function inOwnSlot(html: string, selector: string, target: DropTarget): boolean {
   const doc = new DOMParser().parseFromString(html, 'text/html')
   let el: Element | null
@@ -605,7 +500,6 @@ function inOwnSlot(html: string, selector: string, target: DropTarget): boolean 
   return false
 }
 
-/** A box on the canvas, in world px. */
 export interface WorldRect {
   x: number
   y: number
@@ -613,9 +507,7 @@ export interface WorldRect {
   height: number
 }
 
-/** The page a copy of the layer shows on by itself: a standalone element's
- *  document, the layer filling it with the CSS it relies on in its frame.
- *  Null when the selector no longer resolves. */
+/** A standalone copy needs the source layer's CSS. */
 export function layerCopyDocument(html: string, selector: string): string | null {
   const markup = elementHtml(html, selector)
   if (!markup) return null
@@ -624,11 +516,6 @@ export function layerCopyDocument(html: string, selector: string): string | null
   return doc ? withCarriedCss(doc, carriedCss(html, selector, scope), scope) : null
 }
 
-/** Finish an ⌥ drag let go off its frame: a copy of the layer lands at
- *  `rect`, inside `into` when it was let go over a frame, else on the canvas
- *  as a standalone element of its own. One undo step; the source keeps its
- *  layer. False when the source or destination changed during the gesture,
- *  either is locked, or the copy could not be made. */
 export function copyLayerOut(pressed: Frame, selector: string, rect: WorldRect, into?: Frame): Promise<boolean> {
   const mutation = beginMutation(pressed.canvasId)
   const ready = prepareCaptureStyles(pressed.html)
@@ -662,8 +549,7 @@ export function copyLayerOut(pressed: Frame, selector: string, rect: WorldRect, 
   const html = layerCopyDocument(source.html, selector)
   if (!html) return Promise.resolve(false)
   const [node] = buildLayerTree(`<body>${elementHtml(source.html, selector) ?? ''}</body>`)
-  /* an undo pressed while the copy is on its way waits for it, so it takes
-     the copy back rather than the edit before it */
+  /* Register the pending copy so an immediate undo waits for it. */
   const landed = (async () => {
     let created: Frame
     try {
@@ -694,11 +580,6 @@ export function copyLayerOut(pressed: Frame, selector: string, rect: WorldRect, 
   return mutation.track(landed)
 }
 
-/* the destination's HTML with a copy of the layer placed at `box`, the
-   rendered box the drag measured (transforms are baked into it), and the
-   copy's selector there. It is placed against the document's viewport, as
-   a drawing dropped into a frame is, so a positioned or margined body does
-   not shift it, and its placement outranks the rules it carries */
 function placedCopy(
   sourceHtml: string,
   selector: string,
@@ -731,7 +612,7 @@ function placedCopy(
   return html ? { html, selector: elementPath(el) } : null
 }
 
-/* a copy is a new element: comments and links stay on the original */
+/* Copies leave comments and links on the original. */
 function withoutElementIds(markup: string): string {
   const tpl = document.createElement('template')
   tpl.innerHTML = markup
@@ -739,15 +620,11 @@ function withoutElementIds(markup: string): string {
   return tpl.innerHTML
 }
 
-/** Step the element one layer up (-1) or down (1) among its siblings. */
 export function shiftLayer(frame: Frame, selector: string, dir: -1 | 1): boolean {
   if (isLayerLocked(frame, selector) || linkedLayers(frame, [selector]) === 'internal') return false
   return commitMove(frame, shiftElement(frame.html, selector, dir))
 }
 
-/** ⌘] / ⌘[ / ⌘⌥] / ⌘⌥[: restack the picked elements together among their
- *  siblings, one undo step; the pick follows them. False when any is
- *  locked or nothing could move. */
 export function reorderLayers(frame: Frame, selectors: string[], move: ReorderMove): boolean {
   if (linkedLayers(frame, selectors) === 'internal') return false
   if (!selectors.length || selectors.some((sel) => isLayerLocked(frame, sel))) return false

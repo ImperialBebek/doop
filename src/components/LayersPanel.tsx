@@ -100,7 +100,6 @@ import { useT } from '@/lib/i18n'
 import { libraryAttention, useCanvasLibrary } from '../lib/library'
 import { Dot } from './ui/dot'
 
-/* the tree indents 16px per level; frame rows sit at depth 0 */
 const INDENT = 16
 
 const sectionBtn = 'size-5 rounded-tag text-ink-faint hover:bg-paper-deep hover:text-ink'
@@ -111,9 +110,7 @@ function rowKey(frameId: string, selector: string) {
   return `${frameId}|${selector}`
 }
 
-/** One visible line of the tree. The list is flat so the arrow keys can walk
- *  it, and every element row knows its parent for ← — and whether something
- *  above it is hidden, since a hidden box takes its contents with it. */
+/** Keep the visible tree flat so keyboard navigation and range selection follow the same order. */
 type VisibleRow =
   | { kind: 'frame'; key: string; frame: Frame; open: boolean; empty: boolean }
   | {
@@ -126,48 +123,30 @@ type VisibleRow =
       parentKey: string
       /** the frame or an ancestor element is hidden */
       dim: boolean
-      /** the one layer of a standalone element: a shape on the canvas with
-       *  no frame around it, listed at the root as Figma lists one */
+      /** A standalone shape appears as one top-level layer without a separate frame row. */
       standalone?: boolean
     }
 type NodeVisibleRow = Extract<VisibleRow, { kind: 'node' }>
 
-/** A row at the top level of the tree: a frame, or a standalone element. */
 function isRoot(row: VisibleRow): boolean {
   return row.kind === 'frame' || !!row.standalone
 }
 
-/** Where a dragged layer would land: next to or into a row, or at the
- *  root — out of every frame, as a standalone element on the canvas. A
- *  `root` drop on a row is the line above that top-level row: in front of
- *  it on the canvas, since the list runs front to back as Figma's does. */
 type Drop = { key: string; place: DropPlace | 'root' }
-/* the key of the root drop shown under the last row */
 const ROOT_KEY = ''
 
-/* the rows a drag carries when the pressed row is one of several selected —
-   fixed at the press, since the selection can change mid-gesture.
-   `standalone`: every member is a canvas shape, which a frame can take in.
-   `doc`: the picked selectors in document order, for a run into a frame */
 type DragGroup =
   | { kind: 'roots'; ids: string[]; keys: Set<string>; standalone: boolean }
   | { kind: 'nodes'; selectors: string[]; doc: string[]; keys: Set<string>; nodes: LayerNode[] }
 
-/* a press has to travel this far before it is a drag rather than a click */
 const DRAG_THRESHOLD = 4
-/* the band at a row's top and bottom that means "next to", not "into" */
 const EDGE_BAND = 0.3
 
 function holds(node: LayerNode, selector: string): boolean {
   return node.children.some((c) => c.selector === selector || holds(c, selector))
 }
 
-/** Where a drop over `row` lands — a line above or below it, or into it.
- *  Only boxes that can hold children take an "into" drop (an <input> is a
- *  box with nothing in it, but nothing can go in it); an open box's lower
- *  part reads as "into" so the line under it always means "first child"
- *  rather than the ambiguous "after the subtree". A frame row is the top of
- *  its body. */
+/** The line below an expanded container means its first child. A sibling would go after the subtree. */
 function dropOver(row: VisibleRow, fraction: number): DropPlace {
   if (row.kind === 'frame') return 'inside'
   if (row.node.kind !== 'box' || !holdsChildren(row.node.tag)) return fraction < 0.5 ? 'before' : 'after'
@@ -180,8 +159,7 @@ function targetOf(row: VisibleRow, place: DropPlace): DropTarget {
   return { selector: row.kind === 'frame' ? 'body' : row.node.selector, place }
 }
 
-/** The tree's lines. `frames` is the page's paint order, back to front; the
- *  list runs the other way, so the frame in front is at the top. */
+/** Show the frontmost frame first, reversing page paint order. */
 function visibleRows(frames: Frame[], expanded: Set<string>): VisibleRow[] {
   const rows: VisibleRow[] = []
   for (const frame of [...frames].reverse()) {
@@ -193,7 +171,6 @@ function visibleRows(frames: Frame[], expanded: Set<string>): VisibleRow[] {
         if (nodeOpen) walk(node.children, depth + 1, key, dim || node.hidden)
       }
     }
-    /* a standalone element is its one layer, at the root */
     const standalone = standaloneSelector(frame)
     const shape = standalone ? layerTreeOf(frame).find((n) => n.selector === standalone) : undefined
     if (standalone && shape) {
@@ -221,9 +198,6 @@ function visibleRows(frames: Frame[], expanded: Set<string>): VisibleRow[] {
   return rows
 }
 
-/** The Layers rail: every frame on the canvas, opening into the element tree
- *  of its HTML. Selection runs both ways — a row selects the element in the
- *  frame, a click in the frame highlights its row. */
 export function LayersPanel({
   onAddFrame,
   surface = 'floating',
@@ -231,33 +205,26 @@ export function LayersPanel({
   resize,
 }: {
   onAddFrame: () => void
-  /* 'inline' when the panel is filling a mobile Sheet rather than floating */
   surface?: PanelSurface
-  /** inline only: the sheet's close, in the collapse control's place */
   onClose?: () => void
   resize?: PanelResize
 }) {
-  /* a row's pointerleave never fires if the panel goes away under it */
+  /* Removing the panel under the pointer skips pointerleave. */
   useEffect(() => () => useStore.getState().setHoveredLayer(null), [])
-  /* The collapsed rail can open straight onto any of the three tabs. */
   const tab = useStore((s) => s.layersTab)
   const setTab = useStore((s) => s.setLayersTab)
-  /* view and comment links browse the tree; nothing in it moves or changes */
   const readOnly = useStore((s) => !canEditOpenCanvas(s))
-  /* the Components tab wears a dot while its library waits on someone: changes
-     not yet published, or published updates not yet taken */
   const canvasId = useStore((s) => s.canvas?.id)
   const library = useCanvasLibrary(canvasId, !readOnly, tab === 'components')
   const attention = libraryAttention(library.status)
   const libraryWaits = !readOnly && attention.unpublished + attention.updates > 0
-  /* the rows show no frame's box, so a drag or a resize does not draw the rail again */
+  /* Ignore frame geometry changes so dragging does not rebuild the tree. */
   const frames = usePageFramesIgnoringBoxes()
   const pageLoading = usePageLoading()
   const selectedId = useStore((s) => s.selectedId)
   const selectedIds = useStore((s) => s.selectedIds)
   const selectedElement = useStore((s) => s.selectedElement)
-  /* every row of a multi-element pick is highlighted; a string key keeps
-     the selection identity-stable between store updates */
+  /* Keep the selection key stable across unrelated store updates. */
   const pickedKeys = useStore((s) =>
     s.selectedElement
       ? pickedSelectors(s)
@@ -273,25 +240,16 @@ export function LayersPanel({
     }
   }
   const t = useT()
-  /* Find, from ⌘F or the Pages heading's magnifier, in place of the two lists */
   const finding = useStore((s) => !!s.find)
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
-  /* the row being dragged and where it would land; the pointer handlers are
-     bound to the window for the length of the press, so they read the rows
-     through a ref rather than a stale closure */
   const [drag, setDrag] = useState<VisibleRow | null>(null)
-  /* the rows the drag shows as moving: the pressed row's, or a picked set's */
   const [dragKeys, setDragKeys] = useState<ReadonlySet<string> | null>(null)
   const [drop, setDrop] = useState<Drop | null>(null)
   const rowsRef = useRef<VisibleRow[]>([])
   const didDrag = useRef(false)
-  /* the row a ⇧-click ranges from: the last plainly or ⌘-clicked row (and
-     the row an arrow-key walk lands on). A range itself never moves it */
+  /* Extending a range must leave its anchor in place. */
   const anchorKey = useRef<string | null>(null)
 
-  /* the selected frame opens on its own, and a selection made inside a frame
-     opens every row above it — derived from the selection during render, not
-     in an effect, so the tree is right on the first paint */
   const [seenFrame, setSeenFrame] = useState(selectedId)
   if (seenFrame !== selectedId) {
     setSeenFrame(selectedId)
@@ -312,7 +270,6 @@ export function LayersPanel({
     }
   }
 
-  /* ⌥L (Collapse layers) folds every row */
   const collapseAt = useStore((s) => s.layersCollapseAt)
   const [seenCollapse, setSeenCollapse] = useState(collapseAt)
   if (seenCollapse !== collapseAt) {
@@ -330,48 +287,36 @@ export function LayersPanel({
     })
   }
 
-  /* the panel holds the trees its rows show, so a read of one frame elsewhere never drops them */
+  /* Keep the visible trees alive until the panel finishes reading them. */
   const holder = useId()
   const rows = useMemo(() => holdingLayerTrees(holder, () => visibleRows(frames, expanded)), [holder, frames, expanded])
   useEffect(() => () => releaseLayerTrees(holder), [holder])
   useEffect(() => {
     rowsRef.current = rows
   }, [rows])
-  /* a canvas shape selected as a whole is listed as its one layer's row */
+  /* Selecting the whole shape should highlight its single layer. */
   const currentKey = selectedElement
     ? rowKey(selectedElement.frameId, selectedElement.selector)
     : (rows.find((r) => isRoot(r) && r.frame.id === selectedId)?.key ?? selectedId)
 
-  /* A layer row opens element properties. A frame row updates the frame
-     Inspector if it's already open. */
   function pick(row: VisibleRow, toggle = false) {
     const s = useStore.getState()
-    /* ⌘/Ctrl-click on a frame or a canvas shape adds it to the selection,
-       or drops it, as ⇧-click does on the canvas */
     if (toggle && isRoot(row)) {
       s.toggleSelect(row.frame.id, { keepInspector: row.kind === 'frame' })
       return
     }
-    /* ⌘/Ctrl-click adds a layer to the frame's picked set, or drops it */
     if (toggle && row.kind === 'node' && s.selectedElement?.frameId === row.frame.id) {
       s.toggleElement({ frameId: row.frame.id, selector: row.node.selector })
       return
     }
     s.select(row.frame.id, { keepInspector: row.kind === 'frame' })
-    /* a plain click narrows a multi-element pick to this row, as on the canvas */
     s.pickElement(row.kind === 'node' ? { frameId: row.frame.id, selector: row.node.selector } : null, true)
   }
 
-  /* ⇧-click takes the range from the anchor row to this one, in list order,
-     replacing the selection and making the clicked row the primary — the
-     same range a file list's ⇧-click takes. The store only holds one kind
-     of multi-selection — top-level rows, or the elements of a single
-     frame — so a root and a layer, or layers of two frames, take no range
-     and the click does what ⌘-click does (false). */
+  /* Ranges can span top-level rows or layers in one frame. Return false for a mixed range. */
   function range(row: VisibleRow): boolean {
     const s = useStore.getState()
-    /* collapsed, filtered or deleted, the anchor falls back to the current
-       row — and stays there, so the next ⇧-click starts from it too */
+    /* Filtering or collapsing a branch can hide the anchor. */
     const anchor = rows.find((r) => r.key === anchorKey.current) ?? rows.find((r) => r.key === currentKey)
     if (!anchor) return false
     anchorKey.current = anchor.key
@@ -379,10 +324,9 @@ export function LayersPanel({
     const hi = Math.max(rows.indexOf(anchor), rows.indexOf(row))
     const between = rows.slice(lo, hi + 1)
     if (isRoot(anchor) && isRoot(row)) {
-      /* the layers of an expanded frame between two root rows are not part of it */
+      /* Skip expanded descendants between top-level rows. */
       const ids = between.filter(isRoot).map((r) => r.frame.id)
       s.selectMany([...ids.filter((id) => id !== row.frame.id), row.frame.id], { keepInspector: row.kind === 'frame' })
-      /* an element pick clears, as a plain root click clears it */
       s.pickElement(null, true)
       return true
     }
@@ -398,8 +342,7 @@ export function LayersPanel({
   }
 
   function activate(row: VisibleRow, mode?: 'toggle' | 'range') {
-    /* ⇧-click takes a range and never moves the anchor; a pair no range
-       covers does what ⌘-click does, anchor untouched either way */
+    /* Fall back to toggling when no single range can represent the selection. */
     if (mode === 'range') {
       if (range(row)) return
       pick(row, true)
@@ -409,19 +352,12 @@ export function LayersPanel({
     pick(row, mode === 'toggle')
   }
 
-  /* the root drop just past `root`: the line above the next top-level row,
-     or the list's tail */
   function rootDropAfter(root: VisibleRow): Drop {
     const roots = rowsRef.current.filter(isRoot)
     const next = roots[roots.indexOf(root) + 1]
     return { key: next?.key ?? ROOT_KEY, place: 'root' }
   }
 
-  /* where a dragged frame, or a standalone element, would go among the
-     top-level rows: above the row under the pointer, or below it (above
-     the next one) from its lower half or anywhere inside an open frame.
-     A spot that leaves it — or the group it drags — where it is draws no
-     line. */
   function restackAt(
     dragged: VisibleRow,
     group: DragGroup | null,
@@ -436,8 +372,7 @@ export function LayersPanel({
       : row === root && fraction < 0.5
         ? { key: root.key, place: 'root' }
         : rootDropAfter(root)
-    /* the line just above or just below the dragged run: splicing it back
-       in there gives the order the rows already have */
+    /* Dropping immediately before or after the moving group leaves the order unchanged. */
     const rest = roots.filter((r) => !keys.has(r.key))
     const members = roots.filter((r) => keys.has(r.key))
     const at = roots.findIndex((r) => r.key === drop.key)
@@ -447,25 +382,17 @@ export function LayersPanel({
     return drop
   }
 
-  /* the drop under the pointer: a row that is neither the element itself
-     nor inside it. A row of another frame takes the element too, unless that
-     frame is locked or a standalone drawing still holding its shape
-     (transferLayer refuses those, so the line must not promise them); a
-     standalone whose shape was dragged out stays behind empty and takes a
-     layer back. A frame row only changes places with the rows around it. */
   function dropAt(dragged: VisibleRow, group: DragGroup | null, x: number, y: number): Drop | null {
     const under = document.elementFromPoint(x, y)
     const el = under?.closest<HTMLElement>('[data-row-key]')
     const row = el ? rowsRef.current.find((r) => r.key === el.dataset.rowKey) : undefined
     const inList = !!under?.closest('[data-slot="panel-body"]')
     const fraction = el ? (y - el.getBoundingClientRect().top) / el.getBoundingClientRect().height : 0
-    /* a group of top-level rows only restacks — unless it is all canvas
-       shapes, which a frame takes in as one shape goes */
+    /* Only a group made entirely of standalone shapes can enter a frame. */
     if (dragged.kind === 'frame' || group?.kind === 'roots') {
       if (group?.kind === 'roots' && group.standalone && row) {
         const member = group.keys.has(row.key) || group.ids.includes(row.frame.id)
         if (member || (row.kind === 'node' && !!row.standalone)) return restackAt(dragged, group, row, fraction)
-        /* the band edges mean "beside it, at the root"; the rest is "into it" */
         if (row.kind === 'frame' && fraction < EDGE_BAND) return restackAt(dragged, group, row, 0)
         if (row.kind === 'frame' && !row.open && fraction > 1 - EDGE_BAND) return restackAt(dragged, group, row, 1)
         if (!takesLayers(row.frame, layerTreeOf(row.frame).length > 0)) return null
@@ -473,17 +400,13 @@ export function LayersPanel({
       }
       return row || inList ? restackAt(dragged, group, row, fraction) : null
     }
-    /* the list's empty tail is the root: out of every frame, onto the canvas,
-       at the back — for a picked set that stays a single layer's gesture */
+    /* Dropping in the empty tail moves a layer out onto the canvas. */
     if (!row || !el) {
       if (!inList || group) return null
       return dragged.standalone ? restackAt(dragged, null, undefined, 0) : { key: ROOT_KEY, place: 'root' }
     }
     if (row.key === dragged.key) return null
     if (group) {
-      /* a picked set moves inside its own frame or into another that takes
-         layers — out of a frame onto the canvas stays a single layer's
-         gesture for now, so it draws no line */
       if (row.kind === 'node' && !!row.standalone) return null
       if (row.frame.id !== dragged.frame.id && !takesLayers(row.frame, layerTreeOf(row.frame).length > 0)) return null
       if (
@@ -496,26 +419,20 @@ export function LayersPanel({
     }
     const standalone = row.kind === 'node' && !!row.standalone
     if (dragged.standalone) {
-      /* a standalone element changes places with the top-level rows, or
-         goes into a frame from the middle of its row or one of its layers */
       if (standalone || row.frame.id === dragged.frame.id) return restackAt(dragged, null, row, fraction)
       if (row.kind === 'frame' && fraction < EDGE_BAND) return restackAt(dragged, null, row, 0)
       if (row.kind === 'frame' && !row.open && fraction > 1 - EDGE_BAND) return restackAt(dragged, null, row, 1)
     } else if ((row.kind === 'frame' || standalone) && fraction < EDGE_BAND)
-      /* the band above a top-level row means "beside it, at the root"; the
-         layer's own frame counts, since nothing else lies in front of the
-         first frame in the list */
+      /* Include the source frame so even the first row offers a drop at the root. */
       return { key: row.key, place: 'root' }
-    /* a standalone element is one shape, not a box for others */
+    /* A standalone shape cannot contain other layers. */
     if (standalone) return null
     if (row.frame.id !== dragged.frame.id && !takesLayers(row.frame, layerTreeOf(row.frame).length > 0)) return null
     if (row.kind === 'node' && row.frame.id === dragged.frame.id && holds(dragged.node, row.node.selector)) return null
     return { key: row.key, place: dropOver(row, fraction) }
   }
 
-  /* the index in `list` (back to front) a root drop puts a frame at: just
-     in front of the row it is drawn above, or behind the last listed row
-     for the tail */
+  /* Translate the drop line from front-to-back display order to back-to-front stacking order. */
   function stackSlot(target: Drop, list: Frame[]): number {
     const roots = rowsRef.current.filter(isRoot)
     const index = (row: VisibleRow | undefined) => (row ? list.findIndex((f) => f.id === row.frame.id) : -1)
@@ -523,13 +440,11 @@ export function LayersPanel({
     return index(roots.find((r) => r.key === target.key)) + 1
   }
 
-  /* the same slot for a group drop: stackSlot's lookup fails a line drawn
-     above one of the group's own rows, so the `rest` rows below the line
-     are counted instead — those are the frames the group lands in front of */
+  /* The line can refer to a moving row. Count only the rows that stay behind. */
   function groupSlot(target: Drop, rest: Frame[]): number {
     const ids = new Set(rest.map((f) => f.id))
     const roots = rowsRef.current.filter(isRoot)
-    /* the tail: behind the last listed row that stays (a filter can hide the back) */
+    /* Filtering can hide frames beyond the last visible row. */
     if (target.key === ROOT_KEY) {
       const last = roots.filter((r) => ids.has(r.frame.id)).at(-1)
       return last
@@ -544,22 +459,9 @@ export function LayersPanel({
     return roots.slice(at).filter((r) => ids.has(r.frame.id)).length
   }
 
-  /* a press on a layer row turns into a drag once it travels; the row is
-     dropped where the pointer lets go, and the click that follows a drag is
-     swallowed so the drop does not double as a select. The target is read
-     again at release (the list may have scrolled under a still pointer),
-     dropLayer and transferLayer check the frames against the store (a
-     collaborator may have edited one during the drag), and a cancelled
-     gesture drops nothing. A drop on another frame's row carries the
-     element over into that frame. */
   function onRowPointerDown(e: ReactPointerEvent<HTMLDivElement>, row: VisibleRow) {
     if (e.button !== 0 || readOnly) return
-    /* a locked frame or shape keeps its place in the stack */
     if (isRoot(row) && isStackLocked(row.frame)) return
-    /* a press on one row of a multi-selection drags them all, as Figma does
-       — fixed at the press, since the selection may change mid-gesture. A
-       picked set holding a locked layer takes no group move (reorderLayers
-       refuses the same way), and a row outside the selection drags alone */
     const s = useStore.getState()
     let group: DragGroup | null = null
     if (isRoot(row) && s.selectedIds.includes(row.frame.id)) {
@@ -625,16 +527,13 @@ export function LayersPanel({
       const over = target && rowsRef.current.find((r) => r.key === target.key)
       if (!target) return
       if (group?.kind === 'roots') {
-        /* the selected top-level rows restack as one run, keeping order;
-           a set of canvas shapes can also move into a frame */
         if (target.place === 'root') {
           const stacked = currentPageCanvas()?.frames ?? []
           const ids = new Set(group.ids)
           const others = stacked.filter((f) => !ids.has(f.id))
           restackFrames(stacked, group.ids, groupSlot(target, others))
         } else if (group.standalone && over) {
-          /* back to front, so the front-most shape lands last in the
-             markup and keeps its place on top, as on the canvas */
+          /* Insert the frontmost shape last so it stays on top. */
           const stacked = currentPageCanvas()?.frames ?? []
           const sources = [...group.ids]
             .reverse()
@@ -649,10 +548,6 @@ export function LayersPanel({
         return
       }
       if (group?.kind === 'nodes') {
-        /* the set moves inside its own frame or into another that takes
-           it; out of a frame onto the canvas a single layer goes for now —
-           and moving one of a visible group would surprise anyway, so the
-           drop does nothing */
         if (target.place !== 'root' && over) {
           if (over.frame.id === row.frame.id) {
             const to = targetOf(over, target.place)
@@ -666,8 +561,6 @@ export function LayersPanel({
         return
       }
       if (target.place === 'root') {
-        /* a frame or a standalone element changes places; an element
-           comes out of its frame onto the canvas, at that place */
         const stacked = currentPageCanvas()?.frames ?? []
         if (isRoot(row)) {
           const others = stacked.filter((f) => f.id !== row.frame.id)
@@ -682,8 +575,6 @@ export function LayersPanel({
       }
       if (!over || row.kind !== 'node') return
       if (over.frame.id === row.frame.id) {
-        /* into a flex box it flows, out onto a hand-placed box it goes
-           absolute where it shows, as a canvas drag would place it */
         const to = targetOf(over, target.place)
         void layerPlacement(row.frame.id, row.node.selector, to).then((flow) =>
           dropLayer(row.frame, row.node.selector, to, flow),
@@ -696,9 +587,6 @@ export function LayersPanel({
     window.addEventListener('pointercancel', onCancel)
   }
 
-  /* ↑↓ walk the visible rows, ⌥↑↓ move the selected layer among its
-     siblings, ←→ close and open rows, ⌫ deletes what is selected, ↵ flies to
-     the frame — the panel is a tree, so it drives like one */
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     if ((e.target as HTMLElement).tagName === 'INPUT') return
     const index = rows.findIndex((r) => r.key === currentKey)
@@ -709,7 +597,7 @@ export function LayersPanel({
     }
     const shift = (dir: 1 | -1) => {
       if (!row || readOnly) return
-      /* a top-level row moves through the stack; the list runs front to back */
+      /* The list runs opposite to the stacking order. */
       if (isRoot(row)) shiftFrame(frames, row.frame.id, dir)
       else if (row.kind === 'node') shiftLayer(row.frame, row.node.selector, dir)
     }
@@ -738,13 +626,8 @@ export function LayersPanel({
         break
       case 'Backspace':
       case 'Delete':
-        /* a held key repeats: once the element is gone the frame row would
-           be next, so only the first press deletes */
+        /* A repeated Delete could remove the frame after its last selected layer disappears. */
         if (e.repeat || readOnly) break
-        /* a locked frame stays; deleteLayers refuses a locked element itself
-           and takes a standalone element's shell frame along with its layer */
-        /* with no layer picked, every selected frame and canvas shape goes,
-           as ⌫ on the canvas takes them */
         if (row && !useStore.getState().selectedElement) deleteSelection()
         else if (row) deleteLayers(row.frame, pickedSelectors(useStore.getState()))
         break
@@ -752,8 +635,7 @@ export function LayersPanel({
         return
     }
     e.preventDefault()
-    /* the canvas page listens for ⌫ on window and deletes the selected
-       frame — keys the tree handled must not reach it */
+    /* Stop handled keys before the window listener can delete the selected frame. */
     e.stopPropagation()
   }
 
@@ -918,7 +800,6 @@ export function LayersPanel({
   )
 }
 
-/** The upper island when the panel is closed. Each shortcut opens its own tab. */
 export function LayersRailToggle({ docked = false }: { docked?: boolean }) {
   const count = usePageFramesIgnoringBoxes().length
   const t = useT()
@@ -1011,10 +892,7 @@ function ItemNameInput({
   )
 }
 
-/* A standalone main's row shows its frame's name; the server renames that
-   frame with the component only while the two names agree, so otherwise the
-   frame takes the saved name here, in turn with its other renames and without
-   an undo step, since the component rename it follows has none. */
+/* A standalone main can have a separate frame name. Keep the two renames in order without adding an undo step. */
 async function renameMain(def: WireComponentDef, frame: Frame, standalone: boolean, value: string) {
   const saved = await renameComponent(def, value)
   if (saved && standalone) renameFrame(frame.id, saved, { record: false })
@@ -1044,9 +922,7 @@ function FrameRow({
 }: {
   row: Extract<VisibleRow, { kind: 'frame' }>
   selected: boolean
-  /** the frame is selected, whether or not an element inside it is */
   current: boolean
-  /** the selection's primary row: the one scrolled into view */
   reveal: boolean
   dragging: boolean
   drop?: Drop['place']
@@ -1074,8 +950,6 @@ function FrameRow({
       <Row
         data-row-key={row.key}
         depth={0}
-        /* an open, empty frame shows the drop as the line its first
-               layer would sit on, under the caption, not as a box */
         drop={row.empty && drop === 'inside' ? undefined : drop}
         caret={<Caret open={row.open} present />}
         onCaret={onToggle}
@@ -1092,7 +966,6 @@ function FrameRow({
         onClick={(e) => onActivate(e.shiftKey ? 'range' : e.metaKey || e.ctrlKey ? 'toggle' : undefined)}
         onDoubleClick={startRename}
         onContextMenu={(e) => {
-          /* every item in the frame menu is an edit */
           if (readOnly) return
           pasteAt.current = { x: window.innerWidth / 2, y: window.innerHeight / 2 }
           if (!useStore.getState().selectedIds.includes(frame.id)) onActivate()
@@ -1153,7 +1026,6 @@ function NodeRow({
 }: {
   row: NodeVisibleRow
   selected: boolean
-  /** the selection's primary row: the one scrolled into view */
   reveal: boolean
   dragging: boolean
   drop?: Drop['place']
@@ -1169,12 +1041,9 @@ function NodeRow({
     node.componentId ? s.canvas?.components?.find((def) => def.id === node.componentId) : undefined,
   )
   const componentName = component?.name
-  /* a standalone element is its frame: its name, eye, lock and menu all
-     belong to the frame */
+  /* A standalone layer also represents its frame. */
   const standalone = !!row.standalone
-  /* as in Figma, a component's rows are named after it: renaming the main's
-     renames the component, renaming an instance's names that layer alone (an
-     override the instance keeps, still linked) */
+  /* Renaming a main changes the component. An instance rename stays local to the layer. */
   const main = node.component === 'main' ? component : undefined
   const rootKey = useMemo(() => (component ? rootPartKey(component) : undefined), [component])
   const { label, startRename } = useItemRename(
@@ -1186,7 +1055,6 @@ function NodeRow({
       else renameLayer(frame.id, node.selector, value)
     },
   )
-  /* the menu a right-click on the canvas opens, a shape's included */
   const openMenu = useContextMenu(() => <ElementContextMenu frame={frame} selector={node.selector} />)
   return (
     <Row
@@ -1200,9 +1068,6 @@ function NodeRow({
       detail={standalone || componentName ? undefined : node.detail}
       selected={selected}
       reveal={reveal}
-      /* a standalone element is hidden by its frame or by its own
-             attribute (⌘⇧H sets the latter): the row shows either, and its
-             eye clears both or hides the frame */
       hidden={standalone ? !!frame.hidden || node.hidden : node.hidden}
       dimmed={row.dim || node.hidden}
       onToggleHidden={
@@ -1217,9 +1082,6 @@ function NodeRow({
               }
             : () => setLayerHidden(frame, node.selector, !node.hidden)
       }
-      /* a standalone element is locked by its frame or by its own
-             attribute (⌘⇧L sets the latter): the row shows either, and its
-             lock clears both or locks the frame */
       locked={standalone ? !!frame.locked || node.locked : node.locked}
       onToggleLocked={
         readOnly || (internal && !node.locked)
@@ -1241,9 +1103,7 @@ function NodeRow({
       onContextMenu={(e) => {
         if (readOnly) return
         openMenu(e)
-        /* a right-click inside a multi-selection keeps the selection, so
-               the menu's commands act on all of it, with the clicked layer
-               its primary, as a right-click on the canvas does */
+        /* Keep a multi-selection when opening its context menu. */
         const s = useStore.getState()
         const kept = standalone ? s.selectedIds.length > 1 && s.selectedIds.includes(frame.id) : selected
         if (!kept) return onActivate()
@@ -1252,8 +1112,6 @@ function NodeRow({
         s.pickElements(frame.id, [...picked.filter((sel) => sel !== node.selector), node.selector])
       }}
       onPointerDown={internal ? undefined : onPointerDown}
-      /* the row under the pointer is outlined on the canvas too, as a
-             hover over the frame itself would */
       onPointerEnter={() => useStore.getState().setHoveredLayer({ frameId: frame.id, selector: node.selector })}
       onPointerLeave={() => {
         const s = useStore.getState()
@@ -1263,8 +1121,6 @@ function NodeRow({
   )
 }
 
-/* Everything unknown is spread onto the div, a caller's data attributes and
-   handlers included. */
 type RowProps = Omit<HTMLAttributes<HTMLDivElement>, 'onClick'> & {
   depth: number
   caret: ReactNode
@@ -1273,22 +1129,14 @@ type RowProps = Omit<HTMLAttributes<HTMLDivElement>, 'onClick'> & {
   label: ReactNode
   detail?: string
   selected: boolean
-  /** the selection's primary row — a ⇧ range selects many rows at once, and
-   *  only the clicked one scrolls itself into view */
+  /** Scroll only the primary row into view when selecting a range. */
   reveal?: boolean
-  /** where a dragged layer would land on this row; `root` is a line above
-   *  it at the root, out of every frame */
   drop?: Drop['place']
   trailing?: ReactNode
-  /** switched off by its own eye: the crossed eye stays, hover or not */
   hidden?: boolean
-  /** faded: this row, or something above it, is hidden */
   dimmed?: boolean
-  /** the eye at the row's right end; it shows on hover, and stays while hidden */
   onToggleHidden?: () => void
-  /** locked by its own lock: the solid lock stays, hover or not */
   locked?: boolean
-  /** the lock next to the eye; it shows on hover, and stays while locked */
   onToggleLocked?: () => void
   onClick: (e: ReactMouseEvent<HTMLDivElement>) => void
 }
@@ -1315,8 +1163,6 @@ function Row({
 }: RowProps) {
   const ref = useRef<HTMLDivElement>(null)
   const t = useT()
-  /* a selection made in the frame may sit far down the tree — bring its
-     primary row into view; the rest of a range leaves the scroll alone */
   useEffect(() => {
     if (selected && reveal) ref.current?.scrollIntoView({ block: 'nearest' })
   }, [selected, reveal])
@@ -1329,9 +1175,7 @@ function Row({
       className={cn(
         'group relative flex h-7 cursor-default select-none items-center gap-[5px] whitespace-nowrap rounded-row pr-1.5 text-label text-ink-soft hover:bg-sub',
         selected && 'bg-paper-deep font-medium text-ink hover:bg-paper-deep [&_[data-icon]]:text-ink',
-        /* room under the floating eye and lock, the strip's whole width, so
-           neither the name nor a trailing badge runs beneath them: the strip
-           paints the row's own background over whatever it covers */
+        /* Reserve the full control strip so it cannot cover a label or badge. */
         (onToggleHidden || onToggleLocked) &&
           (hidden || locked ? 'pr-[56px]' : 'focus-within:pr-[56px] hover:pr-[56px]'),
         drop === 'inside' && 'shadow-[inset_0_0_0_1.5px_var(--brand)]',
@@ -1374,14 +1218,9 @@ function Row({
       )}
       {trailing && <span className="flex flex-none items-center gap-1">{trailing}</span>}
       {(onToggleHidden || onToggleLocked) && (
-        /* the eye and lock float over the row's right end, outside the flex
-           flow, so showing or hiding them never moves anything: the row keeps
-           its layout and an open tooltip keeps its anchor while it closes.
-           They toggle visibility rather than display, for the same reason;
-           a hidden or locked row keeps its mark showing. */
+        /* Overlay controls so hover cannot move the row or its tooltip anchor. */
         <span
           className={cn(
-            /* 56px: 8 + 20 + 2 + 20 + 6, the row's reserved padding above */
             'absolute top-0 right-0 flex h-full flex-none items-center gap-0.5 rounded-r-row bg-inherit pr-1.5 pl-2',
             !hidden && !locked && 'invisible group-focus-within:visible group-hover:visible',
           )}
@@ -1410,10 +1249,6 @@ function Row({
   )
 }
 
-/** A row-end control (the eye, the lock): faint on hover, solid while on.
- *  It is its own control: no select, no drag, no fly-to — and ↵/space on it
- *  must press the button, not reach the tree, whose ↵ handler would cancel
- *  the press and fly to the frame. */
 function RowToggle({
   label,
   on,
@@ -1427,7 +1262,6 @@ function RowToggle({
   icon: ReactNode
   onToggle: () => void
 }) {
-  /* no tooltip: the icon says it, and a bubble on every row-end hover is noise */
   return (
     <Pressable
       layout="inline"

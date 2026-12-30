@@ -1,11 +1,5 @@
 import type { EditorSession } from './editorSession'
 import { prepareCaptureStyles, captureLoadFailed } from './captureStyleAssets'
-/* Groups of shapes on the canvas. A standalone shape is a frame holding one
-   layer; ⌘G on several of them keeps the frontmost one's frame (its id, its
-   comments, its versions, its place in the stack) and moves the others'
-   layers into it, inside one group layer, placed by percentages so the
-   frame's grips scale them all. ⇧⌘G splits such a group back into shapes,
-   the frame keeping the frontmost one. Each is one undo step. */
 import type { Frame } from '../../shared/types'
 import { stackOf, sortByStack } from '../../shared/frameStack'
 import { frameConflict } from './frameMutations'
@@ -34,7 +28,6 @@ type ShellPatch = Pick<Frame, 'html' | 'name' | 'x' | 'y' | 'width' | 'height' |
 const round2 = (n: number) => Math.round(n * 100) / 100
 const pct = (n: number, of: number) => `${round2((n / of) * 100)}%`
 
-/* the shape's one element, with its markup */
 function shapeOf(frame: Frame): { node: LayerNode; html: string } | null {
   const selector = standaloneSelector(frame)
   const node = selector ? buildLayerTree(frame.html)[0] : undefined
@@ -50,24 +43,20 @@ function hasComments(frameId: string): boolean {
   return useStore.getState().comments.some((c) => c.frameId === frameId)
 }
 
-/* comments pinned to a point on the frame itself: frame-relative, so they
-   would slide if the frame's corner moved */
+/* A frame-relative pin would shift when grouping changes the frame bounds. */
 function hasFramePins(frameId: string): boolean {
   return useStore.getState().comments.some((c) => c.frameId === frameId && !c.elementId && c.x !== undefined)
 }
 
 const FRAME_PINS = 'has comments pinned to its frame, which would move with the frame’s corner'
 
-/* a turn, flip or shift on the element itself, which its children's boxes
-   do not show */
+/* Child boxes alone cannot capture transforms on the parent. */
 function transformed(el: Element | null): boolean {
   if (!(el instanceof HTMLElement || el instanceof SVGElement)) return false
   const { style } = el
   return [style.transform, style.rotate, style.scale, style.translate].some((v) => v && v !== 'none')
 }
 
-/* a length the shape's markup places it by: px (a bare 0 too), or a
-   percentage of `of`; null for anything else (calc, auto, em…) */
 function lengthIn(value: string, of: number): number | null {
   const v = value.trim()
   if (v === '' || v === '0') return 0
@@ -77,7 +66,6 @@ function lengthIn(value: string, of: number): number | null {
   return percent ? (Number(percent[1]) / 100) * of : null
 }
 
-/* the element's box inside its frame, read off its inline styles */
 function boxIn(el: HTMLElement | SVGElement, frame: Box): Box | null {
   const { style } = el
   if (style.position !== 'absolute') return null
@@ -96,10 +84,7 @@ function elementOf(markup: string): HTMLElement | SVGElement | null {
   return el instanceof HTMLElement || el instanceof SVGElement ? el : null
 }
 
-/** The selected frames are two or more standalone shapes of one page that
- *  ⌘G can group: none locked (the frame or the shape) and none turned (a
- *  turned frame's box is not where its shape shows). Back to front; null
- *  otherwise. */
+/** A rotated frame's box may differ from its visible position. */
 export function groupableCanvasShapes(frames: Frame[]): Frame[] | null {
   if (frames.length < 2) return null
   const pageId = frames[0]!.pageId
@@ -109,11 +94,7 @@ export function groupableCanvasShapes(frames: Frame[]): Frame[] | null {
   return ok ? sortByStack(frames) : null
 }
 
-/** ⌘G on shapes on the canvas (`shapes` back to front, from
- *  `groupableCanvasShapes`): the frontmost frame becomes the group and the
- *  others' frames go, one undo step. Refused, with a word, when a shape
- *  that would lose its frame carries comments or a component's main (they
- *  belong to that frame), or is placed in a way a group cannot keep. */
+/** Keep the frontmost frame as the group. Comments and component mains cannot move off their original frames. */
 export function groupCanvasShapes(shapes: Frame[], name: string): boolean {
   const ready = prepareCaptureStyles(...shapes.map((f) => f.html))
   if (ready) {
@@ -155,7 +136,7 @@ export function groupCanvasShapes(shapes: Frame[], name: string): boolean {
   const groupPath = buildLayerTree(html)[0]?.selector
   if (!groupPath) return false
   const scopes = new Map<string, string>()
-  /* front to back: each goes in first, so the stack ends back to front */
+  /* Prepend from front to back to preserve stacking order. */
   for (const shape of [...shapes].reverse()) {
     const found = shapeOf(shape)
     const scope = newScope()
@@ -165,27 +146,22 @@ export function groupCanvasShapes(shapes: Frame[], name: string): boolean {
       tellEditFailed(`“${shape.name}” is placed in a way a group can’t keep yet`)
       return false
     }
-    /* where it showed, in percentages of the group: its own box inside its
-       frame (a turned path keeps its box and transform), moved by where
-       the frame sat */
+    /* Use percentages so resizing the group scales the shapes together. */
     el.style.setProperty('left', pct(shape.x - box.x + at.x, box.width))
     el.style.setProperty('top', pct(shape.y - box.y + at.y, box.height))
     el.style.setProperty('width', pct(at.width, box.width))
     el.style.setProperty('height', pct(at.height, box.height))
-    /* the Layers row showed the frame's name: the layer keeps it */
     if (shape.name !== found.node.label) el.setAttribute(DOOP_ATTR.name, shape.name)
     const moved = placeElement(html, { selector: groupPath, place: 'inside' }, el.outerHTML)
     if (!moved) {
       tellEditFailed(`Couldn’t group “${shape.name}”`)
       return false
     }
-    /* each shape's own CSS in its own sheet, renamed with any id it had to
-       give up, so two shapes' rules or animations of one name stay apart */
+    /* Scope styles per shape and remap colliding IDs with their references. */
     const css = renameInCss(carriedCss(shape.html, found.node.selector, scope), moved.renamed)
     html = withCarriedCss(moved.html, css, scope)
     scopes.set(shape.id, scope)
   }
-  /* a hidden shape stays hidden, as a layer of the group */
   const children = buildLayerTree(html)[0]?.children ?? []
   const hidden = shapes.flatMap((f, i) => (f.hidden && children[i] ? [children[i].selector] : []))
   if (hidden.length) html = setElementsHidden(html, hidden, true) ?? html
@@ -209,10 +185,10 @@ export function groupCanvasShapes(shapes: Frame[], name: string): boolean {
   return true
 }
 
-/* The group first, conditional on the version the press saw: refused, the
-   shapes come back as they were. Then each other frame, conditional too: a
-   teammate's edit to one wins, it stays on the canvas as they left it, and
-   its copy leaves the group. */
+/*
+ * Save the group before deleting source frames. If a collaborator edited a source, remove its copy from the
+ * group.
+ */
 async function saveGroup(
   host: Frame,
   patch: ShellPatch,
@@ -252,7 +228,7 @@ async function saveGroup(
           canvasId: f.canvasId,
         })
       } catch {
-        /* the group was saved again meanwhile: it may still hold the copy */
+        /* A subsequent group edit may have retained the copy. */
         keepShell(entry, f.id, {})
         tellEditFailed(`“${f.name}” changed while grouping; check the group for a second copy`, {
           frameId: f.id,
@@ -263,8 +239,7 @@ async function saveGroup(
   }
 }
 
-/* puts a frame back as the step found it, unless a newer save of it (a
-   teammate's, through the room) is already on the canvas */
+/* Never restore over a newer save. */
 function restore(frame: Frame) {
   const s = useStore.getState()
   const current = s.canvas?.frames.find((f) => f.id === frame.id)
@@ -278,17 +253,11 @@ function withoutScope(html: string, scope: string | undefined): string {
   return '<!doctype html>\n' + doc.documentElement.outerHTML
 }
 
-/** Whether a frame's html can ride into a drawn frame: 'shape' when it
- *  can, null when the frame is not a standalone shape at all, `reason`
- *  when it must stay — comments or a component main belong to the frame
- *  that has them, and a placement `boxIn` cannot read cannot be kept.
- *  Position-free, so a drag can cache the answer by frame html. */
+/** Null means the frame is not a standalone shape. A reason explains why a shape must stay. */
 export type ShapeVerdict = 'shape' | { reason: string } | null
 
 const staysReason = (name: string) => `“${name}” has comments or a component main, so it stayed on the canvas`
 
-/** The html-only half of the verdict — everything it reads comes off the
- *  markup and the frame's box, so a drag can cache it by the frame's html. */
 export function htmlVerdict(frame: Frame): ShapeVerdict {
   if (standaloneSelector(frame) === null) return null
   if (holdsMain(frame.html)) return { reason: staysReason(frame.name) }
@@ -298,10 +267,7 @@ export function htmlVerdict(frame: Frame): ShapeVerdict {
   return 'shape'
 }
 
-/** Comments live in the store, not the html: this half runs fresh over a
- *  cached `htmlVerdict`, so a comment left mid-drag still keeps the shape
- *  out. A non-shape (`null`) stays silent — a real frame is not skipped,
- *  it was never a candidate. */
+/** Check comments separately because the HTML cache cannot see new pins. */
 export function commentsVerdict(frame: Frame, verdict: ShapeVerdict): ShapeVerdict {
   return verdict !== null && hasComments(frame.id) ? { reason: staysReason(frame.name) } : verdict
 }
@@ -310,19 +276,14 @@ export function shapeVerdict(frame: Frame): ShapeVerdict {
   return commentsVerdict(frame, htmlVerdict(frame))
 }
 
-/* half or more of the shape's own area inside the box counts as in; the
-   part sticking out is cut off by the frame's edge either way */
+/* Measure coverage relative to the shape's own area. */
 function covered(f: Frame, box: Box): boolean {
   const x = Math.min(f.x + f.width, box.x + box.width) - Math.max(f.x, box.x)
   const y = Math.min(f.y + f.height, box.y + box.height) - Math.max(f.y, box.y)
   return x > 0 && y > 0 && x * y * 2 >= f.width * f.height
 }
 
-/** The standalone shapes of `pageId` the drawn `box` covers half or more
- *  of, back to front — the ones a frame dragged around them takes in.
- *  Hidden, locked or turned shapes stay (a turn puts a shape where its box
- *  does not show), as do the shapes in `skipped`. `probe` answers the
- *  costly, position-free half of the check so a drag can cache it. */
+/** Cache only the eligibility checks that stay valid as a drag moves. */
 export function shapesInside(
   frames: Frame[],
   box: Box,
@@ -342,18 +303,13 @@ export function shapesInside(
   return { shapes, skipped }
 }
 
-/** The document for a frame dragged around `shapes` (back to front): each
- *  shape's element placed in the body by pixels where it showed — its own
- *  box inside its shell, moved by where the shell sat — under its own
- *  scope, its CSS carried like a group's. `scopes` maps each shell's id to
- *  that scope, for `withoutScope` when a shell has to stay. */
+/** Keep one scope per source so a failed removal can be undone independently. */
 export function framedShapesDocument(
   frameHtml: string,
   box: Box,
   shapes: Frame[],
 ): { html: string; scopes: Map<string, string> } | null {
   let html = frameHtml
-  /* back to front: each lands after the last, so the stack ends in order */
   let after: string | null = null
   const scopes = new Map<string, string>()
   for (const shape of shapes) {
@@ -366,11 +322,7 @@ export function framedShapesDocument(
     el.style.setProperty('top', `${round2(shape.y - box.y + at.y)}px`)
     el.style.setProperty('width', `${round2(at.width)}px`)
     el.style.setProperty('height', `${round2(at.height)}px`)
-    /* a z-index the shape carried alone in its shell meant nothing; shared
-       in the frame it could lift a back shape over a front one. Each root
-       is its own stacking context, so the run paints in DOM order — back
-       to front as inserted — and layers placed into the frame later stack
-       on it the same way */
+    /* A z-index that did nothing in an isolated frame could reorder the combined shapes. */
     el.style.setProperty('isolation', 'isolate')
     el.style.setProperty('z-index', 'auto')
     if (shape.name !== found.node.label) el.setAttribute(DOOP_ATTR.name, shape.name)
@@ -391,10 +343,7 @@ export function framedShapesDocument(
   return { html, scopes }
 }
 
-/* the shells a drawn frame took in, deleted one by one — a save that won a
-   shell meanwhile keeps it on the canvas, and its copy leaves the frame.
-   `entry` is the step the deletes sit under; null when the canvas was left
-   mid-save, when the deletes still have to run but no step mends them */
+/* A newer source edit wins over the conditional deletion. */
 export async function saveWrappedShells(
   frame: Frame,
   shells: Frame[],
@@ -424,7 +373,7 @@ export async function saveWrappedShells(
           canvasId: f.canvasId,
         })
       } catch {
-        /* the frame was saved again meanwhile: it may still hold the copy */
+        /* A subsequent edit may have retained the copy. */
         if (session.disposed) continue
         if (entry) keepShell(entry, f.id, {})
         tellEditFailed(`“${f.name}” changed while the frame drew; check the frame for a second copy`, {
@@ -436,8 +385,6 @@ export async function saveWrappedShells(
   }
 }
 
-/** The selected shape on the canvas whose one layer is a group made of
- *  shapes, when that is the whole selection. */
 export function selectedCanvasGroup(): Frame | null {
   const s = useStore.getState()
   const picked = s.selectedElement
@@ -453,14 +400,9 @@ export function selectedCanvasGroup(): Frame | null {
   return root?.getAttribute(DOOP_ATTR.drawing) === GROUP && root.children.length ? frame : null
 }
 
-/** ⇧⌘G on a canvas group: each of its layers becomes a shape of its own
- *  where it shows, the group's frame keeping the frontmost one; one undo
- *  step. Refused, with a word, when a layer would take comments or a
- *  component's main away from the frame, or is placed in a way that cannot
- *  be read off its styles (a layer moved by hand inside a flex group). */
+/** The frontmost shape keeps the group frame. Splitting must preserve attached comments and component mains. */
 export function ungroupCanvasGroup(host: Frame): Promise<boolean> {
-  /* tracked whole, so an undo pressed meanwhile waits for the step and
-     undoes it, not the one before */
+  /* Register the whole split so an immediate undo waits for it. */
   const { activePageId, selectedIds } = useStore.getState()
   const split = () => splitGroup(host, activePageId, selectedIds)
   const ready = prepareCaptureStyles(host.html)
@@ -489,13 +431,12 @@ async function splitGroup(
       .comments.filter((c) => c.frameId === host.id && c.elementId)
       .map((c) => c.elementId!),
   )
-  /* the wrapper goes, and a comment on it would lose its element */
+  /* Removing the wrapper would orphan its comments. */
   const wrapperId = wrapper?.getAttribute(DOOP_ATTR.id)
   if (wrapperId && commented.has(wrapperId)) {
     tellEditFailed(`“${host.name}” has comments on the group itself, which would lose their place`)
     return false
   }
-  /* a hidden group, or a group in a hidden frame, splits into hidden shapes */
   const groupHidden = host.hidden || !!wrapper?.hasAttribute(DOOP_ATTR.hidden)
   const parts: { node: LayerNode; markup: string; box: Box; name: string; hidden: boolean; scope: string }[] = []
   for (const node of layers) {
@@ -544,7 +485,6 @@ async function splitGroup(
     tellEditFailed(`“${host.name}” ${FRAME_PINS}`)
     return false
   }
-  /* the new shapes go just behind the frame, in the group's order */
   const stack = sortByStack((currentPageCanvas()?.frames ?? []).filter((f) => f.pageId === host.pageId))
   const below = stack[stack.findIndex((f) => f.id === host.id) - 1]
   const hi = stackOf(host)
@@ -590,8 +530,7 @@ async function splitGroup(
   const store = useStore.getState()
   for (const f of created) store.upsertFrame(f)
   store.patchFrameLocal(host.id, patch)
-  /* the new shapes become the selection only if the person is still where
-     they pressed ⇧⌘G, with the group selected */
+  /* Preserve a selection made while the split was pending. */
   const unmoved =
     store.activePageId === pageAtStart &&
     store.selectedIds.length === selectionAtStart.length &&
@@ -618,7 +557,7 @@ async function splitGroup(
   return true
 }
 
-/* the layer shown again: it is a shape now, hidden by its frame */
+/* After splitting, visibility belongs to the new frame. */
 function unhide(el: HTMLElement | SVGElement): string {
   const tpl = document.createElement('template')
   tpl.content.append(el.cloneNode(true))
