@@ -21,6 +21,10 @@ Who may open a canvas, share links, workspace membership, folders and approvers 
   refused until an admin has signed in through SSO, so a provider nobody has proven cannot lock the
   instance out. Env keeps secrets and provider wiring only. Tests: `instanceSettings.server.test.ts`, the
   policy cases in `authForm.test.tsx`.
+- Sessions (`server/accounts/sessions.ts`) last seven days and are renewed at most once a day, the stored session and its
+  cookie together. The gate on `/api` renews and sends the new cookie with its answer (`readAndRenewSession`), which is
+  what keeps the web, desktop, iOS and Android apps signed in. Anything that cannot send one, the room above all, only
+  reads (`readSession`). Tests: `sessionRenewal.server.test.ts`.
 - SSO on better-auth 1.7 (`server/accounts/auth.ts`): SSO is a generic OAuth
   provider with id `oidc`, which 1.7 signs in like a social one (`signIn.social({ provider: 'oidc' })`,
   callback `/api/auth/callback/oidc`). Identity providers were given the 1.6 callback,

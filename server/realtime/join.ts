@@ -1,18 +1,16 @@
 import { viewMode } from '../../shared/frameViews.ts'
 import { landingPageOf } from '../canvas/components/componentLibrary.ts'
 import { canvasPages } from '../../shared/pages.ts'
-import type http from 'node:http'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import { fromNodeHeaders } from 'better-auth/node'
 import { WebSocket } from 'ws'
 import { NO_PAGES, store } from '../canvas/store.ts'
 import * as actions from '../canvas/actions.ts'
 import * as persist from '../db/persist.ts'
 import { avatarUrl } from '../../shared/avatar.ts'
 import { canvasAccessFor, canvasRole, guestCanvasRole } from '../workspaces/access.ts'
-import { auth } from '../accounts/auth.ts'
+import type { readSession } from '../accounts/sessions.ts'
 import * as demo from '../canvas/demo.ts'
 import { teamOfCanvas } from '../workspaces/customAgents.ts'
 import { colorFor, type Canvas, type ClientMessage, type Presence, type ServerMessage } from '../../shared/types.ts'
@@ -158,14 +156,10 @@ async function joinAsGuest(
   })
 }
 
-export function roomSession(upgradeReq: http.IncomingMessage) {
-  return auth.api.getSession({ headers: fromNodeHeaders(upgradeReq.headers) }).catch(() => null)
-}
-
 export async function joinRoom(
   ws: WebSocket,
   msg: Extract<ClientMessage, { type: 'join' }>,
-  sessionPromise: ReturnType<typeof roomSession>,
+  sessionPromise: ReturnType<typeof readSession>,
 ): Promise<void> {
   /* one join per socket (the browser opens a new socket for another canvas): a second one
      would carry what the first room held into the next */
@@ -180,6 +174,10 @@ export async function joinRoom(
   let reading: ReturnType<typeof hearWhileReading> | undefined
   try {
     const session = await sessionPromise
+    if (!session && msg.signedIn) {
+      ws.close(4401, 'unauthorized')
+      return
+    }
     let canvas = await store.open(msg.canvasId)
     if (canvas) release = store.hold(msg.canvasId, NO_PAGES)
     const frameViews = msg.frameViews && viewMode(msg.frameViews)

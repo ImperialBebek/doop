@@ -1,6 +1,5 @@
 import type express from 'express'
-import { fromNodeHeaders } from 'better-auth/node'
-import { auth } from '../../accounts/auth.ts'
+import { readAndRenewSession } from '../../accounts/sessions.ts'
 
 /* everything else under /api requires a logged-in user; the session's user
    is authoritative for names — clients don't get to pick who they are */
@@ -22,8 +21,8 @@ declare global {
   }
 }
 
-async function readSession(req: Pick<express.Request, 'headers' | 'user' | 'impersonatedBy'>) {
-  const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) })
+async function loadUser(req: Pick<express.Request, 'headers' | 'user' | 'impersonatedBy'>, res: express.Response) {
+  const session = await readAndRenewSession(req, res)
   if (!session) return
   req.user = session.user
   req.impersonatedBy = (session.session as { impersonatedBy?: string | null }).impersonatedBy ?? undefined
@@ -31,9 +30,9 @@ async function readSession(req: Pick<express.Request, 'headers' | 'user' | 'impe
 
 /** For a read a signed-out visitor may make too, mounted ahead of the gate: `req.user` is unset for them, and the
  *  route decides what they may see (`requireReader`). */
-export async function optionalSession<P>(req: express.Request<P>, _res: express.Response, next: express.NextFunction) {
+export async function optionalSession<P>(req: express.Request<P>, res: express.Response, next: express.NextFunction) {
   try {
-    await readSession(req)
+    await loadUser(req, res)
     next()
   } catch (err) {
     next(err)
@@ -42,7 +41,7 @@ export async function optionalSession<P>(req: express.Request<P>, _res: express.
 
 export const requireSession: express.RequestHandler = async (req, res, next) => {
   try {
-    await readSession(req)
+    await loadUser(req, res)
     if (!req.user) return res.status(401).json({ error: 'unauthorized' })
     /* Viewing as someone else is read-only, full stop. Every doop mutation is
        a non-GET REST call — the websocket after `join` carries only cursor,

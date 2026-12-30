@@ -11,7 +11,8 @@ import { room, connRole, connectionFor, leaveConnection } from './rooms.ts'
 import { send, messagesHeld, discardMessages } from './delivery.ts'
 import { broadcast } from './broadcast.ts'
 import { shownPages, sendPage } from './pages.ts'
-import { roomSession, joinRoom } from './join.ts'
+import { readSession } from '../accounts/sessions.ts'
+import { joinRoom } from './join.ts'
 
 /** sockets already logged for a malformed message: one line per visit, however many follow.
  *  Node prints `console.debug` like `console.log`, and a client with a bad cursor sends one
@@ -66,7 +67,9 @@ export function attachRealtime(server: http.Server): WebSocketServer {
   wss.on('headers', (headers) => headers.push('Doop-Room-Limits: 1'))
   wss.on('connection', (ws, upgradeReq) => {
     /* the session cookie rides the upgrade request; resolve it once */
-    const sessionPromise = roomSession(upgradeReq)
+    const sessionPromise = readSession(upgradeReq)
+    /* the join answers a failed lookup, and may come after it failed */
+    sessionPromise.catch(() => {})
 
     ws.on('message', async (raw) => {
       /* a socket on its way out (its access gone) is not listened to */

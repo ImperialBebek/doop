@@ -1,6 +1,7 @@
 import type { ClientMessage, Frame, ServerMessage, WireFrame } from '../../shared/types'
 import { isPeerViewport } from '../../shared/viewport'
 import { roleAllows } from '../../shared/canvasRole'
+import { SIGN_IN_PATH } from '../../shared/signInPath'
 import { canvasPages, framePageId } from '../../shared/pages'
 import { waitForRoom } from './connectionWait'
 import { getIdentity } from './identity'
@@ -124,6 +125,7 @@ function open() {
       clientId,
       name,
       kind: 'user',
+      signedIn: !joinedAsGuest,
       pagesOnDemand: true,
       composesFrames: true,
       ...(viewReadsOff.has(canvasId) ? {} : { frameViews: { mode: 'source' as const, version: 1, ifEnabled: true } }),
@@ -158,9 +160,10 @@ function open() {
       return
     }
     if (ev.code === 4401) {
-      /* session expired or missing — reload lands on the sign-in page */
+      /* a reload would open a link-shared canvas again, as a guest's */
       currentCanvasId = null
-      location.reload()
+      const back = location.pathname + location.search + location.hash
+      location.replace(`${SIGN_IN_PATH}?redirect_to=${encodeURIComponent(back)}`)
       return
     }
     if (ev.code === 4403) {

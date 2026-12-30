@@ -104,11 +104,15 @@ Who can open a canvas and what they may do on it. Sign-in, accounts and plans ar
 - A private canvas and a missing one close the join with the same 4401, so a guest cannot tell them apart; turning the
   link off closes a guest with 4403. On either the client sets `signInRequired` and `App.tsx` shows the sign-in form at
   the same URL.
+- Only a page that opened signed out joins as a guest. One with an account open says so (`signedIn` on the join): when
+  its session is gone the room closes it with 4401, whatever the link allows, and the browser goes to the sign-in page
+  and back to the canvas after. A session that could not be read closes with 1011, and the browser tries again.
 - `App.tsx` renders `CanvasPage guest` for `/c/<id>` and `PrototypePage guest` for its prototype player. There is no
   Share, Import, Export, settings or side panel, and `AccessBanner` offers Sign in and Sign up (`MobileGuestSheet` on a
   phone). A signup started there lands back on the link (`signupLanding` in `shared/firstCanvas.ts`), not on the
   account's first canvas.
 - Tests: `guestCanvas.server.test.ts` (refusal, the view cap, what is withheld, silence, link off),
+  `sessionRenewal.server.test.ts` and `lostSession.test.ts` (a signed-in page whose session is gone),
   `mobileGuestSheet.browser.test.ts`, `signupLanding.fast.test.ts`.
 
 ## Where access is read

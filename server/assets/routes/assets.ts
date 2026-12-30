@@ -3,14 +3,13 @@ import { rateLimiter } from '../../http/rateLimit.ts'
 import { env } from '../../env.ts'
 import { refuse, routesOn } from '../../http/apiRoute.ts'
 import type express from 'express'
-import { fromNodeHeaders } from 'better-auth/node'
 import { renderableFrame } from '../../canvas/frames/unloadedFrames.ts'
 import { NO_PAGES, store } from '../../canvas/store.ts'
 import { cachedCapture, getImage } from '../../render/previews.ts'
 import { LayerNotFoundError, layerRefFromQuery, layerSelector } from '../../render/layerExport.ts'
 import { addCanvasFont, uploadedFontResult } from '../canvasFontUpload.ts'
 import { MAX_FONT_BYTES } from '../../../shared/fonts.ts'
-import { auth } from '../../accounts/auth.ts'
+import { readSession } from '../../accounts/sessions.ts'
 import { uploadCap } from '../../workspaces/entitlements.ts'
 import { reportError } from '../../ops/errorReports.ts'
 import { getAsset, beginTicketUpload, endTicketUpload, createAsset, storeAsset } from '../assets.ts'
@@ -114,8 +113,7 @@ export function mountFrameImageRoutes(app: express.Express): void {
            loading a dashboard of many canvases shouldn't hit it (and behind
            the Railway proxy many users can share one req.ip). Only called
            when the budget is exhausted, so cached serves stay auth-free. */
-        isAuthenticated: async () =>
-          !!(await auth.api.getSession({ headers: fromNodeHeaders(req.headers) }).catch(() => null)),
+        isAuthenticated: async () => !!(await readSession(req).catch(() => null)),
       })
     } catch (e) {
       if (e instanceof LayerNotFoundError) return res.status(404).json({ error: e.message })

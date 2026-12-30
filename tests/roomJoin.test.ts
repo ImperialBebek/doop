@@ -25,7 +25,10 @@ vi.mock('../server/db/persist.ts', async () => (await import('./support/persistS
 
 afterEach(() => vi.restoreAllMocks())
 
-function visitor(user: { id: string; name: string } | null = { id: 'ada', name: 'Ada' }) {
+function visitor(
+  user: { id: string; name: string } | null = { id: 'ada', name: 'Ada' },
+  session = Promise.resolve(user && { user, session: {} }) as Parameters<typeof joinRoom>[2],
+) {
   const { id: canvasId } = store.createCanvas('Joining')
   const messages: ServerMessage[] = []
   const socket = {
@@ -39,9 +42,12 @@ function visitor(user: { id: string; name: string } | null = { id: 'ada', name: 
     },
   }
   const ws = socket as unknown as WebSocket
-  const session = Promise.resolve(user && { user, session: {} }) as Parameters<typeof joinRoom>[2]
-  const join = () =>
-    joinRoom(ws, { type: 'join', canvasId, clientId: 'a', name: 'Ada', kind: 'user', composesFrames: true }, session)
+  const join = (asks: { signedIn?: boolean } = {}) =>
+    joinRoom(
+      ws,
+      { type: 'join', canvasId, clientId: 'a', name: 'Ada', kind: 'user', composesFrames: true, ...asks },
+      session,
+    )
   return { canvasId, ws, join, messages, closed: () => socket.closed }
 }
 
@@ -125,6 +131,26 @@ it('closes a join whose canvas cannot be read, so the browser retries instead of
   const { join, messages, closed } = visitor()
   vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.spyOn(store, 'load').mockRejectedValueOnce(new Error('the canvas actor cannot be reached'))
+  await join()
+  expect(closed()).toBe(1011)
+  expect(messages).toEqual([])
+})
+
+it('refuses a signed-in page whose session is gone, and lets a guest in to look', async () => {
+  const lost = visitor(null)
+  await lost.join({ signedIn: true })
+  expect(lost.closed()).toBe(4401)
+  expect(lost.messages).toEqual([])
+
+  const guest = visitor(null)
+  await guest.join({ signedIn: false })
+  expect(guest.messages[0]).toMatchObject({ type: 'init', canvas: { role: 'view' } })
+  guest.ws.close()
+})
+
+it('has the browser try again when its session cannot be read, never joining it as a guest', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const { join, messages, closed } = visitor(undefined, Promise.reject(new Error('the database is away')))
   await join()
   expect(closed()).toBe(1011)
   expect(messages).toEqual([])

@@ -530,6 +530,8 @@ export type ClientMessage =
       clientId: string
       name: string
       kind: ActorKind
+      /** Refuse the join (4401) when the session is gone, instead of letting the page in as a guest. */
+      signedIn?: boolean
       /** Fetch HTML separately. This takes precedence over direct actor reads. */
       frameViews?: {
         mode: ViewRequest['mode']
