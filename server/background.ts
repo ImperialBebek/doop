@@ -1,5 +1,6 @@
 import { env } from './env.ts'
 import * as actions from './canvas/actions.ts'
+import { fillActorComponentRows } from './canvas/actor/actorComponentRows.ts'
 import { startLocalAgentExpiry } from './models/localAgentRuns.ts'
 import { startScheduler } from './integrations/automations.ts'
 import { startMcpTokenPrune } from './accounts/mcpTokens.ts'
@@ -26,6 +27,14 @@ export function startBackfills(data: persist.Hydrated): void {
       )
       .catch((err) => console.error('[comments] element id backfill failed:', err))
   }
+  /* Until this is through, a workspace's library list misses actor canvases that have no component rows yet. */
+  if (env.DURABLE_ACTORS_CONTROL_PLANE_URL)
+    fillActorComponentRows()
+      .then(({ filled, failed }) => {
+        if (filled || failed)
+          console.log(`[canvas actors] components of ${filled} canvas(es) filed, ${failed} left for the next boot`)
+      })
+      .catch((err) => console.error('[canvas actors] filing components failed:', err))
   /* credentials stored before encryption (or under a rotated-out key) are
      sealed now; reads open either form, so serving need not wait for it */
   if (encryptionConfigured()) {

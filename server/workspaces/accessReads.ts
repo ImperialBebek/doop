@@ -443,7 +443,7 @@ export async function canvasIdsOpenToEdit(): Promise<string[]> {
 }
 
 /** The ids of a workspace's canvases, oldest first, as their rows say: where its libraries are asked
- *  who uses them (server/canvas/components/componentLibrary.ts `workspaceCanvases`). */
+ *  who uses them (server/canvas/components/componentLibrary.ts `workspaceCanvases`, and workspaceLibraries.ts). */
 export async function workspaceCanvasIds(workspaceId: string): Promise<string[]> {
   const rows = await db
     .select({ id: t.canvases.id })

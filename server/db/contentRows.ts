@@ -39,6 +39,13 @@ export function componentRow(canvasId: string, def: ComponentDef) {
   }
 }
 
+/** A component of an actor canvas as its row: what lists ask of it. What it renders from is its actor's
+ *  alone, like a frame's HTML. */
+export function actorComponentRow(canvasId: string, def: ComponentDef) {
+  const actorKeeps = { template: '', css: '', rawCss: '', head: [], props: [], slots: [], code: null }
+  return { ...componentRow(canvasId, def), ...actorKeeps }
+}
+
 export function revisionRows(canvasId: string, componentId: string, history: readonly ComponentSnapshot[]) {
   return history.map((entry) => ({
     canvasId,

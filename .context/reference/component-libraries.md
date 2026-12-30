@@ -196,8 +196,12 @@ restricts), `libraryPublish` on `WorkspaceSummary`, changed by an admin through
   canvas; answers with the report),
   `GET /api/canvases/:id/component-libraries` (libraries first, flagged `library`),
   `GET …/components/:componentId/preview?library=<canvas>` (a snapshot's preview),
-  `GET /api/workspaces/:id/libraries` (members only; `behind` is how many of `usedBy` are on an
-  older publication).
+  `GET /api/workspaces/:id/libraries` (members only, and only the libraries they can open; `behind` is how many of
+  `usedBy` are on an older publication). The answer is read from Postgres and loads no canvas
+  (`librariesOfWorkspace` in `server/canvas/components/workspaceLibraries.ts`): what is published from
+  `library_components`, who uses it from the `source` of the `components` rows, which an actor canvas has too
+  ([canvas-actors.md](canvas-actors.md), Content in the actor). `usedBy` counts every canvas with a component linked to the library,
+  a deleted one included; `behind` only canvases the library serves, by links still in use.
 
 ## Editor
 
@@ -300,7 +304,7 @@ browser or device does not resume.
 `workspaceLibrary.server.test.ts` (the real server: publish, resolve on write, tokens, updates, access,
 the 402, the publish setting and its 403), `libraryUpdateEverywhere.server.test.ts` (the real server
 after a restart: who is behind, canvases loaded to be updated, a
-caller who may not edit), `libraryDeletedComponents.server.test.ts` (deleted dependencies),
+caller who may not edit), `actorComponentRows.test.ts` (the workspace's list over both kinds of canvas), `libraryDeletedComponents.server.test.ts` (deleted dependencies),
 `libraryTools.test.ts` (the agent tools over MCP; the publish setting
 with the role lookup mocked), `librarySection.test.tsx` (the panel, the card, its drag payload,
 the publish dialog, the update-everywhere notice, and no publishing where `canPublish` is false),

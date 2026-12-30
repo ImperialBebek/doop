@@ -770,7 +770,8 @@ export const guidelines = pgTable(
   (t) => [primaryKey({ columns: [t.canvasId, t.name] })],
 )
 
-/** Canvas copies preserve component IDs so existing instance markers still resolve. */
+/** Canvas copies preserve component IDs so existing instance markers still resolve. An actor canvas's rows have no
+ *  content (template, CSS, head, props, slots, code), which only its actor keeps. */
 export const components = pgTable(
   'components',
   {

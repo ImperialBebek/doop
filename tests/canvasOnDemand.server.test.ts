@@ -112,6 +112,8 @@ it('reads a dropped library again when a canvas of its workspace opens, and the 
     usedBy: number
   }[]
   expect(libraries).toEqual([expect.objectContaining({ id: libraryId, usedBy: 1 })])
+  /* read from rows: it opened none of them */
+  expect(await inMemory()).toBe(atBoot)
 }, 120_000)
 
 it('boots with no canvas in memory, one kept on an actor included, and opens one when asked', async () => {

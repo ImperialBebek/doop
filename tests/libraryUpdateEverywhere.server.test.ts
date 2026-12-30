@@ -159,6 +159,9 @@ describe('update everywhere', () => {
     /* a frame following its components keeps its sign-off */
     expect((await canvasOf(consumers[0]!.id)).frames[0]!.approval?.status).toBe('ready_for_dev')
     expect((await libraryOf(libraryId)).behind).toEqual([])
+    expect(await json(await owner.get(`/api/workspaces/${workspaceId}/libraries`))).toMatchObject([
+      { id: libraryId, usedBy: 3, behind: 0 },
+    ])
   }, 30_000)
 
   it('has nothing left to do afterwards, and is refused on a canvas that is not a library', async () => {

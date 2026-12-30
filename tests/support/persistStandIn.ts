@@ -204,6 +204,8 @@ const standIn: Persist = {
   saveLibraryComponent: nothing,
   deleteLibraryComponent: nothing,
   libraryCanvasIds: none,
+  readLibraryLinksIn: none,
+  readPublishedIn: none,
   saveToken: nothing,
   deleteToken: nothing,
   saveGuideline: nothing,

@@ -5,7 +5,7 @@ import { activeComponents, wireComponent, type ComponentDef } from '../../../sha
 import { COMPOSES_HEADER } from '../../../shared/frameCompose.ts'
 import { maxFrameViewBytes } from '../../../shared/frameViews.ts'
 import type { Canvas } from '../../../shared/types.ts'
-import { canEditCanvas, canvasRole, canvasesAllowing, canvasesFor, canvasesHeld } from '../../workspaces/access.ts'
+import { canEditCanvas, canvasRole, canvasesAllowing, canvasesFor } from '../../workspaces/access.ts'
 import { Refusal, refuse, routesOn, type Gate } from '../../http/apiRoute.ts'
 import * as billing from '../../workspaces/billing.ts'
 import { readableSources, runCanvasWrite, runPropertyWrite } from '../canvasWrites.ts'
@@ -18,7 +18,6 @@ import {
   importableEntry,
   libraryEntry,
   LibraryPlanError,
-  consumersAmong,
   libraryConsumers,
   LibraryPublisherError,
   libraryStatus,
@@ -27,14 +26,7 @@ import {
   unpublishFromLibrary,
   waitingLibraryUpdates,
 } from '../components/componentActions.ts'
-import {
-  isLibrary,
-  libraryBlock,
-  librariesForCanvas,
-  librariesOfWorkspace,
-  snapshotAsDef,
-  workspaceCanvases,
-} from '../components/componentLibrary.ts'
+import { isLibrary, libraryBlock, librariesForCanvas, snapshotAsDef } from '../components/componentLibrary.ts'
 import { placementsOf } from '../components/componentPlacements.ts'
 import { previewDocument } from '../../render/componentPreview.ts'
 import { componentThumbnail } from '../../render/componentThumbnails.ts'
@@ -44,6 +36,7 @@ import { frameMeta, htmlLoaded, loadedHtmlLength, residentDigest } from '../fram
 import { loadOutlines } from '../frames/frameOutlines.ts'
 import { transaction } from '../../db/writes/journal.ts'
 import { updateLibraryConsumers } from '../components/libraryUpdates.ts'
+import { librariesOfWorkspace } from '../components/workspaceLibraries.ts'
 import { holdForResponse, loadWholeCanvas } from '../../http/middleware/canvasLoading.ts'
 import { canvas, frame } from '../../http/middleware/gates.ts'
 import { workspace } from '../../workspaces/workspaces.ts'
@@ -243,36 +236,9 @@ export function mountComponentRoutes(app: express.Express): void {
   )
 
   /* members only, like its fonts */
-  on('GET /api/workspaces/:id/libraries', workspace(), async ({ workspace, user }) => {
-    /* a library serves the canvases of its workspace: those are the ones asked what they use.
-       One that cannot be read just now is not counted */
-    const inWorkspace = await workspaceCanvases(workspace.id)
-    /* the ones this person can open: a library in a private folder is listed to the people inside */
-    const libraries = librariesOfWorkspace(workspace.id)
-    const held = await canvasesHeld(
-      user.id,
-      libraries.map((library) => library.canvasId),
-      'view',
-    )
-    return libraries.flatMap((library) => {
-      const source = store.getCanvas(library.canvasId)
-      if (!source || !held.has(library.canvasId)) return []
-      return [
-        {
-          id: library.canvasId,
-          name: library.name,
-          components: library.components.length,
-          publishedAt: Math.max(...library.components.map((entry) => entry.publishedAt)),
-          usedBy: inWorkspace.filter((other) =>
-            (store.componentsIfLoaded(other.id) ?? []).some(
-              (def) => def.source?.library && def.source.canvasId === library.canvasId,
-            ),
-          ).length,
-          behind: consumersAmong(source, inWorkspace).filter((consumer) => consumer.update_waiting).length,
-        },
-      ]
-    })
-  })
+  on('GET /api/workspaces/:id/libraries', workspace(), ({ workspace, user }) =>
+    librariesOfWorkspace(workspace.id, user.id),
+  )
 
   on('POST /api/canvases/:id/components', editor, ({ canvas, body, actor }) =>
     asUnit(async () => {

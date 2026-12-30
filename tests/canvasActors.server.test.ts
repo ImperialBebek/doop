@@ -497,6 +497,7 @@ describe.skipIf(!ACTORS)('canvas-actors', { timeout: 60_000 }, () => {
     let team: { canvasId: string; path: string; socket: ActorSocket }
     let visit: { canvasId: string; other: string; version: number; userId: string; socket: ActorSocket }
     let evesSocket: ActorSocket
+    let kit: { workspaceId: string; libraryId: string }
     const accessVersion = (id: string) => actors.CanvasActor.get(id).accessVersion()
 
     beforeAll(async () => {
@@ -526,6 +527,25 @@ describe.skipIf(!ACTORS)('canvas-actors', { timeout: 60_000 }, () => {
       await json(eve.post(`/api/canvases/${shared.id}/members`, { email: 'ada@example.com' }))
       evesSocket = await actorSocket(eve, shared.id)
 
+      /* a library and a canvas behind it, as they were before their components had rows */
+      const { id: workspaceId } = await json<{ id: string }>(ada.post('/api/workspaces', { name: 'Older' }))
+      const library = await json<Canvas>(ada.post('/api/canvases', { name: 'Older kit', workspaceId }))
+      const components = `/api/canvases/${library.id}/components`
+      await json(ada.post(components, { name: 'Button', html: '<button class="btn"><span>Start</span></button>' }))
+      await json(ada.post(components, { name: 'Tag', html: '<b class="tag">New</b>' }))
+      await json(ada.post(`/api/canvases/${library.id}/library/publish`, {}))
+      const consumer = await json<Canvas>(ada.post('/api/canvases', { name: 'Older landing', workspaceId }))
+      await json(
+        ada.post(`/api/canvases/${consumer.id}/components/import`, { sourceCanvasId: library.id, component: 'Button' }),
+      )
+      await json(ada.patch(`${components}/Button`, { find: 'Start', replace: 'Begin' }))
+      await json(ada.post(`/api/canvases/${library.id}/library/publish`, {}))
+      await json(ada.delete(`${components}/Tag`))
+      expect(await librariesOf(workspaceId)).toMatchObject([{ id: library.id, components: 1, usedBy: 1, behind: 1 }])
+      await rows(`delete from components where canvas_id in ('${library.id}', '${consumer.id}') returning id`)
+      expect(await librariesOf(workspaceId)).toMatchObject([{ id: library.id, components: 2, usedBy: 0, behind: 0 }])
+      kit = { workspaceId, libraryId: library.id }
+
       const { dataDir } = server
       const cookies = [new Map(ada.cookies), new Map(bob.cookies)] as const
       await server.stop({ keepData: true })
@@ -542,6 +562,15 @@ describe.skipIf(!ACTORS)('canvas-actors', { timeout: 60_000 }, () => {
       expect(read.frameStore).toBe('actor')
       expect(read.frames.find((f) => f.id === frame.id)?.html).toBe('<p>typed in the browser</p>')
       expect(await loadedCanvases()).toBe(loaded + 1)
+    })
+
+    it('files the components of older canvases in the background, and lists their library without loading one', async () => {
+      const held = await heldCanvases()
+      await until(async () => (await librariesOf(kit.workspaceId))[0]?.usedBy === 1)
+      expect(await librariesOf(kit.workspaceId)).toMatchObject([
+        { id: kit.libraryId, components: 1, usedBy: 1, behind: 1 },
+      ])
+      expect(await heldCanvases()).toBe(held)
     })
 
     it('closes a workspace socket when the workspace is deleted', async () => {
@@ -777,8 +806,9 @@ describe.skipIf(!ACTORS)('canvas-actors', { timeout: 60_000 }, () => {
     expect(content.components.length).toBeGreaterThan(0)
     expect(content.tokens.some((token) => token.name === '--color-ink')).toBe(true)
     expect(content.settings.tokenThemes).toEqual(['dark'])
-    /* and none of its content in Postgres */
+    /* and none of its content in Postgres, whose component rows are empty */
     expect(await contentRows(copy.id)).toEqual({ components: 0, revisions: 0, tokens: 0, frameStore: 'actor' })
+    await until(() => rowsAgree(copy.id))
     /* and a deleted canvas leaves nothing behind in its actor */
     expect((await ada.delete(`/api/canvases/${copy.id}`)).status).toBe(200)
     await until(async () => (await copied.content()).components.length === 0)
@@ -813,8 +843,9 @@ describe.skipIf(!ACTORS)('canvas-actors', { timeout: 60_000 }, () => {
     expect(before.tokenThemes).toEqual(['dark'])
     const page = before.frames.find((f) => f.name === 'Uses a badge')!
 
-    /* and none of it is left in Postgres */
+    /* and none of it is left in Postgres, which has a row per component without it */
     expect(await contentRows(canvas.id)).toEqual({ components: 0, revisions: 0, tokens: 0, frameStore: 'actor' })
+    await until(() => rowsAgree(canvas.id))
 
     await cold(canvas.id)
     /* out of memory, it is read from the actor: by a route that reads no frame first */
@@ -831,7 +862,7 @@ describe.skipIf(!ACTORS)('canvas-actors', { timeout: 60_000 }, () => {
     expect(reread.html).toContain('>New</b>')
     expect(reread.html).not.toContain('<doop-use')
 
-    /* what changes now is written to the actor alone: a component's main, a token, a deleted component */
+    /* the content of what changes now is written to the actor alone: a component's main, a token, a deleted component */
     const main = after.frames.find((f) => f.html.includes('class="badge fresh" data-doop-component='))!
     await json(ada.patch(`/api/frames/${main.id}`, { html: main.html.replace('badge fresh', 'badge fresher') }))
     await json(ada.put(`/api/canvases/${canvas.id}/tokens/${encodeURIComponent('--color-ink')}`, { value: '#222222' }))
@@ -846,6 +877,7 @@ describe.skipIf(!ACTORS)('canvas-actors', { timeout: 60_000 }, () => {
     expect(changed.components!.find((def) => def.id === badge.id)!.rev).toBe(badge.rev + 1)
 
     expect(await contentRows(canvas.id)).toEqual({ components: 0, revisions: 0, tokens: 0, frameStore: 'actor' })
+    await until(() => rowsAgree(canvas.id))
     await cold(canvas.id)
     const kept = await read()
     expect(byName(kept.components)).toEqual(byName(changed.components))
@@ -937,12 +969,14 @@ describe.skipIf(!ACTORS)('canvas-actors', { timeout: 60_000 }, () => {
     const asLibrary = await json<{ behind?: { id: string }[] }>(ada.get(`/api/canvases/${library.id}/library`))
     expect(asLibrary.behind?.map((entry) => entry.id)).toEqual([consumer.id])
 
-    /* and neither: the workspace's own page lists its libraries and who uses them */
+    /* and neither: the workspace's own page lists its libraries and who uses them, from rows alone */
     await Promise.all([cold(library.id), cold(consumer.id)])
-    const libraries = await json<{ id: string; usedBy: number; behind: number }[]>(
-      ada.get(`/api/workspaces/${workspaceId}/libraries`),
-    )
-    expect(libraries).toMatchObject([{ id: library.id, usedBy: 1, behind: 1 }])
+    const held = await heldCanvases()
+    expect(await librariesOf(workspaceId)).toMatchObject([{ id: library.id, components: 1, usedBy: 1, behind: 1 }])
+    expect(await heldCanvases()).toBe(held)
+    /* a pull moves the consumer's row on */
+    await json(ada.post(`/api/canvases/${library.id}/library/update-consumers`, {}))
+    expect(await librariesOf(workspaceId)).toMatchObject([{ id: library.id, usedBy: 1, behind: 0 }])
   })
 
   it('keeps what a canvas takes up from its library in its actor: the components, their pulls and the tokens they bring', async () => {
@@ -1622,12 +1656,30 @@ describe.skipIf(!ACTORS)('canvas-actors', { timeout: 60_000 }, () => {
     )
   }
 
-  /** How many rows Postgres keeps of a canvas's components, their revisions and its tokens,
-   *  and where it says they live. */
+  /** Do the canvas's component rows name the components memory holds, each in its state? */
+  async function rowsAgree(canvasId: string): Promise<boolean> {
+    const state = (def: { id: string; rev: number; status?: string }) =>
+      `${def.id} ${def.rev} ${def.status ?? 'active'}`
+    const stored = await rows<{ id: string; rev: number; status: string }>(
+      `select id, rev, status from components where canvas_id = '${canvasId}'`,
+    )
+    const defs = await componentsOf(canvasId)
+    return defs.length > 0 && stored.map(state).sort().join() === defs.map(state).sort().join()
+  }
+
+  /** The libraries of a workspace, as its page lists them. */
+  const librariesOf = (workspaceId: string) =>
+    json<{ id: string; name: string; components: number; usedBy: number; behind: number }[]>(
+      ada.get(`/api/workspaces/${workspaceId}/libraries`),
+    )
+
+  /** How many rows Postgres keeps with content of a canvas's components, and of their revisions and its
+   *  tokens, and where it says they live. */
   async function contentRows(canvasId: string) {
-    const count = (table: string) => `(select count(*)::int from ${table} where canvas_id = '${canvasId}')`
+    const count = (table: string, more = '') =>
+      `(select count(*)::int from ${table} where canvas_id = '${canvasId}'${more})`
     const [stored] = await rows<{ components: number; revisions: number; tokens: number; frameStore: string | null }>(
-      `select ${count('components')} as components, ${count('component_revisions')} as revisions,
+      `select ${count('components', " and (template <> '' or css <> '')")} as components, ${count('component_revisions')} as revisions,
          ${count('design_tokens')} as tokens, frame_store as "frameStore"
        from canvases where id = '${canvasId}'`,
     )
@@ -1698,6 +1750,11 @@ describe.skipIf(!ACTORS)('canvas-actors', { timeout: 60_000 }, () => {
   /** canvases with frame HTML in memory, as /healthz/store reports it */
   async function loadedCanvases(): Promise<number> {
     return ((await (await fetch(`${server.base}/healthz/store`)).json()) as { loaded: number }).loaded
+  }
+
+  /** canvases in memory, with frame HTML or without */
+  async function heldCanvases(): Promise<number> {
+    return ((await (await fetch(`${server.base}/healthz/store`)).json()) as { canvases: number }).canvases
   }
 
   /** pages with frame HTML in memory, as /healthz/store reports it */

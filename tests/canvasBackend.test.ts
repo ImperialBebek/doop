@@ -57,7 +57,7 @@ async function rows(canvasId: string) {
   return {
     frameStore: canvas?.frameStore,
     frames: frames.map((frame) => frame.html),
-    components: components.length,
+    components: components.map((component) => component.template),
     tokens: tokens.length,
   }
 }
@@ -83,7 +83,10 @@ it('gives a new canvas to its actor when the operation that makes it commits, no
   persist.saveComponent(canvas.id, button, true)
   await transaction(async () => storeRow(canvas.id, (rows) => persist.saveToken(rows, canvas.id, ink)))
   await persist.settleWrites(() => undefined)
-  expect(await rows(canvas.id)).toEqual({ frameStore: 'actor', frames: [], components: 0, tokens: 0 })
+  expect(await rows(canvas.id)).toEqual({ frameStore: 'actor', frames: [], components: [''], tokens: 0 })
+  persist.deleteComponent(canvas.id, button.id)
+  await persist.settleWrites(() => undefined)
+  expect((await rows(canvas.id)).components).toEqual([])
 })
 
 it('never gives an actor a new canvas whose operation is undone', async () => {
@@ -114,12 +117,17 @@ function copy(id: string, frameStore?: 'actor'): Canvas {
 
 it('stores a copy where the copy says it lives, which no list of canvases knows yet', async () => {
   expect(await persist.saveCanvasCopy(copy('plain'))).toBeUndefined()
-  expect(await rows('plain')).toEqual({ frameStore: null, frames: ['<p>home</p>'], components: 1, tokens: 1 })
+  expect(await rows('plain')).toEqual({
+    frameStore: null,
+    frames: ['<p>home</p>'],
+    components: [button.template],
+    tokens: 1,
+  })
   expect(actor.seed).not.toHaveBeenCalled()
 
   expect(backendOf('on-actor')).toBe(postgresBackend)
   expect(await persist.saveCanvasCopy(copy('on-actor', 'actor'))).toMatchObject({ revision: 1 })
-  expect(await rows('on-actor')).toEqual({ frameStore: 'actor', frames: [''], components: 0, tokens: 0 })
+  expect(await rows('on-actor')).toEqual({ frameStore: 'actor', frames: [''], components: [''], tokens: 0 })
   const [seed] = actor.seed.mock.calls[0]!
   expect(seed.frames.map((frame) => frame.html)).toEqual(['<p>home</p>'])
   expect([seed.components.length, seed.tokens.length]).toEqual([1, 1])

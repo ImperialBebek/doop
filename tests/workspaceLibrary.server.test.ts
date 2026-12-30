@@ -225,6 +225,12 @@ describe('workspace component library', () => {
       await owner.get(`/api/workspaces/${workspaceId}/libraries`),
     )
     expect(listed).toMatchObject([{ id: libraryId, components: 1, usedBy: 1 }])
+    /* by the name it has by the time its rename is answered */
+    const { name } = await json<{ name: string }>(await owner.get(`/api/canvases/${libraryId}`))
+    for (const next of ['Renamed kit', name]) {
+      expect((await owner.patch(`/api/canvases/${libraryId}`, { name: next })).status).toBe(200)
+      expect(await json(await owner.get(`/api/workspaces/${workspaceId}/libraries`))).toMatchObject([{ name: next }])
+    }
     const stranger = await new Client(server).signUp('stranger@library.test', 'Stranger')
     expect((await stranger.get(`/api/workspaces/${workspaceId}/libraries`)).status).toBe(404)
     /* nor can someone outside the workspace reach its library through a canvas of their own */

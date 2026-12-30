@@ -119,8 +119,8 @@ export function leaveWorkspaceIn(tx: Pick<Db, 'update'>, workspaceId: string) {
 }
 
 /** A copied canvas's rows, all of them or none: what every canvas keeps in Postgres, wherever its
- *  design is kept. `rows` says whether that includes its frames' HTML, and `design` writes the
- *  rows of a design that is kept here too. */
+ *  design is kept. `rows` says whether that includes its frames' HTML, and `design` writes what
+ *  else of its design has rows here. */
 export async function insertCopyRows(
   c: Canvas,
   stored: StoredCopies,

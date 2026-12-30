@@ -18,7 +18,7 @@ import {
   type LibraryOrigin,
 } from '../../../shared/libraryCommands.ts'
 import { topFolder } from '../../../shared/folders.ts'
-import { workspaceCanvasIds } from '../../workspaces/accessReads.ts'
+import { workspaceCanvasIds, type WorkspaceFolders } from '../../workspaces/accessReads.ts'
 import * as persist from '../../db/persist.ts'
 import { recordUndo, storeRow } from '../../db/writes/journal.ts'
 import { store } from '../store.ts'
@@ -104,41 +104,42 @@ export interface Library {
 
 type LibraryUser = Pick<Canvas, 'id' | 'workspaceId' | 'folderId'>
 
-/** The top-level folder a canvas is filed under: null on its workspace's top
- *  level, undefined when its folder is gone or was never read. */
-function rootOf(canvas: Pick<Canvas, 'workspaceId' | 'folderId'>) {
-  if (!canvas.folderId) return null
-  const held = heldWorkspace(canvas.workspaceId ?? '')
-  return held && topFolder(held.folders, canvas.folderId)
+/** Where a canvas is filed: of one in memory, or as its row says. */
+interface Filed {
+  workspaceId?: string | null
+  folderId?: string | null
 }
 
-/** Access follows the consuming canvas. A private library may only serve canvases under the same folder root. */
-export function serves(source: Pick<Canvas, 'workspaceId' | 'folderId'>, canvas: LibraryUser): boolean {
+type Folders = WorkspaceFolders['folders']
+
+/** The top-level folder a canvas is filed under: null on its workspace's top
+ *  level, undefined when its folder is gone or was never read. */
+function rootOf(canvas: Filed, folders: Folders | undefined) {
+  if (!canvas.folderId) return null
+  return folders && topFolder(folders, canvas.folderId)
+}
+
+/** Access follows the consuming canvas. A private library may only serve canvases under the same folder root.
+ *  `folders` are the workspace's: those held in memory unless the caller read them. */
+export function serves(
+  source: Filed,
+  canvas: Filed,
+  folders: Folders | undefined = heldWorkspace(canvas.workspaceId ?? '')?.folders,
+): boolean {
   if (!canvas.workspaceId || source.workspaceId !== canvas.workspaceId) return false
-  const root = rootOf(source)
+  const root = rootOf(source, folders)
   if (root === null) return true
   if (!root) return false
-  return root.access !== 'none' || rootOf(canvas)?.id === root.id
+  return root.access !== 'none' || rootOf(canvas, folders)?.id === root.id
 }
 
 /** The libraries a canvas designs with: every other canvas of its workspace
  *  that has published and serves it (`serves`). */
 export function librariesForCanvas(canvas: LibraryUser): Library[] {
   if (libraryBlock(canvas)) return []
-  return libraries(canvas.workspaceId, (source) => source.id !== canvas.id && serves(source, canvas))
-}
-
-/** Every library of a workspace, wherever it is filed, for its settings page,
- *  which shows each person the ones they can open. */
-export function librariesOfWorkspace(workspaceId: string): Library[] {
-  if (libraryBlock({ workspaceId })) return []
-  return libraries(workspaceId, () => true)
-}
-
-function libraries(workspaceId: string | undefined, keep: (source: Canvas) => boolean): Library[] {
   const found: Library[] = []
   for (const source of store.canvases.values()) {
-    if (source.workspaceId !== workspaceId || !publicationOf(source).length || !keep(source)) continue
+    if (source.id === canvas.id || !publicationOf(source).length || !serves(source, canvas)) continue
     /* its components are not in memory (its actor did not answer when this canvas was
        opened): the library is left out until it does, rather than failing this canvas */
     const defs = store.componentsIfLoaded(source.id)

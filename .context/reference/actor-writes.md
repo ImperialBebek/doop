@@ -234,7 +234,7 @@ page: [INDEX.md](INDEX.md).
   one transaction, a large copy's from the text it is stored as ([frame-storage.md](frame-storage.md), Copied frames);
   the last part commits revision 1. A seed is refused, writing nothing, unless the actor holds
   nothing and has committed nothing, or only this seed's earlier parts. The copy's rows are written after the seed:
-  frame rows without HTML, no component or token rows. The server notes the seed's revision
+  frame rows without HTML, component rows without content, no token rows. The server notes the seed's revision
   (`noteAppliedBaseline`), follows the actor and sends its browser-edit settings. A copy whose seed or row fails has
   its actor destroyed.
 - Once an actor canvas is open, the revision memory holds is noted (`noteAppliedBaseline`). An actor canvas's

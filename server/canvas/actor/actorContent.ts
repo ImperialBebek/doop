@@ -16,7 +16,8 @@ import { chunksBySize } from '../../lib/chunks.ts'
 /**
  * What the frames of a canvas on an actor are rendered from, kept in that actor alone: the
  * canvas's components, their earlier revisions, its design tokens and its token themes
- * (actors/actor.ts `content`). Postgres holds none of them; they are read from the actor the
+ * (actors/actor.ts `content`). Postgres holds a row per component without its content, for the lists that
+ * ask about many canvases (server/canvas/actor/actorComponentRows.ts); the rest is read from the actor the
  * first time something needs the canvas (`loadActorContent`, through `store.loadContent`).
  */
 
@@ -28,12 +29,7 @@ import { chunksBySize } from '../../lib/chunks.ts'
 export async function loadActorContent(canvasId: string): Promise<LoadedContent> {
   const actor = actors.CanvasActor.get(canvasId)
   const index = (await actor.content()) as CanvasContent
-  const kept: ActorComponent[] = []
-  for (const batch of readBatches(index.components)) {
-    kept.push(...((await actor.componentsOf(batch.map((entry) => entry.id))) as ActorComponent[]))
-  }
-  if (kept.length !== index.components.length)
-    throw new Error(`canvas ${canvasId}'s actor answered ${kept.length} of ${index.components.length} components`)
+  const kept = await readComponents(canvasId, index)
   const revisions: ActorRevision[] = []
   for (const batch of readBatches(index.revisions)) {
     const keys = batch.map(({ componentId, rev }: RevisionEntry) => ({ componentId, rev }))
@@ -48,10 +44,10 @@ export async function loadActorContent(canvasId: string): Promise<LoadedContent>
     if (history) history.push(snapshot)
     else histories.set(revision.componentId, [snapshot])
   }
-  const components = kept.map((row): ComponentDef => {
+  const components = kept.map((def): ComponentDef => {
     /* oldest first, the newest few, as memory keeps them */
-    const history = (histories.get(row.id) ?? []).sort((a, b) => a.rev - b.rev).slice(-MAX_COMPONENT_HISTORY)
-    return { ...(row.def as unknown as Omit<ComponentDef, 'history'>), history }
+    const history = (histories.get(def.id) ?? []).sort((a, b) => a.rev - b.rev).slice(-MAX_COMPONENT_HISTORY)
+    return { ...def, history }
   })
   /* by name, as a canvas read from the database lists them */
   components.sort(byName)
@@ -62,6 +58,23 @@ export async function loadActorContent(canvasId: string): Promise<LoadedContent>
     tokens: index.tokens.map((row) => row.token as unknown as DesignToken),
     themes: Array.isArray(themes) ? themes.filter((theme): theme is string => typeof theme === 'string') : undefined,
   }
+}
+
+/** The components the actor's index lists, without their earlier revisions. */
+async function readComponents(canvasId: string, index: CanvasContent): Promise<ComponentDef[]> {
+  const actor = actors.CanvasActor.get(canvasId)
+  const kept: ActorComponent[] = []
+  for (const batch of readBatches(index.components)) {
+    kept.push(...((await actor.componentsOf(batch.map((entry) => entry.id))) as ActorComponent[]))
+  }
+  if (kept.length !== index.components.length)
+    throw new Error(`canvas ${canvasId}'s actor answered ${kept.length} of ${index.components.length} components`)
+  return kept.map((row) => ({ ...(row.def as unknown as Omit<ComponentDef, 'history'>), history: [] }))
+}
+
+/** A canvas's components alone, for what is listed of them (server/canvas/actor/actorComponentRows.ts). */
+export async function readActorComponents(canvasId: string): Promise<ComponentDef[]> {
+  return readComponents(canvasId, (await actors.CanvasActor.get(canvasId).content()) as CanvasContent)
 }
 
 const THEMES_KEY = 'tokenThemes'

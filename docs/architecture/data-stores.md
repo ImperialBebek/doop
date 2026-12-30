@@ -45,7 +45,7 @@ flowchart LR
 | A frame's status and sign-off                   | On the frame row                                                                                                                                  |
 | Earlier versions of a frame                     | `frame_versions`, on actor canvases too                                                                                                           |
 | Comments and replies                            | `comments`, pinned to an element (by its id in the frame HTML), a point on a frame or a point on the canvas                                       |
-| Components                                      | `components`, earlier states in `component_revisions`; on actor canvases, only in the actor's database                                            |
+| Components                                      | `components`, earlier states in `component_revisions`; on actor canvases, in the actor's database, the Postgres row without its content           |
 | Which components a frame uses                   | `component_refs`, written with the frame's HTML; on actor canvases, right after it                                                                |
 | Published library components                    | `library_components`: the snapshot other canvases of the workspace use                                                                            |
 | Design tokens                                   | `design_tokens`, the theme list on the canvas row; on actor canvases, only in the actor's database                                                |
@@ -143,8 +143,8 @@ So changing a token's value or a component rewrites no stored frame.
 A canvas actor is a small SQLite database per canvas, hosted on Durable Actors. New canvases made, or copied, by people with the
 canvas-actors feature flag are actor canvases. The actor holds that canvas's frames, its open agent streams, its
 components and tokens, and from the canvas's birth it commits every write to them itself. Browsers edit and read frames on it
-directly. Postgres keeps everything else: the canvas row, a frame row per frame with its metadata, versions,
-comments, tasks and the rest.
+directly. Postgres keeps everything else: the canvas row, a frame row per frame with its metadata, a component row per
+component without its content, versions, comments, tasks and the rest.
 
 ## Files, browser and mobile
 
