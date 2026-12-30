@@ -1,26 +1,12 @@
 import { getHeapSpaceStatistics, getHeapStatistics } from 'node:v8'
 
 /**
- * Notices the heap climbing fast and says what was running when it did. The `[memory]` line
- * samples every five minutes and the platform's graph every 30 s, while the bursts seen in
- * production rise by gigabytes in seconds and are gone within two minutes: neither says what
- * caused one.
- *
- * Fed one reading per heartbeat of the stall watchdog (server/ops/stallWatchdog.ts), it keeps the
- * lowest heap of the last `windowMs`. Once the heap is `thresholdBytes` above that low, it logs
- * one `[heap-jump]` line: the rise, which part of the heap grew (a few huge strings or arrays
- * land in the large-object space, many small objects in the old space; Buffers are outside the
- * heap and show as external) and the operations in flight. When the heap is back under half the
- * threshold above that low, it logs one line with the peak and how long the jump lasted, and
- * watches for the next. A heap that stays above that for a whole window has settled higher: one
- * line says so, and the next jump is measured from there.
- *
- * A reading is two calls that copy counters V8 keeps (a few microseconds, whatever the heap's
- * size); no heap snapshot, which would freeze a large heap for far longer than any jump.
+ * Short heap spikes can fall between monitoring samples. Read V8 counters on each
+ * heartbeat so we can correlate a rise with active operations without pausing for
+ * a heap snapshot.
  */
 
 const MB = 2 ** 20
-/** how many in-flight operations a line names; the rest are counted */
 const MAX_NAMED = 16
 
 export interface HeapReading {
@@ -85,10 +71,8 @@ function jumpLine(from: HeapReading, now: HeapReading, inFlight: InFlight[]): st
   return `[heap-jump] heap ${mb(now.used)} MB, up ${mb(now.used - from.used)} MB in ${seconds(now.at - from.at)} from ${mb(from.used)} MB; grown: ${grown.join(', ')}; ${describeInFlight(inFlight, now.at)}`
 }
 
-/** Returns the function to call with each reading. */
 export function heapJumpLog({ thresholdBytes, windowMs, inFlight, log }: HeapJumpOptions) {
-  /* the readings that could still be the window's low: oldest first, each lower than the next,
-     so the first is the low and each reading costs O(1) on average */
+  /* A newer, lower reading outlives every higher reading it displaces. The oldest candidate is the minimum. */
   const lows: HeapReading[] = []
   let jump: { from: HeapReading; peak: number } | undefined
 
@@ -101,12 +85,13 @@ export function heapJumpLog({ thresholdBytes, windowMs, inFlight, log }: HeapJum
     if (jump) {
       jump.peak = Math.max(jump.peak, reading.used)
       const since = seconds(reading.at - jump.from.at)
+      /* A separate recovery threshold prevents duplicate reports as usage fluctuates near the trigger. */
       const settled = jump.from.used + thresholdBytes / 2
       if (reading.used < settled) {
         log(`[heap-jump] back to ${mb(reading.used)} MB, ${since} after the rise began; peak ${mb(jump.peak)} MB`)
         jump = undefined
       } else if (low.used >= settled) {
-        /* not back down for a whole window: memory that stays, and the level the next jump is measured from */
+        /* A full window above the recovery level establishes a new baseline. */
         log(
           `[heap-jump] stayed up: heap ${mb(reading.used)} MB ${since} after the rise began, no lower than ${mb(low.used)} MB for the last ${seconds(windowMs)}; peak ${mb(jump.peak)} MB`,
         )

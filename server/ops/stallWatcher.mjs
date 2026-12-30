@@ -4,20 +4,12 @@ import { Session } from 'node:inspector'
 import { workerData } from 'node:worker_threads'
 
 /**
- * The watching half of server/ops/stallWatchdog.ts, on its own thread: plain
- * JavaScript, so it loads the same under tsx, vitest and a built image. It
- * must never rely on the main thread, which is by definition not answering
- * when this has something to say. So: it reads shared memory only, writes its
- * lines with a synchronous write to the descriptor (a worker's console is
- * forwarded through the main thread and would sit there unprinted), and ends
- * the process with a signal the main thread cannot handle or delay.
+ * Keep this worker in plain JavaScript so it can start without a TypeScript loader.
+ * Worker console output goes through the potentially blocked main thread, so write
+ * synchronously to a file descriptor.
  *
- * The operations in flight say who was waiting, not what the thread was
- * doing: fifty of them are open in a busy second. So a stall is also asked
- * for the main thread's JavaScript stack, through the inspector, which
- * interrupts running JavaScript without the event loop's help. A thread inside
- * native code or a collection answers when it is back in JavaScript, and the
- * line says how long that took.
+ * In-flight operations may just be waiting. The inspector can interrupt JavaScript
+ * to capture a stack, but native code or garbage collection can delay the response.
  */
 
 const { buffer, layout, logMs, exitMs, checkMs, logFile, exitMode, pid, stack } = workerData
@@ -31,7 +23,6 @@ const decoder = new TextDecoder()
 
 const MAX_NAMED = 16
 const MAX_FRAMES = 24
-/* a stack that came later than this was held back by native code or a collection */
 const LATE_STACK_MS = 1000
 
 function say(line) {
@@ -40,16 +31,14 @@ function say(line) {
   else writeSync(2, text)
 }
 
-/** The operations in flight, newest first: one of them is what the main thread is stuck in. */
 function inFlight(now) {
   const found = []
   for (let slot = 0; slot < layout.slots; slot++) {
     const started = Atomics.load(starts, slot)
     if (started === 0n) continue
     const length = Math.min(Atomics.load(lengths, slot), layout.labelBytes)
-    /* a copy: TextDecoder refuses a view on shared memory */
     const bytes = labels.slice(slot * layout.labelBytes, slot * layout.labelBytes + length)
-    /* the slot was reused while it was being read: what was read is of neither operation */
+    /* Discard the label if the slot changed hands during the copy. */
     if (Atomics.load(starts, slot) !== started) continue
     found.push({ started: Number(started), label: decoder.decode(bytes) })
   }
@@ -72,12 +61,9 @@ function framesOf(callFrames, urls) {
   return `${frames.join(' < ')}${more > 0 ? ` < and ${more} more` : ''}`
 }
 
-/* the session asking for the stack of the stall being reported, if one is */
 let asking
 
-/** Ask the main thread what it is running. The debugger is on for the length of one
- *  stall only: it is what makes the thread stop, and it resumes it at once. Should the
- *  resume ever be lost, the thread stays stopped and the exit threshold ends it. */
+/* A lost resume would leave the main thread paused. Keep the exit check independent of the inspector. */
 function askForStack() {
   if (asking) return
   let session
@@ -152,9 +138,7 @@ function check() {
     clearInterval(timer)
     return
   }
-  /* process.exit() in a worker only ends the worker, and a catchable signal waits for the
-     blocked thread: SIGKILL is the one exit the main thread has no part in. The supervisor
-     (Railway's restart policy ALWAYS) starts the service again. */
+  /* process.exit() would end only the worker. SIGKILL needs no cooperation from the blocked thread. */
   process.kill(pid, 'SIGKILL')
 }
 

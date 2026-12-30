@@ -6,36 +6,12 @@ import { heapJumpLog, readHeap } from './heapJumps.ts'
 import { onOperation, type Operation } from '../canvas/workBudget.ts'
 
 /**
- * Notices a blocked event loop from outside it. On 2026-11-11 the loop was
- * blocked for ten minutes and more at a time: the supervisor restarts a
- * process that dies, not one that hangs, and a "log it when it finishes"
- * ledger says nothing about an operation that never does.
+ * A stalled event loop cannot report its own hang or finish logging an operation.
+ * Publish a heartbeat and operation labels in shared memory so a separate worker
+ * can diagnose a stall and, if configured, kill the process for a supervisor to restart.
  *
- * - Begin markers: every operation (server/canvas/workBudget.ts opens one per HTTP
- *   request, tool call and queued frame) is written into shared memory when it
- *   begins and cleared when it ends, so the list of what is in flight can be
- *   read while this thread is stuck.
- * - Heartbeat: this thread stamps the time into shared memory every 500 ms.
- * - Watcher (stallWatcher.mjs, a worker thread): when the stamp is older than
- *   STALL_LOG_MS it logs one line naming the operations in flight and their
- *   ages; older than STALL_EXIT_MS, it logs them again and kills the process,
- *   for the supervisor to start a fresh one.
- *   With STALL_STACK it also asks this thread for its JavaScript stack through
- *   the inspector and logs that.
- * - Collection pauses: a garbage collection that paused the process for
- *   GC_PAUSE_LOG_MS is logged when it ends (server/ops/gcPauses.ts).
- * - Slow-op ledger: an operation that took SLOW_OP_LOG_MS or more is logged
- *   when it ends, with the worst event-loop delay measured while it ran.
- * - Heap jumps: each heartbeat also reads the heap, and a rise of
- *   HEAP_JUMP_LOG_MB within a minute is logged with the operations in flight
- *   (server/ops/heapJumps.ts).
- *
- * Limitation, on purpose: a kill from the watcher cannot flush the store's
- * debounced frame writes (persist.flush), because the thread that would flush
- * them is the one that is blocked. Frame edits made in the last debounce
- * window before a stall that ends this way are lost, as in any hard crash. The
- * exit threshold is long (60 s by default) so that only a loop that is not
- * coming back is ended.
+ * A hard kill bypasses shutdown. The blocked thread cannot flush debounced frame
+ * writes, so pending edits can be lost.
  */
 
 const SLOTS = 64
@@ -45,9 +21,8 @@ const FLAG_LOGGED = 1
 const FLAG_OVERFLOW = 2
 const FLAG_COUNT = 4
 const HEARTBEAT_MS = 500
-/** how far back the event-loop delay samples go: the longest operation the ledger can speak for */
+/* For longer operations the reported delay covers only the retained samples. */
 const DELAY_SAMPLES = 1200
-/** how far back the low a heap jump is measured from goes */
 const HEAP_JUMP_WINDOW_MS = 60_000
 
 const layout = {
@@ -68,17 +43,16 @@ export interface StallWatchdogOptions {
   logMs?: number
   exitMs?: number
   slowMs?: number
-  /** a heap rise within a minute, in MB, that is logged with the operations in flight; 0 never */
+  /** Minimum rise above the recent low in MiB. Zero disables heap monitoring. */
   heapJumpMb?: number
-  /** ask a stalled main thread for its JavaScript stack */
+  /** Ask the inspector for the main thread’s stack during a stall. */
   stack?: boolean
-  /** a collection that paused the process this long is logged; 0 never */
+  /** Minimum GC pause to log in milliseconds. Zero disables logging. */
   gcPauseMs?: number
-  /** how often the watcher looks */
   checkMs?: number
-  /** the watcher appends its lines here instead of writing them to stderr */
+  /** Defaults to stderr. */
   logFile?: string
-  /** `flag` records that the process would have been ended instead of ending it (tests) */
+  /** Tests use `flag` to observe the exit decision without killing the process. */
   exit?: 'kill' | 'flag'
 }
 
@@ -168,8 +142,7 @@ export function startStallWatchdog(options: StallWatchdogOptions = {}): StallWat
     samples.reduce((worst, entry) => (entry.at >= startedAt ? Math.max(worst, entry.maxMs) : worst), delay.max / 1e6)
 
   let stopped = false
-  /* this thread's own list of what is in flight, for the heap-jump line: the shared one above
-     is written for the watcher, which can read it while this thread is blocked */
+  /* Heap reports can include operations that overflow the worker's fixed slots. */
   const open = new Map<number, Operation>()
   let heapJump =
     heapJumpMb > 0
@@ -205,9 +178,7 @@ export function startStallWatchdog(options: StallWatchdogOptions = {}): StallWat
       end(registry, operation)
       const took = Date.now() - operation.startedAt
       if (stopped || !slowMs || took < slowMs || operation.quiet) return
-      /* on the next round of timers, not now: an operation that ends in the turn a block
-         ends in (everything that waited on it does) is here before the delay monitor's
-         own timer has measured that block, and would be filed with the delay before it */
+      /* Let the delay monitor's timer record the stall before reporting operations that just unblocked. */
       setTimeout(() => {
         if (stopped) return
         console.log(
@@ -221,7 +192,7 @@ export function startStallWatchdog(options: StallWatchdogOptions = {}): StallWat
   const stopGcWatch = gcPauseMs > 0 ? watchGcPauses({ minMs: gcPauseMs, log: (line) => console.log(line) }) : undefined
 
   Atomics.store(beat, 0, BigInt(Date.now()))
-  /* well inside the shortest threshold, or the gap between two beats would read as a stall */
+  /* Short thresholds need faster heartbeats to avoid reporting normal gaps as stalls. */
   const shortest = Math.min(...[logMs, exitMs].filter((ms) => ms > 0), HEARTBEAT_MS * 4)
   const heartbeat = setInterval(
     () => {
