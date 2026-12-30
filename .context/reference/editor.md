@@ -25,7 +25,7 @@ page: [INDEX.md](INDEX.md).
   selection language, and `elementPath` (`shared/elementPath.ts`) is the one function that writes it.
 - Element links use `/c/<canvasId>?frame=<frameId>&element=<data-doop-id>` (no selector form,
   and no backwards compatibility for the old one). `src/lib/elementLink.ts` owns copying from the
-  element menu and Layers menu, stamping first when the element has no id; `Stage.tsx`
+  element menu and Layers menu, stamping first when the element has no id; `stage/useStageLinks.ts`
   focuses its page and frame; `frame/useFrameSelection.ts` resolves the id in the ready iframe, including
   script-created elements, re-picks the positional path so the Layers panel follows, and falls
   back to frame details if nothing carries the id. Browser regressions in
@@ -33,7 +33,7 @@ page: [INDEX.md](INDEX.md).
   clipboard round trips, history and script-created or script-removed elements.
   Links inside a frame are followed with ⌘-click (Ctrl elsewhere) in Select (`resolveFrameLink`),
   every link the way a browser would take it: a link to a frame of the open canvas moves the camera
-  there (`Stage.followFrameLink`), a page link switches to that page, `#id` scrolls the frame's own
+  there (`stage/useStageLinks.ts`), a page link switches to that page, `#id` scrolls the frame's own
   document (`doop:anchor`; a bare `#` to the top), and anything else opens in a new tab (a relative
   path against Doop's origin; the system browser in the desktop shell), `mailto:` and `tel:` in
   their app. Never followed: a scheme outside http(s), mailto and tel (`javascript:`, `data:`), and
@@ -132,7 +132,7 @@ page: [INDEX.md](INDEX.md).
 ## Camera and view
 
 - Web and desktop keep the last page and up to 64 page cameras per canvas and account in local
-  storage (`src/lib/canvasViews.ts`). Guests keep them in memory for the visit. Stage saves after
+  storage (`src/lib/canvasViews.ts`). Guests keep them in memory for the visit. `stage/usePageCamera.ts` saves after
   a move settles, before switching pages or following someone, and when hidden or closed. Reopening
   keeps the same world point centred at the saved zoom, even in a resized window. Frame and comment
   links focus their targets first. A page without a saved camera gets its usual initial fit.
@@ -236,7 +236,7 @@ page: [INDEX.md](INDEX.md).
   Session replay stops recording a parked document (`data-doop-park`, `src/lib/frameReplay.ts`) and
   records it afresh when it returns. Browsers without `moveBefore` leave documents in the world.
   Tests include `parkedFrames.fast.test.ts`, `parkedFrames.browser.test.ts` and `frameReplay.browser.test.ts`.
-- Following (`src/lib/follow.ts`, the loop in `Stage.tsx`, `FollowFrame.tsx`): every face in the
+- Following (`src/lib/follow.ts`, the loop in `stage/useFollowCamera.ts`, `FollowFrame.tsx`): every face in the
   presence stack is a toggle. A person is followed by their camera (`cameraToFollow`). An agent is
   followed to the frame it works on (`agentFollowFrame`, by `locatePresence`), fitted into the open
   stage, onto its page first, and again whenever that frame changes, moves or grows. Agents leave
@@ -363,7 +363,7 @@ page: [INDEX.md](INDEX.md).
   element dropped between root rows is lifted out through `stackRoom` + `detachLayer`: a
   renumbering the drop needed is saved first and rides in the detach's own undo step (a
   `stack` entry leading the `transfer`), or stands as its own step when the lift is called off.
-  `Stage.tsx` mounts frames in creation order and paints them by `z-index` inside an isolated
+  `stage/FrameStack.tsx` mounts frames in creation order and paints them by `z-index` inside an isolated
   layer, since moving an iframe in the DOM reloads it. Tests: `frameStack.fast.test.ts`,
   `frameStackStore.test.ts`, `layersStack.test.tsx`.
 - Page background (`shared/pageBackground.ts`): a page may carry `background` (`#rrggbb`),
