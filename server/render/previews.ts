@@ -10,32 +10,11 @@ import { renderStamp, stampCurrent, type RenderStamp } from '../canvas/frames/st
 import { rateLimiter } from '../http/rateLimit.ts'
 
 /**
- * Everything behind GET /i/<frameId>.<ext> except HTTP: the in-process
- * image cache, the render rate limit, and the dispatch between the three
- * ways an image can be produced (persisted thumbnail, preview render,
- * full-size render). The route stays thin — params, auth callback,
- * headers — and this module stays testable without a server.
- *
- * Freshness model, one layer per lifetime:
- *  - imgCache: per-process, ~minutes. Holds the render *promise*, not the
- *    buffer, so concurrent requests for the same key share one render.
- *    May serve a just-revalidated thumb's previous bytes for up to
- *    IMG_CACHE_MS — accepted, previews only claim minutes-freshness.
- *  - thumbs (previews only): persisted across deploys, stale-while-
- *    revalidate. See thumbs.ts.
- *  - a full-size render is cached here alone, unless browsers are sent to the
- *    bucket for bytes (storage.redirectsOn): then a whole-frame render rests in
- *    the bucket under `render/`, the cache keeps its key in place of its bytes,
- *    and `/i/` answers with a redirect. A canvas of twenty frames that each
- *    embed the same six frame images asks for every one twenty times (sandboxed
- *    frames share no browser cache), and this process is not what sends them.
- *    Public links can find today's version in the bucket even
- *    across restarts. A lifecycle rule expires the files independently.
+ * Cache the promise so concurrent requests share one render. Persisted thumbnails can be served stale during
+ * revalidation, including until the in-memory entry expires.
  */
 
-/* `stamp`: the frame's own version and what its canvas supplied to the render
-   (styleVersion.ts), so a change to a token it names or to a component it uses, which
-   writes no frame, still retires the image, and a change to anything else does not */
+/* Include canvas-supplied styles because they can change without a new frame version. */
 const imgCache = new Map<string, { image: Promise<Rendered>; stamp: RenderStamp; at: number }>()
 
 /** A finished image: its bytes, or the storage key they rest under (`render/…`). */
@@ -43,10 +22,7 @@ type Rendered = { buf: Buffer } | { stored: string }
 const IMG_CACHE_MS = 5 * 60_000
 const IMG_CACHE_MAX = 200
 
-/* Renders boot Chromium pages; cached serves and persisted-thumb serves are
-   cheap and never metered. The budget is per IP because its purpose is
-   anonymous hotlink abuse — authenticated users bypass it (verified by the
-   caller, and only checked when the budget is actually exhausted). */
+/* Charge for rendering, never for a cache hit. */
 const renders = rateLimiter({ limit: env.PREVIEW_RENDERS_PER_MIN, windowMs: 60_000 })
 
 export interface ImageRequest {
@@ -54,9 +30,6 @@ export interface ImageRequest {
   /** output density, already parsed and fitted (shared/exportScale.ts) */
   scale: number
   quality: number
-  /** dashboard-card variant: small, clipped, jpeg, persisted. Only
-   *  meaningful for jpg — a png?preview would serve jpeg bytes under an
-   *  image/png content-type, so the flag is ignored there. */
   preview: boolean
   /** An agent app's preview shares the finished screenshot, separate from downloads. */
   card?: boolean
@@ -89,9 +62,6 @@ export async function getImage(frame: Frame, req: ImageRequest): Promise<ImageRe
       )
   let pending = cachedImage(frame, key)
 
-  /* previews first try the persisted thumbnail: survives redeploys, serves
-     instantly even when stale (thumbs revalidates in the background), and
-     costs no Chromium boot — so it isn't metered either */
   if (!pending && preview) {
     const stored = await thumbs.getStored(frame)
     if (stored) {
@@ -151,8 +121,6 @@ export async function getImage(frame: Frame, req: ImageRequest): Promise<ImageRe
   return { status: 'ok', ...(await pending) }
 }
 
-/** Where a whole-frame render is kept: in the bucket when browsers are sent there for it, so
- *  the cache holds a key and no bytes; here otherwise, and when the bucket would not take it. */
 async function atRest(stored: string, ext: 'png' | 'jpg', buf: Buffer): Promise<Rendered> {
   try {
     await storage.putObject(stored, buf, ext === 'jpg' ? 'image/jpeg' : 'image/png')
@@ -180,19 +148,7 @@ function imageKey(
 /** JPEG quality of the picture an agent is shown, and of the preview card that loads the same image. */
 export const SCREENSHOT_QUALITY = 90
 
-/**
- * The picture an agent looks at (MCP `get_frame_screenshot`, the resident's `screenshot_frame`): a
- * JPEG, a capture taking half the time of a PNG and a third of its bytes on the remote browser. A
- * frame with no background of its own is drawn on white, as the page is.
- *
- * It is the image `/i/<id>.jpg?scale=…&quality=90&card` serves and lives in the same cache under the
- * same key, so a frame nobody changed is not rendered again, a burst of calls is one render, and
- * the agent app's preview card, which loads that URL right after the tool answers from a
- * cookie-less sandbox iframe (anonymous, so metered), is a cached serve. Not metered itself: the
- * caller is an agent with access to the frame, not an IP.
- *
- * `frame` carries its HTML. `maxHeight` cuts a taller frame to its top, as an image of its own.
- */
+/** Use the preview card's cache key so loading the card after an agent screenshot costs no extra render. */
 export async function frameScreenshot(
   frame: Frame,
   scale: number,
@@ -211,11 +167,7 @@ export async function frameScreenshot(
     )
   /* A natural capture is a fresh moment, never the card's cached still. */
   if (!finishAnimations || delayMs !== undefined) return render()
-  /* kept here, not in the bucket: the card that loads it is served from this origin, and most
-     screenshots are never asked for again. Nothing is awaited between finding the cache without
-     the image and this, so a burst of one image is one render, and the stamp is the frame as it
-     was handed over: an edit landing while Chromium renders leaves this image under the older
-     version, never the newer one for the next five minutes */
+  /* Keep this render local because the card loads it from this origin. */
   const begin = () => {
     const rendering: Promise<Rendered> = render().then((buf) => ({ buf }))
     remember(key, rendering, stampRender(renderStamp(frame), frame))
@@ -227,9 +179,7 @@ export async function frameScreenshot(
   /* a browser asked for this image first and it rests in the bucket */
   const stored = await storage.getObject(image.stored)
   if (stored) return stored
-  /* the object is gone (expired, deleted): the entry naming it is replaced by a render kept here,
-     for the calls that found it with this one, the next screenshot and the card, which would
-     otherwise answer 500. The first call back from the bucket begins it; the rest find it */
+  /* A bucket entry may expire independently of the in-memory cache. */
   const current = cachedImage(frame, key)
   const replacement = await (current && current !== pending ? current : begin())
   return 'buf' in replacement ? replacement.buf : render()
@@ -261,8 +211,6 @@ function remember(key: string, pending: Promise<Rendered>, stamp: RenderStamp) {
   }
 }
 
-/** One render off this IP's budget for the minute, or false when it has none left. It answers at
- *  once: awaited, it let every request of a burst past the empty cache to a render of its own. */
 function takeRenderBudget(ip: string): boolean {
   return renders.take(ip)
 }
@@ -273,7 +221,5 @@ function cachedImage(frame: Frame, key: string): Promise<Rendered> | null {
   return cached && stampCurrent(frame, cached.stamp) && Date.now() - cached.at < IMG_CACHE_MS ? cached.image : null
 }
 
-/* lazy so dev never pays for puppeteer-core until the first render;
-   single-flight because concurrent import() of one module can serialize */
 let screenshot: Promise<typeof import('./screenshot.ts')> | undefined
 const loadScreenshot = () => (screenshot ??= import('./screenshot.ts'))

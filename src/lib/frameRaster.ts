@@ -5,15 +5,8 @@ import { useStore } from './store'
 import { loadFramePages } from './ws'
 
 /**
- * Render a frame to an image in this browser: the document is inlined into
- * one self-contained SVG (every image, stylesheet and font as a data: URL,
- * since an SVG drawn as an image loads nothing from the network), drawn
- * onto a canvas and encoded. The engine that shows the frame paints the
- * export, so it is exactly what the person sees, with no server render.
- *
- * Anything that cannot be inlined (an image whose host sends no CORS
- * headers, a document the XML serializer cannot round-trip) rejects, and
- * the caller falls back to the server's renderer.
+ * An SVG drawn as an image cannot fetch external resources. Fail on missing assets so the caller can fall back
+ * to a server render.
  */
 
 type RasterType = 'png' | 'jpeg'
@@ -34,9 +27,7 @@ export interface RasterOptions {
   quality?: number
   /** the whole render, fetches included, gives up when this fires */
   signal?: AbortSignal
-  /** the part of the frame to keep; the whole frame when unset. The
-   *  document is still laid out and painted whole, so an element keeps
-   *  every style its ancestors give it and whatever paints behind it. */
+  /** Even a partial export needs the full frame for layout. */
   clip?: ClipRect
 }
 
@@ -74,10 +65,6 @@ async function savedHtml(frame: Frame): Promise<string> {
   return composeFrame(useStore.getState().canvas?.frames.find((f) => f.id === frame.id)?.html ?? frame.html)
 }
 
-/** The frame as an SVG file: the same self-contained document the raster
- *  draws (an HTML page inside a `foreignObject`, every resource inlined), so
- *  it opens anywhere a browser renders SVG but is not editable vector art.
- *  `clip` crops it by its viewBox; the white ground matches the PNG. */
 export async function frameSvg(frame: Frame, opts: { clip?: ClipRect; signal?: AbortSignal } = {}): Promise<Blob> {
   const signal = opts.signal ?? AbortSignal.timeout(RESOURCE_FETCH_MS)
   const snapshot = await snapshotFrame(frame.id)
@@ -93,10 +80,7 @@ export async function frameSvg(frame: Frame, opts: { clip?: ClipRect; signal?: A
   return new Blob([svg], { type: 'image/svg+xml;charset=utf-8' })
 }
 
-/** The part of the frame a rendered box covers, in whole frame pixels
- *  (rounded outward, so an edge at a fraction is kept), or null when the
- *  box lies outside the frame: what the frame clips away is not in any
- *  render of it. */
+/** Round outward to include partially covered pixels. */
 export function clipToFrame(
   rect: { x: number; y: number; width: number; height: number },
   frame: { width: number; height: number },
@@ -109,8 +93,6 @@ export function clipToFrame(
   return { x: left, y: top, width: right - left, height: bottom - top }
 }
 
-/** Cut `clip` out of a rendered frame image drawn at `scale` (the server's
- *  export, say) and encode the piece. */
 export async function cropRaster(
   image: Blob,
   clip: ClipRect,
@@ -136,10 +118,7 @@ interface InlineOptions {
   clip?: ClipRect
   /** painted under the document; transparent when unset */
   background?: string
-  /** the SVG is a file someone opens as a page (a browser tab, Quick
-   *  Look), not an image drawn here: there the viewer's window is the
-   *  viewport, so viewport units and media queries are settled against the
-   *  frame first (`FrameViewport`) */
+  /** Opening the SVG as a document changes the viewport. Freeze viewport-dependent CSS at the frame size. */
   standalone?: boolean
 }
 
@@ -166,11 +145,7 @@ export function pinViewportUnits(css: string, size: { width: number; height: num
    cannot tell them apart */
 const MEDIA_RULE = 4
 
-/** The frame's own viewport, for CSS that will be laid out somewhere else:
- *  viewport units become the frame's px, and `@media` rules are kept or
- *  dropped by what a window of the frame's size matches. A hidden iframe of
- *  that size answers the queries, so every feature (width, orientation,
- *  aspect ratio, the person's color scheme) is judged as the canvas does. */
+/** Evaluate media queries against a window the size of the frame. */
 class FrameViewport {
   private frame: HTMLIFrameElement | null = null
   private readonly size: { width: number; height: number }
@@ -257,12 +232,7 @@ const NAME_START =
 const NAME_REST = `${NAME_START}\\-.0-9\\u00B7\\u0300-\\u036F\\u203F-\\u2040`
 const XML_ATTR_NAME = new RegExp(`^(xml:)?[${NAME_START}][${NAME_REST}]*$`, 'u')
 
-/* HTML the XML serializer writes out verbatim but no XML parser reads back,
-   which would make the SVG unreadable (and its raster fail): a comment
-   holding `--` or ending in `-`, and an attribute named the way only HTML
-   allows (`@click`, `:class`, `x-on:click`). Neither paints anything, the
-   bindings least of all once the scripts are gone, so both go. A template's
-   content is serialized too, though no walk of the document reaches it. */
+/* HTML can contain comments and attribute names that serialize into invalid XML. */
 function dropNonXml(root: Document | DocumentFragment): void {
   const comments = (root.ownerDocument ?? (root as Document)).createTreeWalker(root, NodeFilter.SHOW_COMMENT)
   const found: Node[] = []
@@ -276,8 +246,6 @@ function dropNonXml(root: Document | DocumentFragment): void {
   }
 }
 
-/** One SVG, sized to the frame, holding the document with every external
- *  resource inlined. Exported for tests. */
 export async function inlineDocument(html: string, opts: InlineOptions): Promise<string> {
   const doc = new DOMParser().parseFromString(html, 'text/html')
   const base = new URL(doc.querySelector('base[href]')?.getAttribute('href') ?? '', document.baseURI).href
@@ -395,10 +363,6 @@ const CSS_URL = /url\(\s*(['"]?)([^'")]+)\1\s*\)/gi
 /* `@import "x.css"` is `@import url("x.css")` without the function */
 const CSS_IMPORT_STRING = /@import\s+(['"])([^'"]+)\1/gi
 
-/** Every `url(...)` in `css` that points off the document becomes a data:
- *  URL; a stylesheet it imports is inlined the same way, recursively.
- *  `chain` is the stylesheets being inlined on the way here: one that
- *  imports itself again, however indirectly, is left empty at that point. */
 async function inlineCssUrls(
   css: string,
   base: string,
@@ -421,16 +385,12 @@ async function inlineCssUrls(
   })
 }
 
-/** data: carries its own bytes, `#id` points inside the document. A blob:
- *  URL is left to the fetch, which fails for another document's object
- *  URL and so hands the export to the server. */
+/** Fetch blob URLs too because their lifetime is tied to the source document. */
 function isInlineUrl(ref: string): boolean {
   return /^(data:|#|about:)/i.test(ref)
 }
 
-/** Fetches, one per URL, as the bytes of everything inlined. A failed
- *  fetch rejects the whole render: a blank where an image belongs is not an
- *  export, and the server's renderer can still load it. */
+/** Reject incomplete renders so callers can fall back to the server. */
 class ResourceCache {
   private readonly pending = new Map<string, Promise<Blob>>()
   readonly signal: AbortSignal
@@ -505,10 +465,6 @@ interface DrawOptions extends RasterOptions {
   height: number
 }
 
-/** Draw the SVG onto a canvas at `scale` and encode it, the whole frame
- *  or the `clip` of it. The canvas is painted white first, as the server's
- *  renderer paints a frame with no background, and a JPEG has no alpha to
- *  keep. */
 async function drawSvg(svg: string, opts: DrawOptions): Promise<Blob> {
   return encode(await paintSvg(svg, opts), opts)
 }
@@ -523,6 +479,7 @@ async function paintSvg(svg: string, opts: Omit<DrawOptions, 'type'>): Promise<H
   canvas.height = Math.max(1, Math.round(clip.height * opts.scale))
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('no 2d canvas')
+  /* Match server exports and avoid black backgrounds in JPEGs. */
   ctx.fillStyle = '#fff'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   /* the whole frame is drawn at scale, shifted so the clip lands at the origin */

@@ -3,22 +3,8 @@ import { DEFAULT_CAPTURE_DELAY_MS } from '../lib/renderLimits.ts'
 import { FONT_SETTLE_MS, MAX_FONT_ROUNDS, settleFontsInPage } from './renderFonts.ts'
 
 /**
- * A screenshot as one HTTP request to Cloudflare Browser Run's REST endpoint
- * ("Quick Actions"), in place of a page on a browser session of ours.
- *
- * A session is billed for as long as it is open, its idle tail included, and
- * a pool of them cost five times the one browser it replaced. This endpoint
- * is billed for the browser time of the request alone (the response says how
- * much), Cloudflare runs the browsers, and it was as fast as a warm session:
- * a 1280x5400 frame at 2x in 3.2s, eight of them at once in 4.1s.
- *
- * It takes a document and returns its picture, so it serves a whole-frame
- * render only. What runs code in the page (inspection, a layer's box, fitting
- * a frame to its content) keeps a session. Its browser is on Cloudflare's
- * network, not ours, so the request guard a session page wears (publicUrl.ts)
- * has nothing to protect here. Every failure here is a reason to
- * render on a session instead, never an error for the caller: `renderFrame`
- * falls back.
+ * Whole-frame captures can avoid paying for idle sessions. Page inspection and fallback renders still need a
+ * session.
  */
 
 /** One Cloudflare account's screenshot endpoint, from the CDP URL the remote
@@ -70,9 +56,7 @@ const SETTLED_ATTRIBUTE = 'data-doop-render-settled'
 /* what a session render gives a slow page before capturing what it has */
 const LOAD_TIMEOUT_MS = 8000
 
-/** `html` with a script that marks the document once it has loaded and its
- *  fonts have settled (`settleFontsInPage`, the same wait a session render
- *  does from outside the page). */
+/** Wait for fonts before signalling readiness to the screenshot endpoint. */
 export function withSettleMarker(html: string, finishAnimations = false, delayMs = DEFAULT_CAPTURE_DELAY_MS): string {
   const mark = `document.documentElement.setAttribute(${JSON.stringify(SETTLED_ATTRIBUTE)},'')`
   const finish = finishAnimations ? `await (${finishAnimationsInPage.toString()})().catch(function(){})` : ''

@@ -11,24 +11,6 @@ import { db } from '../db/index.ts'
 import * as t from '../db/schema.ts'
 import * as storage from './storage.ts'
 
-/**
- * Curated background library for hero sections, section bands and bento
- * tiles — the answer to "every agent landing page ships the same flat CSS
- * gradient". One row per image in the backgrounds table describes it:
- * tone, style, palette, mood tags, which slots it suits, and where copy can
- * sit. The bytes live in object storage under bg/<id>.webp (display) and
- * bg/<id>-t.webp (thumbnail) and are served from /bg/<file>.
- *
- * scripts/import-backgrounds.ts bulk-loads a folder; the create / update /
- * retag / delete functions below are what an admin surface would call when
- * one is added. A fresh instance seeds
- * itself from server/assets/backgrounds.json when its table is empty — the rows
- * for the images doop.design hosts, so BACKGROUNDS_ORIGIN can borrow them.
- *
- * Search reads the enabled rows and scores them here: a few hundred entries
- * do not need an index.
- */
-
 export const BACKGROUND_TONES = ['light', 'dark'] as const
 type BackgroundTone = (typeof BACKGROUND_TONES)[number]
 
@@ -202,10 +184,7 @@ function urlsFor(entry: Pick<BackgroundEntry, 'id'>, publicOrigin: string) {
 
 const REMOTE_THUMB_TIMEOUT_MS = 10_000
 
-/** Thumbnail bytes for the agent-facing image block. Local storage when the
- *  instance holds the library; over HTTP from BACKGROUNDS_ORIGIN when it is
- *  borrowing another instance's bytes. Null on any failure — a missing
- *  preview should not sink the whole search result. */
+/** The catalog can reference hosted thumbnails absent from local storage. */
 export async function fetchThumb(id: string): Promise<{ data: string; mime: string } | null> {
   try {
     const remote = env.BACKGROUNDS_ORIGIN
@@ -227,8 +206,6 @@ export async function fetchThumb(id: string): Promise<{ data: string; mime: stri
 /* Search                                                               */
 /* ------------------------------------------------------------------ */
 
-/* Words that carry no signal for ranking — the catalog vocabulary is small
-   enough that everything else is worth matching. */
 const STOP_WORDS = new Set(['a', 'an', 'the', 'and', 'or', 'of', 'for', 'with', 'in', 'on', 'to', 'background', 'bg'])
 
 function tokens(text: string): string[] {
@@ -238,8 +215,7 @@ function tokens(text: string): string[] {
     .filter((w) => w.length > 1 && !STOP_WORDS.has(w))
 }
 
-/* Query words that mean a filter, so "dark hero glow" works without the
-   caller spelling out tone/style/slot. */
+/* Tone words affect ranking without excluding other matches. */
 const TONE_WORDS: Record<string, BackgroundTone> = { dark: 'dark', black: 'dark', light: 'light', white: 'light' }
 const SLOT_WORDS: Record<string, BackgroundSlot> = {
   hero: 'hero',
@@ -250,9 +226,7 @@ const SLOT_WORDS: Record<string, BackgroundSlot> = {
   tile: 'card',
 }
 
-/* Designer vocabulary → the words the catalog is tagged with. A query word
-   that is not itself a tag still lands on its neighbours, at a lower weight
-   than a direct hit. */
+/* Map design terms to catalog tags. */
 const SYNONYMS: Record<string, string[]> = {
   silver: ['grey', 'metallic', 'monochrome'],
   gray: ['grey', 'monochrome'],
@@ -360,9 +334,7 @@ export interface BrowseOptions extends BackgroundSearchOptions {
 const DEFAULT_COUNT = 12
 const MAX_COUNT = 24
 
-/* Words in the query that name a tone, style or slot are hints, not
-   filters: "white grain grid" should still surface a light textured image
-   when the library has no grain-styled one. Only the explicit options filter. */
+/* Treat query words as hints. Only explicit filters should exclude entries. */
 function hints(words: string[]) {
   return {
     tone: words.map((w) => TONE_WORDS[w]).find(Boolean),
@@ -371,8 +343,6 @@ function hints(words: string[]) {
   }
 }
 
-/* Interleave entries by style so a page of results shows the breadth of the
-   library rather than twelve variations of one look. Stable within a style. */
 function spreadByStyle(entries: BackgroundEntry[]): BackgroundEntry[] {
   const byStyle = new Map<BackgroundStyle, BackgroundEntry[]>()
   for (const e of entries) byStyle.set(e.style, [...(byStyle.get(e.style) ?? []), e])
@@ -441,8 +411,6 @@ export function pickBackgrounds(
   return { results, total: pool.length, hinted }
 }
 
-/** A scrim keeps copy legible: light images get a white veil, dark ones a
- *  black one, fading toward the side the text sits on. */
 function cssFor(entry: BackgroundEntry, url: string, slot: BackgroundSlot): string {
   const veil = entry.tone === 'dark' ? '0,0,0' : '255,255,255'
   const direction =
@@ -500,8 +468,6 @@ interface PreparedImage {
   tagging: Buffer
 }
 
-/** Decode, re-encode and measure an uploaded image. Throws on anything that
- *  is not a usable background (too small, not an image). */
 async function prepareImage(bytes: Buffer): Promise<PreparedImage> {
   if (bytes.length === 0) throw new Error('empty file')
   if (bytes.length > MAX_UPLOAD_BYTES) throw new Error('file exceeds the 40 MB limit')
@@ -590,8 +556,6 @@ async function tagWithModel(jpeg: Buffer): Promise<BackgroundTags> {
   return normalizeTags(JSON.parse(block.text))
 }
 
-/** Placeholder tags for an upload nobody has described yet: searchable by
- *  filter only, and disabled until someone fills them in. */
 function blankTags(prepared: Pick<PreparedImage, 'avg_color'>): BackgroundTags {
   const [r = 0, g = 0, b = 0] = [1, 3, 5].map((i) => parseInt(prepared.avg_color.slice(i, i + 2), 16))
   const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
@@ -646,8 +610,6 @@ export type CreateOutcome =
   | { status: 'created'; entry: BackgroundEntry; tagged: 'given' | 'model' | 'none'; error?: string }
   | { status: 'duplicate'; entry: BackgroundEntry }
 
-/** Ingest one image: bytes → storage objects + row. Duplicate sources are
- *  reported, not re-added. */
 export async function createBackground(bytes: Buffer, opts: CreateOptions = {}): Promise<CreateOutcome> {
   const prepared = await prepareImage(bytes)
   const [existing] = await db.select().from(t.backgrounds).where(eq(t.backgrounds.source, prepared.source))

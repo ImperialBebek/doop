@@ -105,9 +105,6 @@ const RASTER_TIMEOUT_MS = 20_000
    spinner while another export is still rendering. */
 let inFlight = 0
 
-/* The frames with a download rendering, so a control can say so wherever it
-   is mounted (the Inspector remounts on every selection) and whichever
-   surface started it. A count per frame, since one frame may export twice. */
 const exportingFrames = new Map<string, number>()
 const exportListeners = new Set<() => void>()
 
@@ -174,9 +171,6 @@ const JPG_QUALITY = 0.9
 
 const rasterType = (format: RasterFormat) => (format === 'jpg' ? 'jpeg' : 'png')
 
-/** The frame drawn by this browser (what the person sees, no server
- *  round trip), or null when it cannot be: an image its host refuses to
- *  share, a document the serializer cannot round-trip. */
 async function rasterExport(frame: Frame, format: RasterFormat, scale: number, clip?: ClipRect): Promise<Blob | null> {
   try {
     return await rasterizeFrame(frame, {
@@ -191,19 +185,13 @@ async function rasterExport(frame: Frame, format: RasterFormat, scale: number, c
   }
 }
 
-/** Where an element sits in its frame right now, as the live document
- *  measures it, or null when the frame is not on screen or the element is
- *  gone. The whole document is rendered either way; this only says which
- *  part to keep, so the element's inherited styles and what paints behind
- *  it are exactly what the person sees. */
+/** Crop the full render to preserve inherited styles and whatever paints behind the element. */
 async function measureElement(frame: Frame, selector: string): Promise<ClipRect | null> {
   const info = await inspectElement(frame.id, selector).catch(() => null)
   return info ? clipToFrame(info.rect, frame) : null
 }
 
-/** If a full screenshot would shrink a small selection, let Chromium capture
- *  the layer directly at its original density. Otherwise keep the live
- *  document's measured crop, including selectors too long for a public URL. */
+/** Capture the layer directly when scaling the full frame would lose detail. */
 function serverRasterTarget(
   frame: Frame,
   format: RasterFormat,
@@ -343,13 +331,7 @@ async function exportOutcome(
   }
 }
 
-/** Render and download a frame export, reporting through the canvas toast:
- *  a spinner while the server renders (this can take several seconds),
- *  then the outcome. Fired from surfaces that close on click, so the
- *  toast in the store is the only place the result can land. */
-/** Save the frame's document as an .html file — the same text the raw editor
- *  shows, so a draft in progress exports as typed. Nothing to fetch, so it
- *  cannot fail the way the rendered exports can. */
+/** The editor can pass an unsaved draft in place of the stored HTML. */
 export function downloadFrameHtml(frame: Frame, html = frame.html): void {
   /* a file opened by itself: the canvas's token values and component styles go with it */
   saveBlob(new Blob([composeFrame(html)], { type: 'text/html;charset=utf-8' }), `${frame.name || 'frame'}.html`)
@@ -363,10 +345,6 @@ export async function downloadFrameExport(
   return downloadExport(frame, format, scale)
 }
 
-/** Download one element of a frame as an image: the frame rendered whole,
- *  cut to the element's box, so a style it inherits from the document or a
- *  background it sits on is in the picture, as Figma's export of a layer
- *  would show it. */
 export async function downloadElementExport(
   frame: Frame,
   element: ElementTarget,
@@ -391,10 +369,6 @@ async function downloadExport(
   report(outcome.text, outcome.warnings, outcome.downloads, format)
 }
 
-/** Render frames of one canvas into a single PDF (a page per frame, in the
- *  order given) and download it, reporting through the canvas toast like the
- *  other exports. One request, so no batch pacing, but it waits as long as
- *  the server may take to print that many frames. */
 export async function downloadFramesPdf(canvasId: string, frames: readonly Frame[]): Promise<void> {
   const [first] = frames
   if (!first) return
@@ -453,9 +427,7 @@ export async function downloadFramesPrintPdf(
   report(outcome.text, outcome.warnings, outcome.downloads, 'print')
 }
 
-/* The server meters renders per minute; a batch that trips the limit
-   waits it out rather than dropping the rest. Two waits cover a batch of
-   any size the UI offers without stalling on a limit that never lifts. */
+/* Bound retries so a persistent rate limit cannot stall the batch indefinitely. */
 const MAX_LIMIT_WAITS = 2
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
@@ -523,10 +495,7 @@ export async function downloadFrameExports(
   report([outcome, ...notes].filter(Boolean).join(' · ') || null, [...warnings], downloads, format)
 }
 
-/** Render the frame and put the PNG itself on the clipboard, reporting
- *  through the canvas toast like the downloads. ClipboardItem gets the
- *  pending blob, not an awaited one: WebKit allows the write only while the
- *  click's user activation is live, and the render can take seconds. */
+/** Pass the pending blob to ClipboardItem. Waiting for the render first can lose WebKit's user activation. */
 export async function copyFramePng(frame: Frame, scale = DEFAULT_EXPORT_SCALE): Promise<void> {
   return copyPng(frame, scale)
 }

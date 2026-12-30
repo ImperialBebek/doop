@@ -8,15 +8,6 @@ import { type ContentExtent, type ContentProbe, freshFrameOverflow, measureConte
 import { designPx } from '../lib/renderLimits.ts'
 import { store } from '../canvas/store.ts'
 
-/**
- * `fit_to_content` on update_frame, create_frame and set_frame_html, for agents
- * on MCP and the resident agent alike: the frame takes its content's size,
- * measured in the server's Chromium, instead of an agent guessing and
- * screenshotting until nothing is cut off (#532). "height" fits the height at
- * the frame's width; "width" hugs, as a Figma frame does, so it suits a
- * component or a card, never a screen; "both" hugs and then fits the height.
- */
-
 /** Which sides fit_to_content fits. */
 export const FIT_AXES = ['height', 'width', 'both'] as const
 export type FitAxes = (typeof FIT_AXES)[number]
@@ -85,18 +76,11 @@ function secantStep(a: Probe, b: Probe): number | undefined {
   return Math.ceil((b.content - slope * b.at) / (1 - slope))
 }
 
-/** The height a design settles at, the frame's height that its content fills.
- *  - Content that does not depend on the viewport is measured once and confirmed.
- *  - A design sized in vh, plain or inside clamp(), max() or min-height, changes with the
- *    frame, so the height is iterated (each measure feeding the next, sped up along the line
- *    through the last two) until a measure holds. Where it holds, the growth is measured over
- *    a wide span below (a few px would read rounding as slope): one that keeps outgrowing the
- *    frame (a 100vh hero with more below, past the cap too) or grows steeply with it is refused.
- *  - An app shell (a viewport-tall page whose content scrolls inside it) keeps its height.
- *  - Content that fills the frame exactly is either a floor or sized by the viewport alone,
- *    told apart at a 1px viewport: a min-height:100vh wrapper around less still flows to its
- *    content there and shrinks to it (searched from there when vh parts inside it still grow),
- *    a height:100vh one collapses and keeps its height. */
+/**
+ * Viewport units make height a fixed-point problem. Probe at 1px to distinguish a minimum height from content
+ * that just fills the viewport. Measure growth over a wide span to avoid mistaking pixel rounding for a steep
+ * slope.
+ */
 export async function settleHeight(start: number, measure: HeightMeasure): Promise<Settled> {
   const clamp = (height: number) => Math.min(designPx(height), FIT_HEIGHT_MAX)
   const probe = async (at: number): Promise<Probe> => ({ at, content: Math.round((await measure(at)).painted) })
@@ -157,9 +141,7 @@ async function hugWidth(probe: ContentProbe, from: number, height: number): Prom
   throw new Error('Could not fit the content within the starting width. Set width explicitly.')
 }
 
-/** Releasing a viewport-tall body for the intrinsic estimate can collapse percentage children.
- * If the original CSS overflows at the estimate, bracket a passing height, then bisect. Both
- * loops are bounded by log2(FIT_HEIGHT_MAX). */
+/** Releasing the body height can collapse percentage children. Check the estimate against the original CSS. */
 async function fitScrollableHeight(probe: ContentProbe, width: number, proposal: number): Promise<number> {
   const overflow = async (height: number) => (await probe.overflow(width, height)).height
   const extra = await overflow(proposal)
@@ -188,11 +170,7 @@ const BOTH_PASSES = 3
 const OUTGROWS =
   'this design grows with its frame (parts sized in vh, such as a 100vh hero, push the rest below the viewport at any height): set height instead, or size those parts in px'
 
-/** The frame's size once fitted along `axes`, measured from `from` (the size the patch asks
- *  for, the frame's own where it asks none; the page loads at it too, so a script reading the
- *  viewport sees it): a width is hugged at that height, and a height settled at the fitted
- *  width. "both" hugs again at the settled height, since a height query or a vh width can lay
- *  the content out wider there, until a width and the height settled at it agree. */
+/** Load at the requested size because scripts may read the viewport at startup. */
 async function measuredSize(frame: Frame, from: FitSize, axes: FitAxes): Promise<PageToolResult<FitSize>> {
   if (!frame.html.trim()) return { ok: false, error: FIT_NEEDS_HTML }
   if (!(Number.isFinite(from.width) && from.width > 0 && Number.isFinite(from.height) && from.height > 0))
@@ -265,12 +243,6 @@ async function writeFrameMeta(
   )
 }
 
-/** update_frame, for agents on MCP and the resident agent: the patch written,
- *  and with `fit` the frame measured (at the patch's width and height, its own
- *  when the patch has none) and the fitted size written with the rest of the
- *  patch. The patch is checked before the browser is asked; a fit is refused
- *  while an agent streams into the frame and when its design changed during
- *  the measurement, and a refused fit applies none of the patch. */
 export async function updateFrameMetaWithFit(
   canvas: Canvas,
   frameId: string,
@@ -319,10 +291,7 @@ export async function updateFrameMetaWithFit(
   return updated.ok ? { ok: true, value: { frame: updated.value, note: fitNote(fit, size.value) } } : updated
 }
 
-/** create_frame and set_frame_html with `fit_to_content`: the write is
- *  committed first, so viewers get it while the browser measures, then the
- *  frame is fitted. A fit that cannot be made leaves the write as it is and
- *  says why. */
+/** Fitting runs after commit. Failure must leave the original write intact. */
 export async function fitWrittenFrame(frame: Frame, fit: FitAxes, actor: Actor): Promise<FittedFrame> {
   await checkpoint()
   const canvas = store.getCanvas(frame.canvasId)

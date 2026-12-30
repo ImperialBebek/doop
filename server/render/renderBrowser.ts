@@ -1,59 +1,18 @@
 import type { Browser, BrowserContext, Page } from 'puppeteer-core'
 
 /**
- * The lifecycle of the server's headless Chromium: who may open a page, on
- * which browser, for how long, and what happens when that browser stops
- * answering.
- *
- * Every server-side render (frame images, MCP screenshots, the resident
- * agent's checks, PDF exports, website imports) goes
- * through one renderer. A stalled browser can keep its DevTools socket open
- * while failing to create pages, so a connection check alone is insufficient.
- *
- * The renderer holds a pool of browsers: up to `maxBrowsers` live ones, each
- * serving at most `maxPagesPerBrowserAtOnce` pages at a time. A page goes to
- * a live browser with room (a connected one before one still launching, the
- * least loaded first, the oldest on a tie, so a quiet server keeps using one
- * browser and the rest idle out); a browser is launched only when every live
- * one is full. A local Chromium costs some 350 MB a launch, so its pool is
- * one browser holding every page. A remote session captures its pages one
- * after another (four heavy screenshots: 12s in one session, 3.3s on four),
- * and when it stalls it takes every page on it down, so a remote pool is one
- * page per browser. Launches are paced (`maxLaunchesPerWindow`) to stay
- * inside a provider's rate limit.
- *
- * Every safeguard below is per browser; killing one leaves the others
- * serving:
- *  - a gate bounds concurrent pages (background thumbnails get a smaller
- *    share, interactive callers are served first) and queues the rest for a
- *    bounded time, then refuses with `RendererBusyError` instead of piling up;
- *  - opening a page has a short deadline; a browser that cannot open one is
- *    killed (its whole process group) and the open retried once on another
- *    browser, so a wedge costs one slow render, not an outage;
- *  - a render that fails like a browser failure (a timeout, a closed target,
- *    a broken session) triggers a health probe outside the gate, and a
- *    browser that fails the probe is killed the same way;
- *  - every page has a lease: one held past it is closed and its slot
- *    returned, so a stuck caller cannot starve the gate;
- *  - a browser is recycled (drained, then closed) after a number of pages
- *    or an age, so slow leaks inside Chromium never accumulate for days. A
- *    draining browser is on its way out and no longer counts toward the
- *    pool's size.
+ * A wedged browser can keep its DevTools connection open. Probe by opening a page and isolate recovery to the
+ * affected browser. Leases reclaim slots even when a caller hangs.
  */
 
 export type RenderPriority = 'interactive' | 'background'
 
 export interface RendererTuning {
-  /** pages open at once, across every caller and every browser; never more
-   *  than the pool can hold (`maxBrowsers` x `maxPagesPerBrowserAtOnce`) */
   maxConcurrent: number
-  /** live browsers at once */
   maxBrowsers: number
   /** pages one browser holds at the same time; unset spreads `maxConcurrent`
    *  evenly over `maxBrowsers` (one browser: every page in it) */
   maxPagesPerBrowserAtOnce?: number
-  /** browser launches started within one `launchWindowMs`; later ones wait
-   *  their turn. Unset is no limit */
   maxLaunchesPerWindow?: number
   launchWindowMs: number
   /** of those, how many background work (thumbnail revalidation) may hold */
@@ -74,9 +33,6 @@ export interface RendererTuning {
   maxPagesPerBrowser: number
   /** how long one browser lives before it is recycled */
   maxBrowserAgeMs: number
-  /** close a browser that has had no page open this long; unset keeps it.
-   *  A local one frees its memory (RENDER_IDLE_CLOSE_MS); a remote one is
-   *  billed while its session is open */
   idleCloseMs?: number
 }
 
@@ -110,10 +66,7 @@ export class RendererBusyError extends Error {
   }
 }
 
-/** A remote browser that would not connect. The WebSocket library rejects
- *  with an event, not an Error, so its message would be lost on the way to
- *  the caller; a provider turning new sessions away (HTTP 429) is the
- *  renderer being busy, which callers already answer with a 503. */
+/** WebSocket failures may be events without an Error message. */
 export function remoteConnectFailure(error: unknown): Error {
   if (error instanceof Error) return error
   const message =
@@ -269,8 +222,6 @@ export interface PageOptions {
 
 export interface Renderer {
   openPage(options?: PageOptions): Promise<RenderPage>
-  /** open a page, run `work` under `timeoutMs`, always close; a browser
-   *  failure that kills the browser is retried once on another browser */
   withPage<T>(step: string, timeoutMs: number, work: (page: Page) => Promise<T>, options?: PageOptions): Promise<T>
   /** a live browser, launched if there is none (tests and one-off callers) */
   browser(): Promise<Browser>
@@ -330,8 +281,6 @@ export function createRenderer(deps: RendererDeps): Renderer {
   let lastOpenedAt: number | null = null
   let failedOpensInARow = 0
 
-  /** How long until a launch may start without any window holding more
-   *  launches than the limit; 0 when it may start now. */
   function launchWait(): number {
     const limit = tuning.maxLaunchesPerWindow
     if (limit === undefined || limit < 1) return 0
@@ -345,9 +294,7 @@ export function createRenderer(deps: RendererDeps): Renderer {
     return deps.launch()
   }
 
-  /* the window is checked again each time the wait is over, against when the
-     launches before it really started: a timer that fires late must not let
-     the launches behind it bunch up */
+  /* Recheck after waiting because other launches may have used the available capacity. */
   async function launchInTurn(wait: number): Promise<Browser> {
     for (let left = wait; left > 0; left = launchWait()) {
       await new Promise<void>((resolve) => {
@@ -397,8 +344,6 @@ export function createRenderer(deps: RendererDeps): Renderer {
     )
   }
 
-  /** The browsers a page may go to, after killing the disconnected ones and
-   *  sending the outlived ones to drain. */
   function liveGenerations(): Generation[] {
     const live: Generation[] = []
     for (const generation of pool) {
@@ -424,8 +369,6 @@ export function createRenderer(deps: RendererDeps): Renderer {
     return choice
   }
 
-  /** A warm browser with room, else one still launching with room, else a
-   *  new launch while the pool has space for it. */
   function generationForPage(): Generation {
     const live = liveGenerations()
     const roomy = live.filter((generation) => generation.pagesOpen < pagesAtOnce)
@@ -488,9 +431,7 @@ export function createRenderer(deps: RendererDeps): Renderer {
     generation.idleTimer.unref?.()
   }
 
-  /** Is the browser still able to make a page? Runs outside the gate, since
-   *  the slots may all be held by the renders that stalled. Single-flight per
-   *  browser; kills it when the answer is no. */
+  /** Probe outside the gate because stuck pages may hold every slot. */
   function checkHealth(generation: Generation, cause: unknown): Promise<boolean> {
     if (generation.state === 'dead') return Promise.resolve(false)
     generation.probing ??= probe(generation)
@@ -521,8 +462,6 @@ export function createRenderer(deps: RendererDeps): Renderer {
     )
   }
 
-  /** Resolves true once the context is gone; false when closing threw or
-   *  outlived its deadline, i.e. the page may still be alive. */
   function closeContext(context: BrowserContext): Promise<boolean> {
     return withDeadline(context.close(), tuning.closeTimeoutMs, 'closing the page').then(
       () => true,
@@ -591,9 +530,7 @@ export function createRenderer(deps: RendererDeps): Renderer {
         clearTimeout(lease)
         const closed = await closeContext(context)
         releasePage(generation)
-        /* a page that would not close is still holding the browser; killing
-           the browser is the only way to be sure it is gone before its slot
-           goes to the next render */
+        /* A failed close can leak a page even after we return its slot. */
         if (!closed) kill(generation, 'a page would not close')
         release()
       })()
@@ -681,9 +618,7 @@ interface ChildLike {
   kill: (signal?: NodeJS.Signals) => boolean
 }
 
-/** Chromium's renderers and GPU process are children of the browser
- *  process; puppeteer launches it as a process-group leader off Windows, so
- *  the group goes down together and no orphaned renderer keeps its memory. */
+/** Kill the process group so Chromium's child processes do not survive a stuck browser. */
 function killProcessTree(child: ChildLike): void {
   try {
     if (process.platform !== 'win32' && child.pid) {

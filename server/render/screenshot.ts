@@ -30,11 +30,6 @@ import {
   type RendererTuning,
 } from './renderBrowser.ts'
 
-/**
- * Render a frame's HTML in headless Chrome so agents can *see* their work.
- * Uses the system browser via puppeteer-core — no bundled download.
- */
-
 const windowsDirectories = process.platform === 'win32' ? windowsBrowserDirectories() : []
 
 const CHROME_PATHS = [
@@ -64,8 +59,6 @@ export function findBrowserPath(): string | null {
   return null
 }
 
-/** Whether the server has a browser to render with: a remote one
- *  (REMOTE_BROWSER_URL) or a local executable. */
 export function rendererAvailable(): boolean {
   return !!env.REMOTE_BROWSER_URL || findBrowserPath() !== null
 }
@@ -76,10 +69,7 @@ function findBrowser(): string {
   return path
 }
 
-/** A fresh headless Chrome with the server's flags. `timeout` bounds the wait
- *  for its DevTools endpoint (puppeteer's default, 30s, unless given);
- *  `protocolTimeout` bounds every DevTools command (puppeteer's 180s unless
- *  given). */
+/** The launch timeout covers startup. protocolTimeout bounds individual DevTools commands. */
 export function launchBrowser(
   timeout?: number,
   protocolTimeout?: number,
@@ -102,39 +92,27 @@ export function launchBrowser(
       '--hide-scrollbars',
       /* containers: no user namespaces for the sandbox, tiny /dev/shm */
       ...(env.CHROME_NO_SANDBOX ? ['--no-sandbox', '--disable-dev-shm-usage'] : []),
-      /* macOS: headless Chrome rasterizes on the GPU there, and its gradient dithering is not repeatable (the same page
-         drawn twice can differ by one level in a band of pixels). Raster on the CPU, as a Linux server does, so a
-         render is the same every time. */
+      /* GPU gradient dithering on macOS makes pixel comparisons nondeterministic. */
       ...(process.platform === 'darwin' ? ['--disable-gpu-rasterization'] : []),
       ...args,
     ],
   })
 }
 
-/* a stuck DevTools command fails in a minute rather than puppeteer's three,
-   so the renderer's health probe gets to judge the browser sooner */
 const PROTOCOL_TIMEOUT_MS = 60_000
 
 /** One render attempt, page open to encoded bytes. */
 const RENDER_TIMEOUT_MS = 45_000
 
-/* screenshot-endpoint requests in flight at once: sixteen heavy ones at once
-   took 6.6s between them, and the provider allows 30 requests a second */
 const QUICK_AT_ONCE = 16
 
-/* a remote session is billed while it is open: close it this long after its
-   last page. At 30s the wait was most of the bill: seven looks in eight found
-   a browser open with no page, and a page every 20s kept one open all day. A
-   new session costs the next page 0.35 to 2s, so the wait only has to cover
-   the calls an agent makes back to back. */
+/* Idle remote sessions are still billed. */
 const REMOTE_IDLE_CLOSE_MS = 5_000
 const REMOTE_CONNECT_TIMEOUT_MS = 30_000
 /* closing a heavy page's context is a round trip that waits on the page's
    teardown: a remote one took over 5s after a full website import */
 const REMOTE_CLOSE_TIMEOUT_MS = 15_000
 
-/** A Chrome somewhere else, over the DevTools protocol (REMOTE_BROWSER_URL).
- *  Everything past the connect is the same puppeteer API a local one has. */
 export function connectRemoteBrowser(url: string, token: string | undefined): Promise<Browser> {
   const connecting = puppeteer.connect({
     browserWSEndpoint: url,
@@ -155,25 +133,22 @@ export function connectRemoteBrowser(url: string, token: string | undefined): Pr
 
 const remoteBrowserUrl = env.REMOTE_BROWSER_URL
 
-/* A local Chromium holds some 350 MB across its processes once it has rendered
-   anything (#424); closed when idle, the next render launches it again */
+/* Reclaim local Chromium memory between bursts of renders. */
 function idleTuning(): { idleCloseMs?: number; closeTimeoutMs?: number } {
   if (remoteBrowserUrl) return { idleCloseMs: REMOTE_IDLE_CLOSE_MS, closeTimeoutMs: REMOTE_CLOSE_TIMEOUT_MS }
   return env.RENDER_IDLE_CLOSE_MS > 0 ? { idleCloseMs: env.RENDER_IDLE_CLOSE_MS } : {}
 }
 
-/* Cloudflare starts three browsers a second for an account; the window is a
-   little longer than a second because the launches are counted where they
-   arrive, not where they leave */
+/* Leave slack because the provider counts launches on arrival. */
 const REMOTE_LAUNCHES_PER_WINDOW = 3
 const REMOTE_LAUNCH_WINDOW_MS = 1_250
 
 const renderConcurrency = Math.max(1, env.RENDER_CONCURRENCY)
 
-/* A local Chromium is one browser holding every page: each further launch is
-   another 350 MB. A remote session captures its pages one after another and
-   takes them all down when it stalls, so each page gets a session of its own;
-   connecting one takes a second or two and a warm one is taken first. */
+/*
+ * Share a local browser to save memory. Remote sessions serialize captures and can stall all their pages
+ * together.
+ */
 function poolTuning(): Pick<
   RendererTuning,
   'maxBrowsers' | 'maxPagesPerBrowserAtOnce' | 'maxLaunchesPerWindow' | 'launchWindowMs'
@@ -204,9 +179,7 @@ export function getBrowser(): Promise<Browser> {
   return renderer.browser()
 }
 
-/* Whole-frame screenshots as single requests to the provider's screenshot
-   endpoint, off the sessions (quickScreenshot.ts). Only for a hosted browser
-   that fetches a frame's public resources itself, as the endpoint does. */
+/* This endpoint bypasses local request interception. Require an isolated remote browser. */
 const quickEndpoint =
   env.RENDER_QUICK_SCREENSHOTS && env.REMOTE_BROWSER_ISOLATED ? quickScreenshotEndpoint(remoteBrowserUrl) : null
 const quick =
@@ -227,10 +200,10 @@ export function rendererStatus(): RendererStatus & { quick?: QuickScreenshotStat
 
 export type IsolatedPage = Pick<RenderPage, 'page' | 'close'>
 
-/** External pages never share cookies, cache or service workers across users
- *  or imports. Closing the wrapper tears down the entire browser context and
- *  returns the page's render slot; a page that is never closed is closed for
- *  its caller when its lease runs out (see renderBrowser.ts). */
+/**
+ * Each import needs a fresh context to isolate cookies, caches and service workers. Close the wrapper to release
+ * its slot.
+ */
 export function openIsolatedPage(options?: PageOptions): Promise<IsolatedPage> {
   return renderer.openPage(options)
 }
@@ -246,9 +219,7 @@ export async function loadFramePage(frame: Frame, options?: PageOptions): Promis
   }
 }
 
-/** The document a renderer loads for a frame: its stored HTML is the source, so the
- *  canvas's component stylesheets and token values are composed in here, the one place
- *  every server render, inspection and export passes (server/canvas/frames/frameCompose.ts). */
+/** Stored frame HTML omits styles and token values supplied by the canvas. */
 function renderDocument(frame: Frame): string {
   if (!frame.html) return '<!doctype html><html><body></body></html>'
   return isWholeDocument(frame) ? frame.html : composedHtml(frame.canvasId, frame.html)
@@ -256,10 +227,7 @@ function renderDocument(frame: Frame): string {
 
 /** The frame's document as a renderer loads it on a blank page. */
 function frameDocument(frame: Frame): string {
-  /* setContent leaves the page on about:blank, where the relative /a/...
-     asset URLs of imported frames resolve nowhere. In the app an iframe
-     inherits the page origin; here a <base> stands in for it — unless the
-     frame brought its own (website imports do). */
+  /* setContent leaves the page at about:blank. Relative asset URLs need a base URL. */
   let html = withHostedPhotos(withHostedIcons(renderDocument(frame)))
   /* the editor morphs every design into a standards-mode document (FRAME_BOOTSTRAP in
      src/lib/frameRuntime.ts), so a design without a doctype renders the same way here */
@@ -356,8 +324,6 @@ export interface InspectOptions {
   selectors?: string[]
 }
 
-/** A compact, rendered representation for agents. It intentionally relies on
- * visible text, semantics, geometry and computed styles rather than classes. */
 export function inspectFrame(frame: Frame, options: InspectOptions = {}): Promise<FrameInspection> {
   return renderer.withPage('inspecting the frame', RENDER_TIMEOUT_MS, (page) => inspectOn(page, frame, options))
 }
@@ -523,9 +489,7 @@ async function inspectOn(page: Page, frame: Frame, options: InspectOptions): Pro
           height: Math.round(rect.height),
         })
 
-        /* Layout faults. Text and controls are what a reader notices, so overlaps are
-         checked between them only: an element with text of its own, an image or a
-         control, never one inside the other. */
+        /* Only check overlaps between independent elements with visible content or controls. */
         const problems: Array<{
           type: 'off-frame' | 'clipped' | 'overlap'
           selector: string
@@ -561,9 +525,7 @@ async function inspectOn(page: Page, frame: Frame, options: InspectOptions): Pro
             ownText(el) ||
             ['img', 'svg', 'button', 'input', 'textarea', 'select', 'video'].includes(el.tagName.toLowerCase()),
         )
-        /* Past the left or right edge: each element, since each is its own fix. Past the
-           bottom: one line for the lot, since it is one fix (the frame's height or the
-           page's length), led by the first element it cuts. */
+        /* Group bottom overflow because increasing frame height can fix it all at once. */
         let below: { el: HTMLElement; box: ReturnType<typeof boxOf> } | undefined
         let belowCount = 0
         let lowest = 0
@@ -766,8 +728,6 @@ export interface ContentExtent {
   spills: number
 }
 
-/** Measures on one loaded page, at a viewport of `width` × `height`. A design sized in vh changes
- *  with the viewport, so the fit may measure at several heights (server/agents/frameFit.ts). */
 export interface ContentProbe {
   /** the content's height, the root and body let go of a height that follows the viewport */
   height: (width: number, height: number) => Promise<ContentExtent>
@@ -780,13 +740,7 @@ export interface ContentProbe {
 /** How much taller the viewport is made to tell a root height that follows it from a fixed one. */
 const FOLLOW_PROBE_PX = 200
 
-/** Loads the frame once and hands `settle` a probe on it. Before the first height measure at a
- *  width, the root and body are read at two viewport heights: one whose height follows the
- *  viewport (100vh, 100%, a script sizing it) is let go of while measuring the height, one that
- *  keeps its height (px, rem, calc of those, whatever rule set it) is the design's own and stays.
- *  They are read again whenever the width changes, since a width media query can fix a height
- *  that followed the viewport. A width is hugged with nothing let go of, as the canvas lays the
- *  design out. */
+/** Probe two viewport heights to distinguish intrinsic sizing from roots that follow the viewport. */
 export function measureContent<T>(frame: Frame, settle: (probe: ContentProbe) => Promise<T>): Promise<T> {
   return renderer.withPage('measuring the frame', RENDER_TIMEOUT_MS, async (page) => {
     await loadFrameInto(page, frame, true)
@@ -1014,9 +968,7 @@ export interface RenderOptions extends PageOptions {
   type?: 'png' | 'jpeg'
   quality?: number
   maxHeight?: number
-  /** cut the render to the box of the first element this CSS selector
-   *  matches (a layer export); rejects with LayerNotFoundError when nothing
-   *  visible matches */
+  /** Reject a missing layer instead of exporting the whole frame. */
   layer?: string
 }
 
@@ -1050,8 +1002,6 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-/** The whole-frame capture `screenshotOn` takes, as one request: the viewport
- *  spans the frame, and the pixel budget bounds only the captured image. */
 function quickShot(frame: Frame, scale: number, opts: RenderOptions): QuickShot {
   const width = designPx(frame.width)
   const fullHeight = designPx(frame.height)
@@ -1081,10 +1031,7 @@ export interface GrownRender<T> {
   choice: T
 }
 
-/** Renders a frame whose size is only a floor (a component's preview sheet) at the
- *  size its document lays out at, up to `maxSide` a side, with the scale and options
- *  `choose` picks for that size: measured at the frame's own size once its fonts
- *  have settled, and captured on the same page. */
+/** For preview sheets the frame size is a minimum. Choose the render scale after measuring the document. */
 export function renderGrown<T extends { scale: number; opts?: RenderOptions }>(
   frame: Frame,
   maxSide: number,
@@ -1134,10 +1081,7 @@ interface Clip {
   height: number
 }
 
-/** The layer's rendered box in design px, whole pixels outward, within
- *  the frame: what the canvas shows of it, since a frame clips what
- *  overflows it. The pixel budget bounds the crop itself, not the frame,
- *  so a layer low on a huge frame still renders. */
+/** Round outwards to keep partial pixels at layer edges, then clip to the frame. */
 async function layerClip(page: Page, selector: string, frame: Frame, scale: number): Promise<Clip> {
   const box = await page.evaluate((sel: string) => {
     let el: Element | null
@@ -1174,9 +1118,7 @@ async function screenshotOn(page: Page, frame: Frame, scale: number, opts: Rende
   const width = designPx(frame.width)
   const fullHeight = designPx(frame.height)
   const height = renderedHeight(frame, scale, opts.maxHeight)
-  /* the viewport always spans the whole frame, so 100vh, height media
-     queries and bottom-fixed elements lay out as they do on the canvas; the
-     pixel budget bounds only the captured image below */
+  /* Cropping must preserve viewport units, media queries and fixed positioning. */
   await page.setViewport(frameViewport(width, fullHeight, scale))
   /* the new viewport can switch media queries onto faces not yet requested */
   await settleFonts(page.mainFrame())

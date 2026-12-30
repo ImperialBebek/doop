@@ -1,12 +1,3 @@
-/**
- * An SVG file becomes editable vector layers, the way Figma imports one:
- * every shape (`path`, `rect`, `circle`, `ellipse`, `line`, `polyline`,
- * `polygon`) is baked, transforms and all, into one `svg[data-doop-drawing="path"]`
- * the path editor opens; `<g>` nesting becomes groups; `<use>` is expanded;
- * fills, strokes, gradients and clips come along. Text and images stay as
- * they are, one layer each. The result is a standalone canvas element whose
- * layers are laid out in percentages of its shell, so resizing scales them.
- */
 import {
   IDENTITY,
   apply,
@@ -37,18 +28,14 @@ export interface ImportedSvg {
   layers: number
 }
 
-/** Where a shape's paint comes from: the browser's computed styles (so
- *  `<style>` rules, classes and `currentColor` resolve) or, without a
- *  layout, its own attributes with inheritance along the tree. */
+/** Use inherited attributes when layout is unavailable. */
 export type StyleReader = (el: Element, property: string) => string
 
 export interface ImportOptions {
   /** Prefix for the file's ids, so two imports in one document never share a gradient. */
   key?: string
   styles?: StyleReader
-  /** `root` takes the file's own box (its width and height) as the element's
-   *  box, the way an artboard is: a PDF page whose clipped backgrounds reach
-   *  past its edges. Unset, the box is the union of what the file draws. */
+  /** Keep the page box for PDF imports even when clipped artwork extends beyond the edges. */
   box?: 'content' | 'root'
   /** How many layers and how many elements to read before stopping (a PDF
    *  page's chart runs past the defaults an icon file never nears). */
@@ -128,9 +115,7 @@ const DEFAULTS: Record<string, string> = {
   mask: 'none',
   filter: 'none',
 }
-/** The effects a text or image layer keeps from its stylesheet, since the
- *  written document has no stylesheet; its `<g>` wrapper carries the transform,
- *  so they stay in the element's own coordinates. */
+/** The imported layer loses its original stylesheet, so preserve computed effects. */
 const EFFECT_PROPS = ['clip-path', 'mask', 'filter'] as const
 /** What a copied definition (a gradient stop, a clip's shape) keeps of its styles. */
 const DEF_PROPS = [
@@ -271,9 +256,6 @@ function hrefOf(el: Element): string | null {
   )
 }
 
-/** `<use>` becomes the element it points at, in place, with the use's
- *  position and inherited paint, so the walk sees ordinary shapes; a
- *  symbol becomes a nested svg sized by the use. */
 function expandUses(root: Element, maxElements = MAX_ELEMENTS) {
   let budget = maxElements
   const stack: Element[] = []
@@ -513,9 +495,7 @@ class Walker {
   }
 }
 
-/** A clone keeps the styles its original resolved, written inline, so a
- *  class rule or inherited fill survives leaving the file's tree; children
- *  are paired by position. */
+/** Inline computed styles before detaching a clone from its original CSS context. */
 function bakeStyles(clone: Element, original: Element, read: StyleReader, properties: readonly string[]) {
   const style: string[] = []
   for (const property of properties) {
@@ -530,10 +510,7 @@ function bakeStyles(clone: Element, original: Element, read: StyleReader, proper
   })
 }
 
-/** The box an element's `x`/`y`/`width`/`height` name, as the transform lands
- *  it (the box around the moved corners); `null` when any side is missing or
- *  relative (a percentage, an `em`), since those resolve against something the
- *  copy keeps and are left as written. */
+/** Leave relative dimensions intact because the copy keeps their reference box. */
 function transformedBounds(el: Element, ctm: Matrix): Box | null {
   const side = (name: string) => {
     const value = el.getAttribute(name)
@@ -787,9 +764,7 @@ class Writer {
     const clone = clip.cloneNode(true) as Element
     clone.setAttribute('id', copy)
     this.ids.add(copy)
-    /* the clip's own transform, as the styles resolved it (baked inline on the
-       copy) or as its attribute says; the combined one goes on the attribute
-       alone, since an inline value would win over it */
+    /* Clear the inline transform or it would override the combined attribute. */
     const style = (clone as HTMLElement).style
     const existing = parseTransform(style.transform || clip.getAttribute('transform')) ?? IDENTITY
     style.removeProperty('transform')
@@ -799,10 +774,10 @@ class Writer {
     return copy
   }
 
-  /** A mask in user units gets a copy carrying the masked element's transform:
-   *  its content in a `<g>` (since `<mask>` itself takes none) and its bounds
-   *  moved to where they land. One wholly in the element's bounding box is
-   *  used as it is. */
+  /**
+   * User-space masks must follow the element's transform. Wrap the contents because mask itself takes no
+   * transform.
+   */
   private bakedMask(reference: Reference, ctm: Matrix): string | null {
     const mask = this.find(reference.id)
     if (!mask || mask.localName !== 'mask') return null

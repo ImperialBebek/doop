@@ -1,20 +1,4 @@
-/* PDF import: every page of a dropped PDF becomes one frame whose vector
-   artwork and pictures are editable layers (through the SVG importer) and
-   whose text is editable text, set in the fonts the PDF embeds.
-
-   MuPDF (WebAssembly) reads the file. Each page is rendered twice: once
-   into SVG, which carries the paths, gradients, clips and images, with the
-   text stripped out, and once as structured text, which carries every
-   glyph with its font, size, color and box. The embedded font programs
-   come out of the page's font resources, are completed into web-loadable
-   OpenType files (`sfnt.ts`: a PDF subset lacks the tables a browser
-   insists on, and a bare CFF program has no wrapper at all) and ride in
-   the frame as `@font-face` data URIs, so the page renders with the real
-   faces.
-
-   Proof of concept: fonts in Form XObjects are not looked up, Type1 programs
-   fall back to a system face, and each text run is its own line, not a
-   paragraph. */
+/* Import artwork and text separately so text stays editable and does not also appear in the SVG. */
 
 import type { Font, PDFObject, PDFPage, Quad, Rect } from 'mupdf'
 import { cffInfo, completeTrueType, isCff, sfntTables, wrapCff, type FontMetrics } from './sfnt'
@@ -66,9 +50,7 @@ interface EmbeddedFont {
   bytes: Uint8Array
 }
 
-/** One font the page draws with, by object: a name is not enough, since a
- *  producer can embed two subsets of one family under one name (InDesign
- *  does, per page), each with its own glyph order. */
+/** Identify fonts by object because subsets with different glyph orders can share a name. */
 interface FontUse {
   font: Font
   name: string
@@ -78,9 +60,7 @@ interface FontUse {
   advances: Map<number, number>
 }
 
-/** Unicode → (glyph id → how often the page drew that character with it).
- *  One character can reach several glyphs (an `f` on its own and as the
- *  first half of an `ﬁ` ligature): the glyph it uses most is the one. */
+/** One character can map to several glyphs, for example in ligatures. Prefer the most frequent. */
 type GlyphVotes = Map<number, Map<number, number>>
 
 /** The ligature a character sequence is drawn as, when one glyph stands for all of them. */
@@ -175,9 +155,7 @@ function fontUses(mupdf: typeof import('mupdf'), page: PDFPage): Map<number, Fon
 
 const number = (obj: PDFObject, fallback: number) => (obj.isNumber() ? obj.asNumber() : fallback)
 
-/** A font's descriptor and base name, for every font the page's resources
- *  name, the resources of its Form XObjects included (InDesign and friends
- *  put most of a page in forms). */
+/** A page may keep its fonts inside nested Form XObjects. */
 function pageFonts(page: PDFPage): { name: string; descriptor: PDFObject }[] {
   const found: { name: string; descriptor: PDFObject }[] = []
   const visit = (resources: PDFObject, depth: number) => {
@@ -224,10 +202,7 @@ function rawProgram(descriptor: PDFObject): Uint8Array | null {
   return null
 }
 
-/** How well a program fits the font object that drew with it: the share of
- *  shown glyphs whose advance FreeType reads the same from the program.
- *  The page's own advances may come from the PDF's width table, rounded to
- *  1/1000 em, so a little slack is allowed. */
+/** Allow for glyph widths rounded to thousandths of an em in the PDF. */
 function fit(mupdf: typeof import('mupdf'), use: FontUse, program: Uint8Array): number {
   let probe: Font
   try {
@@ -253,9 +228,7 @@ function programKey(program: Uint8Array): string {
   return `${program.length}:${hash}`
 }
 
-/** Every font the page draws with whose program can be made loadable, by
- *  font object. A program is paired with its object by name, and by
- *  fingerprint when one name covers several programs. */
+/** Disambiguate font programs with identical names by comparing glyph advances. */
 function embeddedFonts(
   mupdf: typeof import('mupdf'),
   page: PDFPage,
@@ -517,10 +490,7 @@ function textElement(run: TextRun, fonts: Map<number, EmbeddedFont>, flags: Map<
 
 /* ---- artwork ---- */
 
-/** The page as SVG without its text (that comes back as HTML), on a white
- *  page-sized sheet so the importer's content box is the whole page. Drawn
- *  in CSS px, since a clip on an imported group is measured in the frame's
- *  px, not the file's units. */
+/** Use CSS pixels so clips align with frame coordinates. Include the white sheet to preserve the page bounds. */
 function artworkSvg(mupdf: typeof import('mupdf'), page: PDFPage, bounds: Rect): string {
   const buffer = new mupdf.Buffer()
   const writer = new mupdf.DocumentWriter(buffer, 'svg', 'text=text')
@@ -555,12 +525,10 @@ function isCmykJpeg(bytes: Uint8Array): boolean {
   return false
 }
 
-/** The SVG's pictures in a form browsers show. MuPDF writes a JPEG stream
- *  as it is, so a CMYK one is decoded through the page instead (which
- *  applies the PDF's decode array too) and re-encoded as RGB JPEG. The
- *  writer and the page device paint pictures in the same order, so the
- *  n-th CMYK picture of a size in the markup is the n-th four-component
- *  one of that size the page draws. */
+/**
+ * MuPDF can pass through CMYK JPEGs. Match them by paint order and decode through the page to respect the PDF's
+ * decode array.
+ */
 function rgbPictures(mupdf: typeof import('mupdf'), page: PDFPage, svg: string): string {
   const pattern =
     /(<image\b[^>]*\bwidth="(\d+)"\s+height="(\d+)"[^>]*href=")data:image\/jpeg;base64,([A-Za-z0-9+/=\s]+)"/g
