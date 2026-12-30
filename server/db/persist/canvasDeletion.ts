@@ -17,7 +17,8 @@ export function deleteCanvasRows(rows: RowBatch, canvasId: string) {
   rows.inSteps((tx) => deleteRowsOf(tx, canvasId))
 }
 
-/** every table with rows of a canvas, but its frames' */
+/** The tables with rows of a canvas, but its frames' and those a foreign key deletes with it (its GitHub
+ *  connections and sync keys, for two). A table that can have a foreign key to the canvas has no line here. */
 const CANVAS_TABLES = [
   t.frameVersions,
   t.propertyEdits,

@@ -187,7 +187,8 @@ comments, tasks and the rest.
 | Tasks, comments, activity, feedback | Never pruned in Postgres; memory keeps the newest cards of an open canvas |
 | Uploads                             | Never deleted                                                             |
 
-Deleting a canvas removes its rows, thumbnails and actor; its uploads stay. Deleting an account deletes the canvases
+Deleting a canvas removes its rows (its GitHub connections and sync keys with them), thumbnails and actor; its
+uploads stay. Deleting an account deletes the canvases
 only it could reach, takes it off shared ones and removes what is its alone (keys, connections, webhooks,
 automations, preferences); its uploads stay.
 

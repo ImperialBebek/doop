@@ -694,6 +694,13 @@
       "when": 1798557187780,
       "tag": "0098_frame_imported_from",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1798647723614,
+      "tag": "0099_canvas_credentials_foreign_keys",
+      "breakpoints": true
     }
   ]
 }

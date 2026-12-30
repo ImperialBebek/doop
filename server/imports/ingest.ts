@@ -59,20 +59,12 @@ export function listSyncKeys(canvasId: string): Promise<SyncKey[]> {
   return db.select().from(syncKeys).where(eq(syncKeys.canvasId, canvasId)).orderBy(desc(syncKeys.createdAt))
 }
 
-/** Revocation is deletion: the next ingest with the secret gets a 404. */
+/** Revocation is deletion: the next ingest with the secret gets a 404. What it recorded goes with it. */
 export async function deleteSyncKey(canvasId: string, id: string): Promise<boolean> {
   const gone = await db
     .delete(syncKeys)
     .where(and(eq(syncKeys.id, id), eq(syncKeys.canvasId, canvasId)))
     .returning({ id: syncKeys.id })
-  if (gone.length) {
-    db.delete(syncLinks)
-      .where(eq(syncLinks.keyId, id))
-      .catch((err: unknown) => console.error('[ingest] link cleanup failed', err))
-    db.delete(syncEdges)
-      .where(eq(syncEdges.keyId, id))
-      .catch((err: unknown) => console.error('[ingest] edge cleanup failed', err))
-  }
   return gone.length > 0
 }
 
