@@ -79,3 +79,57 @@ it('answers MCP calls on a dropped canvas, by its id and by a frame alone', asyn
     'Already in Memory',
   )
 }, 120_000)
+
+it('edits the exact instance read after an option was retired, keeping its siblings across reloads', async () => {
+  const canvas_id = canvas.id
+  await call('create_component', {
+    canvas_id,
+    name: 'Button',
+    html: '<button><span data-doop-prop="label">Start</span></button>',
+    props: [{ name: 'tone', type: 'enum', options: ['solid', 'ghost'] }],
+  })
+  const frames: string[] = []
+  for (const repeat of [0, 2000, 7500]) {
+    const html = `<!doctype html><html><head></head><body>
+      <doop-use component="Button" tone="ghost" label="First"></doop-use>
+      <doop-use component="Button" tone="ghost" label="Second"></doop-use>
+      <p>${'A sample paragraph. '.repeat(repeat)}</p></body></html>`
+    const created = JSON.parse(await call('create_frame', { canvas_id, html, name: `Buttons ${repeat}` })) as {
+      frame: { id: string }
+    }
+    frames.push(created.frame.id)
+  }
+  await dropped()
+  await call('update_component', {
+    canvas_id,
+    component: 'Button',
+    props: [
+      { name: 'tone', type: 'enum', options: ['solid', 'light'] },
+      { name: 'label', type: 'text' },
+    ],
+  })
+  await dropped()
+
+  async function tags(frame_id: string) {
+    const { html } = JSON.parse(await call('get_frame', { frame_id })) as { html: string }
+    return html.match(/<doop-use [^>]+><\/doop-use>/g) ?? []
+  }
+
+  for (const frame_id of frames) {
+    const [first, second] = await tags(frame_id)
+    expect(first).toContain('tone="ghost"')
+    expect(second).toContain('tone="ghost"')
+    const next = first!.replace('First', 'Next')
+    await call('edit_frame_html', { frame_id, old_str: first, new_str: next })
+    expect(await tags(frame_id)).toEqual([next, second])
+  }
+  await dropped()
+  for (const frame_id of frames) {
+    const [next, second] = await tags(frame_id)
+    expect(next).toContain('label="Next" tone="ghost"')
+    expect(second).toContain('label="Second" tone="ghost"')
+    const light = next!.replace('ghost', 'light')
+    await call('edit_frame_html', { frame_id, old_str: next, new_str: light })
+    expect(await tags(frame_id)).toEqual([light, second])
+  }
+}, 120_000)

@@ -8,6 +8,7 @@ import {
   expandUses,
   findMarked,
   prepareInstances,
+  previousEnumValues,
   renderInstance,
   reviveLostUses,
   setAttr,
@@ -71,8 +72,9 @@ export interface LibraryAdoption {
 /** What the engine is told of a canvas: enough to read its frames. */
 type ReadStore = Pick<FrameWriteStore, 'components' | 'iconOrigin' | 'missingComponent'>
 
-export function contextFor(store: ReadStore, adoption?: LibraryAdoption): EngineContext {
+export function contextFor(store: ReadStore, adoption?: LibraryAdoption, priorHtml = ''): EngineContext {
   const local = contextOfDefs(() => store.components())
+  if (priorHtml.includes(DOOP_ATTR.instance)) local.enumValues = previousEnumValues(priorHtml)
   const issues = local.issues
   const hosted = <T extends { template: string }>(def: T | undefined): T | undefined =>
     def && store.iconOrigin && def.template.includes('api.iconify.design')
@@ -299,7 +301,7 @@ export function prepareFrameHtml(
     return { html: incoming, issues: removedInstances(priorHtml, incoming), changed: [], moved, adopted: [] }
   }
   const adoption: LibraryAdoption = { by, added: [] }
-  const ctx = contextFor(store, adoption)
+  const ctx = contextFor(store, adoption, priorHtml)
   store.noteWork?.()
   try {
     const expanded = expandUses(incoming, ctx, [], 0, { final: true })
@@ -361,10 +363,11 @@ export function prepareChunk(
   chunk: string,
   soFar: string,
   by: string,
+  base: string,
 ): { html: string; issues: ComponentIssue[]; adopted: ComponentDef[] } {
   if (!chunk.toLowerCase().includes(`<${USE_TAG}`)) return { html: chunk, issues: [], adopted: [] }
   const adoption: LibraryAdoption = { by, added: [] }
-  const ctx = contextFor(store, adoption)
+  const ctx = contextFor(store, adoption, base)
   const expanded = expandUses(chunk, ctx)
   const styles = store.leanFrames
     ? []

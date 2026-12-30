@@ -40,7 +40,7 @@ export function editedReference(
 ) {
   const { def, ref, reference } = current
   const ctx = contextOfDefs(() => defs)
-  const state = stateFromUseAttrs(ref.el, def, ctx)
+  const state = stateFromUseAttrs(ref.el, def, { ...ctx, enumValues: 'stored' })
   const render = () => useMarkup(def.id, state, def, attrOf(ref.el, DOOP_ATTR.part), true)
   if (ctx.issues.length || !sameStored(render(), reference)) return
   if (newInlineData(JSON.stringify(changes.parts), current.expanded).length) return

@@ -12,7 +12,12 @@ export {
 } from './componentEngine/tableMarkup.ts'
 export { forgetKeptTemplates, parseTemplateRoot, partsOf, partsOfShared, slotsOf } from './componentEngine/templates.ts'
 export { templateValueOf } from './componentEngine/overrides.ts'
-export { normalizedAssignments, nestedPartRefusal, stateFromUseAttrs } from './componentEngine/useAttrs.ts'
+export {
+  normalizedAssignments,
+  nestedPartRefusal,
+  previousEnumValues,
+  stateFromUseAttrs,
+} from './componentEngine/useAttrs.ts'
 export { escapeAttr, useMarkup, slotFill } from './componentEngine/useMarkup.ts'
 export {
   matchesUseRanges,

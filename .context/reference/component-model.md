@@ -128,6 +128,8 @@ kept as an override, versions, copies, a missing definition, rows stored written
 - **Prop types** are text, image, link, enum and boolean. A name is lowercase letters, digits and hyphens, starts with
   a letter, has at most 40 characters, and is none of the attributes `<doop-use>` has itself (`component`, `id`,
   `class`, `style`, `overrides`, `slot`, `data-doop-*`).
+  Removing an enum option keeps existing assignments on the same component and instance until
+  they are changed or reset. A new assignment outside the current options raises `invalid_prop_value`.
 - **Inferred props** (`inferBindings`, at most 12, only for markup with no `data-doop-prop` of its own): leaf text,
   image sources and link targets. A name comes from `data-name`, else the last class that is not a
   utility class, else what the element or its nearest ancestor is (`ROLE_NAMES`: `h1`-`h6` title, `button` / `a`

@@ -144,8 +144,8 @@ class CopiedStream implements StreamHost<Actor> {
     return this.input.supplies
   }
 
-  prepareChunk(piece: string, soFar: string, by: string) {
-    return prepareChunk(this.snapshot, piece, soFar, by)
+  prepareChunk(piece: string, soFar: string, by: string, base: string) {
+    return prepareChunk(this.snapshot, piece, soFar, by, base)
   }
 
   prepareWhole: StreamHost<Actor>['prepareWhole'] = (frameId, html, prior, by, carried, options) => {

@@ -60,7 +60,7 @@ export function forgetKeptReferences() {
 
 /** A context that renders or refuses: nothing is left out of what it renders. */
 function strictContext(defs: readonly ComponentDef[]): EngineContext {
-  return { ...contextOfDefs(() => defs), lost: () => UNRENDERED }
+  return { ...contextOfDefs(() => defs), enumValues: 'stored', lost: () => UNRENDERED }
 }
 
 /* never equal to anything a component renders */

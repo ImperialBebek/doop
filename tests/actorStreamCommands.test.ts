@@ -422,6 +422,28 @@ describe.skipIf(!!sqliteUnavailable)('a stream command run by the server and as 
     expectSameFrame(await chunk(id, image, { inline: 'mcp' }), id)
   })
 
+  it('checks a split enum assignment against the original frame when a stream goes idle', async () => {
+    await createComponentFromHtml(
+      canvas.id,
+      {
+        name: 'Pill',
+        html: '<span class="pill">New</span>',
+        props: [{ name: 'tone', type: 'enum', options: ['solid', 'ghost'] }],
+      },
+      human,
+    )
+    const start = `${OPEN}<doop-use component="Pill" id="abc123" tone="`
+    const end = '"></doop-use></body></html>'
+    const frameId = newFrame('Split', start + 'ghost' + end)
+    await chunk(frameId, start, { start: true })
+    await chunk(frameId, 'typo' + end)
+    const idle = { type: 'settle-stream', frameId, lastActivity: streamNow(frameId)!.lastActivity } as const
+    const settled = await bothHosts(idle, idle, { fromRow: true })
+    expectSameFrame(settled, frameId)
+    expect(settled.actor.ok && settled.actor.issues.map((issue) => issue.code)).toContain('invalid_prop_value')
+    expect(frameOf(frameId).html).toContain('data-tone="ghost"')
+  })
+
   it('settles an idle stream, and closes one without settling it', async () => {
     const settled = newFrame('Settled')
     /* a use still open when the agent went idle: the settling pass expands it */

@@ -13,6 +13,8 @@ export interface EngineContext {
   find(ref: string): ComponentDef | undefined
   atRev(id: string, rev: number): Revision | undefined
   issues: ComponentIssue[]
+  /** Existing assignments survive a change to an enum's options. */
+  enumValues?: 'stored' | ((instanceId: string, componentId: string, prop: string) => string | undefined)
   /** On storage reads, preserve the original source in a placeholder if rendering fails. */
   lost?(use: string, ref: string, why: string): string
 }

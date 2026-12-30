@@ -28,7 +28,7 @@ export interface StreamRecord<W extends StreamWriter = StreamWriter> {
   escaped: boolean
   /** when it last received a chunk: an idle stream is settled only while this is still so */
   lastActivity: number
-  /** The design before the first chunk determines which inline data can be reused. */
+  /** The design before the first chunk determines which inline data and enum assignments can be reused. */
   base: string
   /** Raw tail before component expansion, used to detect inline data split across chunks. */
   tail: string
@@ -54,6 +54,7 @@ export interface StreamHost<W extends StreamWriter = StreamWriter>
     piece: string,
     soFar: string,
     by: string,
+    base: string,
   ): { html: string; issues: ComponentIssue[]; adopted: ComponentDef[] }
 }
 
@@ -92,14 +93,15 @@ export function chunkWrite<W extends StreamWriter>(
   const starting = !!opts.start || !open
   const escaped = starting ? looksEscapedHtml(chunk) : open.escaped
   const piece = escaped ? decodeEscapedHtml(chunk) : chunk
-  const chunked = host.prepareChunk(piece, opts.start ? '' : prior, actor.name)
+  const base = starting ? prior : open.base
+  const chunked = host.prepareChunk(piece, opts.start ? '' : prior, actor.name, base)
   if (opts.refuseUnclosed) refuseUnclosedUses(chunked.issues.filter((issue) => issue.inOverride))
   const carried = [...(starting ? [] : open.issues), ...chunked.issues]
   const joined = opts.start ? chunked.html : prior + chunked.html
   /* a stream begun again over an open one keeps the renames that one still had to take */
   const renames = open?.renames ?? []
   const whole = opts.done
-    ? host.prepareWhole(frameId, joined, prior, actor.name, carried, { refuseUnclosed: opts.refuseUnclosed })
+    ? host.prepareWhole(frameId, joined, base, actor.name, carried, { refuseUnclosed: opts.refuseUnclosed })
     : undefined
   const html = whole
     ? whole.html
@@ -110,7 +112,7 @@ export function chunkWrite<W extends StreamWriter>(
     actor: starting ? actor : open.actor,
     escaped,
     lastActivity: now,
-    base: starting ? prior : open.base,
+    base,
     tail: ((starting ? '' : open.tail) + piece).slice(-STREAM_TAIL_CHARS),
     issues: whole ? [] : carried,
     renames,
@@ -178,12 +180,13 @@ export function streamClosing<W extends StreamWriter>(
 
 /** Idle settlement catches component changes skipped during streaming. */
 export function settlingWrite(
-  host: Pick<StreamHost, 'prepareWhole' | 'components' | 'leanFrames'>,
+  host: Pick<StreamHost, 'prepareWhole' | 'components' | 'leanFrames' | 'stream'>,
   frameId: string,
   html: string,
   by: string,
 ) {
-  const prepared = host.prepareWhole(frameId, html, html, by, [])
+  const base = host.stream(frameId)?.base ?? ''
+  const prepared = host.prepareWhole(frameId, html, base, by, [])
   const changed = !sameSource(prepared.html, html, host.components(), host.leanFrames)
   return { ...prepared, html: changed ? prepared.html : undefined }
 }

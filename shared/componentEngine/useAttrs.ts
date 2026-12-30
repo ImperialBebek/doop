@@ -9,6 +9,7 @@ import {
 } from '../components.ts'
 import { DOOP_ATTR } from '../doopAttrs.ts'
 import { isElementId, newElementId } from '../elementId.ts'
+import { findAllMarked } from './marked.ts'
 import type { Revision, EngineContext, InstanceState } from './context.ts'
 import { JSON_OBJECT, asPartRecord, clean, pruneOverrides } from './overrides.ts'
 import { templateRootShared, partsOfShared, slotsOf } from './templates.ts'
@@ -96,14 +97,49 @@ const TEMPLATE_ONLY_ATTRS: Record<string, string> = {
   [DOOP_ATTR.slotSuggest]: 'it belongs on the element that carries data-doop-slot',
 }
 
+export function previousEnumValues(prior: string) {
+  let instances: Map<string, Element | null> | undefined
+  return (id: string, component: string, prop: string) => {
+    if (!instances) {
+      instances = new Map()
+      for (const { el } of findAllMarked(prior, DOOP_ATTR.instance)) {
+        const key = attrOf(el, DOOP_ATTR.id)
+        if (key) instances.set(key, instances.has(key) ? null : el)
+      }
+    }
+    const el = instances.get(id)
+    if (!el || attrOf(el, DOOP_ATTR.instance) !== component) return
+    const value = JSON_OBJECT(attrOf(el, DOOP_ATTR.props))[prop]
+    return typeof value === 'string' ? value : undefined
+  }
+}
+
+export function validateEnumValues(props: Record<string, string>, def: Revision, ctx: EngineContext, id?: string) {
+  if (ctx.enumValues === 'stored') return
+  for (const { name, type, options } of def.props) {
+    if (type !== 'enum' || !options?.length || !Object.hasOwn(props, name)) continue
+    const value = props[name]
+    if (value === undefined || options.includes(value)) continue
+    const previous = isElementId(id) ? ctx.enumValues?.(id, def.id, name) : undefined
+    if (value === previous) continue
+    ctx.issues.push({
+      code: 'invalid_prop_value',
+      message: `${def.name}: "${value}" is not a value of ${name} — use ${options.join(' | ')}`,
+    })
+    if (previous === undefined) delete props[name]
+    else props[name] = previous
+  }
+}
+
 export function stateFromUseAttrs(use: Element, def: Revision, ctx: EngineContext): InstanceState {
   const overrides = overridesFromUseAttrs(use, def, ctx)
   const rawId = attrOf(use, 'id') ?? attrOf(use, DOOP_ATTR.id)
+  if (overrides.props) validateEnumValues(overrides.props, def, ctx, rawId)
   return {
     instanceId: isElementId(rawId) ? rawId : newElementId(),
     componentId: def.id,
     rev: renderRevOf(def),
-    overrides,
+    overrides: clean(overrides),
   }
 }
 
@@ -150,13 +186,6 @@ export function overridesFromUseAttrs(use: Element, def: Revision, ctx: EngineCo
     }
     const prop = def.props.find((candidate) => candidate.name === name)
     if (prop) {
-      if (prop.type === 'enum' && prop.options?.length && !prop.options.includes(attr.value)) {
-        ctx.issues.push({
-          code: 'invalid_prop_value',
-          message: `${def.name}: "${attr.value}" is not a value of ${name} — use ${prop.options.join(' | ')}`,
-        })
-        continue
-      }
       props[name] = attr.value
       continue
     }

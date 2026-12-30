@@ -111,6 +111,7 @@ function wakingContext(
   const revived = new Map<string, ComponentDef | undefined>()
   return {
     issues: base.issues,
+    enumValues: 'stored',
     atRev(id, rev) {
       lookup?.(id)
       return base.atRev(id, rev)

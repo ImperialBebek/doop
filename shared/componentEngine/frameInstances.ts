@@ -8,6 +8,7 @@ import { type EngineContext, UnrenderableUse } from './context.ts'
 import { type Located, findMarked, splice } from './marked.ts'
 import { reconcileInstance, useTagFor } from './readInstance.ts'
 import { renderInstance } from './render.ts'
+import { validateEnumValues } from './useAttrs.ts'
 import { type Element, isElement, attrOf, setAttr, elementKids } from './tree.ts'
 
 /** Use `keepUnknown` on storage reads so an unresolved component keeps its instance markers. */
@@ -55,6 +56,8 @@ export function instanceEdits(
     const before = serializeOuter(found.el)
     const state = reconcileInstance(found.el, ctx)
     if (!state) continue
+    if (uniqueIds && state.overrides.props)
+      validateEnumValues(state.overrides.props, def, ctx, duplicate ? undefined : original)
     // Render with the new owner ID so keyed nested instances follow it too.
     let instanceId = state.instanceId
     if (reserved && duplicate) {

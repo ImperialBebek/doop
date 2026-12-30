@@ -58,6 +58,8 @@ export function prepareFramePatch(
   if (!taken || instances.some(({ el, start }) => (taken.get(attrOf(el, DOOP_ATTR.id) ?? '') ?? -1) > start))
     return undefined
   const edits = instanceEdits(expanded.html, ctx, { uniqueIds: true, instances, taken: new Set(taken.keys()) })
+  // Only the whole write can check a retired value against the instance it came from.
+  if (ctx.issues.some((issue) => issue.code === 'invalid_prop_value')) return undefined
   const rendered = realigned(splice(expanded.html, edits), expanded.kept, source)
   if (!rendered) return undefined
 
