@@ -58,7 +58,7 @@ function choose(label: string | null) {
   press(button('Find options'), 'Enter')
   const items = [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')]
   const rows = items.map((el) => `${el.getAttribute('aria-checked') === 'true' ? '✓ ' : ''}${el.textContent}`)
-  if (label) act(() => items.find((el) => el.textContent!.startsWith(label))!.click())
+  if (label) act(() => items.find((el) => el.textContent.startsWith(label))!.click())
   return rows
 }
 

@@ -308,7 +308,7 @@ describe.skipIf(!findBrowserPath())('components in the editor', { timeout: 60_00
 
   it('keeps a typed width in its field while it is being saved, and the layer’s own once that is undone', async () => {
     const field = 'input[aria-label="Width"]'
-    const shown = () => page.$eval(field, (input) => (input as HTMLInputElement).value)
+    const shown = () => page.$eval(field, (input) => input.value)
     await page.waitForSelector('button[aria-label="Reset width"]', { hidden: true })
     await until(async () => (await shown()) !== '160', 'the width without the last edit')
     const own = await shown()
@@ -754,7 +754,9 @@ describe.skipIf(!findBrowserPath())('components in the editor', { timeout: 60_00
     const fit = async (name: string) => {
       const frame = await readyPreview(name)
       /* the sheet is in an iframe of its own origin, read from inside it */
-      const sheet = await (await frame.contentFrame())!.evaluate(() => {
+      const sheet = await (
+        await frame.contentFrame()
+      ).evaluate(() => {
         const root = document.documentElement
         return { size: [root.scrollWidth, root.scrollHeight], scrolls: getComputedStyle(root).overflow !== 'hidden' }
       })
@@ -763,7 +765,7 @@ describe.skipIf(!findBrowserPath())('components in the editor', { timeout: 60_00
         const box = el.getBoundingClientRect()
         return {
           sandbox: el.getAttribute('sandbox'),
-          frame: [(el as HTMLIFrameElement).offsetWidth, (el as HTMLIFrameElement).offsetHeight],
+          frame: [el.offsetWidth, el.offsetHeight],
           inside:
             box.top >= well.top - 0.5 &&
             box.bottom <= well.bottom + 0.5 &&
@@ -794,9 +796,9 @@ describe.skipIf(!findBrowserPath())('components in the editor', { timeout: 60_00
       })
       await switchTab('Components')
       const frame = await readyPreview('Photo Card')
-      expect(await frame.evaluate((el) => [(el as HTMLIFrameElement).offsetWidth, el.offsetHeight])).toEqual([720, 940])
+      expect(await frame.evaluate((el) => [el.offsetWidth, el.offsetHeight])).toEqual([720, 940])
       /* fitted while the image is still on its way */
-      expect(await (await frame.contentFrame())!.evaluate(() => document.readyState)).not.toBe('complete')
+      expect(await (await frame.contentFrame()).evaluate(() => document.readyState)).not.toBe('complete')
     } finally {
       hang.closeAllConnections()
       hang.close()
@@ -872,7 +874,7 @@ describe.skipIf(!findBrowserPath())('components in the editor', { timeout: 60_00
     const image = await page.waitForSelector(`${last} img`)
     expect(
       await image!.evaluate(async (el) => {
-        const img = el as HTMLImageElement
+        const img = el
         await img.decode()
         return [img.naturalWidth, img.naturalHeight]
       }),
@@ -922,7 +924,7 @@ describe.skipIf(!findBrowserPath())('components in the editor', { timeout: 60_00
     await clickByText('Copy 2 components')
     await page.waitForSelector('[data-component-card="Checkout"]')
     const preview = await (await readyPreview('Buy')).contentFrame()
-    const colors = await preview!.evaluate(() => {
+    const colors = await preview.evaluate(() => {
       const button = document.querySelector('button')!
       const themed = getComputedStyle(button).color
       button.removeAttribute('data-doop-theme')
@@ -2094,7 +2096,7 @@ describe.skipIf(!findBrowserPath())('components in the editor', { timeout: 60_00
           const png = await new Promise<Blob>((done) => document.createElement('canvas').toBlob((blob) => done(blob!)))
           const transfer = new DataTransfer()
           transfer.items.add(new File([png], 'image.png', { type: 'image/png' }))
-          ;(input as HTMLInputElement).files = transfer.files
+          input.files = transfer.files
           input.dispatchEvent(new Event('change', { bubbles: true }))
         })
       }
@@ -2182,7 +2184,7 @@ describe.skipIf(!findBrowserPath())('components in the editor', { timeout: 60_00
       )
       expect(await frameHtml()).toContain('src="/other.png"')
       expect(await page.$eval(image + ' img', (el) => el.getAttribute('src'))).toBe(draftUrl)
-      expect(await page.$eval(selector, (el) => (el as HTMLInputElement).value)).toBe('My draft')
+      expect(await page.$eval(selector, (el) => el.value)).toBe('My draft')
       expect(await frameHtml()).toContain('>Theirs</span>')
       await clickByText('Discard draft', section)
       await clickByText('Discard draft', section)

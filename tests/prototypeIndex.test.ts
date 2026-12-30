@@ -54,7 +54,7 @@ it('shares one worker scan across simultaneous reads and updates only changed do
   const reads = await Promise.all([prototypeReport(c), prototypeReport(c), prototypeReport(c)])
   expect(run).toHaveBeenCalledTimes(1)
   expect(reads[0]).toEqual(reads[1])
-  expect(reads[0]!.interactions[0]).toMatchObject({ targetName: 'B' })
+  expect(reads[0].interactions[0]).toMatchObject({ targetName: 'B' })
 
   b.name = 'Renamed'
   c.frames.reverse()

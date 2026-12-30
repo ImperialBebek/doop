@@ -96,7 +96,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
           title,
         )
         const target = await page.waitForSelector(`iframe[title="${title}"]`)
-        const iframe = (await target!.contentFrame())!
+        const iframe = await target!.contentFrame()
         const html = saved.find((f) => f.name === title)!.html
         const position = await page.evaluate((html) => {
           const el = new DOMParser()
@@ -136,7 +136,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     await waitForFrames(1)
     await page.waitForFunction(() => window.drawingHarness.state().frames[0]?.html.includes('data-doop-drawing'))
     const initial = await visibleDrawing('Frame')
-    const iframe = (await (await page.$('iframe[title="Frame"]'))!.contentFrame())!
+    const iframe = await (await page.$('iframe[title="Frame"]'))!.contentFrame()
     await page.evaluate(() => window.drawingHarness.viewport({ x: 40, y: 20, zoom: 3 }))
     // The document gets sharper while keeping its design viewport.
     await iframe.waitForFunction(() => devicePixelRatio === 3)
@@ -152,7 +152,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     await page.click('[aria-label="Frame"]')
     await drag([200, 200], [600, 600])
     const [frame] = await waitForFrames(1)
-    const iframe = (await (await page.waitForSelector('iframe[title="Frame"]'))!.contentFrame())!
+    const iframe = await (await page.waitForSelector('iframe[title="Frame"]'))!.contentFrame()
     // The bootstrap alone can already be at 2×. Wait for the white frame to render.
     await iframe.waitForFunction(() => document.body?.style.backgroundColor && devicePixelRatio === 2)
     await holdReplies('doop:zoom-ready-result')
@@ -215,9 +215,9 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
       window.drawingHarness.viewport({ x: 40, y: 20, zoom: 1 })
       window.releaseReplies()
     })
-    const iframe = (await (await page.$('iframe[title="Frame"]'))!.contentFrame())!
+    const iframe = await (await page.$('iframe[title="Frame"]'))!.contentFrame()
     await iframe.waitForFunction(() => document.body?.style.backgroundColor)
-    const density = () => page.$eval('iframe[title="Frame"]', (el) => Number((el as HTMLIFrameElement).style.zoom || 1))
+    const density = () => page.$eval('iframe[title="Frame"]', (el) => Number(el.style.zoom || 1))
     expect(await density()).toBe(1)
 
     await holdReplies('doop:zoom-ready-result')
@@ -263,12 +263,12 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     // off its frame (screen 40-540 at 2x), where it floats as a copy
     await page.mouse.move(drawing.x + drawing.width / 2 + 400, drawing.y + drawing.height / 2 + 30, { steps: 5 })
     const handle = await page.waitForSelector('iframe[title="Moving drawing"]')
-    const preview = (await handle!.contentFrame())!
+    const preview = await handle!.contentFrame()
     await preview.waitForSelector('[data-doop-drawing]')
     const inside = await preview.evaluate(() => ({ width: innerWidth, dpr: devicePixelRatio }))
     const moving = await visibleDrawing('Moving drawing')
     // the shape itself moves: its original is unpainted while the copy follows
-    const original = (await (await page.waitForSelector('iframe[title="Source"]'))!.contentFrame())!
+    const original = await (await page.waitForSelector('iframe[title="Source"]'))!.contentFrame()
     const visibility = () => original.$eval('[data-doop-drawing]', (el) => getComputedStyle(el).visibility)
     await expect.poll(visibility).toBe('hidden')
     await page.keyboard.press('Escape')
@@ -328,7 +328,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     /* below its frame it floats as a copy, its centre 2px off the frame's
        (world 145), which it snaps onto */
     await page.mouse.move(from.x + 57, from.y + 250, { steps: 6 })
-    const moving = (await (await page.waitForSelector('iframe[title="Moving drawing"]'))!.contentFrame())!
+    const moving = await (await page.waitForSelector('iframe[title="Moving drawing"]'))!.contentFrame()
     // the copy keeps the look its frame's stylesheet gives it
     await expect
       .poll(() => moving.$eval('[data-doop-drawing]', (el) => getComputedStyle(el).backgroundColor))
@@ -392,7 +392,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     await page.mouse.move(under.x + 100, under.y + 40, { steps: 6 })
     await expect.poll(async () => (await visibleDrawing('Source', '#under')).x - under.x).toBeCloseTo(60, 0)
     // the shape itself moves, still showing, and still under the layer after it
-    const frame = (await (await page.waitForSelector('iframe[title="Source"]'))!.contentFrame())!
+    const frame = await (await page.waitForSelector('iframe[title="Source"]'))!.contentFrame()
     expect(await frame.evaluate(() => document.elementFromPoint(120, 80)?.id)).toBe('under')
     expect(await frame.evaluate(() => document.elementFromPoint(165, 80)?.id)).toBe('over')
     expect(await page.$('iframe[title="Moving drawing"]')).toBeNull()
@@ -430,7 +430,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
       window.drawingHarness.peer({ x: 200, y: 150 })
       window.drawingHarness.viewport({ x: 0, y: 0, zoom: 1 })
     })
-    const documentFrame = (await (await page.waitForSelector('iframe[title="Frame"]'))!.contentFrame())!
+    const documentFrame = await (await page.waitForSelector('iframe[title="Frame"]'))!.contentFrame()
     await documentFrame.waitForFunction(() => devicePixelRatio === 1)
     // sample every frame across the switch: the cursor's transition used to
     // replay its translate from the old zoom while the world snapped
@@ -625,7 +625,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
       },
     ])
     const handle = await page.waitForSelector('iframe[title="Plain"]')
-    const text = (await (await (await handle!.contentFrame())!.waitForSelector('#a'))!.boundingBox())!
+    const text = (await (await (await handle!.contentFrame()).waitForSelector('#a'))!.boundingBox())!
     const box = (await handle!.boundingBox())!
     await page.keyboard.press('c')
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
@@ -724,7 +724,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
       },
     ])
     const handle = await page.waitForSelector('iframe[title="Plain"]')
-    await (await handle!.contentFrame())!.waitForSelector('#a')
+    await (await handle!.contentFrame()).waitForSelector('#a')
     await waitForFrameZoom(page, 1)
     const box = (await handle!.boundingBox())!
     /* a point inside the paragraph (120 design px wide under the body's 8px margin), at zoom 2 */

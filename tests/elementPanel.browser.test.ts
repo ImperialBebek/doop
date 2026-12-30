@@ -125,7 +125,7 @@ describe.skipIf(!findBrowserPath())('element design controls', () => {
       </body></html>`,
     }
     await page.evaluate((frame) => window.elementPanelHarness.seed(frame), saved)
-    const iframe = (await (await page.waitForSelector('iframe'))!.contentFrame())!
+    const iframe = await (await page.waitForSelector('iframe'))!.contentFrame()
     await iframe.waitForSelector('#text')
     await page.evaluate(() => window.elementPanelHarness.select('#text'))
     await page.waitForSelector('select[aria-label="Font family"]')
@@ -150,14 +150,14 @@ describe.skipIf(!findBrowserPath())('element design controls', () => {
     await page.reload()
     await page.waitForFunction(() => !!window.elementPanelHarness)
     await page.evaluate((frame) => window.elementPanelHarness.seed(frame), saved)
-    const iframe = (await (await page.waitForSelector('iframe'))!.contentFrame())!
+    const iframe = await (await page.waitForSelector('iframe'))!.contentFrame()
     await iframe.waitForFunction(() => document.querySelector<HTMLElement>('#text')?.style.textAlign === 'center')
   })
 
   it('edits fonts and alignment through the sandbox, persists them, and supports undo and RTL', async () => {
     const selector = 'select[aria-label="Font family"]'
-    const frame = (await (await page.$('iframe'))!.contentFrame())!
-    const initial = await page.$eval(selector, (el) => (el as HTMLSelectElement).value)
+    const frame = await (await page.$('iframe'))!.contentFrame()
+    const initial = await page.$eval(selector, (el) => el.value)
     expect(initial).toBe('"Editorial Face", serif')
     expect(
       await page.$$eval(
@@ -183,8 +183,7 @@ describe.skipIf(!findBrowserPath())('element design controls', () => {
 
     const displayFace = await page.$eval(
       selector,
-      (el) =>
-        Array.from((el as HTMLSelectElement).options).find((option) => option.textContent === 'Display Face')!.value,
+      (el) => Array.from(el.options).find((option) => option.textContent === 'Display Face')!.value,
     )
     await page.select(selector, displayFace)
     await frame.waitForFunction(() =>
@@ -205,7 +204,7 @@ describe.skipIf(!findBrowserPath())('element design controls', () => {
     await page.evaluate(() => window.elementPanelHarness.select('#rtl'))
     await page.waitForSelector('[aria-label="Align right"][data-state="on"]')
     await page.waitForFunction(() => !document.querySelector('[aria-busy]'))
-    expect(await page.$eval(selector, (el) => (el as HTMLSelectElement).value)).toBe(initial)
+    expect(await page.$eval(selector, (el) => el.value)).toBe(initial)
     await page.evaluate(() => window.elementPanelHarness.select('#rtl-end'))
     await page.waitForSelector('[aria-label="Align left"][data-state="on"]')
     await page.waitForFunction(() => !document.querySelector('[aria-busy]'))
@@ -227,7 +226,7 @@ describe.skipIf(!findBrowserPath())('element design controls', () => {
       </body></html>`,
     }
     await page.evaluate((frame) => window.elementPanelHarness.seed(frame), saved)
-    const frame = (await (await page.$('iframe'))!.contentFrame())!
+    const frame = await (await page.$('iframe'))!.contentFrame()
     await frame.waitForSelector('#late-text')
     await page.evaluate(() => window.elementPanelHarness.select('#late-text'))
     await page.waitForFunction(
@@ -268,7 +267,7 @@ describe.skipIf(!findBrowserPath())('element design controls', () => {
     const fixture = String(++seedId)
     saved = { ...saved, html: html.replace('<body', `<body data-panel-fixture="${fixture}"`) }
     await page.evaluate((value) => window.elementPanelHarness.seed(value), saved)
-    const frame = (await (await page.waitForSelector('iframe'))!.contentFrame())!
+    const frame = await (await page.waitForSelector('iframe'))!.contentFrame()
     await frame.waitForFunction((fixture) => document.body.dataset.panelFixture === fixture, {}, fixture)
     await frame.waitForSelector(selector)
     await selectLayer(selector)
@@ -318,9 +317,7 @@ describe.skipIf(!findBrowserPath())('element design controls', () => {
         expect(placement.top).toBeGreaterThanOrEqual(12)
         expect(placement.bottom).toBeLessThanOrEqual(888)
         expect(await page.$('[aria-label="Image URL"]')).toBeNull()
-        expect(await page.$eval('[aria-label="Upload image"] img', (el) => (el as HTMLImageElement).src)).toBe(
-          originalUrl,
-        )
+        expect(await page.$eval('[aria-label="Upload image"] img', (el) => el.src)).toBe(originalUrl)
         await expect
           .poll(
             async () => {
@@ -1104,7 +1101,7 @@ describe.skipIf(!findBrowserPath())('element design controls', () => {
       </body></html>`,
     }
     await page.evaluate((frame) => window.elementPanelHarness.seed(frame), saved)
-    const frame = (await (await page.$('iframe'))!.contentFrame())!
+    const frame = await (await page.$('iframe'))!.contentFrame()
     await frame.waitForFunction((seed) => document.body.dataset.seed === seed, {}, seed)
     await frame.waitForFunction(() => Array.from(document.images).every((image) => image.complete))
     await page.evaluate(() => window.elementPanelHarness.select('#scrub'))
@@ -2038,12 +2035,7 @@ describe.skipIf(!findBrowserPath())('element design controls', () => {
     await page.click('[data-slot="popover-content"] button[aria-label="Create a token from this value"]')
     const name = await page.waitForSelector('[data-slot="popover-content"] input[aria-label="New token name"]')
     /* the field's value is what the token is made from, and it can be edited first */
-    expect(
-      await page.$eval(
-        '[data-slot="popover-content"] input[aria-label="Value"]',
-        (el) => (el as HTMLInputElement).value,
-      ),
-    ).toBe('3px')
+    expect(await page.$eval('[data-slot="popover-content"] input[aria-label="Value"]', (el) => el.value)).toBe('3px')
     /* the name comes prefilled (radius-1); replace it */
     await name!.click({ count: 3 })
     await name!.type('card')

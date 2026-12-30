@@ -79,7 +79,6 @@ export default defineConfig({
     'typescript/array-type': 'off',
     'typescript/consistent-type-imports': 'off',
     'typescript/no-non-null-assertion': 'off',
-    'typescript/no-unnecessary-type-assertion': 'off',
     'typescript/no-unsafe-type-assertion': 'off',
     'unicorn/catch-error-name': 'off',
     'unicorn/consistent-function-scoping': 'off',

@@ -304,7 +304,7 @@ describe.skipIf(!!sqliteUnavailable)('a component command run by the server and 
     expect(count(badge)).toBe(1)
     const nested = { ...card, template: '<div><doop-use component="Badge"></doop-use></div>' }
     db.exec('BEGIN')
-    writeComponent(db, { id: card.id, rev: 1, updatedAt: 1, def: { ...nested } as never }, [])
+    writeComponent(db, { id: card.id, rev: 1, updatedAt: 1, def: { ...nested } }, [])
     expect(count(badge)).toBeNull()
     db.exec('ROLLBACK')
     expect(count(badge)).toBe(1)

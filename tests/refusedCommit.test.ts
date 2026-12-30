@@ -382,7 +382,7 @@ it('queues a card once, and charges it once, when it is sent twice at the same t
   const send = (requestId: string) => ask('POST', `/canvases/${canvas.id}/cards`, { title: 'Welcome', requestId })
   const answers = await Promise.all([send('one'), send('two')])
   expect(new Set(answers.map(({ body }) => body.submission))).toEqual(new Set(['queue', 'existing']))
-  expect(answers[0]!.body.id).toBe(answers[1]!.body.id)
+  expect(answers[0].body.id).toBe(answers[1].body.id)
   expect(await db.$count(t.tasks, eq(t.tasks.canvasId, canvas.id))).toBe(1)
   expect(await used()).toBe(1)
 })

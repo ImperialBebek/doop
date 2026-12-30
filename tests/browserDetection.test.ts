@@ -58,7 +58,7 @@ describe('browser detection', () => {
       vi.stubEnv('PROGRAMFILES', undefined)
       vi.stubEnv('PROGRAMFILES(X86)', undefined)
       vi.stubEnv('LOCALAPPDATA', undefined)
-      vi.stubEnv(directoryVariable, config.directories[0]!)
+      vi.stubEnv(directoryVariable, config.directories[0])
       const chrome = installBrowser(path.join(config.directories[0]!, 'Google', 'Chrome', 'Application', 'chrome.exe'))
 
       expect(await detectBrowser()).toBe(chrome)

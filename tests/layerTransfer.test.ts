@@ -3,11 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Canvas, Frame } from '../shared/types'
 
 const updateFrame = vi.fn((id: string, _patch: unknown, _expected?: number) =>
-  Promise.resolve({ ...frameWith(id, ''), updatedAt: 7 } as Frame),
+  Promise.resolve({ ...frameWith(id, ''), updatedAt: 7 }),
 )
 const deleteFrame = vi.fn((_id: string, _expected?: number) => Promise.resolve())
 const createFrame = vi.fn((canvasId: string, input: Partial<Frame> & { name: string }) =>
-  Promise.resolve({ ...frameWith('new', ''), canvasId, ...input } as Frame),
+  Promise.resolve({ ...frameWith('new', ''), canvasId, ...input }),
 )
 vi.mock('../src/lib/api', () => ({
   api: {
@@ -317,7 +317,7 @@ describe('transferLayer', () => {
     const dest = frameWith('f2', page('<section></section>'))
     holdCanvas(source, dest)
     updateFrame
-      .mockImplementationOnce(() => Promise.resolve({ ...frameWith('f2', ''), updatedAt: 7 } as Frame))
+      .mockImplementationOnce(() => Promise.resolve({ ...frameWith('f2', ''), updatedAt: 7 }))
       .mockImplementationOnce(() => Promise.reject(new Error('nope')))
     expect(transferLayer(source, P_B, dest, { selector: SECTION, place: 'inside' })).toBe(true)
     for (let i = 0; i < 6; i++) await Promise.resolve()
@@ -334,7 +334,7 @@ describe('transferLayer', () => {
     holdCanvas(source)
     createFrame.mockImplementationOnce(async (canvasId, input) => {
       useStore.getState().patchFrameLocal('f1', { html: page('<div><p>Z</p><p>A</p><p>B</p></div>') })
-      return { ...frameWith('new', ''), canvasId, ...input } as Frame
+      return { ...frameWith('new', ''), canvasId, ...input }
     })
     deleteFrame.mockImplementationOnce(() => Promise.reject(new Error('nope')))
     expect(await detachLayer(source, P_B)).toBe(false)
@@ -349,7 +349,7 @@ describe('transferLayer', () => {
     /* the quick edit's save carried the element's removal along */
     const remote = { ...source, html: page('<div><p>A</p></div><footer>edited</footer>'), updatedAt: 9 }
     updateFrame
-      .mockImplementationOnce(() => Promise.resolve({ ...frameWith('f2', ''), updatedAt: 7 } as Frame))
+      .mockImplementationOnce(() => Promise.resolve({ ...frameWith('f2', ''), updatedAt: 7 }))
       .mockImplementationOnce(() =>
         Promise.reject(Object.assign(new ApiError(409, '{}'), { status: 409, body: { frame: remote } })),
       )
@@ -368,7 +368,7 @@ describe('transferLayer', () => {
     /* another editor deleted A: B is now the first paragraph, its old selector resolves to nothing */
     const remote = { ...source, html: page('<div><p>B</p></div>'), updatedAt: 9 }
     updateFrame
-      .mockImplementationOnce(() => Promise.resolve({ ...frameWith('f2', ''), updatedAt: 7 } as Frame))
+      .mockImplementationOnce(() => Promise.resolve({ ...frameWith('f2', ''), updatedAt: 7 }))
       .mockImplementationOnce(() =>
         Promise.reject(Object.assign(new ApiError(409, '{}'), { status: 409, body: { frame: remote } })),
       )
@@ -385,7 +385,7 @@ describe('transferLayer', () => {
     const conflict = (remoteHtml: string) => {
       const remote = { ...source, html: remoteHtml, updatedAt: 9 }
       updateFrame
-        .mockImplementationOnce(() => Promise.resolve({ ...frameWith('f2', ''), updatedAt: 7 } as Frame))
+        .mockImplementationOnce(() => Promise.resolve({ ...frameWith('f2', ''), updatedAt: 7 }))
         .mockImplementationOnce(() =>
           Promise.reject(Object.assign(new ApiError(409, '{}'), { status: 409, body: { frame: remote } })),
         )
@@ -416,7 +416,7 @@ describe('transferLayer', () => {
     holdCanvas(source, dest)
     const remote = { ...source, html: page('<div><p>A</p><p>Bee</p></div>'), updatedAt: 9 }
     updateFrame
-      .mockImplementationOnce(() => Promise.resolve({ ...frameWith('f2', ''), updatedAt: 7 } as Frame))
+      .mockImplementationOnce(() => Promise.resolve({ ...frameWith('f2', ''), updatedAt: 7 }))
       .mockImplementationOnce(() =>
         Promise.reject(Object.assign(new ApiError(409, '{}'), { status: 409, body: { frame: remote } })),
       )
@@ -434,7 +434,7 @@ describe('transferLayer', () => {
     const dest = frameWith('f2', page('<section></section>'))
     const conflict = (remoteHtml: string) => {
       updateFrame
-        .mockImplementationOnce(() => Promise.resolve({ ...frameWith('f2', ''), updatedAt: 7 } as Frame))
+        .mockImplementationOnce(() => Promise.resolve({ ...frameWith('f2', ''), updatedAt: 7 }))
         .mockImplementationOnce(() =>
           Promise.reject(
             Object.assign(new ApiError(409, '{}'), {
@@ -533,7 +533,7 @@ describe('detachLayer', () => {
     createFrame.mockImplementationOnce(async (canvasId, input) => {
       clearHistory()
       holdCanvas(structuredClone(source))
-      return { ...frameWith('new', ''), canvasId, ...input, updatedAt: 42 } as Frame
+      return { ...frameWith('new', ''), canvasId, ...input, updatedAt: 42 }
     })
     expect(await detachLayer(source, P_B)).toBe(false)
     expect(deleteFrame).toHaveBeenCalledWith('new', 42)
@@ -596,7 +596,7 @@ describe('detachLayer', () => {
     holdCanvas(source)
     createFrame.mockImplementationOnce(async (canvasId, input) => {
       useStore.getState().patchFrameLocal('f1', { html: page('<div><p>Z</p><p>A</p><p>B</p></div>') })
-      return { ...frameWith('new', ''), canvasId, ...input } as Frame
+      return { ...frameWith('new', ''), canvasId, ...input }
     })
     expect(await detachLayer(source, P_B)).toBe(false)
     expect(deleteFrame).toHaveBeenCalledWith('new', 0)
@@ -804,7 +804,7 @@ describe('transferLayers', () => {
     /* f1's newer save still holds B: the source stays as the server has it */
     const remote = { ...source, html: page('<div><p>A</p><p>B</p></div><footer>edited</footer>'), updatedAt: 9 }
     updateFrame
-      .mockImplementationOnce(() => Promise.resolve({ ...frameWith('f2', ''), updatedAt: 7 } as Frame))
+      .mockImplementationOnce(() => Promise.resolve({ ...frameWith('f2', ''), updatedAt: 7 }))
       .mockImplementationOnce(() =>
         Promise.reject(Object.assign(new ApiError(409, '{}'), { status: 409, body: { frame: remote } })),
       )
@@ -838,7 +838,7 @@ describe('transferLayers', () => {
     /* the quick edit's save carried B's removal along */
     const remote = { ...source, html: page('<div><p>A</p></div><footer>edited</footer>'), updatedAt: 9 }
     updateFrame
-      .mockImplementationOnce(() => Promise.resolve({ ...frameWith('f2', ''), updatedAt: 7 } as Frame))
+      .mockImplementationOnce(() => Promise.resolve({ ...frameWith('f2', ''), updatedAt: 7 }))
       .mockImplementationOnce(() =>
         Promise.reject(Object.assign(new ApiError(409, '{}'), { status: 409, body: { frame: remote } })),
       )

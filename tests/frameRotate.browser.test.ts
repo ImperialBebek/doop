@@ -35,8 +35,6 @@ declare global {
 const HTML =
   '<!doctype html><html><body style="margin:0"><div style="width:100px;height:40px;background:#ddd"></div></body></html>'
 
-type Box = { left: number; top: number; right: number; bottom: number; width: number; height: number }
-
 describe.skipIf(!findBrowserPath())('frame rotate zones', () => {
   const pages = pagePerTest()
   let page: Page
@@ -52,7 +50,7 @@ describe.skipIf(!findBrowserPath())('frame rotate zones', () => {
   const box = (selector: string) =>
     page.$eval(selector, (el) => {
       const r = el.getBoundingClientRect()
-      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height } as Box
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }
     })
   const zone = (corner: string) => box(`[data-frame-rotate-handle="${corner}"]`)
   const centre = async () => {

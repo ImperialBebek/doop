@@ -66,7 +66,7 @@ describe.skipIf(!findBrowserPath())('shared styles in a mounted frame', () => {
   })
 
   const frameDocument = async (): Promise<BrowserFrame> =>
-    (await (await page.waitForSelector('iframe[data-doop-frame]'))!.contentFrame())!
+    await (await page.waitForSelector('iframe[data-doop-frame]'))!.contentFrame()
   const colorOf = (doc: BrowserFrame, selector: string, property: 'color' | 'backgroundColor') =>
     doc.$eval(selector, (el, property) => getComputedStyle(el)[property], property)
   const waitForColor = (doc: BrowserFrame, selector: string, property: 'color' | 'backgroundColor', value: string) =>

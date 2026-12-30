@@ -43,7 +43,7 @@ describe.skipIf(!findBrowserPath())('Design panel drafts', () => {
     await page.keyboard.sendCharacter('FFFF00')
 
     if (route === 'canvas') {
-      const frame = (await (await page.waitForSelector('iframe[title="Board"]'))!.contentFrame())!
+      const frame = await (await page.waitForSelector('iframe[title="Board"]'))!.contentFrame()
       await frame.click('#b')
     } else {
       await page.click('[data-row-key="f|#b"]')

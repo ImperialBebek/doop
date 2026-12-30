@@ -23,7 +23,7 @@ const played = vi.hoisted(() => ({
   direct: [] as string[],
   /** a statement that contains `at` fails with `error` */
   failure: undefined as { at: string; error: Error } | undefined,
-  migration: { config: {} as PoolConfig, steps: [] as string[] },
+  migration: { config: {}, steps: [] as string[] },
 }))
 const reportError = vi.hoisted(() => vi.fn())
 
@@ -136,7 +136,7 @@ it('waits for nothing for ever, and has Postgres give up on a transaction first'
     const { rows } = await database.query(`select ${[lock, statement, idle].map((of) => limit(of!)).join(', ')}`, [], {
       rowMode: 'array',
     })
-    return rows[0] as unknown as [lock: number, statement: number, idle: number]
+    return rows[0] as [lock: number, statement: number, idle: number]
   }
   const before = await limits()
   await database.exec(begin!)

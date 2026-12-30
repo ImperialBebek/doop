@@ -6,8 +6,15 @@ import { restylesNoFrame, type RestyleCause } from '../shared/tokenCommands.ts'
 /* A token write that renames nothing changes a lean frame only through a font it names: the
    restyle then reads no frame at all (shared/tokenCommands.ts `restylesNoFrame`). */
 
-const token = (name: string, value: string, themes?: Record<string, string>): DesignToken =>
-  ({ name, type: 'fontFamily', value, themes, order: 0, updatedAt: 0, updatedBy: 'test' }) as DesignToken
+const token = (name: string, value: string, themes?: Record<string, string>): DesignToken => ({
+  name,
+  type: 'fontFamily',
+  value,
+  themes,
+  order: 0,
+  updatedAt: 0,
+  updatedBy: 'test',
+})
 
 const supplies = {
   themes: [],

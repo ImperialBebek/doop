@@ -273,7 +273,7 @@ describe.skipIf(!findBrowserPath())('page list controls and keyboard history', (
     )
     const destination = await page.$eval(
       '[data-page-id] > button:first-of-type:not([aria-current="page"])',
-      (button) => button.textContent!,
+      (button) => button.textContent,
     )
     await page.click('button[aria-label="New frame"]')
     await page.waitForSelector('iframe[data-doop-frame]')

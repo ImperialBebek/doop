@@ -46,7 +46,7 @@ beforeEach(() => {
       failCreates--
       throw new Error('create failed')
     }
-    const made = { ...frame(`new-${++n}`, 0), ...input, canvasId } as Frame
+    const made = { ...frame(`new-${++n}`, 0), ...input, canvasId }
     db.set(made.id, made)
     return made
   })

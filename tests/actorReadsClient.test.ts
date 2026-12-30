@@ -73,7 +73,7 @@ let holdReads: boolean
 let heldReads: { readId: string; ids: string[] }[]
 
 function meta({ html: _html, ...rest }: ActorFrame): WireFrame {
-  return rest as WireFrame
+  return rest
 }
 
 function canvas(): WireCanvas {
@@ -399,7 +399,7 @@ it('lets a stream’s chunk from the room end a frame’s wait, and keeps a read
   await until(() => heldReads.some((r) => r.ids.includes('d')))
   roomSays({
     type: 'frame:updated',
-    frame: { ...meta(frame('d', 'p1', '', 7)), html: '<p>chunk</p>' } as Frame,
+    frame: { ...meta(frame('d', 'p1', '', 7)), html: '<p>chunk</p>' },
     actor: agent,
   })
   expect(useStore.getState().pendingFrames.d).toBeUndefined()
@@ -543,7 +543,7 @@ it('reads again the frames using a component that changed, and a frame the serve
     id: 'btn',
     component: null,
     actor: { name: 'x', kind: 'agent', color: '#000' },
-  } as ServerMessage)
+  })
   await until(() => htmlOf('a')?.includes('new') === true)
   /* the same version: an instance rendered again from its component writes no frame */
   held.set('b', frame('b', 'p1', '<p>b rendered again</p>'))
@@ -566,7 +566,7 @@ it('shows a stream’s chunks from the room, heals a partial read, and reads the
   roomSays({ type: 'frame:streaming', frameId: 'a', active: true, actor: agent })
   roomSays({
     type: 'frame:updated',
-    frame: { ...meta(frame('a', 'p1', '', 2)), html: '<p>chunk</p>' } as Frame,
+    frame: { ...meta(frame('a', 'p1', '', 2)), html: '<p>chunk</p>' },
     actor: agent,
   })
   expect(htmlOf('a')).toBe('<p>chunk</p>')

@@ -84,7 +84,7 @@ describe.skipIf(!findBrowserPath())('element resize handles', () => {
     await page.evaluate((s) => window.elementPanelHarness.select(s), selector)
     /* the grips are there, and on this element: a previous selection's
        grips must not be the ones the drag grabs */
-    const frame = (await frameDoc())!
+    const frame = await frameDoc()
     const box = await frame.$eval(selector, (el) => el.getBoundingClientRect().toJSON() as DOMRect)
     await page.waitForFunction(
       (b: DOMRect) => {
@@ -103,14 +103,14 @@ describe.skipIf(!findBrowserPath())('element resize handles', () => {
     saved = { ...saved, html: html.replace(/<body\b/, `<body data-test-reset="${updatedAt}"`), updatedAt }
     await page.evaluate((frame) => window.elementPanelHarness.seed(frame), saved)
     await page.evaluate(() => window.elementPanelHarness.selectFrame())
-    const frame = (await frameDoc())!
+    const frame = await frameDoc()
     await frame.waitForFunction((version) => document.body.dataset.testReset === String(version), {}, updatedAt)
   }
   function frameDoc() {
     return page.$('iframe').then((h) => h!.contentFrame())
   }
   async function computed(selector: string, prop: 'width' | 'height' | 'left') {
-    const frame = (await frameDoc())!
+    const frame = await frameDoc()
     return frame.$eval(selector, (el, p) => getComputedStyle(el)[p as 'width'], prop)
   }
 
@@ -256,7 +256,7 @@ describe.skipIf(!findBrowserPath())('element resize handles', () => {
     const before = saves
     const gripBefore = await handle('e')
     await drag('se', 50, 30)
-    const frame = (await frameDoc())!
+    const frame = await frameDoc()
     await frame.waitForFunction(() => getComputedStyle(document.querySelector('#box')!).width === '250px')
     expect(await computed('#box', 'height')).toBe('130px')
     await expect.poll(() => saved.html).toContain('width: 250px; height: 130px')
@@ -299,7 +299,7 @@ describe.skipIf(!findBrowserPath())('element resize handles', () => {
       expect(saved.html).toContain('flex: 0 0 auto')
       await page.evaluate(() => window.elementPanelHarness.undo())
       await expect.poll(() => computed('#box', axis)).toBe(`${initial}px`)
-      const frame = (await frameDoc())!
+      const frame = await frameDoc()
       expect(await frame.$eval('#box', (el) => getComputedStyle(el).flexGrow)).toBe('1')
     },
     20_000,
@@ -343,7 +343,7 @@ describe.skipIf(!findBrowserPath())('element resize handles', () => {
     await page.mouse.up()
     await expect.poll(() => saved.html).toContain('height: 130px')
     expect(await computed('#box', 'width')).toBe('300px')
-    const frame = (await frameDoc())!
+    const frame = await frameDoc()
     expect(
       await frame.$eval('#box', (el) =>
         ['flex-grow', 'flex-shrink', 'flex-basis'].map((key) => (el as HTMLElement).style.getPropertyPriority(key)),
@@ -388,7 +388,7 @@ describe.skipIf(!findBrowserPath())('element resize handles', () => {
     await page.keyboard.press('Escape')
     await page.mouse.up()
     await expect.poll(() => computed('#box', 'width')).toBe('300px')
-    const frame = (await frameDoc())!
+    const frame = await frameDoc()
     expect(await frame.$eval('#box', (el) => el.getAttribute('style'))).toBeNull()
     expect(saves).toBe(before)
   }, 20_000)
@@ -397,7 +397,7 @@ describe.skipIf(!findBrowserPath())('element resize handles', () => {
     await reset()
     await select('#text')
     await drag('e', -60, 0)
-    const frame = (await frameDoc())!
+    const frame = await frameDoc()
     await frame.waitForFunction(() => getComputedStyle(document.querySelector('#text')!).width === '240px')
     await expect.poll(() => saved.html).toContain('<p id="text" style="width: 240px;">')
   }, 20_000)
@@ -407,7 +407,7 @@ describe.skipIf(!findBrowserPath())('element resize handles', () => {
     await select('#pad')
     /* pulled from the west corner, outward: the box still grows */
     await drag('nw', -20, 0)
-    const frame = (await frameDoc())!
+    const frame = await frameDoc()
     await frame.waitForFunction(() => getComputedStyle(document.querySelector('#pad')!).width === '220px')
     expect(await frame.$eval('#pad', (el) => el.getBoundingClientRect().width)).toBe(240)
   }, 20_000)
@@ -416,7 +416,7 @@ describe.skipIf(!findBrowserPath())('element resize handles', () => {
     await reset()
     await select('#pic')
     await drag('se', 80, 0, { shift: true })
-    const frame = (await frameDoc())!
+    const frame = await frameDoc()
     await frame.waitForFunction(() => getComputedStyle(document.querySelector('#pic')!).width === '240px')
     expect(await computed('#pic', 'height')).toBe('120px')
   }, 20_000)
@@ -426,7 +426,7 @@ describe.skipIf(!findBrowserPath())('element resize handles', () => {
     await page.evaluate(() => window.elementPanelHarness.setZoom(0.5))
     await select('#box')
     await drag('s', 0, 25)
-    const frame = (await frameDoc())!
+    const frame = await frameDoc()
     await frame.waitForFunction(() => getComputedStyle(document.querySelector('#box')!).height === '150px')
     await expect.poll(() => saved.html).toContain('height: 150px')
     await page.evaluate(() => window.elementPanelHarness.setZoom(1))
@@ -440,7 +440,7 @@ describe.skipIf(!findBrowserPath())('element resize handles', () => {
     await page.mouse.move(from.x, from.y)
     await page.mouse.down()
     await page.mouse.move(from.x + 40, from.y, { steps: 3 })
-    const frame = (await frameDoc())!
+    const frame = await frameDoc()
     await frame.waitForFunction(() => getComputedStyle(document.querySelector('#box')!).width === '240px')
     await page.keyboard.press('Escape')
     await frame.waitForFunction(() => getComputedStyle(document.querySelector('#box')!).width === '200px')
@@ -457,7 +457,7 @@ describe.skipIf(!findBrowserPath())('element resize handles', () => {
     await page.mouse.down()
     await page.keyboard.down('Shift')
     await page.mouse.move(from.x + 40, from.y, { steps: 3 })
-    const frame = (await frameDoc())!
+    const frame = await frameDoc()
     await frame.waitForFunction(() => getComputedStyle(document.querySelector('#box')!).height === '120px')
     await page.keyboard.up('Shift')
     await page.mouse.move(from.x + 60, from.y, { steps: 3 })
@@ -486,7 +486,7 @@ describe.skipIf(!findBrowserPath())('element resize handles', () => {
     expect(htmls[0]).toContain('<div id="box" style="width: 220px;"></div>')
     expect(htmls[1]).toContain('<div id="box" style="width: 240px;"></div>')
     /* each gesture is its own discrete undo step, never coalesced */
-    const frame = (await frameDoc())!
+    const frame = await frameDoc()
     await page.evaluate(() => window.elementPanelHarness.undo())
     await frame.waitForFunction(() => getComputedStyle(document.querySelector('#box')!).width === '220px')
     await page.evaluate(() => window.elementPanelHarness.undo())
@@ -499,7 +499,7 @@ describe.skipIf(!findBrowserPath())('element resize handles', () => {
     await page.waitForSelector('[aria-label="Align center"]')
     /* three edits faster than the settle delay: the first two are filed
        early, and their echo must not morph the live document backwards */
-    const frame = (await frameDoc())!
+    const frame = await frameDoc()
     await page.click('[aria-label="Align right"]')
     await page.click('[aria-label="Align center"]')
     await page.click('[aria-label="Justify"]')
@@ -517,7 +517,7 @@ describe.skipIf(!findBrowserPath())('element resize handles', () => {
     await page.mouse.move(from.x, from.y)
     await page.mouse.down()
     await page.mouse.move(from.x + 40, from.y, { steps: 3 })
-    const frame = (await frameDoc())!
+    const frame = await frameDoc()
     await frame.waitForFunction(() => getComputedStyle(document.querySelector('#box')!).width === '240px')
     /* the Hand tool takes the stage: the grips unmount with the drag unfinished */
     await page.evaluate(() => window.elementPanelHarness.setTool('hand'))
@@ -533,7 +533,7 @@ describe.skipIf(!findBrowserPath())('element resize handles', () => {
     await select('#scaled')
     expect(await page.$eval('[data-element-size]', (el) => el.textContent)).toBe('200 × 100')
     await drag('e', 40, 0)
-    const frame = (await frameDoc())!
+    const frame = await frameDoc()
     await frame.waitForFunction(() => getComputedStyle(document.querySelector('#scaled')!).width === '120px')
     await page.waitForFunction(() => document.querySelector('[data-element-size]')?.textContent === '240 × 100')
     /* a turned element keeps its grips: the furniture turns with it, on its
@@ -599,7 +599,7 @@ describe.skipIf(!findBrowserPath())('element resize handles', () => {
     await frameBarrier(page)
     expect(await page.$('[data-resize-handles]')).toBeNull()
     expect(await page.evaluate(() => window.elementPanelHarness.picked())).toContain('#box')
-    const box = await (await (await frameDoc())!.$('#box'))!.boundingBox()
+    const box = await (await (await frameDoc()).$('#box'))!.boundingBox()
     const before = saves
     await page.mouse.move(box!.x + 30, box!.y + 30)
     await page.mouse.down()
@@ -628,7 +628,7 @@ describe.skipIf(!findBrowserPath())('element resize handles', () => {
   it('⇧-click picks several elements in the frame, outlining each, and a plain click narrows back to one', async () => {
     await reset()
     async function click(selector: string, { shift = false } = {}) {
-      const frame = (await frameDoc())!
+      const frame = await frameDoc()
       const inner = await frame.$eval(selector, (el) => el.getBoundingClientRect().toJSON() as DOMRect)
       const outer = await page.$eval('iframe', (el) => el.getBoundingClientRect().toJSON() as DOMRect)
       if (shift) await page.keyboard.down('Shift')
@@ -783,11 +783,11 @@ describe.skipIf(!findBrowserPath())('element resize handles', () => {
       transition: all 10s linear${important ? ' !important' : ''} }
   </style></head><body><div id="slow"></div></body></html>`
   async function slowWidth() {
-    const frame = (await frameDoc())!
+    const frame = await frameDoc()
     return frame.$eval('#slow', (el) => el.getBoundingClientRect().width)
   }
   async function slowTransition() {
-    const frame = (await frameDoc())!
+    const frame = await frameDoc()
     return frame.$eval('#slow', (el) => getComputedStyle(el).transitionDuration)
   }
   async function grips() {
@@ -796,7 +796,7 @@ describe.skipIf(!findBrowserPath())('element resize handles', () => {
 
   it('keeps a transitioning element under the pointer while a grip is dragged', async () => {
     await reset(slowBox(10))
-    const frame = (await frameDoc())!
+    const frame = await frameDoc()
     await frame.waitForFunction(() => document.getElementById('slow')!.getAnimations().length === 0)
     await select('#slow')
     const from = await handle('e')
@@ -821,7 +821,7 @@ describe.skipIf(!findBrowserPath())('element resize handles', () => {
 
   it('outlines the size an update settles at, not a frame of its transition', async () => {
     await reset(slowBox(10))
-    const frame = (await frameDoc())!
+    const frame = await frameDoc()
     await frame.waitForFunction(() => document.getElementById('slow')!.getAnimations().length === 0)
     await select('#slow')
     expect(await grips()).toBe(120)
@@ -836,7 +836,7 @@ describe.skipIf(!findBrowserPath())('element resize handles', () => {
 
   it("holds a design's own !important transition while a grip is dragged", async () => {
     await reset(slowBox(10, true))
-    const frame = (await frameDoc())!
+    const frame = await frameDoc()
     await frame.waitForFunction(() => document.getElementById('slow')!.getAnimations().length === 0)
     await select('#slow')
     const from = await handle('e')
@@ -852,7 +852,7 @@ describe.skipIf(!findBrowserPath())('element resize handles', () => {
 
   it('turns an element at once when the Rotation control sets it', async () => {
     await reset(slowBox(10))
-    const frame = (await frameDoc())!
+    const frame = await frameDoc()
     await frame.waitForFunction(() => document.getElementById('slow')!.getAnimations().length === 0)
     await select('#slow')
     await page.evaluate(() => window.elementPanelHarness.geometry('#slow', { kind: 'rotate', value: 30 }))

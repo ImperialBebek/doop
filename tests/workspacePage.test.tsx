@@ -109,7 +109,7 @@ it('says that a workspace is gone when the server knows none', async () => {
 
 it('lists someone invited once the workspace was read again, and says so', async () => {
   mocks.api.inviteToWorkspace.mockImplementation(async (_id: string, email: string) => {
-    ws.members.push({ ...member('joan', 'member'), email } as WorkspaceDetail['members'][number])
+    ws.members.push({ ...member('joan', 'member'), email })
     return { member: { name: 'Joan' } }
   })
   await open()

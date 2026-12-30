@@ -274,10 +274,10 @@ describe('fetchThumb', () => {
   it('reads thumbnails over HTTP from BACKGROUNDS_ORIGIN when set', async () => {
     stubEnv('BACKGROUNDS_ORIGIN', 'https://doop.example/')
     const seen: string[] = []
-    globalThis.fetch = (async (input: string | URL | Request) => {
+    globalThis.fetch = async (input: string | URL | Request) => {
       seen.push(String(input))
       return new Response(Buffer.from('webp-bytes'), { status: 200 })
-    }) as typeof fetch
+    }
     const thumb = await fetchThumb('abc')
     expect(seen).toEqual(['https://doop.example/bg/abc-t.webp'])
     expect(thumb).toEqual({ data: Buffer.from('webp-bytes').toString('base64'), mime: 'image/webp' })
@@ -285,7 +285,7 @@ describe('fetchThumb', () => {
 
   it('returns null rather than throwing when the remote origin fails', async () => {
     stubEnv('BACKGROUNDS_ORIGIN', 'https://doop.example')
-    globalThis.fetch = (async () => new Response('', { status: 404 })) as typeof fetch
+    globalThis.fetch = async () => new Response('', { status: 404 })
     expect(await fetchThumb('abc')).toBeNull()
   })
 })

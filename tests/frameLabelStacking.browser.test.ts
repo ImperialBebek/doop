@@ -127,7 +127,7 @@ describe.skipIf(!findBrowserPath())('frame name stacking', () => {
     await seed([...others, { ...frame('f', 40, 60, 400, 300), html: BOX }])
     await page.evaluate(() => (window as unknown as HarnessWindow).elementPanelHarness.deselectFrame())
     const iframe = (await page.waitForSelector('iframe[title="f"]'))!
-    await (await iframe.contentFrame())!.waitForSelector('#box')
+    await (await iframe.contentFrame()).waitForSelector('#box')
     const r = (await iframe.boundingBox())!
     // the runtime reports the hover once it is ready: keep moving until it does
     await page.mouse.move(r.x + 40, r.y + 30)

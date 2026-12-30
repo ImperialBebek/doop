@@ -41,7 +41,7 @@ describe.skipIf(!findBrowserPath())('a pick in a frame that others change', { ti
   /** The frame on the canvas; what it returns waits until it shows this many shapes and written paragraphs. */
   async function openFrame() {
     await seedFrames([design(shape('shape'))])
-    const iframe = (await (await page.waitForSelector('iframe[title="Layers"]'))!.contentFrame())!
+    const iframe = await (await page.waitForSelector('iframe[title="Layers"]'))!.contentFrame()
     async function shows(shapes: number, written: number) {
       await iframe.waitForFunction(
         (shapes, written) =>

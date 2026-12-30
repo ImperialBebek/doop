@@ -5,11 +5,11 @@ import type { Canvas, ElementComment, Frame } from '../shared/types'
 let nextId = 0
 let version = 100
 const updateFrame = vi.fn((id: string, patch: Partial<Frame>, _expected?: number) =>
-  Promise.resolve({ ...frameWith(id, ''), ...patch, updatedAt: ++version } as Frame),
+  Promise.resolve({ ...frameWith(id, ''), ...patch, updatedAt: ++version }),
 )
 const deleteFrame = vi.fn((_id: string, _expected?: number) => Promise.resolve())
 const createFrame = vi.fn((canvasId: string, input: Partial<Frame> & { name: string }) =>
-  Promise.resolve({ ...frameWith(`new${++nextId}`, ''), canvasId, ...input, updatedAt: ++version } as Frame),
+  Promise.resolve({ ...frameWith(`new${++nextId}`, ''), canvasId, ...input, updatedAt: ++version }),
 )
 vi.mock('../src/lib/api', () => ({
   api: {
@@ -90,11 +90,11 @@ beforeEach(() => {
   deleteFrame.mockClear()
   createFrame.mockClear()
   updateFrame.mockImplementation((id, patch) =>
-    Promise.resolve({ ...frameWith(id, ''), ...patch, updatedAt: ++version } as Frame),
+    Promise.resolve({ ...frameWith(id, ''), ...patch, updatedAt: ++version }),
   )
   deleteFrame.mockImplementation(() => Promise.resolve())
   createFrame.mockImplementation((canvasId, input) =>
-    Promise.resolve({ ...frameWith(`new${++nextId}`, ''), canvasId, ...input, updatedAt: ++version } as Frame),
+    Promise.resolve({ ...frameWith(`new${++nextId}`, ''), canvasId, ...input, updatedAt: ++version }),
   )
   clearHistory()
 })
@@ -330,10 +330,10 @@ describe('saveDrawing wrap', () => {
     createFrame.mockImplementationOnce(async (canvasId, input) => {
       /* the person opened another canvas while the frame was being created */
       useStore.setState({
-        canvas: { id: 'c2', name: 'Other', frames: [], pages: [], createdAt: 0, updatedAt: 0 } as Canvas,
+        canvas: { id: 'c2', name: 'Other', frames: [], pages: [], createdAt: 0, updatedAt: 0 },
         activePageId: null,
       })
-      return { ...frameWith('new-mid', ''), canvasId, ...input, updatedAt: ++version } as Frame
+      return { ...frameWith('new-mid', ''), canvasId, ...input, updatedAt: ++version }
     })
     await saveDrawing(around, target, { wrap: true })
     /* the resolve came after the deletes: the shells went on the server */
@@ -360,11 +360,11 @@ describe('saveDrawing wrap', () => {
     const order: string[] = []
     createFrame.mockImplementation((canvasId, input) => {
       order.push('create')
-      return Promise.resolve({ ...frameWith(`new${++nextId}`, ''), canvasId, ...input, updatedAt: ++version } as Frame)
+      return Promise.resolve({ ...frameWith(`new${++nextId}`, ''), canvasId, ...input, updatedAt: ++version })
     })
     updateFrame.mockImplementation((id, patch) => {
       order.push('update')
-      return Promise.resolve({ ...frameWith(id, ''), ...patch, updatedAt: ++version } as Frame)
+      return Promise.resolve({ ...frameWith(id, ''), ...patch, updatedAt: ++version })
     })
     const first = saveDrawing(around, target, { wrap: true })
     /* a drawing queued behind it sees only the stripped frame */

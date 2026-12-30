@@ -229,7 +229,7 @@ export async function seedFrames(frames: Frame[]) {
 
 export async function visibleDrawing(title: string, selector = '[data-doop-drawing]') {
   const handle = await page.waitForSelector(`iframe[title="${title}"]`)
-  const iframe = (await handle!.contentFrame())!
+  const iframe = await handle!.contentFrame()
   await iframe.waitForSelector(selector)
   const readOuter = () =>
     handle!.evaluate((el) => {

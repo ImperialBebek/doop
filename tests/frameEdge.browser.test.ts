@@ -162,7 +162,7 @@ describe.skipIf(!findBrowserPath())('frame edge', { timeout: 60_000 }, () => {
     )
     const plain = await page.$eval('iframe[title="Plain design"]', (el) => ({
       inWorld: !!el.closest('.world'),
-      density: Number((el as HTMLIFrameElement).style.zoom || 1),
+      density: Number(el.style.zoom || 1),
     }))
     expect(plain).toEqual({ inWorld: false, density: 1 })
   })
@@ -180,7 +180,7 @@ describe.skipIf(!findBrowserPath())('frame edge', { timeout: 60_000 }, () => {
     await settle(0.08)
     const selector = '[data-frame-home="dark"] > canvas'
     const preview = await page.$eval(selector, (canvas) => ({
-      width: (canvas as HTMLCanvasElement).width,
+      width: canvas.width,
       behind: canvas.nextElementSibling?.tagName,
       interactive: getComputedStyle(canvas).pointerEvents,
     }))

@@ -241,7 +241,7 @@ describe.skipIf(!ACTORS)('the actor host of an actor canvas', { timeout: 120_000
       expect(run.actor).toEqual({ result: { ok: false, element }, versions: [], activity: [], sent: [] })
       expect(run.local).toEqual(run.actor)
     }
-    const [held] = await actors.CanvasActor.get(claimed.id).frames([pair.actor.frames.Typed!])
+    const [held] = await actors.CanvasActor.get(claimed.id).frames([pair.actor.frames.Typed])
     expect(held!.html).toContain(title('Title'))
   })
 
@@ -365,8 +365,8 @@ describe.skipIf(!ACTORS)('the actor host of an actor canvas', { timeout: 120_000
     const deleted = await both<Frame>((_side, ids) => ({ type: 'delete-frame', frameId: ids.Made!, actor: ada }))
     expect(shape(deleted.actor.result)).toEqual(shape(deleted.local.result))
     expect(deleted.actor.activity).toEqual(deleted.local.activity)
-    expect(store.getFrame(pair.actor.frames.Made!)).toBeUndefined()
-    expect(await actors.CanvasActor.get(claimed.id).frames([pair.actor.frames.Made!])).toEqual([])
+    expect(store.getFrame(pair.actor.frames.Made)).toBeUndefined()
+    expect(await actors.CanvasActor.get(claimed.id).frames([pair.actor.frames.Made])).toEqual([])
   })
 
   it('takes the Doop Agent back to an earlier version as the local host does', async () => {
@@ -409,7 +409,7 @@ describe.skipIf(!ACTORS)('the actor host of an actor canvas', { timeout: 120_000
     expect(frameOf('actor', 'Versioned')!.html).toContain('<h1>Before</h1>')
     expect(shape(frameOf('actor', 'Versioned'))).toEqual(shape(frameOf('local', 'Versioned')))
     /* the actor holds what it wrote: the restore went through it, not around it */
-    const [held] = await actors.CanvasActor.get(claimed.id).frames([pair.actor.frames.Versioned!])
+    const [held] = await actors.CanvasActor.get(claimed.id).frames([pair.actor.frames.Versioned])
     expect(held!.html).toContain('<h1>Before</h1>')
     /* and the redesign the restore replaced is on file on both, so it can be undone */
     for (const side of ['local', 'actor'] as const)

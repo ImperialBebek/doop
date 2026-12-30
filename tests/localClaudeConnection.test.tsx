@@ -166,7 +166,7 @@ describe('a connected Plan', () => {
     [{ authMethod: 'third_party', apiProvider: 'somethingNew' }, 'This computer · Cloud provider'],
   ])('names what pays for its tasks: %o', async (login, line) => {
     mocks.canLogin = true
-    mocks.state = { ...on, native: { ...on.native, ...login } } as typeof on
+    mocks.state = { ...on, native: { ...on.native, ...login } }
     await mount({ isDefault: false, onMakeDefault: vi.fn() })
     expect(container.textContent).toContain(line)
   })

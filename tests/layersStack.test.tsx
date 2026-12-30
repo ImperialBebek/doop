@@ -8,7 +8,7 @@ import { actWaitFor } from './support/actWaitFor.ts'
 type StackWrite = { id: string; z: number }
 const restackFrames = vi.fn((_canvasId: string, _frames: StackWrite[]) => Promise.resolve([]))
 const createFrame = vi.fn((canvasId: string, input: Partial<Frame> & { name: string }) =>
-  Promise.resolve({ ...frameWith('new', 9), canvasId, ...input } as Frame),
+  Promise.resolve({ ...frameWith('new', 9), canvasId, ...input }),
 )
 const deleteFrame = vi.fn((_id: string) => Promise.resolve())
 vi.mock('../src/lib/api', () => ({

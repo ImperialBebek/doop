@@ -452,7 +452,7 @@ describe.skipIf(!ACTORS)('canvas-actors', { timeout: 60_000 }, () => {
 
   it('refuses a read-only socket and keeps sign-off and page moves on the app API', async () => {
     const socket = await actorSocket(ada)
-    await expect(socket.edit(frame.id, { pageId: 'elsewhere' } as never)).rejects.toThrow(/app API/)
+    await expect(socket.edit(frame.id, { pageId: 'elsewhere' })).rejects.toThrow(/app API/)
     socket.close()
     expect((await bob.get(`/api/canvases/${canvas.id}/actor`)).status).toBe(403)
   })

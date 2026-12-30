@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Canvas, Frame } from '../shared/types'
+import type { Frame } from '../shared/types'
 
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
 vi.mock('../src/lib/api', async (importOriginal) => ({
@@ -63,7 +63,7 @@ beforeEach(() => {
     frames: [frame],
     createdAt: 0,
     updatedAt: 0,
-  } as Canvas)
+  })
   vi.mocked(api.updateFrame).mockImplementation(async (id, patch) => ({
     ...useStore.getState().canvas!.frames.find((f) => f.id === id)!,
     ...patch,
@@ -238,7 +238,7 @@ describe('editable vector paths', () => {
   }
   it('keeps an imported shape laid out in percentages of its group after an edit', () => {
     const patch = updatePathFrame(grouped, shapeSource, moved(shapeSource, 2, { x: 40, y: 58 }))!
-    const svg = new DOMParser().parseFromString(patch.html!, 'text/html').querySelector('#shape')! as HTMLElement
+    const svg = new DOMParser().parseFromString(patch.html!, 'text/html').querySelector<SVGSVGElement>('#shape')!
     expect(svg.getAttribute('viewBox')).toBe('20 20 40 40')
     expect([svg.style.left, svg.style.top, svg.style.width, svg.style.height]).toEqual(['20%', '20%', '40%', '40%'])
     expect(svg.style.transform).toBe('none')
@@ -254,7 +254,7 @@ describe('editable vector paths', () => {
       height: 100,
     })
     const doc = new DOMParser().parseFromString(patch.html!, 'text/html')
-    const other = doc.querySelector('#other')! as HTMLElement
+    const other = doc.querySelector<SVGSVGElement>('#other')!
     /* 10px wide at the shell's left: a tenth of 100 became a tenth of 110 */
     expect([other.style.left, other.style.width, other.style.top, other.style.height]).toEqual([
       '0%',
@@ -262,7 +262,7 @@ describe('editable vector paths', () => {
       '0%',
       '10%',
     ])
-    const shape = doc.querySelector('#shape')! as HTMLElement
+    const shape = doc.querySelector<SVGSVGElement>('#shape')!
     expect(shape.getAttribute('viewBox')).toBe('20 20 90 40')
     expect([shape.style.left, shape.style.width]).toEqual(['18.182%', '81.818%'])
   })
@@ -281,7 +281,7 @@ describe('editable vector paths', () => {
     expect(patch.width).toBeUndefined()
     const root = new DOMParser()
       .parseFromString(patch.html!, 'text/html')
-      .querySelector('[data-doop-drawing="group"]')! as HTMLElement
+      .querySelector<HTMLDivElement>('[data-doop-drawing="group"]')!
     expect([root.style.left, root.style.top, root.style.width, root.style.height]).toEqual([
       '50px',
       '60px',

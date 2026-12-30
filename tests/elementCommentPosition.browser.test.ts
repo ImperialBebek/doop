@@ -105,7 +105,7 @@ describe.skipIf(!findBrowserPath())('element comment pin placement', () => {
     await expect.poll(position).toEqual({ x: 110, y: 50 })
     const redraw = `<script>document.querySelector('div').outerHTML = '<div id="redrawn">Target</div>'</script>`
     await show(html(110).replace('</body>', `${redraw}</body>`), 2)
-    const design = (await (await page.$('iframe'))!.contentFrame())!
+    const design = await (await page.$('iframe'))!.contentFrame()
     await design.waitForSelector('#redrawn')
     await expect.poll(position).toEqual({ x: 145, y: 87 })
   })
@@ -121,7 +121,7 @@ describe.skipIf(!findBrowserPath())('element comment pin placement', () => {
       },
       { ...frame, html: `<body style="margin:0">${images}${target}</body>`, updatedAt: 1 },
     )
-    const design = (await (await page.$('iframe'))!.contentFrame())!
+    const design = await (await page.$('iframe'))!.contentFrame()
     await design.waitForSelector('img')
     await frameBarrier(page)
     return design

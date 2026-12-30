@@ -75,7 +75,7 @@ describe.skipIf(!findBrowserPath())('a frame drag step', { timeout: 30_000 }, ()
           pages: [{ id: 'first', name: 'Main' }],
           createdAt: 0,
           updatedAt: 0,
-        } as unknown as Canvas),
+        }),
       FRAMES,
     )
     await page.waitForSelector('[aria-label="Canvas tools"]')

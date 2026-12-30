@@ -87,7 +87,7 @@ function init(canvas: WireCanvas, loadedPageIds?: string[]) {
     proposals: [],
     selfColor: '#000',
     serverBuild: 'dev',
-  } as ServerMessage)
+  })
 }
 
 const sent = <T extends ClientMessage['type']>(type: T) =>
@@ -185,7 +185,7 @@ it('waits for the page a frame moves to while it is waited on, and gives up when
     type: 'frame:deleted',
     frameId: 'card',
     actor: { name: 'Bob', kind: 'user', color: '#00f' },
-  } as ServerMessage)
+  })
   await expect(gone).rejects.toThrow(/deleted/)
 })
 

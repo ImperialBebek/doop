@@ -47,6 +47,6 @@ function normalise(node: Parsed): void {
  *  of one tree compare equal. */
 export function parsed(markup: string): string {
   const tree = parseFragment(markup)
-  normalise(tree as Parsed)
+  normalise(tree)
   return serialize(tree)
 }

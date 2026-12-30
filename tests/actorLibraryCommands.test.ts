@@ -261,7 +261,7 @@ function componentInActor(canvasId: string, command: (ComponentCommand & Library
       if ('library' in command && isLibrary(command)) {
         outcome = withIdStream(store.ids.seed, () => runLibraryCommand(store, command, store.library!))
         if (outcome.type === 'carry-library-tokens') store.carryLibraryTokens(outcome.adopted)
-      } else outcome = runComponentCommand(store, command as ComponentCommand)
+      } else outcome = runComponentCommand(store, command)
       store.carryPending()
     } catch (error) {
       if (!(error instanceof ComponentError)) throw error
@@ -620,7 +620,7 @@ async function libraryBothHosts(
   clock += 1000
   const seed = `seed-${clock}`
   vi.spyOn(Date, 'now').mockReturnValue(clock)
-  const command = libraryDryRunCommand(canvasId, forServer as never, { ...ids, seed })
+  const command = libraryDryRunCommand(canvasId, forServer, { ...ids, seed })
   /* a command as the actor checks it where it arrives */
   checkLibraryCommand(command)
   checkDryRun(command, dryRunSettingsFor(storeCanvas(canvasId)))
@@ -1075,7 +1075,7 @@ describe.skipIf(!!sqliteUnavailable)('library names resolved in rounds, restyles
     for (const entry of restyled) {
       const frame = frameOf(entry.frame.id)
       expect(entry.html).toBe(frame.html)
-      expect(fieldsOf({ ...entry.frame, html: '' } as Frame)).toEqual(fieldsOf(frame))
+      expect(fieldsOf({ ...entry.frame, html: '' })).toEqual(fieldsOf(frame))
     }
     expect(frameOf(screen).html).toContain('--brand')
     expectSameState(consumerId, actor, [screen, other])

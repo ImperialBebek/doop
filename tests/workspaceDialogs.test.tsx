@@ -119,7 +119,7 @@ it('says why a workspace could not be made and keeps its name', async () => {
   await type(document.querySelector('input')!, 'Acme')
   await click('Create workspace')
   expect(document.querySelector('input')!.value).toBe('Acme')
-  expect(button('Create workspace')!.disabled).toBe(false)
+  expect(button('Create workspace').disabled).toBe(false)
   expect(mocks.api.moveCanvas).not.toHaveBeenCalled()
 })
 

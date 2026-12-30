@@ -79,8 +79,7 @@ describe.skipIf(!findBrowserPath())('animations while the canvas zooms', { timeo
       })
     }, frames)
   /** a frame's document, by the frame's name */
-  const frameDoc = async (name: string) =>
-    (await (await page.waitForSelector(`iframe[title="${name}"]`))!.contentFrame())!
+  const frameDoc = async (name: string) => await (await page.waitForSelector(`iframe[title="${name}"]`))!.contentFrame()
   /** a frame's document, once its animations run */
   const mounted = async (name: string) => {
     const frame = await frameDoc(name)

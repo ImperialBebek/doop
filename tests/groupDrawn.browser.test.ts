@@ -17,7 +17,7 @@ describe.skipIf(!findBrowserPath())('grouping drawn layers', { timeout: 30_000 }
 
   it('groups stacked shapes into an absolute flex column and ungroups them back in place', async () => {
     await seedFrames([layerFrame(SHAPES)])
-    const iframe = (await (await page.waitForSelector('iframe[title="Layers"]'))!.contentFrame())!
+    const iframe = await (await page.waitForSelector('iframe[title="Layers"]'))!.contentFrame()
     await iframe.waitForSelector('#d')
     const boxes = () =>
       iframe
@@ -70,7 +70,7 @@ describe.skipIf(!findBrowserPath())('grouping drawn layers', { timeout: 30_000 }
           '<div id="q" style="position:absolute;left:90px;top:70px;width:80px;height:80px;background:blue"></div>',
       ),
     ])
-    const iframe = (await (await page.waitForSelector('iframe[title="Layers"]'))!.contentFrame())!
+    const iframe = await (await page.waitForSelector('iframe[title="Layers"]'))!.contentFrame()
     await iframe.waitForSelector('#q')
     await page.evaluate(() => window.drawingHarness.pickMany('layers', ['#p', '#q']))
     await page.keyboard.down('Meta')
@@ -87,7 +87,7 @@ describe.skipIf(!findBrowserPath())('grouping drawn layers', { timeout: 30_000 }
     await seedFrames([layerFrame(SHAPES)])
     await page.evaluate(() => window.drawingHarness.viewport({ x: 0, y: 0, zoom: 1 }))
     const frameEl = (await page.waitForSelector('iframe[title="Layers"]'))!
-    const iframe = (await frameEl.contentFrame())!
+    const iframe = await frameEl.contentFrame()
     await iframe.waitForSelector('#d')
     await page.evaluate(() => window.drawingHarness.pickMany('layers', ['#c', '#d']))
     await page.keyboard.down('Meta')
@@ -127,7 +127,7 @@ describe.skipIf(!findBrowserPath())('grouping drawn layers', { timeout: 30_000 }
     await seedFrames([layerFrame(COLUMN)])
     await page.evaluate(() => window.drawingHarness.viewport({ x: 0, y: 0, zoom: 1 }))
     const frameEl = (await page.waitForSelector('iframe[title="Layers"]'))!
-    const iframe = (await frameEl.contentFrame())!
+    const iframe = await frameEl.contentFrame()
     await iframe.waitForSelector('#c')
     const group = await iframe.$eval('#c', (el) => {
       const index = [...document.body.children].indexOf(el.parentElement!) + 1
@@ -174,7 +174,7 @@ describe.skipIf(!findBrowserPath())('grouping drawn layers', { timeout: 30_000 }
   it('takes a layer dragged out of a flex group onto the frame absolute, where it was let go', async () => {
     await seedFrames([layerFrame(COLUMN)])
     await page.evaluate(() => window.drawingHarness.viewport({ x: 0, y: 0, zoom: 1 }))
-    const iframe = (await (await page.waitForSelector('iframe[title="Layers"]'))!.contentFrame())!
+    const iframe = await (await page.waitForSelector('iframe[title="Layers"]'))!.contentFrame()
     const start = await iframe.$eval('#c', (el) => el.getBoundingClientRect().toJSON() as DOMRect)
     await dragLayer('#c', [200, 100])
     /* out of the group: the last child of the body, on top */
@@ -198,7 +198,7 @@ describe.skipIf(!findBrowserPath())('grouping drawn layers', { timeout: 30_000 }
           COLUMN,
       ),
     ])
-    const iframe = (await (await page.waitForSelector('iframe[title="Layers"]'))!.contentFrame())!
+    const iframe = await (await page.waitForSelector('iframe[title="Layers"]'))!.contentFrame()
     await iframe.waitForSelector('#c')
     const placement = (selector: string, target: { selector: string; place: string }) =>
       page.evaluate(
@@ -287,7 +287,7 @@ describe.skipIf(!findBrowserPath())('grouping drawn layers', { timeout: 30_000 }
         .sort((m, n) => String(m[0]).localeCompare(String(n[0]))),
     )
   async function frameOf() {
-    return (await (await page.waitForSelector('iframe[title="Layers"]'))!.contentFrame())!
+    return await (await page.waitForSelector('iframe[title="Layers"]'))!.contentFrame()
   }
 
   it('reports where a positioned body with a margin places new drawings from', async () => {

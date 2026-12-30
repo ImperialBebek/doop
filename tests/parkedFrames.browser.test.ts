@@ -101,7 +101,7 @@ describe.skipIf(!findBrowserPath())('frames far off screen', { timeout: 30_000 }
       `[data-frame-home="${id}"]`,
       (home) => getComputedStyle(home.closest('[data-frame-box]')!).display !== 'none',
     )
-  const doc = async (id: string) => (await (await page.$(`iframe[title="${id}"]`))!.contentFrame())!
+  const doc = async (id: string) => await (await page.$(`iframe[title="${id}"]`))!.contentFrame()
   const output = async (id: string) => (await doc(id)).$eval('output', (el) => el.textContent)
   const pin = () =>
     page.$eval(`[data-comment-pin]:has(> ${PIN_BUTTON})`, (el) => {

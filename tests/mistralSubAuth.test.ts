@@ -34,7 +34,7 @@ vi.mock('../server/db/index.ts', () => ({
           const rows = storedRow.current
             ? [
                 {
-                  ...(storedRow.current as object),
+                  ...storedRow.current,
                   ...(fields?.sealedRefreshToken ? { sealedRefreshToken: 'sealed-refresh-token' } : {}),
                 },
               ]

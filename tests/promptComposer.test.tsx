@@ -336,9 +336,9 @@ describe('the Agents tab composer', () => {
     /* another canvas opened before the agent delivered: its frames are not
        deliverables, and the watch is over */
     useStore.setState({ canvas: null })
-    useStore.setState({ canvas: { ...canvas, id: 'c2', frames: [frameOn('c2', 'elsewhere')] } as Canvas })
+    useStore.setState({ canvas: { ...canvas, id: 'c2', frames: [frameOn('c2', 'elsewhere')] } })
     expect(useStore.getState().flyTo).toBeNull()
-    useStore.setState({ canvas: { ...canvas, frames: [frameOn('c1', 'late')] } as Canvas })
+    useStore.setState({ canvas: { ...canvas, frames: [frameOn('c1', 'late')] } })
     expect(useStore.getState().flyTo).toBeNull()
   })
 
@@ -347,7 +347,7 @@ describe('the Agents tab composer', () => {
     await type('a hero')
     await press('Enter')
     useStore.setState({ canvas: null }) // a reconnect, not a navigation
-    useStore.setState({ canvas: { ...canvas, frames: [frameOn('c1', 'delivered')] } as Canvas })
+    useStore.setState({ canvas: { ...canvas, frames: [frameOn('c1', 'delivered')] } })
     expect(useStore.getState().flyTo).toMatchObject({ frameId: 'delivered' })
   })
 

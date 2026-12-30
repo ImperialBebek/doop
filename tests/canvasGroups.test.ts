@@ -5,11 +5,11 @@ import type { Canvas, ElementComment, Frame } from '../shared/types'
 let nextId = 0
 let version = 100
 const updateFrame = vi.fn((id: string, patch: Partial<Frame>, _expected?: number) =>
-  Promise.resolve({ ...frameWith(id, ''), ...patch, updatedAt: ++version } as Frame),
+  Promise.resolve({ ...frameWith(id, ''), ...patch, updatedAt: ++version }),
 )
 const deleteFrame = vi.fn((_id: string, _expected?: number) => Promise.resolve())
 const createFrame = vi.fn((canvasId: string, input: Partial<Frame> & { name: string }) =>
-  Promise.resolve({ ...frameWith(`new${++nextId}`, ''), canvasId, ...input, updatedAt: ++version } as Frame),
+  Promise.resolve({ ...frameWith(`new${++nextId}`, ''), canvasId, ...input, updatedAt: ++version }),
 )
 vi.mock('../src/lib/api', () => ({
   api: {
@@ -90,7 +90,7 @@ beforeEach(() => {
   deleteFrame.mockClear()
   createFrame.mockClear()
   updateFrame.mockImplementation((id, patch) =>
-    Promise.resolve({ ...frameWith(id, ''), ...patch, updatedAt: ++version } as Frame),
+    Promise.resolve({ ...frameWith(id, ''), ...patch, updatedAt: ++version }),
   )
   deleteFrame.mockImplementation(() => Promise.resolve())
   clearHistory()
@@ -215,7 +215,7 @@ describe('groupCanvasShapes', () => {
     updateFrame.mockImplementationOnce((id, patch) => {
       useStore.getState().upsertFrame({ ...restored, html: rect('data-edited=""'), updatedAt: 20_000 })
       noteTheirSave({ ...restored, updatedAt: 20_000 })
-      return Promise.resolve({ ...frameWith(id, ''), ...patch, updatedAt: ++version } as Frame)
+      return Promise.resolve({ ...frameWith(id, ''), ...patch, updatedAt: ++version })
     })
     deleteFrame.mockClear()
     await redo()
@@ -422,7 +422,7 @@ describe('ungroupCanvasGroup', () => {
     const gate = new Promise<void>((resolve) => (release = resolve))
     createFrame.mockImplementationOnce(async (canvasId, input) => {
       await gate
-      return { ...frameWith(`new${++nextId}`, ''), canvasId, ...input, updatedAt: ++version } as Frame
+      return { ...frameWith(`new${++nextId}`, ''), canvasId, ...input, updatedAt: ++version }
     })
     const split = ungroupCanvasGroup(host)
     const undone = undo()
@@ -440,7 +440,7 @@ describe('ungroupCanvasGroup', () => {
     const gate = new Promise<void>((resolve) => (release = resolve))
     createFrame.mockImplementationOnce(async (canvasId, input) => {
       await gate
-      return { ...frameWith(`new${++nextId}`, ''), canvasId, ...input, updatedAt: ++version } as Frame
+      return { ...frameWith(`new${++nextId}`, ''), canvasId, ...input, updatedAt: ++version }
     })
     const split = ungroupCanvasGroup(host)
     useStore.getState().select('u')

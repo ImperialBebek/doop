@@ -452,7 +452,7 @@ describe('delivery', () => {
         ...options,
         autoSelectFamily: false,
         lookup: (host, lookupOptions, answer) =>
-          (options.lookup ?? (dns.lookup as LookupFunction))(host, lookupOptions, (error, address) => {
+          (options.lookup ?? dns.lookup)(host, lookupOptions, (error, address) => {
             dialled.push(address)
             answer(error, '127.0.0.1', 4)
           }),

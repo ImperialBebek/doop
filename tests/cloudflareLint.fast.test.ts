@@ -21,6 +21,7 @@ it('runs Cloudflare and type-aware rules while keeping Doop’s null checks and 
     ['src/compare.ts', 'export const equal = (n: unknown) => n == 1'],
     ['src/missing.ts', 'export const missing = (n: unknown) => n == null'],
     ['src/rejection.ts', 'export const handled = Promise.resolve().catch((err: Error) => err.message)'],
+    ['tests/redundant.test.ts', 'export const copy = (text: string) => text as string'],
     ['tests/unsafe.test.ts', 'export const identity = (value: any) => value'],
   ])
   try {
@@ -41,6 +42,10 @@ it('runs Cloudflare and type-aware rules while keeping Doop’s null checks and 
         expect.objectContaining({
           filename: 'src/rejection.ts',
           code: 'typescript(use-unknown-in-catch-callback-variable)',
+        }),
+        expect.objectContaining({
+          filename: 'tests/redundant.test.ts',
+          code: 'typescript(no-unnecessary-type-assertion)',
         }),
         expect.objectContaining({ filename: 'tests/unsafe.test.ts', code: 'typescript(no-explicit-any)' }),
       ]),

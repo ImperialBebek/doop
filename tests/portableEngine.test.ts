@@ -42,12 +42,12 @@ it('parses over-budget templates each time without evicting a small compiled tem
   const sizes: number[] = []
   setEngineParsers({
     parse,
-    parseFragment: ((...args: unknown[]) => {
+    parseFragment: (...args: unknown[]) => {
       const source = args.find((arg) => typeof arg === 'string') as string
       sizes.push(source.length)
       // Only cache admission is under test. Avoid building a 16 MB text node.
       return parseFragment(source === large ? '<b>big</b>' : source)
-    }) as typeof parseFragment,
+    },
   })
   for (const input of [small, large, large, small])
     expect(parseTemplateRoot(input)?.tagName).toBe(input === large ? 'b' : 'i')

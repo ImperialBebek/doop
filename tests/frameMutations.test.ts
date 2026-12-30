@@ -317,7 +317,7 @@ describe('a frame the server could not make again', () => {
     let made = 0
     return vi
       .spyOn(api, 'createFrame')
-      .mockImplementation(async (_canvasId, input) => ({ ...a, ...input, id: `again-${++made}` }) as Frame)
+      .mockImplementation(async (_canvasId, input) => ({ ...a, ...input, id: `again-${++made}` }))
   }
   beforeEach(() => {
     vi.spyOn(console, 'error').mockImplementation(() => {})

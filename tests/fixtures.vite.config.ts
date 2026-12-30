@@ -25,4 +25,4 @@ const pages: UserConfig = {
   },
 }
 
-export default mergeConfig(app as UserConfig, pages)
+export default mergeConfig(app, pages)

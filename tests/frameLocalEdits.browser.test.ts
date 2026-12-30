@@ -53,7 +53,7 @@ describe.skipIf(!findBrowserPath())('local frame edits', () => {
       html: '<!doctype html><html><body><div id="target" style="width:100px;height:50px">Edit me</div></body></html>',
     }
     await page.evaluate((frame) => window.elementPanelHarness.seed(frame), saved)
-    const frame = (await (await page.waitForSelector('iframe'))!.contentFrame())!
+    const frame = await (await page.waitForSelector('iframe'))!.contentFrame()
     await frame.waitForSelector('#target')
     return frame
   }

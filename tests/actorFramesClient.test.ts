@@ -90,7 +90,7 @@ it('takes the fields an edit runs with, rotation included, page moves and sign-o
   expect(actorTakes({ x: 1, rotation: 10 })).toBe(true)
   /* a page move is checked against the page list only the server holds current */
   expect(actorTakes({ pageId: 'p' })).toBe(false)
-  expect(actorTakes({ approval: null } as Partial<Frame>)).toBe(false)
+  expect(actorTakes({ approval: null })).toBe(false)
 })
 
 it('resolves with the frame the actor committed, and sends the version it was made against', async () => {

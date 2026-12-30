@@ -4,11 +4,10 @@ import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { MAX_PRODUCT_FEEDBACK_CHARS } from '../shared/productFeedback'
 
-const mocks = vi.hoisted(() => ({
-  sendMail: vi.fn<(mail: object) => Promise<void>>(),
-  capture: vi.fn(),
-  env: { FEEDBACK_EMAIL: 'team@doop.example.com' as string | undefined },
-}))
+const mocks = vi.hoisted(() => {
+  const env: { FEEDBACK_EMAIL?: string } = { FEEDBACK_EMAIL: 'team@doop.example.com' }
+  return { sendMail: vi.fn<(mail: object) => Promise<void>>(), capture: vi.fn(), env }
+})
 vi.mock('../server/ops/mailer.ts', () => ({ sendMail: mocks.sendMail }))
 vi.mock('../server/ops/analytics.ts', () => ({ capture: mocks.capture }))
 vi.mock('../server/env.ts', () => ({ env: mocks.env }))

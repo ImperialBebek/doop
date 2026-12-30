@@ -84,7 +84,7 @@ describe.skipIf(!findBrowserPath())('editing multiple selected layers', () => {
   it('previews fill opacity for every color and cancels the whole scrub with Escape', async () => {
     const { page, saved } = await pickThree()
     await page.waitForSelector(fill + '[placeholder="Mixed"]')
-    const frame = (await (await page.waitForSelector('iframe[title="Board"]'))!.contentFrame())!
+    const frame = await (await page.waitForSelector('iframe[title="Board"]'))!.contentFrame()
     const colors = () =>
       frame.$$eval('button', (buttons) => buttons.map((button) => getComputedStyle(button).backgroundColor))
     const original = await colors()
@@ -100,14 +100,14 @@ describe.skipIf(!findBrowserPath())('editing multiple selected layers', () => {
       .map((id) => `<button id="${id}" style="font-size:12px"><span style="font-size:12px">${id}</span></button>`)
       .join('')
     const { page, saved } = await pickThree(html)
-    const frame = (await (await page.waitForSelector('iframe[title="Board"]'))!.contentFrame())!
+    const frame = await (await page.waitForSelector('iframe[title="Board"]'))!.contentFrame()
     const sizes = () => frame.$$eval('button span', (spans) => spans.map((span) => getComputedStyle(span).fontSize))
     await scrub(page, 'Font size', 8)
     await expect.poll(sizes).toEqual(['20px', '20px', '20px'])
     await page.$eval(
       'iframe[title="Board"]',
       (iframe, html) => {
-        ;(iframe as HTMLIFrameElement).contentWindow!.postMessage({ type: 'doop:html', html }, '*')
+        iframe.contentWindow!.postMessage({ type: 'doop:html', html }, '*')
       },
       html.replaceAll('span style="font-size:12px"', 'span title="remote" style="font-size:17px"'),
     )

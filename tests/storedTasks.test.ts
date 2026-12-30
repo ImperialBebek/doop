@@ -104,7 +104,7 @@ it('stores the task a frame starts with the frame, and nothing when that is undo
 
   const [hero, pricing] = await transaction(async () => [draw('Hero'), draw('Pricing')])
   const [task, ...others] = await persist.readTasks(canvasId)
-  expect(task).toMatchObject({ status: 'Designing “Hero”', auto: true, frameIds: [hero!.id, pricing!.id] })
+  expect(task).toMatchObject({ status: 'Designing “Hero”', auto: true, frameIds: [hero.id, pricing.id] })
   expect(others).toEqual([])
   expect(await actions.hasAnnouncedTask(canvasId, claude('ada'))).toBe(false)
 })

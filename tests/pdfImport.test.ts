@@ -43,7 +43,7 @@ describe('importPdf', () => {
     expect(texts.map((p) => p.textContent)).toEqual(
       expect.arrayContaining(['24%', 'churn', 'fell to a record low. Lorem ipsum dolor sit amet.', 'Get started']),
     )
-    const faces = doc.querySelector('style[data-doop-pdf-fonts]')!.textContent!
+    const faces = doc.querySelector('style[data-doop-pdf-fonts]')!.textContent
     for (const family of [
       'pdf-Helvetica-Bold',
       'pdf-Georgia',

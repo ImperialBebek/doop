@@ -1,6 +1,15 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
-import { createTextIndex, findInCanvas, isResult, narrow, typeOf, type FindRow } from '../src/lib/find'
+import {
+  createTextIndex,
+  findInCanvas,
+  isResult,
+  narrow,
+  typeOf,
+  type FindRequest,
+  type FindRow,
+} from '../src/lib/find'
+import { blankComponent } from '../shared/framePipeline'
 import type { Frame } from '../shared/types'
 
 const doc = (body: string) => `<!doctype html><html><head></head><body>${body}</body></html>`
@@ -23,7 +32,17 @@ const frames = [
 
 function search(
   query: string,
-  { all = frames, open = 'p1', matchCase = false, wholeWords = false, components = undefined as never } = {},
+  {
+    all = frames,
+    open = 'p1',
+    matchCase = false,
+    wholeWords = false,
+    components,
+  }: FindRequest['options'] & {
+    all?: Frame[]
+    open?: string
+    components?: FindRequest['canvas']['components']
+  } = {},
 ) {
   return findInCanvas({
     canvas: { id: 'c1', pages, components },
@@ -166,7 +185,8 @@ describe('inside the open page', () => {
 
   it('calls an instance by its component’s name', () => {
     const instance = [frame('f', 'Landing', 'p1', '<div data-doop-instance="k1"><span>Go</span></div>')]
-    const components = [{ id: 'k1', name: 'Primary button', template: '<div data-doop-part="r"></div>' }] as never
+    const button = blankComponent(() => 'k1', { name: 'Primary button', by: 'Ada' })
+    const components = [{ ...button, template: '<div data-doop-part="r"></div>' }]
     expect(find('primary', { all: instance, components }).at(-1)).toMatchObject({
       kind: 'layer',
       name: 'Primary button',

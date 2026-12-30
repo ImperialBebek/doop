@@ -75,7 +75,7 @@ beforeEach(() => {
       frame('instance', '<b data-doop-instance="cbutton" data-doop-rev="1"></b>'),
       frame('plain', '<p>nothing shared</p>'),
     ],
-  } as Canvas
+  }
   viewers = [{ sent: new Map() }, { sent: new Map() }]
   rememberTokens(canvas)
   sendAll()

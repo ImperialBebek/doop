@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { parse, parseFragment, serialize } from 'parse5'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Actor, Canvas, Frame } from '../shared/types.ts'
+import type { Actor, Canvas } from '../shared/types.ts'
 import { DOOP_ATTR } from '../shared/doopAttrs.ts'
 import { comparableMarkup, sameMarkup } from '../shared/attrAngles.ts'
 import type { ComponentDef } from '../shared/components.ts'
@@ -95,7 +95,7 @@ function asStoredBefore(canvas: Canvas) {
         history: each.history.map((entry) => ({ ...entry, template: comparableMarkup(entry.template) })),
       })
     }
-    for (const frame of store.getCanvas(canvas.id)!.frames as Frame[])
+    for (const frame of store.getCanvas(canvas.id)!.frames)
       store.updateFrame(frame.id, { html: comparableMarkup(frame.html) }, 'Tester')
   })
   forgetKeptTemplates()

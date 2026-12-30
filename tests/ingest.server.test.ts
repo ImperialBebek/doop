@@ -271,20 +271,19 @@ describe('design sync ingest', () => {
 /* Pure formatter — what MCP get_canvas and the resident team read as flow
    context. No server needed. */
 describe('describeSyncFlow', () => {
-  const frame = (id: string, name: string): Frame =>
-    ({
-      id,
-      canvasId: 'c',
-      name,
-      x: 0,
-      y: 0,
-      width: 100,
-      height: 100,
-      html: '',
-      createdAt: 0,
-      updatedAt: 0,
-      updatedBy: 't',
-    }) as Frame
+  const frame = (id: string, name: string): Frame => ({
+    id,
+    canvasId: 'c',
+    name,
+    x: 0,
+    y: 0,
+    width: 100,
+    height: 100,
+    html: '',
+    createdAt: 0,
+    updatedAt: 0,
+    updatedBy: 't',
+  })
 
   it('renders edges most-traveled first, dedupes links by label', () => {
     const frames = [frame('f1', 'Catalog'), frame('f2', 'Checkout'), frame('f3', 'Home')]

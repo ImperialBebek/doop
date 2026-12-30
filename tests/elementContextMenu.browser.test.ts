@@ -48,21 +48,17 @@ describe.skipIf(!findBrowserPath())('frame and element context menus', () => {
   }
 
   async function releaseFrameMessage() {
-    const doc = (await frameDoc())!
+    const doc = await frameDoc()
     const held = await doc.evaluate(() => {
       const data = window.heldFrameMessage
       window.heldFrameMessage = undefined
       return data
     })
-    await page.$eval(
-      'iframe[data-doop-frame]',
-      (el, data) => (el as HTMLIFrameElement).contentWindow!.postMessage(data, '*'),
-      held,
-    )
+    await page.$eval('iframe[data-doop-frame]', (el, data) => el.contentWindow!.postMessage(data, '*'), held)
   }
 
   async function rightClick(selector: string, wait = true) {
-    const doc = (await frameDoc())!
+    const doc = await frameDoc()
     await doc.waitForSelector(selector, { visible: true })
     const inner = await doc.$eval(selector, elementRect)
     const outer = await page.$eval('iframe[data-doop-frame]', elementRect)
@@ -183,7 +179,7 @@ describe.skipIf(!findBrowserPath())('frame and element context menus', () => {
       localStorage.clear()
       window.contextMenuHarness.seed([frame])
     }, saved)
-    const doc = (await frameDoc())!
+    const doc = await frameDoc()
     await doc.waitForSelector('#box')
   })
 
@@ -233,7 +229,7 @@ describe.skipIf(!findBrowserPath())('frame and element context menus', () => {
         '<img id="photo" alt="Original alt" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" /></body>',
       )
       await page.evaluate((frame) => window.contextMenuHarness.seed([frame]), saved)
-      await (await frameDoc())!.waitForSelector('#photo')
+      await (await frameDoc()).waitForSelector('#photo')
       await page.click('[role="treeitem"][data-row-key="f"]')
       const row = `[data-row-key="f|${selector}"]`
       const editor = 'input[aria-label="Item name"]'
@@ -242,7 +238,7 @@ describe.skipIf(!findBrowserPath())('frame and element context menus', () => {
       await page.keyboard.type('Nested label')
       await page.keyboard.press('Enter')
       await expect.poll(() => saved.html).toContain('data-doop-name="Nested label"')
-      const doc = (await frameDoc())!
+      const doc = await frameDoc()
       await doc.waitForSelector(`${selector}[data-doop-name="Nested label"]`)
       expect(await doc.$eval('#text', (el) => el.textContent)).toBe('Second element')
       expect(await doc.$eval('#photo', (el) => el.getAttribute('alt'))).toBe('Original alt')
@@ -342,7 +338,7 @@ describe.skipIf(!findBrowserPath())('frame and element context menus', () => {
   it('keeps a multi-pick when the right-click lands on a layer inside one of the picked', async () => {
     saved = { ...saved, html: saved.html.replace('>First</div>', '><span id="inner">First</span></div>') }
     await page.evaluate((frame) => window.contextMenuHarness.seed([frame]), saved)
-    await (await frameDoc())!.waitForSelector('#inner')
+    await (await frameDoc()).waitForSelector('#inner')
     await page.evaluate(() => window.contextMenuHarness.pick(['#text', '#box']))
     await rightClick('#inner')
     expect(await page.evaluate(() => window.contextMenuHarness.picked())).toEqual(['#text', '#box'])
@@ -378,7 +374,7 @@ describe.skipIf(!findBrowserPath())('frame and element context menus', () => {
       '<div id="b" style="width:60px;height:60px;background:#bbb"></div></div>'
     saved = { ...saved, html: saved.html.replace('<div id="box"', group + '<div id="box"') }
     await page.evaluate((frame) => window.contextMenuHarness.seed([frame]), saved)
-    await (await frameDoc())!.waitForSelector('#b')
+    await (await frameDoc()).waitForSelector('#b')
     await page.evaluate(() => window.contextMenuHarness.pick(['#a', '#b']))
     await rightClick('#a')
     expect(await page.evaluate(() => window.contextMenuHarness.picked())).toEqual(['#b', '#a'])
@@ -397,7 +393,7 @@ describe.skipIf(!findBrowserPath())('frame and element context menus', () => {
     expect(await page.evaluate(() => window.contextMenuHarness.selectedIds())).toEqual(['f'])
     const picked = await page.evaluate(() => window.contextMenuHarness.selection())
     expect(picked?.frameId).toBe('f')
-    expect(await (await frameDoc())!.$eval(picked!.selector, (el) => el.id)).toBe('part')
+    expect(await (await frameDoc()).$eval(picked!.selector, (el) => el.id)).toBe('part')
   })
 
   it('closes the element panel when a right-click finds no layer', async () => {
@@ -430,7 +426,7 @@ describe.skipIf(!findBrowserPath())('frame and element context menus', () => {
   })
 
   it('keeps rename undo and redo in sync with an actively edited text layer', async () => {
-    const doc = (await frameDoc())!
+    const doc = await frameDoc()
     const box = await (await doc.$('#text'))!.boundingBox()
     await page.mouse.click(box!.x + 20, box!.y + 10, { count: 2 })
     await doc.waitForSelector('style[data-v-edit]')
@@ -455,7 +451,7 @@ describe.skipIf(!findBrowserPath())('frame and element context menus', () => {
   })
 
   it('opens the element menu during inline text editing and preserves the final text', async () => {
-    const doc = (await frameDoc())!
+    const doc = await frameDoc()
     const box = await (await doc.$('#text'))!.boundingBox()
     await page.mouse.click(box!.x + 20, box!.y + 10, { count: 2 })
     await doc.waitForSelector('style[data-v-edit]')
@@ -469,7 +465,7 @@ describe.skipIf(!findBrowserPath())('frame and element context menus', () => {
   })
 
   it('ignores a delayed hit from a dismissed menu when another element is right-clicked', async () => {
-    const doc = (await frameDoc())!
+    const doc = await frameDoc()
     await doc.evaluate(() => {
       window.delayContextMessage = 'doop:context-hit'
     })
@@ -547,7 +543,7 @@ describe.skipIf(!findBrowserPath())('frame and element context menus', () => {
   it('waits for the matching iframe document before using a position-based selector', async () => {
     const original = '<main><div style="height:40px">Keep</div><div style="height:40px">Target</div></main>'
     await page.evaluate((html) => window.contextMenuHarness.updateHtml(html), original)
-    const doc = (await frameDoc())!
+    const doc = await frameDoc()
     await doc.waitForFunction(() => document.querySelector('main')?.textContent === 'KeepTarget')
     await doc.evaluate(() => {
       window.delayContextMessage = 'doop:html'
@@ -583,7 +579,7 @@ describe.skipIf(!findBrowserPath())('frame and element context menus', () => {
   it('copies table rows and cells through the Layers menu', async () => {
     const table = '<table><tbody><tr id="row"><td id="cell">One</td><td>Two</td></tr></tbody></table>'
     await page.evaluate((html) => window.contextMenuHarness.updateHtml(html), table)
-    const doc = (await frameDoc())!
+    const doc = await frameDoc()
     await doc.waitForSelector('#row')
     await rightClick('#cell')
     await page.keyboard.press('Escape')

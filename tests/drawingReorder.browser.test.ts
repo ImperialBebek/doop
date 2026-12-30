@@ -83,7 +83,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
       if (zoom === 1) await page.screenshot({ path: screenshotPath('doop-layout-drop.png') })
       await page.mouse.up()
       await expect.poll(() => patchRequests).toBe(1)
-      const iframe = (await (await page.$('iframe[title="Layers"]'))!.contentFrame())!
+      const iframe = await (await page.$('iframe[title="Layers"]'))!.contentFrame()
       await iframe.waitForSelector('#into > img:last-child')
       expect((await visibleDrawing('Layers', '#into')).height - into.height).toBeCloseTo(60 * zoom, 0)
       expect(await page.evaluate(() => window.drawingHarness.state().selectedElement?.selector)).toBe('#photo')
@@ -125,7 +125,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     await page.waitForSelector('[data-element-drop-indicator]')
     await page.mouse.up()
     await expect.poll(() => patchRequests).toBe(1)
-    const iframe = (await (await page.$('iframe[title="Layers"]'))!.contentFrame())!
+    const iframe = await (await page.$('iframe[title="Layers"]'))!.contentFrame()
     await iframe.waitForFunction(() => document.querySelector('#list')?.lastElementChild?.id === 'one')
     expect(await iframe.$$eval('#list > div', (els) => els.map((el) => el.id))).toEqual(['two', 'three', 'one'])
   })
@@ -140,7 +140,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     const into = await visibleDrawing('Layers', '#into')
     await drag([photo.x + 30, photo.y + 20], [into.x + 50, into.y + 30])
     await expect.poll(() => patchRequests).toBe(1)
-    const iframe = (await (await page.$('iframe[title="Layers"]'))!.contentFrame())!
+    const iframe = await (await page.$('iframe[title="Layers"]'))!.contentFrame()
     await iframe.waitForSelector('#into > img')
     expect(await iframe.$eval('#photo', (el) => getComputedStyle(el).position)).toBe('relative')
     expect((await visibleDrawing('Layers', '#into')).height).toBe(100)
@@ -185,7 +185,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     const photo = await visibleDrawing('Layers', '#photo')
     const into = await visibleDrawing('Layers', '#into')
     const last = await visibleDrawing('Layers', '#last')
-    const iframe = (await (await page.$('iframe[title="Layers"]'))!.contentFrame())!
+    const iframe = await (await page.$('iframe[title="Layers"]'))!.contentFrame()
     await iframe.evaluate(() => {
       window.addEventListener(
         'message',
@@ -220,7 +220,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     const into = await visibleDrawing('Layers', '#into')
     await drag([photo.x + 30, photo.y + 20], [into.x + 80, into.y + 70])
     await expect.poll(() => patchRequests).toBe(1)
-    const iframe = (await (await page.$('iframe[title="Layers"]'))!.contentFrame())!
+    const iframe = await (await page.$('iframe[title="Layers"]'))!.contentFrame()
     await iframe.waitForSelector('#into > img')
     const selector = await page.evaluate(() => window.drawingHarness.state().selectedElement!.selector)
     expect(await iframe.$eval(selector, (el) => el.tagName)).toBe('IMG')
@@ -237,7 +237,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
       await page.evaluate(() => window.drawingHarness.viewport({ x: 0, y: 0, zoom: 1 }))
       const text = await visibleDrawing('Layers', '#text')
       const into = await visibleDrawing('Layers', '#into')
-      const iframe = (await (await page.$('iframe[title="Layers"]'))!.contentFrame())!
+      const iframe = await (await page.$('iframe[title="Layers"]'))!.contentFrame()
       const matrix = () =>
         iframe.$eval('#text', (el) => {
           const value = getComputedStyle(el).transform
@@ -269,7 +269,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
       const two = await visibleDrawing('Layers', '#two')
       await drag([photo.x + 30, photo.y + 20], [two.x + two.width - 5, two.y + 30])
       await expect.poll(() => patchRequests).toBe(1)
-      const iframe = (await (await page.$('iframe[title="Layers"]'))!.contentFrame())!
+      const iframe = await (await page.$('iframe[title="Layers"]'))!.contentFrame()
       await iframe.waitForSelector('#into > img:last-child')
       await iframe.waitForFunction(() => getComputedStyle(document.querySelector('#photo')!).order === '1')
       const moved = await visibleDrawing('Layers', '#photo')
@@ -288,7 +288,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
         await seedFrames([source])
         await page.evaluate(() => window.drawingHarness.viewport({ x: 40, y: 20, zoom: 1 }))
         const before = await visibleDrawing('Layers', '#rect')
-        const iframe = (await (await page.$('iframe[title="Layers"]'))!.contentFrame())!
+        const iframe = await (await page.$('iframe[title="Layers"]'))!.contentFrame()
         await iframe.evaluate((message) => {
           delete document.body.dataset.held
           delete document.body.dataset.replied

@@ -41,7 +41,7 @@ describe.skipIf(!findBrowserPath())('frame fill', () => {
       html,
     }
     await page.evaluate((frame) => (window as unknown as FillWindow).elementPanelHarness.seed(frame), saved)
-    const frame = (await (await page.waitForSelector('iframe'))!.contentFrame())!
+    const frame = await (await page.waitForSelector('iframe'))!.contentFrame()
     await frame.waitForSelector('#content')
     await page.evaluate(() => (window as unknown as FillWindow).elementPanelHarness.inspectFrame())
     await page.waitForSelector(`${FILL}, [aria-label="Add fill"], [aria-label="Remove fill"]`)
@@ -101,7 +101,7 @@ describe.skipIf(!findBrowserPath())('frame fill', () => {
     await expect.poll(gradient).toMatch(/rgba\(0, 255, 0, 0.4\).*rgb\(0, 0, 255\)/)
     await format('Hex')
     await page.waitForSelector('input[aria-label="Hex color"]')
-    expect(await page.$eval('input[aria-label="Hex color"]', (el) => (el as HTMLInputElement).value)).toBe('#00ff00')
+    expect(await page.$eval('input[aria-label="Hex color"]', (el) => el.value)).toBe('#00ff00')
     const opacity = await page.waitForSelector(
       '[role="dialog"][aria-label="Pick stop color"] input[aria-label="Stop opacity"]',
     )
@@ -139,7 +139,7 @@ describe.skipIf(!findBrowserPath())('frame fill', () => {
     await frame.waitForFunction(() => getComputedStyle(document.body).backgroundColor === 'rgb(255, 0, 0)')
     await expect.poll(() => saved.html).toMatch(/<body style="background-color: (rgb\(255, 0, 0\)|#ff0000);?"/)
     await page.waitForFunction((sel) => (document.querySelector(sel) as HTMLInputElement).value === '#ff0000', {}, FILL)
-    expect(await page.$eval(OPACITY, (el) => (el as HTMLInputElement).value)).toBe('100')
+    expect(await page.$eval(OPACITY, (el) => el.value)).toBe('100')
 
     await page.click(OPACITY, { count: 3 })
     await page.keyboard.type('50')
@@ -325,14 +325,14 @@ describe.skipIf(!findBrowserPath())('frame fill', () => {
     async (color) => {
       const frame = await open(`<body style="background:${color}"><p id="content">Hi</p></body>`)
       const original = await frame.evaluate(() => getComputedStyle(document.body).backgroundColor)
-      const swatch = await page.$eval(FILL, (el) => (el as HTMLInputElement).value)
+      const swatch = await page.$eval(FILL, (el) => el.value)
       expect(swatch).toMatch(/^#[0-9a-f]{6}$/i)
       await page.click('[aria-label="Edit fill"]')
       await page.click('[aria-label="Fill type"] button:nth-child(2)')
       await page.waitForSelector('[aria-label="Stop 2"]')
-      expect(await page.$eval('input[aria-label="Stop color"]', (el) => (el as HTMLInputElement).value)).toBe(swatch)
+      expect(await page.$eval('input[aria-label="Stop color"]', (el) => el.value)).toBe(swatch)
       expect(await frame.evaluate(() => getComputedStyle(document.body).backgroundImage)).toContain(original)
-      expect(await page.$eval('input[aria-label="Stop opacity"]', (el) => (el as HTMLInputElement).value)).toBe('40')
+      expect(await page.$eval('input[aria-label="Stop opacity"]', (el) => el.value)).toBe('40')
       await page.click('[aria-label="Flip gradient"]')
       await expect.poll(() => saved.html).toContain(original + ' 100%')
     },
@@ -449,7 +449,7 @@ describe.skipIf(!findBrowserPath())('frame fill', () => {
       await page.keyboard.type(String(value))
       await page.keyboard.press('Enter')
     }
-    const values = () => page.$$eval(OPACITY, (fields) => fields.map((el) => (el as HTMLInputElement).value))
+    const values = () => page.$$eval(OPACITY, (fields) => fields.map((el) => el.value))
     expect(await values()).toEqual(['100', '100', '100'])
     await opacity('gradient', 45)
     await expect.poll(css).toContain(', 0.45)')
@@ -607,7 +607,7 @@ describe.skipIf(!findBrowserPath())('frame fill', () => {
     for (const kind of ['image', 'gradient']) {
       if (kind === 'gradient') await page.click('[aria-label="Fill type"] button:nth-child(2)')
       await page.waitForSelector(`[data-fill="${kind}"]`)
-      expect(await page.$eval(OPACITY, (el) => (el as HTMLInputElement).value)).toBe('50')
+      expect(await page.$eval(OPACITY, (el) => el.value)).toBe('50')
       expect(
         await frame.evaluate(() => {
           const style = getComputedStyle(document.body)
@@ -642,7 +642,7 @@ describe.skipIf(!findBrowserPath())('frame fill', () => {
       await page.waitForSelector('[data-fill="solid"]:first-child')
       expect(await settings()).toEqual(before)
       await expect.poll(() => saved.html).toContain('rgb(from var(--brand) r g b / 0.2)')
-      expect(await page.$eval(OPACITY, (el) => (el as HTMLInputElement).value)).toBe('20')
+      expect(await page.$eval(OPACITY, (el) => el.value)).toBe('20')
       await page.click('[aria-label="Fill type"] button:nth-child(2)')
       await page.waitForSelector('[data-fill="gradient"]:first-child')
       expect(await settings()).toEqual(before)

@@ -729,7 +729,7 @@ describe('components edge cases', () => {
   it('tells the room when a main only moves', () => {
     const sent: { type: string; component?: { mainFrameId: string | null } | null }[] = []
     actions.wire(
-      (_canvasId, msg) => sent.push(msg as (typeof sent)[number]),
+      (_canvasId, msg) => sent.push(msg),
       () => {},
     )
     try {

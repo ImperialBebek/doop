@@ -7,7 +7,7 @@ import type { Canvas, Frame } from '../shared/types'
 const updateFrame = vi.fn(() => Promise.resolve())
 const deleteFrame = vi.fn(() => Promise.resolve())
 const createFrame = vi.fn((canvasId: string, input: Partial<Frame> & { name: string }) =>
-  Promise.resolve({ ...frameWith('new', ''), canvasId, ...input } as Frame),
+  Promise.resolve({ ...frameWith('new', ''), canvasId, ...input }),
 )
 vi.mock('../src/lib/api', () => ({
   api: {

@@ -123,7 +123,7 @@ describe('moving drawings between frames and canvas', () => {
     expect(el.style.width).toBe('80px')
     const scope = el.getAttribute('data-doop-carried-scope')!
     expect(scope).not.toBe('old')
-    const carried = doc.querySelector('style[data-doop-carried]')!.textContent!
+    const carried = doc.querySelector('style[data-doop-carried]')!.textContent
     expect(carried).toContain(`[data-doop-carried-scope="${scope}"] {\n  --ink: red;`)
     expect(carried).toContain(
       `:is([data-doop-carried-scope="${scope}"], [data-doop-carried-scope="${scope}"] *):is(#title) {`,

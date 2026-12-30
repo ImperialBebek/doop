@@ -100,7 +100,7 @@ describe.skipIf(!findBrowserPath())('page camera and snapping', { timeout: 30_00
      menu list it at the top */
   async function copyLinkTo(selector: string, { nested = false } = {}) {
     const iframe = (await page.$('iframe[title="target"]'))!
-    const doc = (await iframe.contentFrame())!
+    const doc = await iframe.contentFrame()
     const inner = await doc.$eval(selector, elementRect)
     const outer = await iframe.evaluate(elementRect)
     const zoom = outer.width / 200
@@ -194,7 +194,7 @@ describe.skipIf(!findBrowserPath())('page camera and snapping', { timeout: 30_00
       }
     })
     const host = (await page.waitForSelector('iframe[title="links"]'))!
-    const doc = (await host.contentFrame())!
+    const doc = await host.contentFrame()
     const point = async (selector: string) => {
       const node = (await doc.waitForSelector(selector))!
       const rect = await node.evaluate((el) => {
@@ -277,7 +277,7 @@ describe.skipIf(!findBrowserPath())('page camera and snapping', { timeout: 30_00
     const target = { ...frame('target', 'second', 3000), html: '<h1 data-doop-id="h1h1h1">Research</h1>' }
     await load(canvas([source, target, frame('distant', 'second', 12000)]), '?frame=directory')
     const host = (await page.waitForSelector('iframe[title="directory"]'))!
-    const directory = (await host.contentFrame())!
+    const directory = await host.contentFrame()
     await page.waitForSelector('[data-frame-selection]')
     const point = async (selector: string) => {
       const node = (await directory.waitForSelector(selector))!

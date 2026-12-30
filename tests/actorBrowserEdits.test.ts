@@ -173,7 +173,7 @@ describe.skipIf(!ACTORS)('a browser’s edit on a canvas its actor writes', { ti
       code: 'needs',
       names: ['Shared'],
     })
-    expect(await browser.edit('one', { approval: null } as never)).toMatchObject({ code: 'refused' })
+    expect(await browser.edit('one', { approval: null })).toMatchObject({ code: 'refused' })
     expect(await actor.index()).toEqual(before)
     browser.close()
     /* a read-only socket is refused */
@@ -275,7 +275,7 @@ describe.skipIf(!ACTORS)('a browser’s edit on a canvas its actor writes', { ti
         from: { kind: 'html', name: 'Badge', html: '<span class="badge">New</span>' },
         by: 'Ada',
         ids: { components: ['cbadge00001'], frames: ['mainframe1'], page: 'page-comp', seed: 'seed-1' },
-      } as DryRunCommand,
+      },
       'component',
     )
     await run({ type: 'create-tokens', tokens: [{ name: 'brand', type: 'color', value: '#ff0000' }], by: 'Ada' }, 't')
@@ -305,7 +305,7 @@ describe.skipIf(!ACTORS)('a browser’s edit on a canvas its actor writes', { ti
           from: { kind: 'html', name: 'Badge', html: '<span class="badge">New</span>' },
           by: 'Ada',
           ids: { components: ['cbadge00002'], frames: ['mainframe2'], page: 'page-comp', seed: 'seed-2' },
-        } as DryRunCommand,
+        },
         { ...SETTINGS, pages: [PAGE, 'page-comp'], componentsPage: 'page-comp' },
         { requestId: 'component' },
       ),

@@ -42,8 +42,6 @@ const HTML = `<!doctype html><html><head><style>
   <div id="stretched"></div>
 </body></html>`
 
-type Box = { left: number; top: number; right: number; bottom: number; width: number; height: number }
-
 describe.skipIf(!findBrowserPath())('element rotate zones', () => {
   const pages = pagePerTest()
   let page: Page
@@ -54,7 +52,7 @@ describe.skipIf(!findBrowserPath())('element rotate zones', () => {
   const box = (selector: string) =>
     page.$eval(selector, (el) => {
       const r = el.getBoundingClientRect()
-      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height } as Box
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }
     })
   const zone = (corner: string) => box(`[data-rotate-handle="${corner}"]`)
   const centre = async () => {
@@ -71,7 +69,7 @@ describe.skipIf(!findBrowserPath())('element rotate zones', () => {
     return page.$('iframe').then((h) => h!.contentFrame())
   }
   async function computedRotate(selector: string) {
-    const frame = (await frameDoc())!
+    const frame = await frameDoc()
     return frame.$eval(selector, (el) => getComputedStyle(el).rotate)
   }
   async function select(selector: string) {
@@ -100,7 +98,7 @@ describe.skipIf(!findBrowserPath())('element rotate zones', () => {
     saved = { ...saved, html: HTML.replace(/<body\b/, `<body data-test-reset="${updatedAt}"`), updatedAt }
     await page.evaluate((frame) => window.elementPanelHarness.seed(frame), saved)
     await page.evaluate(() => window.elementPanelHarness.selectFrame())
-    const frame = (await frameDoc())!
+    const frame = await frameDoc()
     await frame.waitForFunction((version) => document.body.dataset.testReset === String(version), {}, updatedAt)
   }
 
@@ -228,7 +226,7 @@ describe.skipIf(!findBrowserPath())('element rotate zones', () => {
     await page.mouse.move(from.x, from.y + 20)
     await page.mouse.move(from.x, from.y + 40, { steps: 4 })
     await page.mouse.up()
-    const frame = (await frameDoc())!
+    const frame = await frameDoc()
     await frame.waitForFunction(() => getComputedStyle(document.querySelector('#turned')!).width === '140px')
     await expect.poll(() => saved.html).toContain('width: 140px')
     expect(await page.$eval('[data-element-size]', (el) => el.textContent)).toBe('140 × 50')
@@ -237,7 +235,7 @@ describe.skipIf(!findBrowserPath())('element rotate zones', () => {
     'uses bounds without invalid grips under a nonuniform ancestor (%s)',
     async (parentStyle) => {
       await reset()
-      const doc = (await frameDoc())!
+      const doc = await frameDoc()
       await doc.$eval(
         '#turned',
         (el, style) => {

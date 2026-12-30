@@ -295,7 +295,7 @@ describe('element clipboard', () => {
       '<table><tbody id="source"><tr><td>First</td></tr></tbody><tbody id="target"><tr><td>Second</td></tr></tbody></table>',
     ],
   ])('copies and pastes a %s in its existing table', (tag, html) => {
-    const table = { ...frame, html: html! }
+    const table = { ...frame, html: html }
     useStore.getState().patchFrameLocal(frame.id, { html: table.html })
     expect(copyLayer(table, '#source')).toBe(true)
     expect(pasteLayer(table, '#target')).toBe(true)

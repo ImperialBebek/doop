@@ -63,7 +63,7 @@ describe.skipIf(sqliteUnavailable)('the digests kept beside the frames', () => {
   }
   type Database = ReturnType<typeof db>
   const save = (to: Database, { id, rev, updatedAt, ...def }: ComponentDef) =>
-    writeComponent(to, { id, rev, updatedAt, def: { ...def, id, rev, updatedAt } as never }, [])
+    writeComponent(to, { id, rev, updatedAt, def: { ...def, id, rev, updatedAt } }, [])
   /* a read as the actor makes it: what it worked out is kept afterwards */
   const read = (from: Database, html: string, defs = [badge], whole = false) => {
     const { digest, ...answer } = viewReader(from, ['f1'], () => defs, { ...quiet, whole })({

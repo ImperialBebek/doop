@@ -1186,7 +1186,7 @@ describe('streams through the canvas write entry', () => {
     for (const surface of ['mcp', 'resident'] as const) {
       const carried = await runCanvasWrite(canvasId, {
         type: 'write-frame',
-        frameId: kept!.id,
+        frameId: kept.id,
         patch: { html: doc(`<p>${surface}</p><img src="${uri}">`) },
         actor: agent,
         inline: surface,
@@ -1195,7 +1195,7 @@ describe('streams through the canvas write entry', () => {
     }
     const added = await runCanvasWrite(canvasId, {
       type: 'write-frame',
-      frameId: kept!.id,
+      frameId: kept.id,
       patch: { html: doc(`<img src="data:image/gif;base64,${base64(64)}">`) },
       actor: agent,
       inline: 'mcp',
@@ -1211,7 +1211,7 @@ describe('streams through the canvas write entry', () => {
         inline: 'mcp',
       }),
     ).toMatchObject({ ok: false, inline: expect.any(String) })
-    expect(store.getFrame(kept!.id)?.html).toContain('<p>resident</p>')
+    expect(store.getFrame(kept.id)?.html).toContain('<p>resident</p>')
   })
 
   it('reads what a frame holds only once a candidate is found, and then once', () => {

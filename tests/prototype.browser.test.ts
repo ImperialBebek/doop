@@ -828,7 +828,7 @@ describe.skipIf(!findBrowserPath())('prototype player', { timeout: 30_000 }, () 
   it('keeps interactions inert in a frame the editor drives', async () => {
     await page.evaluate(() => (window as unknown as Fixture).addRawFrame())
     const handle = await page.waitForSelector('iframe#raw')
-    const raw = (await handle!.contentFrame())!
+    const raw = await handle!.contentFrame()
     await page.waitForFunction(() => (window as unknown as Fixture).messages.some((m) => m.type === 'doop:frame-ready'))
     const html = doc('<button id="go" data-doop-on="click" data-doop-action="navigate:detail">Go</button>')
     await page.evaluate((html) => {
@@ -879,7 +879,7 @@ describe.skipIf(!findBrowserPath())('prototype player', { timeout: 30_000 }, () 
   it('fires no key or delay interaction on a hidden element and leaves it out of the scan', async () => {
     await page.evaluate(() => (window as unknown as Fixture).addRawFrame())
     const handle = await page.waitForSelector('iframe#raw')
-    const raw = (await handle!.contentFrame())!
+    const raw = await handle!.contentFrame()
     await page.waitForFunction(() => (window as unknown as Fixture).messages.some((m) => m.type === 'doop:frame-ready'))
     /* a menu closed the way the real design closed it, wired items inside */
     const html = doc(
@@ -1659,10 +1659,10 @@ describe.skipIf(!findBrowserPath())('prototype player', { timeout: 30_000 }, () 
       await page.waitForFunction(() => document.activeElement?.matches('iframe[data-doop-proto-frame="detail"]'))
 
       /* the letterbox around the 400x300 screen, then back */
-      const stage = (await page.$eval('[data-proto-stage]', (el) => {
+      const stage = await page.$eval('[data-proto-stage]', (el) => {
         const r = el.getBoundingClientRect()
         return { x: r.left + 5, y: r.top + r.height / 2 }
-      }))!
+      })
       const screenBox = () =>
         page.$eval('[data-proto-screen="detail"] > div', (el) => JSON.stringify(el.getBoundingClientRect()))
       const before = await screenBox()
@@ -1738,10 +1738,10 @@ describe.skipIf(!findBrowserPath())('prototype player', { timeout: 30_000 }, () 
       await page.click('[data-proto-comments]')
       await page.waitForSelector('[data-proto-comment-surface]')
       const box = (await (await page.$('iframe[data-doop-proto-frame="home"]'))!.boundingBox())!
-      const help = (await home.$eval('#help', (el) => {
+      const help = await home.$eval('#help', (el) => {
         const r = el.getBoundingClientRect()
         return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
-      })) as { x: number; y: number }
+      })
       /* the screen is drawn scaled: design px to the page's */
       const scale = box.width / 400
       await page.mouse.click(box.x + help.x * scale, box.y + help.y * scale)
@@ -1965,7 +1965,7 @@ describe.skipIf(!findBrowserPath())('prototype player', { timeout: 30_000 }, () 
       const base = await screen('base')
       await clickUntil(base, '#burger', async () => !!(await page.$('[data-proto-overlay="menu"]')))
       const handle = (await page.waitForSelector('[data-proto-overlay="menu"] iframe'))!
-      const content = (await handle.contentFrame())!
+      const content = await handle.contentFrame()
       await content.waitForSelector(`#${link}`)
       /* the overlay fades in once drawn; a press before its runtime is switched on is retried */
       await page.waitForFunction(

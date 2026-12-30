@@ -50,7 +50,7 @@ describe.skipIf(!findBrowserPath())('image crop mode', () => {
       html,
     }
     await page.evaluate((frame) => (window as unknown as CropWindow).elementPanelHarness.seed(frame), saved)
-    const frame = (await (await page.waitForSelector('iframe'))!.contentFrame())!
+    const frame = await (await page.waitForSelector('iframe'))!.contentFrame()
     if (opts.select) {
       await frame.waitForSelector(opts.select)
       await page.evaluate((sel) => (window as unknown as CropWindow).elementPanelHarness.select(sel), opts.select)
