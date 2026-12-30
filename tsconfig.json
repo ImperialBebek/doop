@@ -41,6 +41,7 @@
     "scripts/bench",
     "scripts/bench-canvas",
     "scripts/local",
+    "scripts/monitor-doop.ts",
     "scripts/vite"
   ]
 }

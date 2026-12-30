@@ -66,6 +66,24 @@ page: [INDEX.md](INDEX.md).
   browser cannot reach our private network (a hosted provider): it then fetches public URLs itself
   instead of through `guardPublicPageRequests`' DNS-pinned proxy; never set it for a self-hosted
   renderer.
+- The optional independent monitor (`scripts/monitor-doop.ts`) runs outside the application. No server startup
+  or deployment starts it. Use Node 26 and an authenticated Railway CLI (tested with 5.31.0) on a separate
+  host with read access to both log streams. Set `DOOP_MONITOR_ORIGIN` to the HTTPS service origin,
+  `DOOP_MONITOR_PROJECT` to the project ID, `DOOP_MONITOR_ENVIRONMENT` to the environment and
+  `DOOP_MONITOR_SERVICE` to the service. Keep CLI credentials and webhook URLs in that host's secret store.
+  - `node scripts/monitor-doop.ts` checks once without sending. A failed probe, incomplete log read or incident
+    in the last three minutes returns a nonzero exit code. Add `--watch` for a continuous dry run.
+    Notifications require both `--watch --notify` and `DOOP_MONITOR_WEBHOOK` pointing to an HTTPS endpoint
+    accepting Slack's `{"text":"..."}` payload. Messages contain summaries only. Delivery retries every 20 seconds
+    with a bounded in-memory queue. Supervise the process and watch stderr for delivery failures.
+  - A probe of `/healthz` every 10 seconds has a three-second timeout. Three misses open an incident and two
+    successes close it. Independently, every 20 seconds the monitor reads three minutes of Railway HTTP logs
+    for ten distinct API or MCP 5xx responses in any rolling minute, and deployment logs for unexpected
+    `[exit] server` lines or a fatal watchdog stall. Ordinary deploy stops are ignored. Each source reports
+    separately and clears after two minutes with no new event. Three failed or capped log reads alert as well.
+  - Railway's deployment log command follows the latest deployment. A missing exit line, a switch of deployments
+    or an interruption longer than the lookback can hide an exit. The external probe and HTTP log check continue
+    independently. Restarting the monitor forgets prior alerts and can repeat events in the lookback.
 - Stall watchdog (`server/ops/stallWatchdog.ts`, watcher thread `server/ops/stallWatcher.mjs`): every
   operation (`server/canvas/workBudget.ts` opens one per HTTP request, MCP or resident tool call and queued
   frame) is written into a `SharedArrayBuffer` when it begins and cleared when it ends, and the main

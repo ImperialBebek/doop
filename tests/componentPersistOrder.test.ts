@@ -33,9 +33,16 @@ vi.mock('../server/db/index.ts', () => {
   const db = {
     insert: () => ({
       values: (row: { id: string }) => ({
-        onConflictDoUpdate: () => send(() => pool.landed.set(row.id, row)),
+        onConflictDoUpdate: () => ({ returning: () => () => pool.landed.set(row.id, row) }),
       }),
     }),
+    // The upsert is a CTE in the statement that also replaces its dependencies.
+    // Send only when the outer statement runs, so its caller observes the delay or rejection.
+    execute: ({ queryChunks }: { queryChunks: unknown[] }) => {
+      const land = queryChunks.find((chunk): chunk is () => void => typeof chunk === 'function')
+      if (!land) throw new Error('Missing component upsert')
+      return send(land)
+    },
     delete: () => ({ where: () => send(() => pool.landed.clear()) }),
     /* a delete takes the row and its revisions together */
     transaction: (run: (tx: unknown) => Promise<unknown>) => run(db),
