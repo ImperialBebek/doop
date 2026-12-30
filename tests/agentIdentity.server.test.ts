@@ -72,7 +72,7 @@ it('reports working tabs only while a visible canvas has an agent with a status'
   const id = (await (await owner.post('/api/canvases', { name: 'Private' })).json()).id
   await owner.patch(`/api/canvases/${id}`, { linkAccess: 'none' })
   const working = async (client: Client) =>
-    (await client.post('/api/desktop/working-canvases', { canvasIds: [canvasId, id] })).json()
+    (await client.post('/api/desktop/working-canvases', { canvasIds: [canvasId, id] })).json() as Promise<string[]>
   const set = (agent_name: string, status: string) =>
     agent.callTool({ name: 'set_status', arguments: { canvas_id: id, agent_name, status } })
   await set('One', 'Drawing')

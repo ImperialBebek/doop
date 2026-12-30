@@ -251,7 +251,7 @@ describe('over MCP', () => {
     const meanwhile = (happens: () => void) => {
       const run = Piscina.prototype.run
       vi.spyOn(Piscina.prototype, 'run').mockImplementationOnce(async function (this: Piscina, ...args) {
-        const reply = await run.apply(this, args)
+        const reply: unknown = await run.apply(this, args)
         /* somebody else's: not part of the tool call that waits here, nor undone with it */
         detached(happens)
         return reply

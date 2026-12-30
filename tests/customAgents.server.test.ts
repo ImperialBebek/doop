@@ -1,3 +1,4 @@
+import type { ElementComment, ClientCanvas } from '../shared/types'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import { Client, startServer, type Server } from './harness.ts'
@@ -53,7 +54,7 @@ const teamIds = (team: AgentRole[]) => team.map((a) => a.id)
 async function mention(client: Client, canvas: { id: string; pageId: string }, text: string) {
   const res = await client.post(`/api/canvases/${canvas.id}/comments`, { pageId: canvas.pageId, x: 0, y: 0, text })
   expect(res.status).toBe(200)
-  return res.json()
+  return res.json() as Promise<ElementComment>
 }
 
 describe('personal custom agents', () => {
@@ -62,7 +63,7 @@ describe('personal custom agents', () => {
     expect(res.status).toBe(200)
     const agent: CustomAgent = await res.json()
     expect(agent).toMatchObject({ id: 'seo', name: 'SEO Reviewer', color: '#DB2777', reviewer: true, custom: true })
-    expect((await (await owner.get('/api/agents')).json()).map((a: CustomAgent) => a.id)).toEqual(['seo'])
+    expect(((await (await owner.get('/api/agents')).json()) as CustomAgent[]).map((a) => a.id)).toEqual(['seo'])
     expect(await (await stranger.get('/api/agents')).json()).toEqual([])
   })
 
@@ -85,10 +86,10 @@ describe('personal custom agents', () => {
 
   it('is on the team of the owner’s personal canvases, not on other canvases', async () => {
     const mine = await canvasIn(owner)
-    const canvas = await (await owner.get(`/api/canvases/${mine.id}`)).json()
-    expect(customIds(canvas.team)).toEqual(['seo'])
+    const canvas: ClientCanvas = await (await owner.get(`/api/canvases/${mine.id}`)).json()
+    expect(customIds(canvas.team!)).toEqual(['seo'])
     /* a canvas's viewers get the team, not its instructions */
-    expect(canvas.team.every((a: AgentRole) => a.brief === '')).toBe(true)
+    expect(canvas.team!.every((a) => a.brief === '')).toBe(true)
     expect(teamIds(await (await owner.get(`/api/canvases/${mine.id}/agents`)).json())).toEqual([
       'doop',
       'ux',
@@ -127,7 +128,7 @@ describe('workspace custom agents', () => {
     })
     expect(res.status).toBe(200)
     expect(
-      (await (await owner.get(`/api/agents?workspace=${workspaceId}`)).json()).map((a: CustomAgent) => a.id),
+      ((await (await owner.get(`/api/agents?workspace=${workspaceId}`)).json()) as CustomAgent[]).map((a) => a.id),
     ).toEqual(['voice'])
     expect((await stranger.get(`/api/agents?workspace=${workspaceId}`)).status).toBe(403)
     expect((await stranger.post(`/api/agents?workspace=${workspaceId}`, SEO)).status).toBe(403)
@@ -233,7 +234,8 @@ describe('built-in agents', () => {
     expect(await res.json()).toMatchObject({ id: 'ux', name: 'UX Lead', brief, edited: true, enabled: true })
 
     const shared = await canvasIn(owner, workspaceId)
-    const ux = (await (await owner.get(`/api/canvases/${shared.id}`)).json()).team.find((a: AgentRole) => a.id === 'ux')
+    const canvas: ClientCanvas = await (await owner.get(`/api/canvases/${shared.id}`)).json()
+    const ux = canvas.team!.find((a) => a.id === 'ux')!
     expect(ux).toMatchObject({ blurb: 'Flows, fees and confirmations', color: '#475569', brief: '' })
     expect(ux.briefByTeam).toBeUndefined()
   })

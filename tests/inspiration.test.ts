@@ -4,7 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { reloadEnv } from '../server/env.ts'
 
 // search_logos' favicon fallback downloads through fetchRemote and stores an asset; keep both offline.
-const fetchRemote = vi.hoisted(() => vi.fn(async () => Promise.reject(new Error('fetch failed: HTTP 404'))))
+const fetchRemote = vi.hoisted(() =>
+  vi.fn(async () => {
+    throw new Error('fetch failed: HTTP 404')
+  }),
+)
 const createAsset = vi.hoisted(() => vi.fn())
 vi.mock('../server/assets/assets.ts', async (original) => ({
   ...(await original<typeof import('../server/assets/assets.ts')>()),

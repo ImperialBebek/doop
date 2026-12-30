@@ -67,14 +67,14 @@ beforeAll(async () => {
 })
 afterAll(() => server?.close())
 
-async function ask(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
+async function ask<T = unknown>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
   const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api${path}`, {
     method,
     headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
     body: body === undefined || body instanceof Blob ? body : JSON.stringify(body),
   })
   const text = await res.text()
-  return { status: res.status, retryAfter: res.headers.get('Retry-After'), body: text && JSON.parse(text) }
+  return { status: res.status, retryAfter: res.headers.get('Retry-After'), body: (text && JSON.parse(text)) as T }
 }
 const flowStart = (body?: unknown, headers?: Record<string, string>) =>
   ask('PUT', '/canvases/c1/pages/p1/flow-start', body, headers)
@@ -168,16 +168,17 @@ describe('a defined route', () => {
 
   it('has its query read flat: a repeated name is a list, and one with brackets a name of its own', async () => {
     const ids = Array.from({ length: 32 }, (_, i) => `f${i}`)
-    const views = (query: string) => ask('GET', `/canvases/c1/frame-views?${query}`)
+    const views = (query: string) => ask<{ views: { frameId: string }[] }>('GET', `/canvases/c1/frame-views?${query}`)
     const all = ids.map((id) => `frameId=${id}`).join('&')
-    expect((await views(all)).body.views.map(({ frameId }: { frameId: string }) => frameId)).toEqual(ids)
+    expect((await views(all)).body.views.map(({ frameId }) => frameId)).toEqual(ids)
     expect((await views('frameId=f1')).body.views).toHaveLength(1)
     for (const query of ['frameId=f1&frameId[0]=f2', 'frameId=f1&frameId[]=f2', `${all}&frameId=f0`, ''])
       expect((await views(query)).status, query).toBe(400)
   })
 
   it('is registered on a mounted router by its whole path, and has its query checked', async () => {
-    const colors = async (query: string) => (await ask('GET', `/canvases/c1/print-colors${query}`)).body.colors[0].hex
+    const colors = async (query: string) =>
+      (await ask<{ colors: { hex: string }[] }>('GET', `/canvases/c1/print-colors${query}`)).body.colors[0]!.hex
     expect([await colors('?frames=f1,f2'), await colors('')]).toEqual(['f1,f2', 'none'])
     expect(() => routesOn(express.Router(), '/api/fonts')('GET /api/print/profiles', anyone, () => SENT)).toThrow(
       'GET /api/print/profiles is not under /api/fonts',

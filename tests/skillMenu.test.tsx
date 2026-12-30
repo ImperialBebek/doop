@@ -17,7 +17,7 @@ function Field({ from = { canvasId: 'c1' }, offerNew = false }: { from?: SkillSo
   return (
     <div className="relative">
       {skill.menu}
-      <button type="button" data-testid="skills" onClick={skill.openMenu} />
+      <button type="button" aria-label="Skills" data-testid="skills" onClick={skill.openMenu} />
       <textarea
         ref={ref}
         value={text}

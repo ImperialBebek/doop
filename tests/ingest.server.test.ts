@@ -1,3 +1,4 @@
+import type { RouteAnswer } from '../shared/api'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Client, startServer, type Server } from './harness.ts'
 import { describeSyncFlow, wrapSnapshotHtml } from '../server/imports/ingest.ts'
@@ -173,7 +174,9 @@ describe('design sync ingest', () => {
     const orders = frames.find((f) => f.name === 'Orders')!.id
     const settings = frames.find((f) => f.name !== 'Orders')!.id
 
-    const flow = await (await owner.get(`/api/canvases/${canvasId}/sync-flow`)).json()
+    const flow: RouteAnswer<'GET /api/canvases/:id/sync-flow'> = await (
+      await owner.get(`/api/canvases/${canvasId}/sync-flow`)
+    ).json()
     expect(flow.links).toHaveLength(1) // the /nowhere link has no frame to point at
     expect(flow.links[0]).toMatchObject({
       fromFrameId: orders,

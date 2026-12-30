@@ -157,11 +157,12 @@ it('leaves a change of the frame taken back that is refused while the edit is st
   /* a save of the frame that was due already takes the new name with it */
   await persist.saveFrameNow(frame)
   committing.meanwhile = refuse
+  const keepFrame = store.keepFrame.bind(store)
   const kept = vi.spyOn(store, 'keepFrame')
   let nameThen: string | undefined
   kept.mockImplementationOnce((...args) => {
     nameThen = frame.name
-    return Object.getPrototypeOf(store).keepFrame.apply(store, args)
+    return keepFrame(...args)
   })
   expect(await relabel('Order')).toMatchObject({ kind: 'committed' })
   await renamed

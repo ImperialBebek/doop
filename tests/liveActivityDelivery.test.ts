@@ -10,7 +10,10 @@ import * as schema from '../server/db/schema.ts'
 const rig = vi.hoisted(() => ({
   db: undefined as unknown as NodePgDatabase<typeof schema>,
   getCanvas: vi.fn(),
-  getTasks: vi.fn(),
+  getTasks:
+    vi.fn<
+      (canvasId: string) => { id: string; agentName: string; status: string; startedAt: number; endedAt?: number }[]
+    >(),
   allowed: vi.fn(),
   allCanvases: vi.fn((): { id: string; name: string }[] => []),
 }))

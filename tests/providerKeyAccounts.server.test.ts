@@ -1,3 +1,4 @@
+import type { RouteAnswer } from '../shared/api'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { Client, startServer, type Server } from './harness'
 
@@ -16,10 +17,10 @@ const accountIn = (view: View, kind: string) => view.accounts.find((a) => a.kind
 
 it('stores an OpenRouter key privately, validates its roster, and serves the per-kind menus', async () => {
   /* the menus ride every account response, keyed by kind, with vision flags */
-  const before = await (await alice.get('/api/model-account')).json()
-  expect(before.menus['openrouter-key'].length).toBeGreaterThan(5)
-  expect(before.menus['openrouter-key'].some((m: { vision: boolean }) => m.vision === false)).toBe(true)
-  expect(before.menus['gemini-key'].every((m: { vision: boolean }) => m.vision === true)).toBe(true)
+  const before: RouteAnswer<'GET /api/model-account'> = await (await alice.get('/api/model-account')).json()
+  expect(before.menus['openrouter-key']?.length).toBeGreaterThan(5)
+  expect(before.menus['openrouter-key']?.some((m) => m.vision === false)).toBe(true)
+  expect(before.menus['gemini-key']?.every((m) => m.vision === true)).toBe(true)
 
   expect((await alice.post('/api/model-account/openrouter-key', { apiKey: 'sk-wrong-prefix' })).status).toBe(400)
   const key = 'sk-or-test-only-never-sent-anywhere'
@@ -81,19 +82,19 @@ it('stores DeepSeek, Kimi and Mistral keys, each held to its own roster', async 
     expect((await alice.patch(`/api/model-account/${kind}`, { model: other })).status).toBe(200)
     expect((await alice.delete(`/api/model-account/${kind}`)).status).toBe(200)
   }
-  const { menus } = await (await alice.get('/api/model-account')).json()
-  expect(menus['deepseek-key'].map((m: { id: string }) => m.id)).toContain('deepseek-flash')
-  expect(menus['kimi-key'].every((m: { vision: boolean }) => m.vision)).toBe(true)
-  expect(menus['mistral-key'].map((m: { id: string }) => m.id)).toContain('mistral-large-4')
-  expect(menus['mistral-key'].every((m: { vision: boolean }) => m.vision)).toBe(true)
+  const { menus }: RouteAnswer<'GET /api/model-account'> = await (await alice.get('/api/model-account')).json()
+  expect(menus['deepseek-key']?.map((m) => m.id)).toContain('deepseek-flash')
+  expect(menus['kimi-key']?.every((m) => m.vision)).toBe(true)
+  expect(menus['mistral-key']?.map((m) => m.id)).toContain('mistral-large-4')
+  expect(menus['mistral-key']?.every((m) => m.vision)).toBe(true)
 })
 
 it('validates image-model picks against the registry and this user’s credentials', async () => {
   /* nothing connected, no server keys in this harness: every entry is
      visible but unavailable, and picking one is refused */
-  const { models } = await (await bob.get('/api/image-model')).json()
+  const { models }: RouteAnswer<'GET /api/image-model'> = await (await bob.get('/api/image-model')).json()
   expect(models.length).toBeGreaterThanOrEqual(3)
-  expect(models.every((m: { available: boolean }) => !m.available)).toBe(true)
+  expect(models.every((m) => !m.available)).toBe(true)
   expect((await bob.req('/api/image-model', { method: 'PUT', body: JSON.stringify({ model: 'nope' }) })).status).toBe(
     400,
   )
@@ -108,8 +109,8 @@ it('validates image-model picks against the registry and this user’s credentia
     body: JSON.stringify({ model: 'gemini-3.1-flash-image' }),
   })
   expect(put.status).toBe(200)
-  const after = await (await bob.get('/api/image-model')).json()
-  expect(after.models.find((m: { id: string }) => m.id === 'gemini-3.1-flash-image')).toMatchObject({
+  const after: RouteAnswer<'GET /api/image-model'> = await (await bob.get('/api/image-model')).json()
+  expect(after.models.find((m) => m.id === 'gemini-3.1-flash-image')).toMatchObject({
     available: true,
     selected: true,
   })

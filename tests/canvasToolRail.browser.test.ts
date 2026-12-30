@@ -181,7 +181,9 @@ describe.skipIf(!findBrowserPath())('desktop canvas tools', () => {
     expect(await page.$(agentsPanel)).not.toBeNull()
     expect(await page.$eval(tools, (el) => el.getAttribute('aria-orientation'))).toBe('vertical')
     expect(await page.$eval('.stage', (el) => el.getBoundingClientRect().width)).toBeGreaterThan(250)
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('doop:canvas-panel-widths') ?? '{}'))).toEqual({
+    expect(
+      await page.evaluate(() => JSON.parse(localStorage.getItem('doop:canvas-panel-widths') ?? '{}') as unknown),
+    ).toEqual({
       layers: 340,
       agents: 360,
     })

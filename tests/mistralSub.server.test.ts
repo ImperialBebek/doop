@@ -1,3 +1,4 @@
+import type { RouteAnswer } from '../shared/api'
 import { createServer, type Server as HttpServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -101,9 +102,9 @@ afterAll(async () => {
 })
 
 it('connects a Le Chat subscription through the loopback catcher', async () => {
-  const view = await (await alice.get('/api/model-account')).json()
+  const view: RouteAnswer<'GET /api/model-account'> = await (await alice.get('/api/model-account')).json()
   expect(view.mistralSubEnabled).toBe(true)
-  expect(view.menus['mistral-sub'].map((m: { id: string }) => m.id)).toContain('mistral-large-4-0')
+  expect(view.menus['mistral-sub']?.map((m) => m.id)).toContain('mistral-large-4-0')
 
   const auth = await (await alice.post('/api/model-account/mistral-sub/authorize')).json()
   expect(auth.catching).toBe(true)
@@ -120,8 +121,8 @@ it('connects a Le Chat subscription through the loopback catcher', async () => {
   expect(caught.status, caughtBody).toBe(200)
   expect(caughtBody).toContain('Le Chat connected')
 
-  const after = await (await alice.get('/api/model-account')).json()
-  const account = after.accounts.find((a: { kind: string }) => a.kind === 'mistral-sub')
+  const after: RouteAnswer<'GET /api/model-account'> = await (await alice.get('/api/model-account')).json()
+  const account = after.accounts.find((a) => a.kind === 'mistral-sub')
   expect(account).toMatchObject({ enabled: true, model: 'mistral-large-4-0', email: 'lechat@example.test' })
   /* the token exchange hit the mock issuer, and the tenant was discovered */
   expect(calls.some((c) => c.path.startsWith('/oauth2/token'))).toBe(true)
@@ -129,15 +130,17 @@ it('connects a Le Chat subscription through the loopback catcher', async () => {
 
   /* the menu is the account's live catalog: hosted third-party models in,
      non-chat catalog entries out */
-  const menu = after.menus['mistral-sub'].map((m: { id: string }) => m.id)
+  const menu = after.menus['mistral-sub']?.map((m) => m.id)
   expect(menu).toContain('glm-5.3')
   expect(menu).toContain('mistral-large-4-0')
   expect(menu).not.toContain('text-embed-3')
   expect(calls.some((c) => c.path.startsWith('/v1/model-catalog'))).toBe(true)
   /* the per-kind models route the Settings pane asks for is the live catalog too */
-  const catalog = await (await alice.get('/api/model-account/models?kind=mistral-sub')).json()
+  const catalog: RouteAnswer<'GET /api/model-account/models'> = await (
+    await alice.get('/api/model-account/models?kind=mistral-sub')
+  ).json()
   expect(catalog.live).toBe(true)
-  expect(catalog.models.map((m: { id: string }) => m.id)).toContain('glm-5.3')
+  expect(catalog.models.map((m) => m.id)).toContain('glm-5.3')
 
   /* the picker holds the account to that catalog, and takes a reasoning effort */
   expect((await alice.patch('/api/model-account/mistral-sub', { model: 'lechat/mistral-large-4' })).status).toBe(400)
@@ -149,9 +152,9 @@ it('connects a Le Chat subscription through the loopback catcher', async () => {
      unsupported pick is clamped before it is sent (Mistral 400s otherwise) */
   expect((await alice.patch('/api/model-account/mistral-sub', { model: 'mistral-large-4-0' })).status).toBe(200)
   expect((await alice.patch('/api/model-account/mistral-sub', { effort: 'xhigh' })).status).toBe(400)
-  const runners = await (await alice.get('/api/agent-runners')).json()
-  const sub = runners.runners.find((r: { provider: string }) => r.provider === 'mistral-sub')
+  const runners: RouteAnswer<'GET /api/agent-runners'> = await (await alice.get('/api/agent-runners')).json()
+  const sub = runners.runners.find((r) => r.provider === 'mistral-sub')!
   expect(sub.effort).toBe('high')
-  expect(sub.efforts.map((e: { id: string }) => e.id).sort()).toEqual(['high', 'low', 'medium'])
+  expect(sub.efforts?.map((e) => e.id).sort()).toEqual(['high', 'low', 'medium'])
   expect((await alice.delete('/api/model-account/mistral-sub')).status).toBe(200)
 })

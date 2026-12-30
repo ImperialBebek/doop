@@ -105,7 +105,7 @@ beforeAll(async () => {
         res.end()
         return
       }
-      const { query, values } = JSON.parse(raw).query
+      const { query, values }: { query: string; values?: Record<string, unknown> } = JSON.parse(raw).query
       if (query.includes('count(DISTINCT $session_id)')) readings++
       res.end(JSON.stringify({ results: answer(query, values ?? {}) }))
     })

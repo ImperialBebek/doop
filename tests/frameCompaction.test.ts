@@ -23,7 +23,7 @@ import { forgetView, unloadHtml } from '../server/canvas/frames/frameHtml.ts'
 import { frameMapOf, keepFrameMap, standingMap } from '../server/canvas/frames/frameMaps.ts'
 import { beginOperation, onOperation, withinOperation } from '../server/canvas/workBudget.ts'
 
-const insert = vi.hoisted(() => vi.fn())
+const insert = vi.hoisted(() => vi.fn<(row: unknown) => void>())
 vi.mock('../server/db/index.ts', async () => {
   const { frameVersions } = await import('../server/db/schema.ts')
   /* the queries the save path makes, all finding nothing */

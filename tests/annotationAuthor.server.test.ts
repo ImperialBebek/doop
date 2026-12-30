@@ -1,3 +1,4 @@
+import type { ElementComment, ClientCanvas } from '../shared/types'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Client, sharedServer, type Server } from './harness.ts'
 
@@ -60,8 +61,8 @@ async function agentSees(frameId: string): Promise<{ updatedBy: string; updatedA
 
 /** the frame as the canvas route hands it to a browser */
 async function frameNow(id: string): Promise<{ html: string; updatedAt: number; updatedBy: string }> {
-  const canvas = await (await owner.get(`/api/canvases/${canvasId}`)).json()
-  return canvas.frames.find((f: { id: string }) => f.id === id)
+  const canvas: ClientCanvas = await (await owner.get(`/api/canvases/${canvasId}`)).json()
+  return canvas.frames.find((f) => f.id === id)!
 }
 
 /** a frame the agent designed, over MCP */
@@ -84,7 +85,7 @@ async function commentOnHeading(frameId: string): Promise<{ elementId?: string }
       x: 4,
       y: 4,
     })
-    const comment = await res.json()
+    const comment: ElementComment = await res.json()
     expect(res.status, JSON.stringify(comment)).toBe(200)
     if (comment.elementId || attempt === 40) return comment
     await new Promise((resolve) => setTimeout(resolve, 250))

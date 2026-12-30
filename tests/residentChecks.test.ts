@@ -139,11 +139,14 @@ it('lets the resident request a fresh screenshot without finishing animations', 
 it('reads agent instance IDs and one binding, refusing a mixed property edit without detaching', async () => {
   const state = runState()
   const read = async (inspect_instances: object) =>
-    JSON.parse((await exec(state, 'get_frame_html', { frame_id: bookedId, inspect_instances })).split('\n')[0]!)
+    JSON.parse((await exec(state, 'get_frame_html', { frame_id: bookedId, inspect_instances })).split('\n')[0]!) as {
+      instances: { instance_id: string }[]
+      binding: unknown
+    }
   const { instances } = await read({})
   expect(instances).toHaveLength(2)
-  const instance_id = instances[1].instance_id
-  expect(instance_id).not.toBe(instances[0].instance_id)
+  const instance_id = instances[1]!.instance_id
+  expect(instance_id).not.toBe(instances[0]!.instance_id)
   const { binding } = await read({ instance_id, property: 'label' })
   expect(binding).toMatchObject({ instance_id, assignment: null, value: 'Book' })
   const mixed = call('update_instances', {

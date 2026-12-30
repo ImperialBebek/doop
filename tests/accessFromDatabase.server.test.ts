@@ -1,3 +1,4 @@
+import type { RouteAnswer } from '../shared/api'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import { Client, sharedServer, type Server } from './harness.ts'
@@ -100,7 +101,8 @@ it('lists a canvas the moment it is made, renamed or deleted', async () => {
 
 it('counts a workspace’s canvases as the database files them', async () => {
   const workspaceId = (await (await owner.post('/api/workspaces', { name: 'Counted' })).json()).id
-  const canvasCount = async () => (await (await owner.get(`/api/workspaces/${workspaceId}`)).json()).canvasCount
+  const canvasCount = async () =>
+    (await (await owner.get(`/api/workspaces/${workspaceId}`)).json()).canvasCount as number
   expect(await canvasCount()).toBe(0)
   const filed = (await (await owner.post('/api/canvases', { name: 'Filed by hand' })).json()).id
   await server.settleWrites()
@@ -184,10 +186,10 @@ it('deletes what an account made for itself, while a canvas it shared goes on', 
   const leaving = await new Client(server).signUp('leaving-rows@test.dev', 'Leaving')
   const leavingId = (await (await leaving.get('/api/me')).json()).id
   const { id: shared } = await (await leaving.post('/api/canvases', { name: 'Goes on' })).json()
-  const made = async (path: string, body: unknown) => {
+  const made = async <T = unknown>(path: string, body: unknown) => {
     const answer = await leaving.post(path, body)
     expect(answer.status).toBe(200)
-    return answer.json()
+    return answer.json() as Promise<T>
   }
   await made(`/api/canvases/${shared}/members`, { email: 'access-db-owner@test.dev' })
   await made('/api/agent-keys', { name: 'laptop' })
@@ -196,7 +198,10 @@ it('deletes what an account made for itself, while a canvas it shared goes on', 
      values ('left-hook', '${leavingId}', 'https://hooks.example.com/', 'sealed', '[]', 0)`,
   )
   const step = { type: 'agent', prompt: 'Review it', roles: ['ux'], canvasId: shared }
-  const automation = await made('/api/automations', { name: 'Weekly', steps: [step] })
+  const automation = await made<RouteAnswer<'POST /api/automations'>>('/api/automations', {
+    name: 'Weekly',
+    steps: [step],
+  })
   /* a run of it with its card at work: the test server has no model to start one */
   await server.sql(
     `insert into tasks (id, canvas_id, agent_name, color, status, started_at, queued_by, queued_by_user_id, pipeline, stage)

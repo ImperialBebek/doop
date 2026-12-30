@@ -394,9 +394,10 @@ describe('detaching every instance', () => {
         run()
       })) as typeof setImmediate)
     const perTurn = new Map<number, number>()
+    const keepFrame = store.keepFrame.bind(store)
     vi.spyOn(store, 'keepFrame').mockImplementation(function (this: typeof store, ...args) {
       perTurn.set(turn, (perTurn.get(turn) ?? 0) + 1)
-      return Object.getPrototypeOf(store).keepFrame.apply(store, args)
+      return keepFrame(...args)
     })
 
     const queued = detachAllInstances(canvas.id, 'Button', actor)
@@ -528,7 +529,7 @@ describe('agents', () => {
     expect(allHtml(canvas.id)).toEqual(before)
 
     const listed = await call('get_canvas', { canvas_id: canvas.id })
-    expect(listed.data.components.map((entry: { name: string }) => entry.name)).toEqual(['Card'])
+    expect(listed.data.components).toMatchObject([{ name: 'Card' }])
     expect(listed.data.deletedComponents).toMatchObject([
       { id: button.id, name: 'Button', instances: 4, inside: ['Card'], frames: 4 },
     ])
@@ -544,7 +545,8 @@ describe('agents', () => {
     expect(restored.isError).toBe(false)
     expect(restored.data.component.name).toBe('Button')
     const again = await call('get_canvas', { canvas_id: canvas.id })
-    expect(again.data.components.map((entry: { name: string }) => entry.name).sort()).toEqual(['Button', 'Card'])
+    const components: { name: string }[] = again.data.components
+    expect(components.map((entry) => entry.name).sort()).toEqual(['Button', 'Card'])
     expect(again.data.deletedComponents).toBeUndefined()
     expect(allHtml(canvas.id)).toEqual(before)
     await client.close()

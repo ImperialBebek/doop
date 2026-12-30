@@ -231,9 +231,9 @@ describe('frame statuses (server)', () => {
 
     const canvas = await callTool('get_canvas', { canvas_id: canvasId, agent_name: 'Claude', status: 'done' })
     expect(canvas.data.frameStatuses).toEqual(TEAM.map(({ id, name, category }) => ({ id, name, category })))
-    expect(canvas.data.frames.map((f: { id: string }) => f.id)).toEqual([frame.id])
+    expect(canvas.data.frames).toMatchObject([{ id: frame.id }])
     const byName = await callTool('get_canvas', { canvas_id: canvasId, agent_name: 'Claude', status: 'Implemented' })
-    expect(byName.data.frames.map((f: { id: string }) => f.id)).toEqual([frame.id])
+    expect(byName.data.frames).toMatchObject([{ id: frame.id }])
     expect((await callTool('get_canvas', { canvas_id: canvasId, status: 'Blocked' })).isError).toBe(true)
 
     /* a frame moved to a review status reads as needs_review to older agents, and the older filter finds it */

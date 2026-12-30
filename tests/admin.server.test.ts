@@ -1,3 +1,4 @@
+import type { RouteAnswer } from '../shared/api'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Client, startServer, type Server } from './harness.ts'
 
@@ -40,8 +41,8 @@ describe('admin surface', () => {
   })
 
   it('still creates a first canvas on signup (the admin plugin adds its own db hooks)', async () => {
-    const list = await (await alice.get('/api/canvases')).json()
-    expect(list.some((c: { name: string }) => c.name === "Alice's first canvas")).toBe(true)
+    const list: RouteAnswer<'GET /api/canvases'> = await (await alice.get('/api/canvases')).json()
+    expect(list.some((c) => c.name === "Alice's first canvas")).toBe(true)
   })
 
   it('hides the admin surface from non-admins as 404, not 403', async () => {
@@ -51,16 +52,18 @@ describe('admin surface', () => {
   })
 
   it('lists every canvas on the instance with its owner', async () => {
-    const { total, canvases } = await (await boss.get('/api/admin/canvases')).json()
-    const entry = canvases.find((c: { id: string }) => c.id === canvasId)
+    const { total, canvases }: RouteAnswer<'GET /api/admin/canvases'> = await (
+      await boss.get('/api/admin/canvases')
+    ).json()
+    const entry = canvases.find((c) => c.id === canvasId)
     expect(entry?.name).toBe("Alice's private work")
     expect(entry?.owner?.email).toBe('alice@test.dev')
     expect(total).toBeGreaterThanOrEqual(4) // three first-canvases plus Alice's
   })
 
   it('does not leak other people’s canvases into the admin’s own dashboard', async () => {
-    const mine = await (await boss.get('/api/canvases')).json()
-    expect(mine.some((c: { id: string }) => c.id === canvasId)).toBe(false)
+    const mine: RouteAnswer<'GET /api/canvases'> = await (await boss.get('/api/canvases')).json()
+    expect(mine.some((c) => c.id === canvasId)).toBe(false)
   })
 
   it('leaves canAccessCanvas untouched: an admin cannot open a private canvas', async () => {
@@ -171,8 +174,8 @@ describe('admin surface', () => {
     it('adds the account at once, with no restart, as the role asked for', async () => {
       const res = await boss.post(`/api/admin/workspaces/${workspaceId}/members`, { userId: malloryId, role: 'admin' })
       expect(res.status).toBe(200)
-      const mine = (await (await mallory.get('/api/workspaces')).json()).workspaces
-      expect(mine.map((w: { id: string }) => w.id)).toEqual([workspaceId])
+      const mine: { id: string }[] = (await (await mallory.get('/api/workspaces')).json()).workspaces
+      expect(mine.map((w) => w.id)).toEqual([workspaceId])
       const members = (await (await alice.get(`/api/workspaces/${workspaceId}`)).json()).members
       expect(members).toContainEqual(expect.objectContaining({ userId: malloryId, role: 'admin' }))
     })

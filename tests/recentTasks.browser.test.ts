@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/render/screenshot'
 import type { AgentTask } from '../shared/types'
-import { pagePerTest } from './browser'
+import { elementRect, pagePerTest } from './browser'
 import { canvasFrame, openCanvasPage } from './canvasPageFixture'
 
 /* The Agents tab's Recent tasks strip shows three rows and a "Show all"
@@ -84,7 +84,7 @@ describe.skipIf(!findBrowserPath())('the Recent tasks toggle', () => {
 
   async function clickToggle() {
     /* a click where the toggle is drawn, never scrolling it into view first */
-    const box = await page.$eval(toggleSelector, (el) => el.getBoundingClientRect().toJSON())
+    const box = await page.$eval(toggleSelector, elementRect)
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
   }
 

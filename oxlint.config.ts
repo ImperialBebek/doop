@@ -106,33 +106,8 @@ export default defineConfig({
     'vitest/valid-title': 'off',
   },
   overrides: [
-    {
-      files: ['tests/**'],
-      rules: {
-        'typescript/no-unsafe-assignment': 'off',
-        'typescript/no-unsafe-member-access': 'off',
-        'typescript/no-unsafe-argument': 'off',
-        'typescript/no-unsafe-call': 'off',
-        'typescript/no-unsafe-return': 'off',
-      },
-    },
     // Functions like useLibraryComponent outside React are ordinary calls.
     { files: ['{scripts,server,shared}/**/*.{js,ts,mjs}'], rules: { 'react/rules-of-hooks': 'off' } },
-    {
-      files: ['tests/**/*.{ts,tsx}'],
-      rules: {
-        'prefer-promise-reject-errors': 'off',
-        'unicorn/no-useless-promise-resolve-reject': 'off',
-        'unicorn/no-array-fill-with-reference-type': 'off',
-      },
-    },
-    {
-      files: ['tests/drawingShapes.browser.test.ts', 'tests/signInCallback.test.ts'],
-      rules: { 'quality/no-reflect-apply': 'off' },
-    },
-    { files: ['tests/errorBoundary.test.tsx'], rules: { 'react/globals': 'off' } },
-    { files: ['tests/skillMenu.test.tsx'], rules: { 'jsx-a11y/control-has-associated-label': 'off' } },
-    { files: ['tests/frameCopies.test.ts'], rules: { 'unicorn/no-magic-array-flat-depth': 'off' } },
     { files: ['src/stories/**/*.tsx'], rules: { 'react/no-unescaped-entities': 'off' } },
     { files: ['src/components/ui/**/*.tsx'], rules: { 'jsx-a11y/heading-has-content': 'off' } },
     { files: ['src/frame-runtime/hit.ts'], rules: { 'quality/no-unknown-type-aliases': 'off' } },

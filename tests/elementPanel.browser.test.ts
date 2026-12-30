@@ -5,7 +5,7 @@ import path from 'node:path'
 import type { Page } from 'puppeteer-core'
 import { chooseSizing } from './imageSizing'
 import { findBrowserPath } from '../server/render/screenshot'
-import { fixtureUrl, pagePerTest, screenshotPath } from './browser'
+import { elementRect, fixtureUrl, pagePerTest, screenshotPath } from './browser'
 import type { DesignToken } from '../shared/designTokens'
 import type { Frame } from '../shared/types'
 import type { ElementInfo, GeometryEdit } from '../src/lib/frameBridge'
@@ -82,12 +82,12 @@ describe.skipIf(!findBrowserPath())('element design controls', () => {
       // The delayed-font test releases this stylesheet after the panel's first read.
       if (new URL(request.url()).pathname === '/tests/fixtures/late-font.css') return
       if (new URL(request.url()).pathname === '/api/canvases/c/tokens' && request.method() === 'POST') {
-        const { tokens } = JSON.parse(request.postData()!)
+        const { tokens }: { tokens: { name: string }[] } = JSON.parse(request.postData()!)
         await request.respond({
           status: 200,
           contentType: 'application/json',
           body: JSON.stringify({
-            results: tokens.map((t: { name: string }) => ({ name: t.name, result: 'created' })),
+            results: tokens.map((t) => ({ name: t.name, result: 'created' })),
             tokens,
           }),
         })
@@ -797,7 +797,7 @@ describe.skipIf(!findBrowserPath())('element design controls', () => {
     </style></head><body><div id="parent"><div id="box">Move me</div><div id="sibling" data-doop-locked>Sibling</div></div><span id="inline">Inline text</span><canvas id="canvas" width="20" height="20"></canvas></body></html>`,
       '#box',
     )
-    const sibling = await frame.$eval('#sibling', (el) => el.getBoundingClientRect().toJSON())
+    const sibling = await frame.$eval('#sibling', elementRect)
     const originalTransform = await frame.$eval('#box', (el) => getComputedStyle(el).transform)
     const before = await frame.$eval('#box', (el) => (el as HTMLElement).style.translate)
     await number('X position', 40)
@@ -840,7 +840,7 @@ describe.skipIf(!findBrowserPath())('element design controls', () => {
         fraction,
       )
     }
-    expect(await frame.$eval('#sibling', (el) => el.getBoundingClientRect().toJSON())).toEqual(sibling)
+    expect(await frame.$eval('#sibling', elementRect)).toEqual(sibling)
     expect(await frame.$eval('#box', (el) => getComputedStyle(el).position)).toBe('static')
     await number('Rotation', 45)
     await frame.waitForFunction(() => getComputedStyle(document.querySelector('#box')!).rotate === '25deg')
@@ -1273,7 +1273,7 @@ describe.skipIf(!findBrowserPath())('element design controls', () => {
         if (!waiting || ms || typeof handler !== 'function' || !html.includes('rotate: 10deg'))
           return setTimer(handler, ms, ...rest)
         return setTimer(() => {
-          handler()
+          ;(handler as (...args: unknown[]) => void)(...rest)
           if (!waiting) return
           waiting = false
           void window.elementPanelHarness.geometry('#scrub', { kind: 'rotate', value: 20 })

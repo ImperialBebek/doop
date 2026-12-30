@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   canvasLibrary: vi.fn(),
   componentLibraries: vi.fn(),
   importComponent: vi.fn(),
-  syncComponent: vi.fn(),
+  syncComponent: vi.fn<(canvasId: string, componentId: string) => Promise<{ updated: boolean }>>(),
   publishLibrary: vi.fn(),
   updateLibraryEverywhere: vi.fn(),
   libraryPreview: vi.fn(),

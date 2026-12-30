@@ -27,7 +27,7 @@ beforeAll(async () => {
       raw += String(chunk)
     })
     req.on('end', () => {
-      const { query, variables } = JSON.parse(raw)
+      const { query, variables }: { query: string; variables: Record<string, unknown> } = JSON.parse(raw)
       const token = req.headers.authorization ?? ''
       requests.push({ token, query, variables })
       res.setHeader('Content-Type', 'application/json')

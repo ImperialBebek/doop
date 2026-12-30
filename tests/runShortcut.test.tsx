@@ -363,7 +363,7 @@ describe('AutomationEditor Run shortcut integration tests', () => {
 
   it('11. Shortcut saves dirty drafts before executing the run', async () => {
     const auto = sampleAutomation()
-    mocks.updateAutomation.mockImplementation(async (_id, patch) => ({
+    mocks.updateAutomation.mockImplementation(async (_id: string, patch: Partial<typeof auto>) => ({
       ...auto,
       ...patch,
       updatedAt: Date.now(),

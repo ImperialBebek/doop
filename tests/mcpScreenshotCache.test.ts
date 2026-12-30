@@ -3,7 +3,9 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { Canvas, Frame } from '../shared/types'
 
-const mocks = vi.hoisted(() => ({ renderFrame: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  renderFrame: vi.fn<(frame: unknown, size: unknown, options: { finishAnimations: boolean }) => Promise<Buffer>>(),
+}))
 /* access reads from the server's memory: there is no database here */
 vi.mock('../server/workspaces/accessReads.ts', () => import('./memoryAccess.ts'))
 vi.mock('../server/workspaces/customAgents.ts', () => import('./support/shippedAgents.ts'))

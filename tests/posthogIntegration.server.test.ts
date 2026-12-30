@@ -1,3 +1,4 @@
+import type { RouteAnswer } from '../shared/api'
 import { createServer, type Server as HttpServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -130,7 +131,7 @@ describe('PostHog connection', () => {
 
   it('lists projects, then connects the picked one after a test query', async () => {
     const listed = await owner.post('/api/integrations/posthog/projects', { host: upstreamBase, key: KEY })
-    const { projects } = await listed.json()
+    const { projects }: RouteAnswer<'POST /api/integrations/posthog/projects'> = await listed.json()
     expect(projects).toHaveLength(101)
     expect(projects.at(-1)).toEqual({ id: '42', name: 'Shop' })
 

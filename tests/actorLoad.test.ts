@@ -30,11 +30,11 @@ vi.mock('ws', async (original) => ({
 const held = vi.hoisted(() => new Map<string, ActorFrame[]>())
 const calls = vi.hoisted(() => [] as string[])
 const actor = vi.hoisted(() => ({
-  index: vi.fn(),
-  frames: vi.fn(),
-  content: vi.fn(),
-  destroy: vi.fn(),
-  seed: vi.fn(),
+  index: vi.fn<(id: string) => Promise<unknown>>(),
+  frames: vi.fn<(id: string, ids: string[]) => Promise<ActorFrame[]>>(),
+  content: vi.fn<(id: string) => Promise<CanvasContent>>(),
+  destroy: vi.fn<(id: string) => Promise<void>>(),
+  seed: vi.fn<(id: string, part: unknown) => Promise<{ revision: number }>>(),
 }))
 vi.mock('../server/canvas/actor/actorClient.ts', () => ({
   actors: {
@@ -249,11 +249,14 @@ it('never drops a canvas from under its load', async () => {
 it.each(['index', 'frames'] as const)('leaves nothing open of a canvas deleted while its %s is read', async (call) => {
   const { id } = await canvasOnActor()
   let answer: (() => void) | undefined
-  const read = actor[call].getMockImplementation()!
-  actor[call].mockImplementationOnce(async (...args: unknown[]) => {
-    await new Promise<void>((resolve) => (answer = resolve))
-    return read(...args)
-  })
+  function delayed<Args extends unknown[], Result>(read: (...args: Args) => Promise<Result>) {
+    return async (...args: Args) => {
+      await new Promise<void>((resolve) => (answer = resolve))
+      return read(...args)
+    }
+  }
+  if (call === 'index') actor.index.mockImplementationOnce(delayed(actor.index.getMockImplementation()!))
+  else actor.frames.mockImplementationOnce(delayed(actor.frames.getMockImplementation()!))
   const loading = store.load(id).catch((error: Error) => error.message)
   await vi.waitFor(() => expect(answer).toBeDefined())
   transaction(() => store.deleteCanvas(id))
@@ -270,7 +273,7 @@ it.each(['index', 'frames'] as const)('leaves nothing open of a canvas deleted w
 async function canvasUsingButton() {
   actor.content.mockResolvedValue({
     ...noContent,
-    components: [{ id: button.id, length: 1 }],
+    components: [{ id: button.id, rev: 2, updatedAt: 1, length: 1 }],
     revisions: [{ componentId: button.id, rev: 1, length: 1 }],
   })
   const canvas = await canvasOnActor()

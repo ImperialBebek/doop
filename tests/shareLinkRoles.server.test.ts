@@ -1,3 +1,4 @@
+import type { ClientCanvas } from '../shared/types'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import { Client, sharedServer, type Server } from './harness.ts'
@@ -229,8 +230,8 @@ describe('share link roles', () => {
         expect(result.isError, tool).toBe(true)
         expect(result.text, tool).toContain('can only view')
       }
-      const frame = await (await owner.get(`/api/canvases/${canvasId}`)).json()
-      expect(frame.frames.find((f: { id: string }) => f.id === frameId)?.name).toBe('Hero')
+      const frame: ClientCanvas = await (await owner.get(`/api/canvases/${canvasId}`)).json()
+      expect(frame.frames.find((f) => f.id === frameId)?.name).toBe('Hero')
     })
   })
 

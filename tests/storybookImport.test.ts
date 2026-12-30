@@ -266,7 +266,8 @@ describe('importing a Storybook from captures', () => {
       captures: [capture()],
     })
     expect(imported.data.result.components[0].outcome).toBe('skipped')
-    expect(imported.data.result.components[0].notes.join(' ')).toContain('already has a component named “Button”')
+    const notes: string[] = imported.data.result.components[0].notes
+    expect(notes.join(' ')).toContain('already has a component named “Button”')
     expect(imported.data.result.tokens.leftAlone).toEqual(['--primary'])
     expect(store.getTokens(canvas.id).find((t) => t.name === '--primary')?.value).toBe('#ff0000')
     expect(findComponent(canvas.id, 'Button')!.template).toContain('Mine')

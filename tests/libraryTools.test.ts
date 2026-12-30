@@ -105,7 +105,7 @@ describe('workspace library tools', () => {
 
     const published = await call('publish_library', { canvas_id: library.id })
     expect(published.isError).toBe(false)
-    expect(published.data.published.map((entry: { name: string }) => entry.name)).toEqual(['Card'])
+    expect(published.data.published).toMatchObject([{ name: 'Card' }])
     expect(published.data.is_library).toBe(true)
     expect(published.data.still_unpublished).toEqual([])
 
@@ -144,7 +144,7 @@ describe('workspace library tools', () => {
     policy.admin = OWNER
     const published = await call('publish_library', { canvas_id: library.id })
     expect(published.isError).toBe(false)
-    expect(published.data.published.map((entry: { name: string }) => entry.name)).toEqual(['Card'])
+    expect(published.data.published).toMatchObject([{ name: 'Card' }])
     expect(published.data.is_library).toBe(true)
   })
 
@@ -233,7 +233,7 @@ describe('workspace library tools', () => {
     })
     expect(plan.isError).toBe(false)
     const published = await call('publish_library', { canvas_id: pricing.id })
-    expect(published.data.published.map((entry: { name: string }) => entry.name)).toEqual(['Plan'])
+    expect(published.data.published).toMatchObject([{ name: 'Plan' }])
 
     const imported = await call('import_component', {
       canvas_id: landing.id,
@@ -242,12 +242,8 @@ describe('workspace library tools', () => {
     })
     expect(imported.isError).toBe(false)
     const listed = await call('list_components', { canvas_id: landing.id })
-    const byName = Object.fromEntries(
-      listed.data.components.map((entry: { name: string; library: { canvas_id: string } }) => [
-        entry.name,
-        entry.library.canvas_id,
-      ]),
-    )
+    const components: { name: string; library: { canvas_id: string } }[] = listed.data.components
+    const byName = Object.fromEntries(components.map((entry) => [entry.name, entry.library.canvas_id]))
     expect(byName).toEqual({ Card: kit.id, Plan: pricing.id })
   })
 

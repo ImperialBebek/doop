@@ -1,3 +1,4 @@
+import type { ClientCanvas } from '../shared/types'
 import { expect, it } from 'vitest'
 import { Client, startServer, type Server } from './harness.ts'
 
@@ -70,14 +71,14 @@ it('persists a complete canvas duplicate across a server restart', async () => {
       ).status,
     ).toBe(200)
     const response = await signedIn.get(`/api/canvases/${duplicate.id}`)
-    const restored = await response.json()
+    const restored: ClientCanvas = await response.json()
     expect(response.status, JSON.stringify(restored)).toBe(200)
     expect(restored.linkAccess).toBeUndefined()
     expect(restored.memberIds).toBeUndefined()
     expect(restored.frames).toHaveLength(1)
-    expect(restored.frames[0].id).not.toBe(sourceFrame.id)
+    expect(restored.frames[0]!.id).not.toBe(sourceFrame.id)
     expect(restored.guidelines).toMatchObject([{ name: 'brand', markdown: 'Use the brand blue.', title: 'Brand' }])
-    expect(restored.references).toBeUndefined()
+    expect(restored).not.toHaveProperty('references')
     const restoredGallery = await (await signedIn.get(`/api/canvases/${galleryCopy.id}`)).json()
     expect(restoredGallery.id).toBe(galleryCopy.id)
     expect(restoredGallery.references).toBeUndefined()
@@ -90,7 +91,7 @@ it('persists a complete canvas duplicate across a server restart', async () => {
     await server.settleWrites()
     expect(await snapshots()).toEqual([])
 
-    const assetPath = new URL(restored.frames[0].html.match(/src="([^"]+)"/)![1]).pathname
+    const assetPath = new URL(restored.frames[0]!.html.match(/src="([^"]+)"/)![1]!).pathname
     const copiedAsset = await fetch(`${server.base}${assetPath}`)
     expect(copiedAsset.status).toBe(200)
     expect(copiedAsset.headers.get('content-type')).toBe('image/png')

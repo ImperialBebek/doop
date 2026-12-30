@@ -31,7 +31,11 @@ describe.skipIf(!findBrowserPath())('importing SVG files', { timeout: 30_000 }, 
       const path = new URL(req.url()).pathname
       if (path.startsWith('/api/frames/') && req.method() === 'PATCH') {
         const id = path.split('/').at(-1)
-        const frame = { ...saved.find((f) => f.id === id), ...JSON.parse(req.postData()!), updatedAt: Date.now() }
+        const frame = {
+          ...saved.find((f) => f.id === id)!,
+          ...(JSON.parse(req.postData()!) as Partial<Frame>),
+          updatedAt: Date.now(),
+        }
         saved = saved.map((f) => (f.id === id ? frame : f))
         await req.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(frame) })
       } else await req.continue()

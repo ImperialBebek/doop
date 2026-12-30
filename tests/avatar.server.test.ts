@@ -1,3 +1,4 @@
+import type { RouteAnswer } from '../shared/api'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import { avatarUrl } from '../shared/avatar.ts'
@@ -100,14 +101,16 @@ it('stores a photo and shows it on every face', async () => {
   ).json()
   expect(invited).toMatchObject({ name: 'Carol Avatar', image: carolImage })
   expect((await alice.delete(`/api/canvases/${canvas.id}/members/${invited.userId}`)).status).toBe(200)
-  const tiles = await (await bob.get('/api/canvases')).json()
-  const tile = tiles.find((c: { id: string }) => c.id === canvas.id)
-  expect(tile.people).toEqual([
+  const tiles: RouteAnswer<'GET /api/canvases'> = await (await bob.get('/api/canvases')).json()
+  const tile = tiles.find((c) => c.id === canvas.id)
+  expect(tile?.people).toEqual([
     { id: expect.any(String), name: 'Alice Avatar', image },
     { id: expect.any(String), name: 'Bob Avatar' },
   ])
-  const members = await (await bob.get(`/api/canvases/${canvas.id}/members`)).json()
-  expect(members.map((m: { name: string; image?: string }) => [m.name, m.image])).toEqual([
+  const members: RouteAnswer<'GET /api/canvases/:id/members'> = await (
+    await bob.get(`/api/canvases/${canvas.id}/members`)
+  ).json()
+  expect(members.map((m) => [m.name, m.image])).toEqual([
     ['Alice Avatar', image],
     ['Bob Avatar', undefined],
   ])

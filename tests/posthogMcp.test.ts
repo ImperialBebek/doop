@@ -102,7 +102,7 @@ async function withClient(ownerId: string, run: (client: Client) => Promise<void
 
 function json(result: Awaited<ReturnType<Client['callTool']>>) {
   const [first] = result.content as { type: string; text: string }[]
-  return JSON.parse(first!.text)
+  return JSON.parse(first!.text) as Record<string, unknown>
 }
 
 describe('PostHog MCP tools', () => {

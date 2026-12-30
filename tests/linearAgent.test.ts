@@ -135,7 +135,9 @@ beforeEach(async () => {
           refresh_token: 'new-refresh-secret',
           expires_in: 86_400,
         })
-      const { query, variables } = JSON.parse(String(options?.body))
+      const { query, variables }: { query: string; variables: Record<string, unknown> } = JSON.parse(
+        String(options?.body),
+      )
       sent.push({
         query,
         variables,

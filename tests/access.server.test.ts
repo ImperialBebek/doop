@@ -1,3 +1,5 @@
+import type { RouteAnswer } from '../shared/api'
+import type { ClientCanvas } from '../shared/types'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Client, sharedServer, type Server } from './harness.ts'
 
@@ -71,9 +73,8 @@ describe('canvas access model', () => {
       })
     const list = await rpc('resources/list')
     expect(list.status).toBe(200)
-    expect((await list.json()).result.resources.map((r: { uri: string }) => r.uri)).toContain(
-      'ui://doop/frame-preview-3.html',
-    )
+    const { result }: { result: { resources: { uri: string }[] } } = await list.json()
+    expect(result.resources.map((r) => r.uri)).toContain('ui://doop/frame-preview-3.html')
     const read = await rpc('resources/read', { uri: 'ui://doop/frame-preview-3.html' })
     expect(read.status).toBe(200)
     expect((await read.json()).result.contents[0].text).toContain('<!doctype html>')
@@ -180,19 +181,21 @@ describe('canvas access model', () => {
     expect((await owner.post(`/api/canvases/${canvasId}/members`, { email: 'nobody@test.dev' })).status).toBe(404)
     expect((await stranger.delete(`/api/canvases/${canvasId}/members/${invitedId}`)).status).toBe(403)
 
-    const people = await (await owner.get(`/api/canvases/${canvasId}/members`)).json()
-    expect(people.map((p: { email: string; owner: boolean }) => [p.email, p.owner])).toEqual([
+    const people: RouteAnswer<'GET /api/canvases/:id/members'> = await (
+      await owner.get(`/api/canvases/${canvasId}/members`)
+    ).json()
+    expect(people.map((p) => [p.email, p.owner])).toEqual([
       ['access-owner@test.dev', true],
       ['invited@test.dev', false],
     ])
   })
 
   it('lists invited canvases on the member home screen, marked shared', async () => {
-    const list = await (await invited.get('/api/canvases')).json()
-    const entry = list.find((c: { id: string }) => c.id === canvasId)
+    const list: RouteAnswer<'GET /api/canvases'> = await (await invited.get('/api/canvases')).json()
+    const entry = list.find((c) => c.id === canvasId)
     expect(entry?.shared).toBe(true)
     /* the tile's avatar stack: owner first, then the invited member, by name */
-    expect(entry?.people.map((p: { name: string }) => p.name)).toEqual(['Owner', 'Invited'])
+    expect(entry?.people?.map((p) => p.name)).toEqual(['Owner', 'Invited'])
   })
 
   it('only the owner can flip link access; edit opens the canvas to everyone signed in', async () => {
@@ -211,19 +214,19 @@ describe('canvas access model', () => {
     expect((await stranger.post(`/api/canvases/${canvasId}/duplicate`)).status).toBe(403)
 
     const res = await invited.post(`/api/canvases/${canvasId}/duplicate`)
-    const copy = await res.json()
+    const copy: ClientCanvas = await res.json()
     expect(res.status, JSON.stringify(copy)).toBe(200)
     expect(copy.name).toBe('ACL copy')
     expect(copy.ownerId).toBe(invitedId)
     expect(copy.linkAccess).toBeUndefined()
     expect(copy.memberIds).toBeUndefined()
     expect(copy.frames).toHaveLength(2)
-    expect(copy.frames.map((frame: { canvasId: string }) => frame.canvasId)).toEqual([copy.id, copy.id])
-    expect(copy.frames.map((frame: { id: string }) => frame.id)).not.toContain(frameId)
+    expect(copy.frames.map((frame) => frame.canvasId)).toEqual([copy.id, copy.id])
+    expect(copy.frames.map((frame) => frame.id)).not.toContain(frameId)
     expect(copy.guidelines).toMatchObject([{ name: 'brand', markdown: 'Use the brand blue.', title: 'Brand' }])
-    const copiedImage = copy.frames.find((frame: { name: string }) => frame.name === 'F1')
+    const copiedImage = copy.frames.find((frame) => frame.name === 'F1')!
     expect(copiedImage.html).toMatch(/<img src="http:\/\/localhost:\d+\/a\/[A-Za-z0-9_-]+\.png"/)
-    const copiedAsset = await fetch(copiedImage.html.match(/src="([^"]+)"/)![1])
+    const copiedAsset = await fetch(copiedImage.html.match(/src="([^"]+)"/)![1]!)
     expect(copiedAsset.status).toBe(200)
     expect(copiedAsset.headers.get('content-type')).toBe('image/png')
     expect((await stranger.get(`/api/canvases/${copy.id}`)).status).toBe(403)

@@ -14,12 +14,13 @@ export function reactMarkup(source: string): string {
   const { code } = transformSync(module, { loader: 'jsx', format: 'cjs', jsx: 'transform' })
   const exported: { exports: { default?: () => React.ReactElement } } = { exports: {} }
   // oxlint-disable-next-line typescript/no-implied-eval -- the test's own fixtures, compiled a line above
-  new Function('module', 'exports', 'React', 'require', code)(
-    exported,
-    exported.exports,
-    React,
-    createRequire(import.meta.url),
-  )
+  const run = new Function('module', 'exports', 'React', 'require', code) as (
+    module: typeof exported,
+    exports: typeof exported.exports,
+    react: typeof React,
+    require: NodeJS.Require,
+  ) => void
+  run(exported, exported.exports, React, createRequire(import.meta.url))
   const component = exported.exports.default
   if (!component) throw new Error('the fixture has no default export')
   return renderToStaticMarkup(React.createElement(component))

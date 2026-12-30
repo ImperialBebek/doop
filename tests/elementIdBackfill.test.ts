@@ -290,7 +290,7 @@ describe('an element of a frame, which a worker reads', () => {
     const real = Piscina.prototype.run
     let once = false
     run = vi.spyOn(Piscina.prototype, 'run').mockImplementation(async function (this: Piscina, ...args) {
-      const reply = await real.apply(this, args)
+      const reply: unknown = await real.apply(this, args)
       if (!once) happens()
       once = true
       return reply

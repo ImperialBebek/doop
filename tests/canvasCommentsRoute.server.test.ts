@@ -1,7 +1,8 @@
+import type { RouteAnswer } from '../shared/api'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import { Client, startServer, type Server } from './harness.ts'
-import type { ElementComment } from '../shared/types.ts'
+import type { ClientCanvas, ElementComment } from '../shared/types.ts'
 import { until } from './support/until.ts'
 
 /**
@@ -49,9 +50,9 @@ function listen(client: Client): Promise<{ messages: Record<string, unknown>[]; 
 }
 
 /** the frame as the server holds it now (frames are read through their canvas) */
-async function frameNow(id: string): Promise<{ html: string; updatedAt: number; approval?: { status: string } }> {
-  const canvas = await (await owner.get(`/api/canvases/${canvasId}`)).json()
-  return canvas.frames.find((f: { id: string }) => f.id === id)
+async function frameNow(id: string) {
+  const canvas: ClientCanvas = await (await owner.get(`/api/canvases/${canvasId}`)).json()
+  return canvas.frames.find((f) => f.id === id)!
 }
 
 describe('POST /api/canvases/:id/comments', () => {
@@ -458,8 +459,10 @@ describe('@mentioning a person', () => {
     const comment = await res.json()
     expect(res.status, JSON.stringify(comment)).toBe(200)
     expect(comment.forAgent).toBeUndefined()
-    const people = await (await fan.get(`/api/canvases/${canvasId}/people`)).json()
-    expect(people.map((p: { name: string }) => p.name)).toEqual(['Owner', 'Doop Fan'])
+    const people: RouteAnswer<'GET /api/canvases/:id/people'> = await (
+      await fan.get(`/api/canvases/${canvasId}/people`)
+    ).json()
+    expect(people.map((p) => p.name)).toEqual(['Owner', 'Doop Fan'])
   })
 })
 

@@ -5,12 +5,13 @@ import { describe, expect, it } from 'vitest'
 const source = readFileSync('ios/Doop/SelectionDOM.js', 'utf8')
 /* the app injects this file into WKWebView as plain script text, so the test runs it as text too */
 // eslint-disable-next-line typescript/no-implied-eval
-const edit = new Function(source + '; return globalThis.doopEditSelection;')() as (
+const inject = new Function(source + '; return globalThis.doopEditSelection;') as () => (
   html: string,
   selector: string,
   action: string,
   markup?: string,
 ) => string
+const edit = inject()
 const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html')
 const frame =
   '<html><head><style>.pill { color: red }</style></head><body><div id="group"><span class="pill">Hello</span><p>Keep me</p></div></body></html>'

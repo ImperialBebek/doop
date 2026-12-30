@@ -76,7 +76,7 @@ it('sends a save again until the server takes it', async () => {
   busy(await request(1))
   ;(await request(2)).take()
   expect(await saved).toMatchObject({ html: '<p>mine</p>', updatedAt: 11 })
-  expect(requests.map(fieldsOf)).toEqual(Array(3).fill({ html: '<p>mine</p>' }))
+  expect(requests.map(fieldsOf)).toEqual(Array.from({ length: 3 }, () => ({ html: '<p>mine</p>' })))
 })
 
 it('sends a new frame again until the server takes it', async () => {
@@ -193,7 +193,9 @@ it('sends an instance edit again only during the visit it was made in', async ()
   openEditorSession(frame.canvasId)
   await expect(left).rejects.toThrow()
   expect(requests).toHaveLength(3)
-  expect(requests.map(({ body }) => body.actor)).toEqual(Array(3).fill({ clientId: visit.instanceEditClientId }))
+  expect(requests.map(({ body }) => body.actor)).toEqual(
+    Array.from({ length: 3 }, () => ({ clientId: visit.instanceEditClientId })),
+  )
 })
 
 it('gives up after five tries, with what the server said', async () => {

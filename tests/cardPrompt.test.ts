@@ -43,9 +43,11 @@ beforeEach(() => {
 
 /* Exercise the mounted handler directly so the test can control when the allowance resolves. */
 function sendThroughRoute() {
-  const post = vi.fn()
+  type Submit = (req: object, res: object) => Promise<{ id: string }>
+  const post = vi.fn<(path: string, ...handlers: Submit[]) => void>()
   mountCardRoutes({ post } as unknown as express.Express)
-  const submit = post.mock.calls.find(([path]) => path === '/api/canvases/:id/cards')!.at(-1)
+  const [, ...handlers] = post.mock.calls.find(([path]) => path === '/api/canvases/:id/cards')!
+  const submit = handlers.at(-1)!
   return () =>
     submit(
       {

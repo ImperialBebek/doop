@@ -42,7 +42,7 @@ describe.skipIf(!findBrowserPath())('page list controls and keyboard history', (
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ role: null, intent: null }),
       })
-      const canvas = await (
+      const canvas: { id: string } = await (
         await fetch('/api/canvases', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },

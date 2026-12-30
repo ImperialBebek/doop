@@ -4,7 +4,7 @@ import { findBrowserPath } from '../server/render/screenshot'
 import { type WireComponentDef } from '../shared/components'
 import { type DesignToken } from '../shared/designTokens'
 import type { Canvas } from '../shared/types'
-import { pagePerTest } from './browser'
+import { elementRect, pagePerTest } from './browser'
 import { canvasFrame, openCanvasPage } from './canvasPageFixture'
 import { DOOP_ATTR } from '../shared/doopAttrs'
 
@@ -116,8 +116,8 @@ describe.skipIf(!findBrowserPath())('shared styles in a mounted frame', () => {
   it('saves an edit made in the frame as its source', async () => {
     const doc = await frameDocument()
     await waitForColor(doc, '.btn', 'backgroundColor', 'rgb(0, 0, 255)')
-    const inner = await doc.$eval('h1', (el) => el.getBoundingClientRect().toJSON())
-    const outer = await page.$eval('iframe[data-doop-frame]', (el) => el.getBoundingClientRect().toJSON())
+    const inner = await doc.$eval('h1', elementRect)
+    const outer = await page.$eval('iframe[data-doop-frame]', elementRect)
     const zoom = outer.width / FRAME.width
     await page.mouse.click(outer.x + (inner.x + 5) * zoom, outer.y + (inner.y + 5) * zoom, { count: 2 })
     await doc.waitForSelector('[contenteditable]')

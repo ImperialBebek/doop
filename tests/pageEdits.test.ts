@@ -2,10 +2,10 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import type { Canvas, Frame } from '../shared/types'
 
 const api = vi.hoisted(() => ({
-  setPages: vi.fn(),
+  setPages: vi.fn<typeof import('../src/lib/api').api.setPages>(),
   setFlowStart: vi.fn(),
-  updateFrame: vi.fn(),
-  createFrame: vi.fn(),
+  updateFrame: vi.fn<typeof import('../src/lib/api').api.updateFrame>(),
+  createFrame: vi.fn<typeof import('../src/lib/api').api.createFrame>(),
   deleteFrame: vi.fn(),
   getCanvas: vi.fn(),
   duplicatePage: vi.fn(),

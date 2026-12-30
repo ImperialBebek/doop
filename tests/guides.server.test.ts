@@ -1,7 +1,8 @@
+import type { RouteAnswer } from '../shared/api'
 import WebSocket from 'ws'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { Client, startServer, type Server } from './harness.ts'
-import type { CanvasGuide } from '../shared/types.ts'
+import type { ClientCanvas, CanvasGuide } from '../shared/types.ts'
 import { MAX_GUIDES } from '../shared/guides.ts'
 
 let server: Server
@@ -81,8 +82,8 @@ it('stores guides per page, broadcasts them live, gates them by access and survi
 }, 60_000)
 
 it('copies guides with a page or canvas and drops them with a deleted page', async () => {
-  const canvas = await (await owner.post('/api/canvases', { name: 'Guide pages' })).json()
-  const [first] = canvas.pages
+  const canvas: ClientCanvas = await (await owner.post('/api/canvases', { name: 'Guide pages' })).json()
+  const first = canvas.pages![0]!
   const second = { id: 'second', name: 'Second' }
   const pages = await owner.req(`/api/canvases/${canvas.id}/pages`, {
     method: 'PUT',
@@ -92,11 +93,13 @@ it('copies guides with a page or canvas and drops them with a deleted page', asy
   expect((await put(owner, canvas.id, { id: 'a', pageId: first.id, axis: 'v', at: 10 })).status).toBe(200)
   expect((await put(owner, canvas.id, { id: 'b', pageId: second.id, axis: 'h', at: 20 })).status).toBe(200)
 
-  const copy = await (await owner.post(`/api/canvases/${canvas.id}/pages/${first.id}/duplicate`)).json()
-  const withCopy = await (await owner.get(`/api/canvases/${canvas.id}`)).json()
-  const copied = withCopy.guides.filter((g: CanvasGuide) => g.pageId === copy.page.id)
+  const copy: RouteAnswer<'POST /api/canvases/:id/pages/:pageId/duplicate'> = await (
+    await owner.post(`/api/canvases/${canvas.id}/pages/${first.id}/duplicate`)
+  ).json()
+  const withCopy: ClientCanvas = await (await owner.get(`/api/canvases/${canvas.id}`)).json()
+  const copied = withCopy.guides!.filter((g) => g.pageId === copy.page.id)
   expect(copied).toEqual([{ id: expect.any(String), pageId: copy.page.id, axis: 'v', at: 10 }])
-  expect(copied[0].id).not.toBe('a')
+  expect(copied[0]!.id).not.toBe('a')
 
   const duplicate = await (await owner.post(`/api/canvases/${canvas.id}/duplicate`)).json()
   expect(duplicate.guides).toEqual(withCopy.guides)
@@ -106,8 +109,8 @@ it('copies guides with a page or canvas and drops them with a deleted page', asy
     body: JSON.stringify({ pages: [first, copy.page], expectedPages: withCopy.pages }),
   })
   expect(remove.status).toBe(200)
-  const after = await (await owner.get(`/api/canvases/${canvas.id}`)).json()
-  expect(after.guides.map((g: CanvasGuide) => g.pageId).sort((a: string, b: string) => a.localeCompare(b))).toEqual(
+  const after: ClientCanvas = await (await owner.get(`/api/canvases/${canvas.id}`)).json()
+  expect(after.guides!.map((g) => g.pageId).sort((a: string, b: string) => a.localeCompare(b))).toEqual(
     [copy.page.id, first.id].sort((a, b) => a.localeCompare(b)),
   )
 }, 60_000)

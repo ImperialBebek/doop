@@ -48,13 +48,13 @@ async function mcpCall(name: string, args: Record<string, unknown>) {
 async function makeFolder(name: string, parentId: string | null = null): Promise<string> {
   const res = await owner.post(ws('/folders'), { name, parentId })
   expect(res.status).toBe(200)
-  return (await res.json()).id
+  return (await res.json()).id as string
 }
 
 async function makeGroup(name: string): Promise<string> {
   const res = await owner.post(ws('/groups'), { name })
   expect(res.status).toBe(200)
-  return (await res.json()).id
+  return (await res.json()).id as string
 }
 
 const folderRow = async (id: string) =>

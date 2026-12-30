@@ -1,3 +1,5 @@
+import type { RouteAnswer } from '../shared/api'
+import type { ClientCanvas } from '../shared/types'
 import { once } from 'node:events'
 import type { IncomingMessage } from 'node:http'
 import WebSocket from 'ws'
@@ -171,10 +173,10 @@ it.each([
       }),
     )
     const [data] = await message
-    const init = JSON.parse(String(data))
+    const init: { canvas: ClientCanvas } = JSON.parse(String(data))
     expect(init).toMatchObject({ type: 'init', frameViews: { mode: expected, version: 1 }, loadedPageIds: [] })
-    expect(init.actorReads).toBeUndefined()
-    const meta = init.canvas.frames.find((item: { id: string }) => item.id === frame.id)
+    expect(init).not.toHaveProperty('actorReads')
+    const meta = init.canvas.frames.find((item) => item.id === frame.id)
     expect(meta).not.toHaveProperty('html')
     if (expected === 'source') {
       expect(init.canvas.propertyWriter).toBe('server')
@@ -184,7 +186,7 @@ it.each([
       expect(init.canvas.propertyWriter).toBeUndefined()
     }
     const sendPage = once(ws, 'message')
-    ws.send(JSON.stringify({ type: 'page:load', pageId: init.canvas.pages[0].id }))
+    ws.send(JSON.stringify({ type: 'page:load', pageId: init.canvas.pages![0]!.id }))
     expect(JSON.parse(String((await sendPage)[0]))).toMatchObject({ type: 'page:failed' })
     const update = once(ws, 'message')
     const html = '<p>' + mode + version + '</p>'
@@ -231,7 +233,12 @@ it('delivers the repaired streaming prefix until the final chunk arrives', async
     await owner.post('/api/canvases/' + canvasId + '/frames', { name: 'Partial', html: '<p>Initial</p>' })
   ).json()
   const url = '/api/canvases/' + canvasId + '/frame-views?frameId=' + target.id
-  const read = async () => (await (await owner.get(url)).json()).views[0]
+  const read = async () => {
+    const { views }: RouteAnswer<'GET /api/canvases/:id/frame-views'> = await (await owner.get(url)).json()
+    const view = views[0]
+    if (!view || !('html' in view)) throw new Error('Expected frame HTML')
+    return view
+  }
   const append = (html_chunk: string, flags: object = {}) =>
     owner.post('/api/frames/' + target.id + '/append', { html_chunk, ...flags })
   expect((await append('<p>Start</p><div cla', { start: true })).ok).toBe(true)

@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
-import type { Canvas, Frame, ServerMessage } from '../shared/types'
+import type { ClientCanvas, Canvas, Frame, ServerMessage } from '../shared/types'
 import { Client, startServer, type Server } from './harness.ts'
 
 /**
@@ -95,11 +95,11 @@ describe('frame hidden flag', () => {
   })
 
   async function newFrame(name: string): Promise<string> {
-    return (await (await client.post(`/api/canvases/${canvasId}/frames`, { name })).json()).id
+    return (await (await client.post(`/api/canvases/${canvasId}/frames`, { name })).json()).id as string
   }
   async function frameOf(frameId: string): Promise<{ hidden?: boolean; name: string }> {
-    const canvas = await (await client.get(`/api/canvases/${canvasId}`)).json()
-    return canvas.frames.find((f: { id: string }) => f.id === frameId)
+    const canvas: ClientCanvas = await (await client.get(`/api/canvases/${canvasId}`)).json()
+    return canvas.frames.find((f) => f.id === frameId)!
   }
 
   it('hides and shows a frame through PATCH', async () => {
@@ -193,11 +193,11 @@ describe('escaped HTML never reaches a frame', () => {
   })
 
   async function newFrame(name: string): Promise<string> {
-    return (await (await client.post(`/api/canvases/${canvasId}/frames`, { name })).json()).id
+    return (await (await client.post(`/api/canvases/${canvasId}/frames`, { name })).json()).id as string
   }
   async function htmlOf(frameId: string): Promise<string> {
-    const canvas = await (await client.get(`/api/canvases/${canvasId}`)).json()
-    return canvas.frames.find((f: { id: string }) => f.id === frameId).html
+    const canvas: ClientCanvas = await (await client.get(`/api/canvases/${canvasId}`)).json()
+    return canvas.frames.find((f) => f.id === frameId)!.html
   }
 
   it('decodes a one-shot write sent as entities', async () => {
@@ -237,7 +237,9 @@ describe('conditional frame saves', () => {
   })
 
   async function newFrame(): Promise<Frame> {
-    return (await owner.post(`/api/canvases/${canvasId}/frames`, { name: 'Path', html: '<p>Original</p>' })).json()
+    return (
+      await owner.post(`/api/canvases/${canvasId}/frames`, { name: 'Path', html: '<p>Original</p>' })
+    ).json() as Promise<Frame>
   }
 
   it.each(['', 'large '.repeat(6000)])(
@@ -386,15 +388,15 @@ describe('across a server restart', () => {
     expect(turnedAgain.frames.find((f) => f.id === tilted.id)?.rotation).toBe(-12.5)
 
     const response = await again.get(`/api/canvases/${duplicate.id}`)
-    const restored = await response.json()
+    const restored: ClientCanvas = await response.json()
     expect(response.status, JSON.stringify(restored)).toBe(200)
     expect(restored.linkAccess).toBeUndefined()
     expect(restored.memberIds).toBeUndefined()
     expect(restored.frames).toHaveLength(1)
-    expect(restored.frames[0].id).not.toBe(sourceFrame.id)
+    expect(restored.frames[0]!.id).not.toBe(sourceFrame.id)
     expect(restored.guidelines).toMatchObject([{ name: 'brand', markdown: 'Use the brand blue.', title: 'Brand' }])
 
-    const assetPath = new URL(restored.frames[0].html.match(/src="([^"]+)"/)![1]).pathname
+    const assetPath = new URL(restored.frames[0]!.html.match(/src="([^"]+)"/)![1]!).pathname
     const copiedAsset = await fetch(`${server.base}${assetPath}`)
     expect(copiedAsset.status).toBe(200)
     expect(copiedAsset.headers.get('content-type')).toBe('image/png')

@@ -46,7 +46,7 @@ function approval(frame: Frame, status = 'ready_for_dev', client = owner, extra 
 async function approve(frame: Frame): Promise<Frame> {
   const response = await approval(frame)
   expect(response.status, await response.clone().text()).toBe(200)
-  return response.json()
+  return response.json() as Promise<Frame>
 }
 
 async function read(frame: Frame): Promise<Frame> {
@@ -58,7 +58,12 @@ async function callTool(name: string, args: Record<string, unknown>) {
   const result = await agent.callTool({ name, arguments: args })
   expect(result.isError).toBeFalsy()
   const content = result.content as { type: string; text?: string }[]
-  return JSON.parse(content.find((item) => item.type === 'text')!.text!)
+  return JSON.parse(content.find((item) => item.type === 'text')!.text!) as {
+    frames: unknown[]
+    frame: Frame
+    approvalStatus: string
+    approval: Frame['approval']
+  }
 }
 
 it('attributes approvals to the signed-in person, broadcasts them and records activity', async () => {

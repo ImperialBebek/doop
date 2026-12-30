@@ -1,3 +1,5 @@
+import type { RouteAnswer } from '../shared/api'
+import type { ClientCanvas } from '../shared/types'
 import WebSocket from 'ws'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { Client, startServer, type Server } from './harness.ts'
@@ -68,15 +70,13 @@ it('creates, reorders and copies pages while preserving frame membership and acc
   expect((await owner.post(`/api/canvases/${canvas.id}/frames`, { name: 'Bad', pageId: 'unknown' })).status).toBe(400)
   expect((await owner.patch(`/api/frames/${frame.id}`, { pageId: 'unknown' })).status).toBe(400)
   expect((await save([second, { ...first, name: 'Main' }])).status).toBe(200)
-  const reloaded = await (await owner.get(`/api/canvases/${canvas.id}`)).json()
-  expect(reloaded.pages.map((p: { name: string }) => p.name)).toEqual(['Exploration', 'Main'])
-  expect(reloaded.frames.find((f: { id: string }) => f.id === frame.id).pageId).toBe(first.id)
+  const reloaded: ClientCanvas = await (await owner.get(`/api/canvases/${canvas.id}`)).json()
+  expect(reloaded.pages?.map((p) => p.name)).toEqual(['Exploration', 'Main'])
+  expect(reloaded.frames.find((f) => f.id === frame.id)?.pageId).toBe(first.id)
   expect((await save([second])).status).toBe(400)
-  const copy = await (await owner.post(`/api/canvases/${canvas.id}/duplicate`)).json()
+  const copy: ClientCanvas = await (await owner.post(`/api/canvases/${canvas.id}/duplicate`)).json()
   expect(copy.pages).toEqual(reloaded.pages)
-  expect(copy.frames.map((f: { pageId: string }) => f.pageId)).toEqual(
-    reloaded.frames.map((f: { pageId: string }) => f.pageId),
-  )
+  expect(copy.frames.map((f) => f.pageId)).toEqual(reloaded.frames.map((f) => f.pageId))
   expect((await owner.patch(`/api/frames/${frame.id}`, { pageId: second.id })).status).toBe(200)
   expect((await save([second])).status).toBe(200)
 
@@ -84,9 +84,9 @@ it('creates, reorders and copies pages while preserving frame membership and acc
   await server.settleWrites()
   await server.stop({ keepData: true })
   server = await startServer({}, server.dataDir)
-  const persisted = await (await owner.get(`/api/canvases/${canvas.id}`)).json()
+  const persisted: ClientCanvas = await (await owner.get(`/api/canvases/${canvas.id}`)).json()
   expect(persisted.pages).toEqual([second])
-  expect(persisted.frames.every((f: { pageId: string }) => f.pageId === second.id)).toBe(true)
+  expect(persisted.frames.every((f) => f.pageId === second.id)).toBe(true)
 }, 60_000)
 
 it('rejects stale page replacements instead of removing another collaborator’s page', async () => {
@@ -193,25 +193,21 @@ it('duplicates a page with its frames right after the source, numbering the name
   expect(seen.find((m) => m.type === 'canvas:pages')?.pages).toEqual(copy.pages)
   expect(seen.filter((m) => m.type === 'frame:created').map((m) => m.frame!.id)).toEqual(copy.frames.map((f) => f.id))
 
-  const again = await (await owner.post(url)).json()
+  const again: RouteAnswer<'POST /api/canvases/:id/pages/:pageId/duplicate'> = await (await owner.post(url)).json()
   expect(again.page.name).toBe('Page 1 copy 2')
-  expect(again.pages.map((p: { id: string }) => p.id)).toEqual([first.id, again.page.id, copy.page.id, second.id])
-  const nested = await (await owner.post(`/api/canvases/${canvas.id}/pages/${copy.page.id}/duplicate`)).json()
+  expect(again.pages.map((p) => p.id)).toEqual([first.id, again.page.id, copy.page.id, second.id])
+  const nested: RouteAnswer<'POST /api/canvases/:id/pages/:pageId/duplicate'> = await (
+    await owner.post(`/api/canvases/${canvas.id}/pages/${copy.page.id}/duplicate`)
+  ).json()
   expect(nested.page.name).toBe('Page 1 copy copy')
-  expect(nested.pages.map((p: { id: string }) => p.id)).toEqual([
-    first.id,
-    again.page.id,
-    copy.page.id,
-    nested.page.id,
-    second.id,
-  ])
+  expect(nested.pages.map((p) => p.id)).toEqual([first.id, again.page.id, copy.page.id, nested.page.id, second.id])
 
   // Reopen the database: the page and its frames were written as one unit.
   await server.stop({ keepData: true })
   server = await startServer({}, server.dataDir)
-  const persisted = await (await owner.get(`/api/canvases/${canvas.id}`)).json()
+  const persisted: ClientCanvas = await (await owner.get(`/api/canvases/${canvas.id}`)).json()
   expect(persisted.pages).toEqual(nested.pages)
-  const onPage = (pageId: string) => persisted.frames.filter((f: { pageId: string }) => f.pageId === pageId)
+  const onPage = (pageId: string) => persisted.frames.filter((f) => f.pageId === pageId)
   expect(onPage(first.id)).toHaveLength(2)
   expect(
     onPage(copy.page.id)
@@ -226,7 +222,7 @@ it('duplicates a page with its frames right after the source, numbering the name
       hidden: true,
       locked: true,
     })
-    const card = onPage(pageId).find((f: { name: string }) => f.name === 'Card')
+    const card = onPage(pageId).find((f: { name: string }) => f.name === 'Card')!
     expect(card.hidden).toBeFalsy()
     expect(card.locked).toBeFalsy()
   }
@@ -238,17 +234,19 @@ it('serializes concurrent duplicates so names stay unique and the page limit hol
   const url = `/api/canvases/${canvas.id}/pages/${first.id}/duplicate`
   const pair = await Promise.all([owner.post(url), owner.post(url)])
   expect(pair.map((r) => r.status)).toEqual([200, 200])
-  const copies = await Promise.all(pair.map((r) => r.json()))
+  const copies: RouteAnswer<'POST /api/canvases/:id/pages/:pageId/duplicate'>[] = await Promise.all(
+    pair.map((r) => r.json()),
+  )
   expect(copies.map((c) => c.page.name).sort((a, b) => a.localeCompare(b))).toEqual(['Page 1 copy', 'Page 1 copy 2'])
-  const after = await (await owner.get(`/api/canvases/${canvas.id}`)).json()
-  expect(after.pages.map((p: { name: string }) => p.name)).toEqual(['Page 1', 'Page 1 copy 2', 'Page 1 copy'])
+  const after: ClientCanvas = await (await owner.get(`/api/canvases/${canvas.id}`)).json()
+  expect(after.pages?.map((p) => p.name)).toEqual(['Page 1', 'Page 1 copy 2', 'Page 1 copy'])
 
   const filler = Array.from({ length: 96 }, (_, i) => ({ id: `fill-${i}`, name: `Fill ${i}` }))
   expect(
     (
       await owner.req(`/api/canvases/${canvas.id}/pages`, {
         method: 'PUT',
-        body: JSON.stringify({ pages: [...after.pages, ...filler], expectedPages: after.pages }),
+        body: JSON.stringify({ pages: [...after.pages!, ...filler], expectedPages: after.pages }),
       })
     ).status,
   ).toBe(200)

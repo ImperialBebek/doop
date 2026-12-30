@@ -383,7 +383,7 @@ describe('getImage, with browsers sent to the bucket for bytes', () => {
     const uploading = new Promise<void>((resolve) => {
       finish = resolve
     })
-    mocks.putObject.mockImplementation(async (name, buf) => {
+    mocks.putObject.mockImplementation(async (name: string, buf: Buffer) => {
       if (buf.toString() === 'old') await uploading
       bucket.set(name, buf.toString())
     })

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/render/screenshot'
-import { nextFrames, pagePerTest } from './browser'
+import { elementRect, nextFrames, pagePerTest } from './browser'
 import { canvasFrame, openCanvasPage } from './canvasPageFixture'
 
 /* With a context menu open the menu has the keyboard, as in Figma: a letter
@@ -23,7 +23,7 @@ describe.skipIf(!findBrowserPath())('typing into an open context menu', () => {
 
   /* the canvas below the frame, clear of the floating panels */
   async function openMenu() {
-    const frame = await page.$eval('iframe[data-doop-frame]', (el) => el.getBoundingClientRect().toJSON())
+    const frame = await page.$eval('iframe[data-doop-frame]', elementRect)
     await page.mouse.click(frame.x + 20, frame.bottom + 60, { button: 'right' })
     await page.waitForSelector('[role="menu"]')
   }

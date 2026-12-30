@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, useState } from 'react'
+import { act, useState, useLayoutEffect } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
@@ -13,7 +13,7 @@ const { Panel } = await import('../src/components/ui/panel')
 
 let container: HTMLDivElement
 let root: Root
-let consoleError: ReturnType<typeof vi.spyOn>
+let consoleError: { mockRestore(): void }
 
 beforeEach(() => {
   container = document.createElement('div')
@@ -101,7 +101,9 @@ it('keeps a failure inside its panel, and the panel beside it keeps its draft', 
   let crashLayers = () => {}
   function Layers() {
     const [crashed, setCrashed] = useState(false)
-    crashLayers = () => setCrashed(true)
+    useLayoutEffect(() => {
+      crashLayers = () => setCrashed(true)
+    }, [])
     if (crashed) throw new TypeError("Cannot read properties of undefined (reading 'name')")
     return <p>Layers</p>
   }

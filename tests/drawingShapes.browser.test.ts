@@ -1040,10 +1040,10 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
        the person pressed read as another one */
     await iframe.evaluate(() => {
       const w = window as unknown as { leaked: unknown }
-      const call = Function.prototype.call
+      const call = Function.prototype.call as (this: unknown, thisArg: unknown, ...args: unknown[]) => unknown
       Function.prototype.call = function (this: unknown, thisArg: unknown, ...rest: unknown[]) {
         if (this === MessagePort.prototype.postMessage) w.leaked = thisArg
-        return Reflect.apply(call, this, [thisArg, ...rest])
+        return call.apply(this, [thisArg, ...rest])
       }
       const key = Object.getOwnPropertyDescriptor(KeyboardEvent.prototype, 'key')!
       Object.defineProperty(KeyboardEvent.prototype, 'key', { ...key, get: () => 'h' })

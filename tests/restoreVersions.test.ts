@@ -73,7 +73,7 @@ function meanwhile(happens: () => unknown, times = 1) {
   run.mockRestore()
   const real = Piscina.prototype.run
   run = vi.spyOn(Piscina.prototype, 'run').mockImplementation(async function (this: Piscina, ...args) {
-    const reply = await real.apply(this, args)
+    const reply: unknown = await real.apply(this, args)
     if (times-- > 0) await happens()
     return reply
   })

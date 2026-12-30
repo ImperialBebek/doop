@@ -9,8 +9,9 @@ const { captureDaily, captureDurable } = await import('../server/ops/analytics.t
 const fetchMock = vi.fn(() => Promise.resolve(new Response('{}')))
 vi.stubGlobal('fetch', fetchMock)
 
-function sent(): { event: string; distinct_id: string; properties: Record<string, unknown> }[] {
-  return fetchMock.mock.calls.map((call: unknown[]) => JSON.parse(String((call[1] as RequestInit).body)))
+type SentEvent = { event: string; distinct_id: string; properties: Record<string, unknown> }
+function sent(): SentEvent[] {
+  return fetchMock.mock.calls.map((call: unknown[]) => JSON.parse(String((call[1] as RequestInit).body)) as SentEvent)
 }
 
 /** lets a send's answer reach captureDaily */

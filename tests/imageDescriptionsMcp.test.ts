@@ -80,7 +80,10 @@ async function connect() {
 }
 
 const parse = (result: Awaited<ReturnType<Client['callTool']>>) =>
-  JSON.parse((result.content as { type: string; text: string }[]).find((c) => c.type === 'text')!.text)
+  JSON.parse((result.content as { type: string; text: string }[]).find((c) => c.type === 'text')!.text) as Record<
+    string,
+    unknown
+  >
 
 it('get_canvas lists a frame’s images, pending ones included, and says how to treat them', async () => {
   const client = await connect()

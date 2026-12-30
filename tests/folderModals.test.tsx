@@ -7,7 +7,7 @@ import type { FolderGrant, FolderSummary } from '../shared/folders'
 import type { WorkspaceSummary } from '../shared/types'
 
 const mocks = vi.hoisted(() => ({
-  call: vi.fn(),
+  call: vi.fn<(key: string, ...args: unknown[]) => Promise<unknown>>(),
   createFolder: vi.fn(),
   moveCanvasToFolder: vi.fn(),
   setFolderGrant: vi.fn(),

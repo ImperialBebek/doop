@@ -181,7 +181,7 @@ describe('frames out of memory', () => {
     const target = frameWith('target', '<p>There</p>')
     const read = vi.fn(async (_ids: readonly string[]) => new Map([['start', text]]))
     const { frames, stored } = await copyStored([start, target], read)
-    expect(read.mock.calls.flat(2)).toEqual(['start'])
+    expect(read.mock.calls.flatMap(([ids]) => ids)).toEqual(['start'])
     const html = stored.get('start-copy')!.html
     expect(html.match(/navigate:target-copy/g)).toHaveLength(2)
     expect(html.replaceAll('navigate:target-copy', 'navigate:target')).toBe(text)

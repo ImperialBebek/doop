@@ -15,7 +15,9 @@ beforeAll(async () => {
 afterAll(() => server?.stop())
 
 async function newFrame(): Promise<Frame> {
-  return (await owner.post(`/api/canvases/${canvasId}/frames`, { name: 'Path', html: '<p>Original</p>' })).json()
+  return (
+    await owner.post(`/api/canvases/${canvasId}/frames`, { name: 'Path', html: '<p>Original</p>' })
+  ).json() as Promise<Frame>
 }
 
 describe('conditional frame saves', () => {

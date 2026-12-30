@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/render/screenshot'
-import { fixtureUrl, pagePerTest, screenshotPath } from './browser'
+import { elementRect, fixtureUrl, pagePerTest, screenshotPath } from './browser'
 import { savedElement } from './savedElement'
 import type { Frame } from '../shared/types'
 
@@ -64,8 +64,8 @@ describe.skipIf(!findBrowserPath())('frame and element context menus', () => {
   async function rightClick(selector: string, wait = true) {
     const doc = (await frameDoc())!
     await doc.waitForSelector(selector, { visible: true })
-    const inner = await doc.$eval(selector, (el) => el.getBoundingClientRect().toJSON())
-    const outer = await page.$eval('iframe[data-doop-frame]', (el) => el.getBoundingClientRect().toJSON())
+    const inner = await doc.$eval(selector, elementRect)
+    const outer = await page.$eval('iframe[data-doop-frame]', elementRect)
     const zoom = outer.width / saved.width
     await page.mouse.click(outer.x + (inner.x + 5) * zoom, outer.y + (inner.y + 5) * zoom, { button: 'right' })
     if (wait)
@@ -362,7 +362,12 @@ describe.skipIf(!findBrowserPath())('frame and element context menus', () => {
     expect(await page.$$('[data-row-key][aria-selected="true"]')).toHaveLength(2)
     await choose('Copy')
     await expect
-      .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('doop:frame-clipboard') ?? '{}').frames?.length))
+      .poll(() =>
+        page.evaluate(
+          () =>
+            (JSON.parse(localStorage.getItem('doop:frame-clipboard') ?? '{}') as { frames?: unknown[] }).frames?.length,
+        ),
+      )
       .toBe(2)
   })
 
@@ -505,7 +510,11 @@ describe.skipIf(!findBrowserPath())('frame and element context menus', () => {
     )
     const row = '[data-row-key="f|#f-box"]'
     const clip = () =>
-      page.evaluate(() => JSON.parse(localStorage.getItem('doop:frame-clipboard') ?? '{"frames":[]}').frames.length)
+      page.evaluate(
+        () =>
+          (JSON.parse(localStorage.getItem('doop:frame-clipboard') ?? '{"frames":[]}') as { frames: unknown[] }).frames
+            .length,
+      )
 
     await page.click(row, { button: 'right' })
     await choose('Copy')

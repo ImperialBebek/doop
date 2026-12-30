@@ -76,7 +76,7 @@ async function mcpCall(secret: string, name: string, args: Record<string, unknow
 }
 
 async function idOf(client: Client): Promise<string> {
-  return (await (await client.get('/api/me')).json()).id
+  return (await (await client.get('/api/me')).json()).id as string
 }
 
 describe('folders and groups', () => {

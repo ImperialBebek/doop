@@ -21,7 +21,7 @@ describe('resending a prompt', () => {
     return (await res.json()) as AgentTask & { submission: string }
   }
   async function used() {
-    return (await (await client.get('/api/agent-allowance')).json()).used
+    return (await (await client.get('/api/agent-allowance')).json()).used as number
   }
 
   it('charges only for starts, even across concurrent sends, retries and late HTTP replays', async () => {

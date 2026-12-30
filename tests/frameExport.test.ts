@@ -19,7 +19,9 @@ import { useStore } from '../src/lib/store'
    fallback unless they make it succeed */
 vi.mock('../src/lib/frameRaster', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/lib/frameRaster')>()),
-  rasterizeFrame: vi.fn(async () => Promise.reject(new Error('no'))),
+  rasterizeFrame: vi.fn(async () => {
+    throw new Error('no')
+  }),
   cropRaster: vi.fn(async () => new Blob(['cropped'], { type: 'image/png' })),
   frameSvg: vi.fn(async () => new Blob(['<svg/>'], { type: 'image/svg+xml' })),
 }))
@@ -51,7 +53,9 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  vi.mocked(rasterizeFrame).mockImplementation(async () => Promise.reject(new Error('no')))
+  vi.mocked(rasterizeFrame).mockImplementation(async () => {
+    throw new Error('no')
+  })
   vi.mocked(inspectElement).mockImplementation(async () => null)
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
@@ -82,7 +86,7 @@ it('shows a busy toast while rendering, then saves through a download link named
 
 it('marks a batch busy and retries only a rate-limited file before moving to the next', async () => {
   const request = vi
-    .fn()
+    .fn<typeof fetch>()
     .mockResolvedValueOnce(Response.json({ error: 'slow down' }, { status: 429, headers: { 'Retry-After': '0' } }))
     .mockResolvedValueOnce(new Response('one'))
     .mockResolvedValueOnce(new Response('two'))

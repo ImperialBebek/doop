@@ -159,7 +159,9 @@ describe('locale', () => {
 
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => Promise.reject(new Error('offline'))),
+      vi.fn(async () => {
+        throw new Error('offline')
+      }),
     )
     await i18n.initLocale()
     expect(i18n.getLocale()).toBe('en')

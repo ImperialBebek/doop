@@ -16,9 +16,12 @@ vi.mock('../server/db/index.ts', () => ({
 
 const servers = new Set<http.Server>()
 const { listen: listenOn } = http.Server.prototype
-vi.spyOn(http.Server.prototype, 'listen').mockImplementation(function (this: http.Server, ...args: unknown[]) {
+vi.spyOn(http.Server.prototype, 'listen').mockImplementation(function (
+  this: http.Server,
+  ...args: Parameters<typeof listenOn>
+) {
   servers.add(this)
-  return Reflect.apply(listenOn, this, args)
+  return listenOn.apply(this, args)
 })
 
 const listen = (port: number) =>

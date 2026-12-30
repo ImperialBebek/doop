@@ -1,3 +1,4 @@
+import type { RouteAnswer } from '../shared/api'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Client, startServer, type Server } from './harness.ts'
 import { activeAgentTasks, agentActivityState } from '../shared/agentActivity.ts'
@@ -115,9 +116,9 @@ describe('working agents dashboard', () => {
   })
   it('only exposes activity for canvases in the signed-in users library', async () => {
     const privateId = (await (await owner.post('/api/canvases', { name: 'Only mine' })).json()).id
-    const mine = await (await owner.get('/api/canvases')).json()
-    expect(mine.find((canvas: { id: string }) => canvas.id === privateId)).toHaveProperty('activeTasks', [])
-    const theirs = await (await stranger.get('/api/canvases')).json()
-    expect(theirs.some((canvas: { id: string }) => canvas.id === privateId)).toBe(false)
+    const mine: RouteAnswer<'GET /api/canvases'> = await (await owner.get('/api/canvases')).json()
+    expect(mine.find((canvas) => canvas.id === privateId)).toHaveProperty('activeTasks', [])
+    const theirs: RouteAnswer<'GET /api/canvases'> = await (await stranger.get('/api/canvases')).json()
+    expect(theirs.some((canvas) => canvas.id === privateId)).toBe(false)
   })
 })

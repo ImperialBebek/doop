@@ -3,7 +3,7 @@ import type { Page } from 'puppeteer-core'
 import type { CanvasRole } from '../shared/canvasRole'
 import type { Frame } from '../shared/types'
 import { findBrowserPath } from '../server/render/screenshot'
-import { fixtureUrl, pagePerTest, waitForFrameZoom } from './browser'
+import { elementRect, fixtureUrl, pagePerTest, waitForFrameZoom } from './browser'
 import { pageOpened } from './canvasPageFixture'
 
 declare global {
@@ -116,8 +116,8 @@ describe.skipIf(!findBrowserPath() || !CLIPBOARD_IS_RELIABLE)('canvas clipboard 
   /* a double-click on text opens it for editing */
   async function editText() {
     const doc = (await (await page.$('iframe[data-doop-frame]'))!.contentFrame())!
-    const inner = await doc.$eval('h1', (el) => el.getBoundingClientRect().toJSON())
-    const outer = await page.$eval('iframe[data-doop-frame]', (el) => el.getBoundingClientRect().toJSON())
+    const inner = await doc.$eval('h1', elementRect)
+    const outer = await page.$eval('iframe[data-doop-frame]', elementRect)
     const zoom = outer.width / FRAME.width
     await page.mouse.click(outer.x + (inner.x + 5) * zoom, outer.y + (inner.y + 5) * zoom, { count: 2 })
     await doc.waitForSelector('[contenteditable]')
@@ -263,7 +263,7 @@ describe.skipIf(!findBrowserPath() || !CLIPBOARD_IS_RELIABLE)('canvas clipboard 
       expect(await page.evaluate(() => window.canvasClipboardHarness.frames()[1]!.html)).toBe(shape.html)
       expect(await page.evaluate(() => window.canvasClipboardHarness.picked())).toHaveLength(1)
       const pasted = await doc.waitForSelector(selector)
-      expect(await pasted!.evaluate((el) => el.getBoundingClientRect().toJSON())).toMatchObject({
+      expect(await pasted!.evaluate(elementRect)).toMatchObject({
         x: 145,
         y: 115,
         width: 110,
@@ -308,7 +308,11 @@ describe.skipIf(!findBrowserPath() || !CLIPBOARD_IS_RELIABLE)('canvas clipboard 
     expect(await page.evaluate(() => window.canvasClipboardHarness.picked())).toHaveLength(2)
     const doc = (await (await page.$('iframe[title="Frame"]'))!.contentFrame())!
     await doc.waitForSelector(selector)
-    expect(await doc.$$eval(selector, (els) => els.map((el) => el.getBoundingClientRect().toJSON()))).toMatchObject([
+    expect(
+      await doc.$$eval(selector, (els) =>
+        els.map((el) => el.getBoundingClientRect().toJSON() as Omit<DOMRectReadOnly, 'toJSON'>),
+      ),
+    ).toMatchObject([
       { x: 160, y: 90, width: 80, height: 60 },
       { x: 180, y: 170, width: 40, height: 40 },
     ])
@@ -323,7 +327,7 @@ describe.skipIf(!findBrowserPath() || !CLIPBOARD_IS_RELIABLE)('canvas clipboard 
     await page.evaluate(() => window.canvasClipboardHarness.pick('#other', '#empty', '#card'))
     await chord('x')
     await expect.poll(() => count('section, p')).toBe(0)
-    const origin = await page.$eval('iframe[data-doop-frame]', (el) => el.getBoundingClientRect().toJSON())
+    const origin = await page.$eval('iframe[data-doop-frame]', elementRect)
     const zoom = origin.width / FRAME.width
     await page.mouse.click(75, 825, { button: 'right' })
     await choose('Paste')

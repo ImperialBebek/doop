@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/render/screenshot'
-import { fixtureUrl, frameBarrier, pagePerTest } from './browser'
+import { elementRect, fixtureUrl, frameBarrier, pagePerTest } from './browser'
 import { openCanvasPage, showCanvasPage, pageOpened } from './canvasPageFixture'
 import type { Canvas, Frame } from '../shared/types'
 
@@ -101,8 +101,8 @@ describe.skipIf(!findBrowserPath())('page camera and snapping', { timeout: 30_00
   async function copyLinkTo(selector: string, { nested = false } = {}) {
     const iframe = (await page.$('iframe[title="target"]'))!
     const doc = (await iframe.contentFrame())!
-    const inner = await doc.$eval(selector, (el) => el.getBoundingClientRect().toJSON())
-    const outer = await iframe.evaluate((el) => el.getBoundingClientRect().toJSON())
+    const inner = await doc.$eval(selector, elementRect)
+    const outer = await iframe.evaluate(elementRect)
     const zoom = outer.width / 200
     await page.mouse.click(outer.x + (inner.x + 5) * zoom, outer.y + (inner.y + 5) * zoom, { button: 'right' })
     if (nested) await (await (await menuItem('Copy/Paste as')).asElement()!.toElement('div')).click()
@@ -234,22 +234,25 @@ describe.skipIf(!findBrowserPath())('page camera and snapping', { timeout: 30_00
     await page.evaluate(
       ({ x, y }, mod) => {
         /* in the task that brings the answer, a render before the outline moves on from the first link */
-        window.addEventListener('message', function click({ data }) {
-          if (data?.type !== 'doop:hover-result' || !data.hit?.href?.endsWith('/second')) return
-          window.removeEventListener('message', click)
-          const at = {
-            bubbles: true,
-            cancelable: true,
-            isPrimary: true,
-            clientX: x,
-            clientY: y,
-            ctrlKey: mod === 'Control',
-            metaKey: mod === 'Meta',
-          }
-          const surface = document.elementFromPoint(x, y)!
-          surface.dispatchEvent(new PointerEvent('pointerdown', at))
-          surface.dispatchEvent(new PointerEvent('pointerup', at))
-        })
+        window.addEventListener(
+          'message',
+          function click({ data }: MessageEvent<{ type: string; hit?: { href?: string } }>) {
+            if (data?.type !== 'doop:hover-result' || !data.hit?.href?.endsWith('/second')) return
+            window.removeEventListener('message', click)
+            const at = {
+              bubbles: true,
+              cancelable: true,
+              isPrimary: true,
+              clientX: x,
+              clientY: y,
+              ctrlKey: mod === 'Control',
+              metaKey: mod === 'Meta',
+            }
+            const surface = document.elementFromPoint(x, y)!
+            surface.dispatchEvent(new PointerEvent('pointerdown', at))
+            surface.dispatchEvent(new PointerEvent('pointerup', at))
+          },
+        )
         /* past the hover throttle, so that the next move is asked about */
         return new Promise((resolve) => setTimeout(resolve, 50))
       },

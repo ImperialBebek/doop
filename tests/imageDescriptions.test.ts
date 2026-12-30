@@ -33,7 +33,7 @@ import { addPeople } from './support/people.ts'
  */
 
 const mocks = vi.hoisted(() => ({
-  account: vi.fn(),
+  account: vi.fn<(id: string) => Promise<Record<string, unknown> | Record<string, unknown>[] | null>>(),
   own: vi.fn(),
   server: vi.fn(),
   run: vi.fn(),

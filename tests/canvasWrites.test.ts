@@ -207,7 +207,7 @@ describe('browser saves', () => {
     const frame = screen()
     const real = Piscina.prototype.run
     const run = vi.spyOn(Piscina.prototype, 'run').mockImplementationOnce(async function (this: Piscina, ...args) {
-      const reply = await real.apply(this, args)
+      const reply: unknown = await real.apply(this, args)
       /* an agent's, which does not wait for a person's job */
       await updateComponent(canvasId, component.id, { html: '<b>Fresh</b>' }, agent)
       return reply
@@ -425,7 +425,7 @@ describe('whole documents from agents and imports', () => {
     run.mockRestore()
     const real = Piscina.prototype.run
     run = vi.spyOn(Piscina.prototype, 'run').mockImplementation(async function (this: Piscina, ...args) {
-      const reply = await real.apply(this, args)
+      const reply: unknown = await real.apply(this, args)
       happens()
       return reply
     })
@@ -1319,7 +1319,7 @@ describe('streams into large frames', () => {
     run.mockRestore()
     const real = Piscina.prototype.run
     run = vi.spyOn(Piscina.prototype, 'run').mockImplementation(async function (this: Piscina, ...args) {
-      const reply = await real.apply(this, args)
+      const reply: unknown = await real.apply(this, args)
       if (times-- > 0) await happens()
       return reply
     })

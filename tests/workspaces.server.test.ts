@@ -1,3 +1,4 @@
+import type { RouteAnswer } from '../shared/api'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import { DEFAULT_FRAME_STATUSES } from '../shared/frameStatuses.ts'
@@ -49,9 +50,9 @@ describe('workspaces (self-hosted, billing off)', () => {
     expect(ws.status).toBe('inactive')
     expect(ws.memberCount).toBe(1)
 
-    const list = await (await owner.get('/api/workspaces')).json()
+    const list: RouteAnswer<'GET /api/workspaces'> = await (await owner.get('/api/workspaces')).json()
     expect(list.billing.enabled).toBe(false)
-    expect(list.workspaces.map((w: { id: string }) => w.id)).toEqual([workspaceId])
+    expect(list.workspaces.map((w) => w.id)).toEqual([workspaceId])
     const me = await (await owner.get('/api/me')).json()
     expect(me.plan).toBe('free')
   })
@@ -77,9 +78,11 @@ describe('workspaces (self-hosted, billing off)', () => {
     expect(pending.invite.email).toBe('later@test.dev')
     expect(pending.invite.role).toBe('admin')
 
-    const detail = await (await owner.get(`/api/workspaces/${workspaceId}`)).json()
+    const detail: RouteAnswer<'GET /api/workspaces/:id'> = await (
+      await owner.get(`/api/workspaces/${workspaceId}`)
+    ).json()
     expect(detail.memberCount).toBe(2)
-    expect(detail.members.map((m: { role: string }) => m.role)).toEqual(['owner', 'member'])
+    expect(detail.members.map((m) => m.role)).toEqual(['owner', 'member'])
     expect(detail.invites).toHaveLength(1)
     /* members see the people, not the pending invites */
     const asMate = await (await teammate.get(`/api/workspaces/${workspaceId}`)).json()
@@ -128,8 +131,8 @@ describe('workspaces (self-hosted, billing off)', () => {
     expect(await stranger.joinWs(canvasId)).toEqual({ kind: 'closed', code: 4403 })
 
     /* it lands on the teammate's dashboard, tagged with its workspace */
-    const list = await (await teammate.get('/api/canvases')).json()
-    const row = list.find((c: { id: string }) => c.id === canvasId)
+    const list: RouteAnswer<'GET /api/canvases'> = await (await teammate.get('/api/canvases')).json()
+    const row = list.find((c) => c.id === canvasId)!
     expect(row.workspaceId).toBe(workspaceId)
     expect(row.shared).toBe(true)
     const ws = await (await owner.get(`/api/workspaces/${workspaceId}`)).json()
@@ -184,8 +187,8 @@ describe('workspaces (self-hosted, billing off)', () => {
       body: JSON.stringify({ workspaceId: other }),
     })
     expect(grab.status).toBe(403)
-    const list = await (await teammate.get('/api/canvases')).json()
-    expect(list.find((c: { id: string }) => c.id === personalId).workspaceId).toBe(workspaceId)
+    const list: RouteAnswer<'GET /api/canvases'> = await (await teammate.get('/api/canvases')).json()
+    expect(list.find((c) => c.id === personalId)?.workspaceId).toBe(workspaceId)
     /* the canvas owner is not in that workspace, so it is not even visible to them */
     const stray = await teammate.req(`/api/canvases/${personalId}/workspace`, {
       method: 'PUT',
@@ -222,10 +225,12 @@ describe('workspaces (self-hosted, billing off)', () => {
         teammate.get('/api/workspaces'),
         teammate.post(`/api/workspaces/${workspaceId}/groups`, { name: 'By hand' }),
       ])
-      const mine = (await list.json()).workspaces.find((ws: { id: string }) => ws.id === workspaceId)
+      const { workspaces }: RouteAnswer<'GET /api/workspaces'> = await list.json()
+      const mine = workspaces.find((ws) => ws.id === workspaceId)
       return [page.status, mine?.role, group.status]
     }
-    const memberCount = async () => (await (await owner.get(`/api/workspaces/${workspaceId}`)).json()).memberCount
+    const memberCount = async () =>
+      (await (await owner.get(`/api/workspaces/${workspaceId}`)).json()).memberCount as number
     const theirs = `workspace_id = '${workspaceId}' and user_id = '${teammateId}'`
     const before = await memberCount()
 
@@ -350,22 +355,22 @@ describe('workspaces (self-hosted, billing off)', () => {
     const { id } = await (await owner.post('/api/workspaces', { name: 'Short lived' })).json()
     const at = (path: string) => `/api/workspaces/${id}${path}`
     const instructions = 'Check every screen against our brand guide.'
-    const made = async (res: Response) => {
-      const answer = await res.json()
+    const made = async <T = unknown>(res: Response) => {
+      const answer: T = await res.json()
       expect(res.status, JSON.stringify(answer)).toBe(200)
       return answer
     }
     await made(await owner.post(at('/members'), { email: 'ws-mate@test.dev' }))
     await made(await owner.post(at('/members'), { email: 'ws-nobody@test.dev' }))
-    const folder = await made(await owner.post(at('/folders'), { name: 'Campaigns' }))
+    const folder = await made<{ id: string }>(await owner.post(at('/folders'), { name: 'Campaigns' }))
     await made(await owner.post(at('/folders'), { name: 'Spring', parentId: folder.id }))
-    const group = await made(await owner.post(at('/groups'), { name: 'Writers' }))
+    const group = await made<{ id: string }>(await owner.post(at('/groups'), { name: 'Writers' }))
     await made(await owner.put(at(`/groups/${group.id}/members/${teammateId}`), {}))
     const grant = { principalType: 'group', principalId: group.id, role: 'edit' }
     await made(await owner.put(at(`/folders/${folder.id}/grants`), grant))
     const agent = { name: 'Keeper', handle: 'keeper', blurb: 'Keeps the brand', brief: instructions, color: '#112233' }
     await made(await owner.post(`/api/agents?workspace=${id}`, agent))
-    const builtIn = (await made(await owner.get(`/api/agents/builtin?workspace=${id}`))).at(-1)
+    const builtIn = (await made<{ id: string }[]>(await owner.get(`/api/agents/builtin?workspace=${id}`))).at(-1)!
     await made(await owner.patch(`/api/agents/builtin/${builtIn.id}?workspace=${id}`, { disabled: true }))
     const skill = { handle: 'brand', description: 'Our brand', body: instructions }
     await made(await owner.post(`/api/skills?workspace=${id}`, skill))

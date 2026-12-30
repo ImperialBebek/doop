@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { chooseSizing } from './imageSizing'
 import { findBrowserPath } from '../server/render/screenshot'
-import { fixtureUrl, pagePerTest } from './browser'
+import { elementRect, fixtureUrl, pagePerTest } from './browser'
 import type { Frame } from '../shared/types'
 import type { DesignToken } from '../shared/designTokens'
 
@@ -363,7 +363,9 @@ describe.skipIf(!findBrowserPath())('frame fill', () => {
     )
     await page.click('[aria-label="Edit fill"]')
     const handle = (await page.waitForSelector('[aria-label="Stop 2"]'))!
-    const rect = await handle.evaluate((el) => el.parentElement!.getBoundingClientRect().toJSON())
+    const rect = await handle.evaluate(
+      (el) => el.parentElement!.getBoundingClientRect().toJSON() as Omit<DOMRectReadOnly, 'toJSON'>,
+    )
     const move = (p: number) => page.mouse.move(rect.left + p * rect.width, rect.top + rect.height / 2, { steps: 4 })
     await move(0.4)
     await page.mouse.down()
@@ -406,8 +408,10 @@ describe.skipIf(!findBrowserPath())('frame fill', () => {
     const frame = await open(
       '<body style="background:linear-gradient(red,blue), radial-gradient(black,white), gold"><div id="content"></div></body>',
     )
-    const rows = await page.$$eval('[data-fill]', (els) => els.map((el) => el.getBoundingClientRect().toJSON()))
-    const start = rows[1]
+    const rows = await page.$$eval('[data-fill]', (els) =>
+      els.map((el) => el.getBoundingClientRect().toJSON() as Omit<DOMRectReadOnly, 'toJSON'>),
+    )
+    const start = rows[1]!
     const x = start.left + 12
     await page.mouse.move(x, start.top + 10)
     await page.mouse.down()
@@ -419,11 +423,11 @@ describe.skipIf(!findBrowserPath())('frame fill', () => {
       [0, 2, 1],
       [0, -2, 0],
     ] as const) {
-      await page.mouse.move(x, rows[i].top + rows[i].height / 2 + offset)
+      await page.mouse.move(x, rows[i]!.top + rows[i]!.height / 2 + offset)
       const line = await page.waitForSelector(`[data-drop-slot="${slot}"]`, { visible: true })
       const box = (await line!.boundingBox())!
       expect(box.height).toBe(1)
-      expect(slot === rows.length ? box.y + box.height : box.y).toBeCloseTo(rows[slot]?.top ?? rows[2].bottom)
+      expect(slot === rows.length ? box.y + box.height : box.y).toBeCloseTo(rows[slot]?.top ?? rows[2]!.bottom)
       expect(box.width).toBeCloseTo(start.width)
     }
     await page.keyboard.press('Escape')
@@ -721,7 +725,7 @@ describe.skipIf(!findBrowserPath())('frame fill', () => {
     await page.keyboard.press('Enter')
     await page.waitForSelector('[data-fill="image"]')
     await page.keyboard.press('Escape')
-    const grip = await page.$eval('[aria-label="Reorder fill"]', (el) => el.getBoundingClientRect().toJSON())
+    const grip = await page.$eval('[aria-label="Reorder fill"]', elementRect)
     await page.mouse.move(grip.x + 6, grip.y + 10)
     await page.mouse.down()
     await page.mouse.move(grip.x + 6, grip.y + 51, { steps: 5 })

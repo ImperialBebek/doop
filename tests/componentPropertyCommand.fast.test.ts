@@ -881,7 +881,7 @@ it('rejects stale or ambiguous intermediate owners and excessive paths', () => {
     expect(
       preparePropertyEdit(page, { ...deep, parent: { ...container, through: [{ ...item, ...change }] } }).kind,
     ).toBe('conflict')
-  for (const through of [[], Array(7).fill(item), [{ ...item, slotName: 'body' }]])
+  for (const through of [[], Array.from({ length: 7 }, () => ({ ...item })), [{ ...item, slotName: 'body' }]])
     expect(preparePropertyEdit(page, { ...deep, parent: { ...container, through } }).kind).toBe('invalid')
   expect(preparePropertyEdit(page, { ...deep, parent: { ...deep.parent, slotName: 'body' } }).kind).toBe('conflict')
   const duplicate = restingHtml(page.source.replace('ghi789', item.instanceId), page.components)
@@ -1769,7 +1769,7 @@ it('refuses duplicate targets, overlapping structural changes, nested envelopes 
   for (const changes of [
     [],
     [cardEdit],
-    Array(21).fill(cardEdit),
+    Array.from({ length: 21 }, () => ({ ...cardEdit })),
     [buttonEdit, buttonEdit],
     [cardEdit, { ...buttonEdit, requestId: 'second' }],
     [cardEdit, batchOf([cardEdit, buttonEdit])],

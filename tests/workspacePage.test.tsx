@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { WorkspaceDetail } from '../shared/types'
 
 const mocks = vi.hoisted(() => ({
-  call: vi.fn(),
+  call: vi.fn<(key: string, ...args: unknown[]) => Promise<unknown>>(),
   navigate: vi.fn(),
   api: {
     inviteToWorkspace: vi.fn(),

@@ -29,7 +29,7 @@ describe('an async handler that rejects', () => {
       await Promise.resolve()
       throw new Error('relation "secret_table" does not exist')
     })
-    app.get('/rejects-with-nothing', () => Promise.reject(undefined))
+    app.get('/rejects-with-nothing', vi.fn<() => Promise<never>>().mockRejectedValue(undefined))
     app.get('/rejects-with-odd-status', async () => {
       await Promise.resolve()
       throw Object.assign(new Error('odd'), { status: 404.5 })

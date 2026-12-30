@@ -1,4 +1,6 @@
+import type { RouteAnswer } from '../shared/api'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { z } from 'zod'
 import { Client, startServer, type Server } from './harness.ts'
 import { ttf } from './fontFiles.ts'
 import { changeSubscription, startStripe, type StripeStandIn } from './stripeStandIn.ts'
@@ -31,7 +33,10 @@ afterAll(async () => {
   stripe?.stop()
 })
 
-async function ticket(name: string, extra: Record<string, unknown> = {}) {
+const singleTicket = z.object({ upload_url: z.string() })
+const batchTicket = z.object({ upload_urls: z.array(z.string()) })
+
+async function ticket(name: 'upload_font' | 'upload_asset', extra: Record<string, unknown> = {}) {
   const args = { local_file: true, canvas_id: canvasId, agent_name: 'Tester', ...extra }
   const response = await fetch(`${server.base}/mcp`, {
     method: 'POST',
@@ -42,10 +47,10 @@ async function ticket(name: string, extra: Record<string, unknown> = {}) {
     },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
   })
-  const { result } = await response.json()
+  const { result }: { result: { content: [{ text: string }]; isError?: boolean } } = await response.json()
   const text = result.content[0].text
   if (result.isError) throw new Error(text)
-  return JSON.parse(text)
+  return JSON.parse(text) as unknown
 }
 
 function put(url: string, bytes: Buffer) {
@@ -75,8 +80,8 @@ describe('the Free plan', () => {
   it('tells the app plans are on sale and the account is on Free', async () => {
     const me = await (await owner.get('/api/me')).json()
     expect(me).toMatchObject({ plan: 'free', billing: true })
-    const plans = await (await owner.get('/api/billing/plans')).json()
-    expect(plans.plans.map((p: { name: string }) => p.name)).toEqual(['Free', 'Pro', 'Enterprise'])
+    const plans: RouteAnswer<'GET /api/billing/plans'> = await (await owner.get('/api/billing/plans')).json()
+    expect(plans.plans.map((p) => p.name)).toEqual(['Free', 'Pro', 'Enterprise'])
   })
 
   it('holds two font families, and more faces of either', async () => {
@@ -102,7 +107,7 @@ describe('the Free plan', () => {
 
     await expect(ticket('upload_font')).rejects.toThrow(/Alpha.*Beta|Beta.*Alpha/)
     await expect(ticket('upload_font', { family: 'Gamma' })).rejects.toThrow(/Free plan/)
-    const { upload_url } = await ticket('upload_font', { family: 'alpha' })
+    const { upload_url } = singleTicket.parse(await ticket('upload_font', { family: 'alpha' }))
     const refused = await put(upload_url + 'Gamma.ttf', ttf({ family: 'Gamma' }))
     expect(refused.status).toBe(400)
     expect((await refused.json()).error).toMatch(/Free plan/)
@@ -138,9 +143,9 @@ describe('on Pro', () => {
 })
 
 it('accepts 100 images in two batches, then enforces the shared transfer budget', async () => {
-  const first = await ticket('upload_asset', { count: 50 })
-  const second = await ticket('upload_asset', { count: 50 })
-  const urls: string[] = [...first.upload_urls, ...second.upload_urls]
+  const first = batchTicket.parse(await ticket('upload_asset', { count: 50 }))
+  const second = batchTicket.parse(await ticket('upload_asset', { count: 50 }))
+  const urls = [...first.upload_urls, ...second.upload_urls]
   expect(urls).toHaveLength(100)
   const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')
   for (let i = 0; i < urls.length; i += 5) {
@@ -151,7 +156,7 @@ it('accepts 100 images in two batches, then enforces the shared transfer budget'
     }
   }
   expect((await put(urls[0]!, svg)).status).toBe(410)
-  const { upload_url } = await ticket('upload_asset')
+  const { upload_url } = singleTicket.parse(await ticket('upload_asset'))
   const over = await put(upload_url, Buffer.concat([svg, Buffer.alloc(1024 * 1024 - svg.length)]))
   expect(over.status).toBe(429)
   expect(Number(over.headers.get('Retry-After'))).toBeGreaterThan(0)

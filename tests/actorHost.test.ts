@@ -630,7 +630,7 @@ describe.skipIf(!ACTORS)('every command family on the actor host', { timeout: 24
     }
     const content = await actor.content()
     expect(content.tokens.map((row) => row.token)).toEqual(
-      store.getTokens(claimed.id).map((token) => JSON.parse(JSON.stringify(token))),
+      store.getTokens(claimed.id).map((token) => JSON.parse(JSON.stringify(token)) as unknown),
     )
     expect(content.components.map((entry) => `${entry.id}@${entry.rev}`).sort()).toEqual(
       store

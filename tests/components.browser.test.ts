@@ -625,16 +625,16 @@ describe.skipIf(!findBrowserPath())('components in the editor', { timeout: 60_00
 
   it('renames a standalone main’s component and its frame from the Layers row', async () => {
     const made = await page.evaluate(async (id) => {
-      const post = async (url: string, body: unknown) => {
+      const post = async <T>(url: string, body: unknown) => {
         const res = await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
         })
         if (!res.ok) throw new Error(await res.text())
-        return res.json()
+        return res.json() as Promise<T>
       }
-      const frame = await post(`/api/canvases/${id}/frames`, {
+      const frame = await post<{ id: string }>(`/api/canvases/${id}/frames`, {
         name: 'Shape',
         x: 700,
         y: 100,
@@ -642,12 +642,12 @@ describe.skipIf(!findBrowserPath())('components in the editor', { timeout: 60_00
         height: 80,
         html: '<!doctype html><html><head></head><body data-doop-canvas-element="true"><div data-doop-id="dotdot" data-doop-drawing="rect" style="width:80px;height:80px;background:#0177d3"></div></body></html>',
       })
-      const { component } = await post(`/api/canvases/${id}/components`, {
+      const { component } = await post<{ component: { id: string } }>(`/api/canvases/${id}/components`, {
         name: 'Dot',
         frameId: frame.id,
         element: 'dotdot',
       })
-      return { frameId: frame.id as string, componentId: component.id as string }
+      return { frameId: frame.id, componentId: component.id }
     }, canvasId)
     const state = async () => {
       const data = await canvas()
@@ -1143,7 +1143,10 @@ describe.skipIf(!findBrowserPath())('components in the editor', { timeout: 60_00
       const saved = await pending
       await page.keyboard.press('Escape')
       await page.waitForSelector('.react-colorful', { hidden: true })
-      return JSON.parse(saved.request().postData()!).command
+      const { command: savedCommand }: { command: { type: string; changes: { part: string }[] } } = JSON.parse(
+        saved.request().postData()!,
+      )
+      return savedCommand
     }
     await pick(0)
     const render = async (field: 'fill' | 'stroke', value: string) => {
@@ -1168,10 +1171,10 @@ describe.skipIf(!findBrowserPath())('components in the editor', { timeout: 60_00
     }
     const fill = await color('fill color', 'black')
     expect(fill.type).toBe('edit-component-batch')
-    expect(fill.changes.map((change: { part: string }) => change.part).sort()).toEqual(['disc', 'disc', 'line', 'line'])
+    expect(fill.changes.map((change) => change.part).sort()).toEqual(['disc', 'disc', 'line', 'line'])
     await render('fill', 'rgb(0, 0, 0)')
     const stroke = await color('border color', 'white')
-    expect(stroke.changes.map((change: { part: string }) => change.part).sort()).toEqual(['disc', 'line'])
+    expect(stroke.changes.map((change) => change.part).sort()).toEqual(['disc', 'line'])
     await render('stroke', 'rgb(255, 255, 255)')
     await page.click('button[aria-label="Reset fill"]')
     await render('fill', 'rgb(255, 0, 0)')
@@ -1201,9 +1204,11 @@ describe.skipIf(!findBrowserPath())('components in the editor', { timeout: 60_00
     const url = new URL('/logo.png', web.origin).href
     await page.type('[aria-label="Image URL"]', url)
     const [image] = await Promise.all([command(), page.keyboard.press('Enter')])
-    const batch = JSON.parse(image.request().postData()!).command
+    const batch: { type: string; changes: { field: { style: string } }[] } = JSON.parse(
+      image.request().postData()!,
+    ).command
     expect(batch.type).toBe('edit-component-batch')
-    expect(batch.changes.map((item: { field: { style: string } }) => item.field.style).sort()).toEqual([
+    expect(batch.changes.map((item) => item.field.style).sort()).toEqual([
       'background-color',
       'background-image',
       'background-position',
@@ -1431,7 +1436,7 @@ describe.skipIf(!findBrowserPath())('components in the editor', { timeout: 60_00
         await action()
         const response = await answer
         expect(response.status()).toBe(200)
-        return response.json()
+        return response.json() as Promise<unknown>
       }
       const reverse = (redo = false) => editAndWait(() => shortcut('z', redo))
       await reverse()

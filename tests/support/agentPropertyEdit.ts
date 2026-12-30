@@ -1,6 +1,19 @@
 import { Client as McpClient } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { expect } from 'vitest'
+import { z } from 'zod'
+
+const listed = z.array(z.looseObject({ instance_id: z.string(), component_id: z.string() }))
+const inspected = z.looseObject({
+  binding: z.looseObject({
+    instance_id: z.string(),
+    component_id: z.string(),
+    request_id: z.string(),
+    revision: z.number(),
+    replacement: z.looseObject({ revision: z.number() }).optional(),
+    parent: z.looseObject({ revision: z.number() }).optional(),
+  }),
+})
 
 export const agentEmblem = { name: 'Emblem', html: '<strong data-doop-prop="label">Inner</strong>' }
 
@@ -71,7 +84,19 @@ export async function exerciseAgentEdit(
       })
       const content = result.content as { text: string }[]
       expect(!!result.isError, content[0]?.text).toBe(fail)
-      return fail ? content[0]!.text : JSON.parse(content[0]!.text)
+      return content[0]!.text
+    }
+    function tools(target: string) {
+      const get = (inspect_instances: object, fail = false) => call('get_frame', { inspect_instances }, fail, target)
+      const list = async () => z.object({ instances: listed }).parse(JSON.parse(await get({}))).instances
+      const read = async (options: object) => inspected.parse(JSON.parse(await get(options)))
+      function write(instances: object[], fail?: false): Promise<Record<string, unknown>>
+      function write(instances: object[], fail: true): Promise<string>
+      async function write(instances: object[], fail = false) {
+        const text = await call('update_instances', { canvas_id: canvasId, instances }, fail, target)
+        return fail ? text : z.looseObject({}).parse(JSON.parse(text))
+      }
+      return { list, read, write, get }
     }
     // The Seal is supplied by a nested swap, not the Controls template.
     const preview = await client.callTool({
@@ -80,18 +105,17 @@ export async function exerciseAgentEdit(
     })
     const resultText = (preview.content as { text: string }[])[0]!.text
     expect(preview.isError, resultText).toBeFalsy()
-    expect(JSON.parse(resultText).impact.frames).toContainEqual(expect.objectContaining({ id: frameId }))
-    const read = (inspect_instances: object) => call('get_frame', { inspect_instances })
-    const { instances } = await read({})
+    const previewData = z.object({ impact: z.object({ frames: z.array(z.unknown()) }) }).parse(JSON.parse(resultText))
+    expect(previewData.impact.frames).toContainEqual(expect.objectContaining({ id: frameId }))
+    const { read, list, write } = tools(frameId)
+    const instances = await list()
     expect(instances).toHaveLength(6)
-    const instance_id = instances[0].instance_id
+    const instance_id = instances[0]!.instance_id
     const inspect = () => read({ instance_id, property: 'label' })
     const { binding } = await inspect()
     expect(binding).toMatchObject({ assignment: 'Before', value: 'Before', instance_id, canvas_id: canvasId })
     const stale = (await inspect()).binding
     const change = { instance_id, property_edit: { binding, next: 'Agent' } }
-    const write = (entries: object[], fail = false) =>
-      call('update_instances', { canvas_id: canvasId, instances: entries }, fail)
     const inspectPart = async (part: string) => (await read({ instance_id, part })).binding
     const hint = await inspectPart('hint')
     const staleHint = await inspectPart('hint')
@@ -122,8 +146,9 @@ export async function exerciseAgentEdit(
     expect(await write([{ ...change, instance_id: instance_id === 'abcdef' ? 'xxxxxx' : 'abcdef' }], true)).toContain(
       'does not belong',
     )
-    const child = instances[1]
-    expect(child).toMatchObject({ component: 'Emblem', parent_instance_id: instance_id, part: expect.any(String) })
+    const child = instances[1]!
+    expect(child).toMatchObject({ component: 'Emblem', parent_instance_id: instance_id })
+    expect(child.part).toBeTypeOf('string')
     const observeChild = async () => (await read({ instance_id: child.instance_id, property: 'label' })).binding
     const inner = await observeChild()
     expect(inner).toMatchObject({
@@ -136,7 +161,7 @@ export async function exerciseAgentEdit(
       { instance_id: child.instance_id, property_edit: { binding, next } },
     ]
     for (const parent of [
-      { ...inner.parent, revision: inner.parent.revision + 1 },
+      { ...inner.parent, revision: inner.parent!.revision + 1 },
       { ...inner.parent, part: 'wrong' },
     ])
       expect(await write(childChange({ ...inner, parent }, 'Wrong'), true)).toContain('refused')
@@ -146,7 +171,7 @@ export async function exerciseAgentEdit(
     expect(await write(childChange(inner, ''))).toEqual({ ...savedChild, repeated: true })
     expect(await write(childChange(staleChild, 'Stale'), true)).toContain('refused')
     expect((await inspect()).binding.value).toBe('Before')
-    const replacement = instances[2]
+    const replacement = instances[2]!
     expect(replacement).toMatchObject({ component: 'Seal', parent_instance_id: instance_id, part: 'mark' })
     const inspectSeal = async () => (await read({ instance_id: replacement.instance_id, property: 'label' })).binding
     const seal = await inspectSeal()
@@ -159,7 +184,7 @@ export async function exerciseAgentEdit(
     const changed = await write(editSeal(seal, 'Local'))
     expect(changed).toMatchObject({ changed: true, repeated: false })
     expect(await write(editSeal(seal, 'Local'))).toEqual({ ...changed, repeated: true })
-    const grandchild = instances[3]
+    const grandchild = instances[3]!
     expect(grandchild).toMatchObject({
       component: 'Emblem',
       parent_instance_id: replacement.instance_id,
@@ -185,15 +210,16 @@ export async function exerciseAgentEdit(
     expect(stamped).toMatchObject({ changed: true, repeated: false })
     expect(await write(editStamp(stamp, 'Inside'))).toEqual({ ...stamped, repeated: true })
     expect(await observeStamp()).toMatchObject({ assignment: 'Inside', value: 'Inside' })
-    const [inSlot, neighbor] = instances.slice(4)
+    const inSlot = instances[4]!
+    const neighbor = instances[5]!
     for (const item of [inSlot, neighbor]) {
       expect(item).toMatchObject({
         component: 'Emblem',
         parent_instance_id: instance_id,
-        part: expect.any(String),
         slot_name: 'note',
       })
     }
+    expect(inSlot.part).toBeTypeOf('string')
     expect(inSlot.part).toBe(neighbor.part)
     expect(inSlot.instance_id).not.toBe(neighbor.instance_id)
     const inspectSlot = async (instance_id: string) => (await read({ instance_id, property: 'label' })).binding
@@ -217,8 +243,9 @@ export async function exerciseAgentEdit(
     const staleMessage = (await message()).binding
     expect(first).toMatchObject({
       fallback: 'Hello',
-      binding: { instance_id, slot: 'message', value: 'Hello', part: expect.any(String) },
+      binding: { instance_id, slot: 'message', value: 'Hello' },
     })
+    expect(first.binding.part).toBeTypeOf('string')
     expect(await inspectError({ slot: 'note' })).toContain('plain text')
     expect(await inspectError({ slot: 'message', property: 'label' })).toContain('either')
     expect(await write([fillMessage({ ...first.binding, part: inSlot.part }, 'Wrong')], true)).toContain('refused')
@@ -234,7 +261,7 @@ export async function exerciseAgentEdit(
     await write([fillMessage(currentMessage.binding, '')])
     const blankMessage = await message()
     expect(blankMessage.binding.value).toBe('')
-    await write([fillMessage(blankMessage.binding, blankMessage.fallback)])
+    await write([fillMessage(blankMessage.binding, z.string().parse(blankMessage.fallback))])
     expect((await message()).binding.value).toBe('Hello')
     expect(await inspectSlot(inSlot.instance_id)).toMatchObject({ value: 'Local note' })
     // The original parent gesture rebases across all descendant assignments.
@@ -416,7 +443,7 @@ export async function exerciseAgentEdit(
       assignment: null,
       parent: seal.parent,
     })
-    expect((await read({})).instances).toHaveLength(5)
+    expect(await list()).toHaveLength(5)
     expect(await write([swap(await inspectSwap(seal.component_id))])).toMatchObject({ changed: true })
     expect(await inspectSeal()).toMatchObject({
       instance_id: markId,
@@ -464,7 +491,7 @@ export async function exerciseAgentEdit(
     expect(rightNow.value).toBe('Right')
     const resetMessage = await message()
     await write([
-      fillMessage(resetMessage.binding, resetMessage.fallback),
+      fillMessage(resetMessage.binding, z.string().parse(resetMessage.fallback)),
       ...childChange(leftNow, null),
       ...editSlot(rightNow, null),
     ])
@@ -488,18 +515,16 @@ export async function exerciseAgentEdit(
       expect(await observe()).toMatchObject({ assignment: null, value: inherited })
     }
     // A separate frame keeps the final compact assertions above independent.
-    const inspectCut = (inspect_instances: object, fail = false) =>
-      call('get_frame', { inspect_instances }, fail, detachFrameId)
-    const sendCut = (instances: object[], fail = false) =>
-      call('update_instances', { canvas_id: canvasId, instances }, fail, detachFrameId)
-    const [outer, innerCopy] = (await inspectCut({})).instances
+    const { read: inspectCut, list: listCut, get: askCut, write: sendCut } = tools(detachFrameId)
+    const [outer, innerCopy] = await listCut()
+    if (!outer || !innerCopy) throw new Error('Expected two instances')
     const instance = outer.instance_id
     const ask = { instance_id: instance, detach_instance: true }
     const detach = (instance_detach: object) => ({ instance_id: instance, instance_detach })
     const old = (await inspectCut(ask)).binding
     expect(old).toMatchObject({ instance_id: instance, frame_id: detachFrameId, component_id: outer.component_id })
-    expect(await inspectCut({ ...ask, instance_id: innerCopy.instance_id }, true)).toContain('outer')
-    expect(await inspectCut({ ...ask, reset_instance: true }, true)).toContain('either')
+    expect(await askCut({ ...ask, instance_id: innerCopy.instance_id }, true)).toContain('outer')
+    expect(await askCut({ ...ask, reset_instance: true }, true)).toContain('either')
     const changeLabel = {
       instance_id: instance,
       props: { label: 'Keep this' },
@@ -511,7 +536,7 @@ export async function exerciseAgentEdit(
     // A descriptive attribute may survive a field edit, but must not
     // disappear through a whole-part reset or a raw override command.
     expect((await inspectCut({ instance_id: instance, property: 'label' })).binding.value).toBe('Keep this')
-    expect(await inspectCut({ instance_id: instance, part: 'hint' }, true)).toContain('independent')
+    expect(await askCut({ instance_id: instance, part: 'hint' }, true)).toContain('independent')
     const legacyHint = { instance_id: instance, part: 'hint', field: 'text' }
     const current = (await inspectCut(legacyHint)).binding
     expect(current.value).toBe('Custom')
@@ -537,24 +562,22 @@ export async function exerciseAgentEdit(
     const cut = await sendCut([detach(latest)])
     expect(cut).toMatchObject({ changed: true, repeated: false, request_id: latest.request_id })
     expect(await sendCut([detach(latest)])).toEqual({ ...cut, repeated: true })
-    const remaining = (await inspectCut({})).instances
+    const remaining = await listCut()
     expect(remaining).toHaveLength(5)
     expect(remaining[0]).toMatchObject({ instance_id: innerCopy.instance_id, component_id: innerCopy.component_id })
-    expect(remaining[0].parent_instance_id).toBeUndefined()
+    expect(remaining[0]!.parent_instance_id).toBeUndefined()
     const childAfter = (await inspectCut({ instance_id: innerCopy.instance_id, property: 'label' })).binding
     expect(childAfter.value).toBe('Configured')
     await sendCut([
       { instance_id: innerCopy.instance_id, property_edit: { binding: childAfter, next: 'Still linked' } },
     ])
 
-    const inspectOwner = (inspect_instances: object, fail = false) =>
-      call('get_frame', { inspect_instances }, fail, resetFrameId)
-    const resetOwner = (instances: object[], fail = false) =>
-      call('update_instances', { canvas_id: canvasId, instances }, fail, resetFrameId)
-    const [owner, childOfOwner] = (await inspectOwner({})).instances
+    const { read: inspectOwner, list: listOwner, get: askOwner, write: resetOwner } = tools(resetFrameId)
+    const [owner, childOfOwner] = await listOwner()
+    if (!owner || !childOfOwner) throw new Error('Expected an owner and child')
     const options = { instance_id: owner.instance_id, reset_slot_owner: true }
-    expect(await inspectOwner({ ...options, instance_id: childOfOwner.instance_id }, true)).toContain('outer')
-    expect(await inspectOwner({ ...options, detach_instance: true }, true)).toContain('either')
+    expect(await askOwner({ ...options, instance_id: childOfOwner.instance_id }, true)).toContain('outer')
+    expect(await askOwner({ ...options, detach_instance: true }, true)).toContain('either')
     const observation = await inspectOwner(options)
     expect(observation.slots).toEqual(['note', 'message'])
     expect(observation.clears).toContain('placed children')
@@ -569,8 +592,8 @@ export async function exerciseAgentEdit(
     expect(clearedOwner).toMatchObject({ changed: true, repeated: false, request_id: original.request_id })
     expect(await resetOwner([clearAll])).toEqual({ ...clearedOwner, repeated: true })
     expect(await resetOwner([clearOwner(staleOwner)], true)).toContain('refused')
-    const afterReset = await inspectOwner({})
-    expect(afterReset.instances.map((item: { instance_id: string }) => item.instance_id)).toEqual(
+    const afterReset = await listOwner()
+    expect(afterReset.map((item: { instance_id: string }) => item.instance_id)).toEqual(
       expect.arrayContaining([owner.instance_id, childOfOwner.instance_id]),
     )
     const defaults = await inspectOwner({ instance_id: owner.instance_id, property: 'label' })

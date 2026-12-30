@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { findBrowserPath } from '../server/render/screenshot'
-import { fixtureUrl, frameBarrier, pagePerTest, waitForFrameZoom } from './browser'
+import { elementRect, fixtureUrl, frameBarrier, pagePerTest, waitForFrameZoom } from './browser'
 import { canvasFrame, openCanvasPage } from './canvasPageFixture'
 
 describe.skipIf(!findBrowserPath())('layer hover', () => {
@@ -74,7 +74,7 @@ describe.skipIf(!findBrowserPath())('layer hover', () => {
 
   it('finds a different frame that pans under a stationary pointer', async () => {
     const { page, tag } = await hoverPage(['article', 'main'])
-    const first = await page.$eval('[data-frame-surface]', (el) => el.getBoundingClientRect().toJSON())
+    const first = await page.$eval('[data-frame-surface]', elementRect)
     await page.mouse.move(first.x + first.width / 4, first.y + first.height / 2)
     await expect.poll(tag).toBe('article')
     await page.mouse.wheel({ deltaX: first.width * 1.05 })

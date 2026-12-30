@@ -149,7 +149,7 @@ describe.skipIf(!findBrowserPath())('comment thread stacking', { timeout: 30_000
     await page.keyboard.press('Enter')
     await page.keyboard.up('Control')
     await page.waitForSelector(edit)
-    expect(edits.map((body) => JSON.parse(body))).toEqual([{ text: 'Behind? Corrected' }])
+    expect(edits.map((body) => JSON.parse(body) as unknown)).toEqual([{ text: 'Behind? Corrected' }])
     await page.evaluate((c) => window.rulersHarness.comments([c]), { ...note, text: 'Behind? Corrected', editedAt: 5 })
     await page.waitForSelector('[aria-label="Tester: Behind? Corrected"]')
     expect(await page.$eval('[data-comment-popover]', (e) => e.textContent)).toContain('Behind? Corrected (edited)')

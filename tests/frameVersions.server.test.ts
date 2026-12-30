@@ -1,3 +1,4 @@
+import type { ClientCanvas } from '../shared/types'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Client, startServer, type Server } from './harness.ts'
 
@@ -107,8 +108,8 @@ describe('frame version history', () => {
       /* the complete state swapped out, for the client's undo */
       replaced: { html: DOC_B, width: 1280, height: 800 },
     })
-    const canvas = await (await client.get(`/api/canvases/${canvasId}`)).json()
-    expect(canvas.frames.find((f: { id: string }) => f.id === frame.id)).toMatchObject({ html: DOC_A, width: 390 })
+    const canvas: ClientCanvas = await (await client.get(`/api/canvases/${canvasId}`)).json()
+    expect(canvas.frames.find((f) => f.id === frame.id)).toMatchObject({ html: DOC_A, width: 390 })
 
     const versions = await versionsOf(client, frame.id)
     expect(versions[0]).toMatchObject({ width: 1280, height: 800, htmlBytes: DOC_B.length })

@@ -1,3 +1,4 @@
+import type { RouteAnswer } from '../shared/api'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -228,11 +229,13 @@ it('Claude API: lists the models the key can run, curated first, and lets a disc
 
 it('falls back to the curated menu when the provider is down, and says so', async () => {
   mode = 'down'
-  const catalog = await (await alice.get('/api/model-account/models?kind=anthropic-key')).json()
+  const catalog: RouteAnswer<'GET /api/model-account/models'> = await (
+    await alice.get('/api/model-account/models?kind=anthropic-key')
+  ).json()
   expect(catalog.live).toBe(false)
   expect(catalog.error).toMatch(/could not load models from Claude API/i)
   expect(ids(catalog)).toContain('claude-sonnet-5')
-  expect(catalog.models.every((m: { recommended?: boolean }) => m.recommended === undefined)).toBe(true)
+  expect(catalog.models.every((m) => m.recommended === undefined)).toBe(true)
 })
 
 it('tells the user to reconnect when the provider rejects the key', async () => {
@@ -292,11 +295,13 @@ it('Gemini: pages through the catalog and keeps the generateContent models with 
 it('keeps the curated roster, and no catalog call, for OpenRouter', async () => {
   seen.length = 0
   await alice.post('/api/model-account/openrouter-key', { apiKey: 'sk-or-v1-openroutertestkey' })
-  const catalog = await (await alice.get('/api/model-account/models?kind=openrouter-key')).json()
+  const catalog: RouteAnswer<'GET /api/model-account/models'> = await (
+    await alice.get('/api/model-account/models?kind=openrouter-key')
+  ).json()
   expect(catalog.live).toBe(false)
   expect(catalog.error).toBeUndefined()
   expect(ids(catalog)).toContain('moonshotai/kimi-k2.6')
-  expect(catalog.models.some((m: { vision: boolean }) => m.vision === false)).toBe(true)
+  expect(catalog.models.some((m) => m.vision === false)).toBe(true)
   expect((await alice.patch('/api/model-account/openrouter-key', { model: 'acme/designer-9' })).status).toBe(400)
   expect(seen).toEqual([])
 })

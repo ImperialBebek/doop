@@ -92,8 +92,9 @@ describe('the sign-in screen’s server settings', () => {
   })
 
   it('shows why the shell refused, and is usable again', async () => {
-    shell({ url: 'https://doop.design', defaultUrl: 'https://doop.design', custom: false }, () =>
-      Promise.reject('No Doop server answered at https://nope.example.'),
+    shell(
+      { url: 'https://doop.design', defaultUrl: 'https://doop.design', custom: false },
+      vi.fn<() => Promise<never>>().mockRejectedValue('No Doop server answered at https://nope.example.'),
     )
     const input = await openSettings()
     await act(async () => setValue(input, 'nope.example'))

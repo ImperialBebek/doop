@@ -1,3 +1,4 @@
+import type { ClientCanvas } from '../shared/types'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Client, sharedServer, type Server } from './harness.ts'
 import { ttf, woff2 } from './fontFiles.ts'
@@ -38,8 +39,8 @@ function upload(client: Client, bytes: Buffer, fileName: string, workspace?: str
 }
 
 async function savedHtml(client: Client, canvasId: string, frameId: string): Promise<string> {
-  const canvas = await (await client.get(`/api/canvases/${canvasId}`)).json()
-  return canvas.frames.find((f: { id: string }) => f.id === frameId).html
+  const canvas: ClientCanvas = await (await client.get(`/api/canvases/${canvasId}`)).json()
+  return canvas.frames.find((f) => f.id === frameId)!.html
 }
 
 describe('personal font library', () => {
@@ -57,7 +58,8 @@ describe('personal font library', () => {
   })
 
   it('is private to its owner', async () => {
-    expect((await (await owner.get('/api/fonts')).json()).map((f: CustomFont) => f.id)).toEqual([regular.id])
+    const fonts: CustomFont[] = await (await owner.get('/api/fonts')).json()
+    expect(fonts.map((f) => f.id)).toEqual([regular.id])
     expect(await (await stranger.get('/api/fonts')).json()).toEqual([])
     expect((await stranger.delete(`/api/fonts/${regular.id}`)).status).toBe(404)
   })

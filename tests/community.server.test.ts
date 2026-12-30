@@ -1,3 +1,5 @@
+import type { RouteAnswer } from '../shared/api'
+import type { ClientCanvas } from '../shared/types'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { Client, startServer, type Server } from './harness.ts'
 
@@ -92,7 +94,7 @@ it('shares gallery markup without import identities, including live previews and
     autoProps: false,
   })
   expect(created.status).toBe(200)
-  const { component } = await created.json()
+  const { component }: RouteAnswer<'POST /api/canvases/:id/components'> = await created.json()
   expect(component.template).toContain('import-key')
   expect(component.head.join('')).toContain('head-key')
   const edit = await author.patch(`${root}/components/${component.id}`, {
@@ -112,24 +114,26 @@ it('shares gallery markup without import identities, including live previews and
     expect(sheet.html).toContain('Save')
     expect(sheet.html).not.toContain('data-figma-component')
 
-    const copy = await (await visitor.post(`${gallery}/copy`)).json()
-    expect(copy.components[0].template).toContain('badge fresh')
-    expect(copy.frames.some((item: { html: string }) => item.html.includes('Save'))).toBe(true)
+    const copy: ClientCanvas = await (await visitor.post(`${gallery}/copy`)).json()
+    expect(copy.components![0]!.template).toContain('badge fresh')
+    expect(copy.frames.some((item) => item.html.includes('Save'))).toBe(true)
     expect(JSON.stringify(copy)).not.toContain('data-figma-component')
     const copied = `/api/canvases/${copy.id}`
     expect(JSON.stringify(await (await visitor.get(copied)).json())).not.toContain('import-key')
-    const versions = await (await visitor.get(`${copied}/components/${component.id}/revisions`)).json()
+    const versions: RouteAnswer<'GET /api/canvases/:id/components/:componentId/revisions'> = await (
+      await visitor.get(`${copied}/components/${component.id}/revisions`)
+    ).json()
     expect(versions.revisions).toHaveLength(1)
-    expect(versions.revisions[0].template).toContain('Save')
-    expect(versions.revisions[0].template).not.toContain('data-figma-component')
-    expect(versions.revisions[0].head.join('')).toContain('/badge.css')
-    expect(versions.revisions[0].head.join('')).not.toContain('head-key')
+    expect(versions.revisions[0]!.template).toContain('Save')
+    expect(versions.revisions[0]!.template).not.toContain('data-figma-component')
+    expect(versions.revisions[0]!.head.join('')).toContain('/badge.css')
+    expect(versions.revisions[0]!.head.join('')).not.toContain('head-key')
 
-    const owned = await (await author.post(`${root}/duplicate`)).json()
-    expect(owned.components[0].template).toContain('import-key')
-    expect(owned.components[0].template).toContain('nested-key')
-    expect(owned.components[0].head.join('')).toContain('head-key')
-    expect(owned.frames.some((item: { html: string }) => item.html.includes('import-key'))).toBe(true)
+    const owned: ClientCanvas = await (await author.post(`${root}/duplicate`)).json()
+    expect(owned.components![0]!.template).toContain('import-key')
+    expect(owned.components![0]!.template).toContain('nested-key')
+    expect(owned.components![0]!.head.join('')).toContain('head-key')
+    expect(owned.frames.some((item) => item.html.includes('import-key'))).toBe(true)
   } finally {
     await author.delete(`${root}/publish`)
   }

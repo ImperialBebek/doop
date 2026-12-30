@@ -297,7 +297,11 @@ export function pagePerTest(options: { permissions?: Permission[] } = {}): TestP
   }
 }
 
-/** URL of a page in tests/fixtures on the shared fixture server. */
+export function elementRect(element: Element) {
+  const { x, y, width, height, top, right, bottom, left } = element.getBoundingClientRect()
+  return { x, y, width, height, top, right, bottom, left }
+}
+
 export function fixtureUrl(file: string): string {
   return `${browserRig().fixtureOrigin}${FIXTURES}/${file}`
 }

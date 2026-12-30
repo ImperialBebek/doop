@@ -1,3 +1,5 @@
+import type { RouteAnswer } from '../shared/api'
+import type { Frame, ClientCanvas } from '../shared/types'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Client, startServer, type Server } from './harness.ts'
 import type { DesignToken } from '../shared/designTokens.ts'
@@ -50,13 +52,13 @@ describe('design tokens over REST', () => {
       ],
     })
     expect(res.status).toBe(200)
-    const body = await res.json()
-    expect(body.results.map((r: { result: string }) => r.result)).toEqual(['created', 'created', 'created', 'error'])
+    const body: RouteAnswer<'POST /api/canvases/:id/tokens'> = await res.json()
+    expect(body.results.map((r) => r.result)).toEqual(['created', 'created', 'created', 'error'])
     const list = (await (await owner.get(`/api/canvases/${canvasId}/tokens`)).json()) as DesignToken[]
     expect(list.map((t) => t.name)).toEqual(['--color-ink', '--color-primary', '--spacing-4'])
     expect(list[0]).toMatchObject({ type: 'color', value: '#111', description: 'text', updatedBy: 'Owner' })
-    const canvas = await (await owner.get(`/api/canvases/${canvasId}`)).json()
-    expect(canvas.tokens.map((t: DesignToken) => t.name)).toEqual(list.map((t) => t.name))
+    const canvas: ClientCanvas = await (await owner.get(`/api/canvases/${canvasId}`)).json()
+    expect(canvas.tokens!.map((t) => t.name)).toEqual(list.map((t) => t.name))
   })
 
   it('exports CSS, Tailwind and markdown', async () => {
@@ -81,8 +83,8 @@ describe('design tokens over REST', () => {
       })
     ).json()
     const saved = async () => {
-      const canvas = await (await owner.get(`/api/canvases/${canvasId}`)).json()
-      return canvas.frames.find((f: { id: string }) => f.id === frame.id).html as string
+      const canvas: ClientCanvas = await (await owner.get(`/api/canvases/${canvasId}`)).json()
+      return canvas.frames.find((f) => f.id === frame.id)!.html
     }
     expect(await saved()).toContain('<style data-doop-tokens>:root{--spacing-4:16px}</style>')
     const res = await owner.put(`/api/canvases/${canvasId}/tokens/--spacing-4`, { value: '32px' })
@@ -107,8 +109,8 @@ describe('design tokens over REST', () => {
     const html = () =>
       owner
         .get(`/api/canvases/${canvasId}`)
-        .then((r) => r.json())
-        .then((c) => c.frames.find((f: { id: string }) => f.id === frame.id).html as string)
+        .then((r) => r.json() as Promise<ClientCanvas>)
+        .then((c) => c.frames.find((f) => f.id === frame.id)!.html)
     expect(await html()).toContain(
       ':root{--color-bg:#fff}\n:root[data-doop-theme="dark"],[data-doop-theme="dark"]{--color-bg:#111}',
     )
@@ -116,7 +118,8 @@ describe('design tokens over REST', () => {
       themes: { dark: '#000', dim: '#333' },
     })
     expect(edit.status).toBe(200)
-    expect((await edit.json()).tokens.find((t: DesignToken) => t.name === '--color-bg').themes).toEqual({
+    const { tokens }: RouteAnswer<'PUT /api/canvases/:id/tokens/:name'> = await edit.json()
+    expect(tokens.find((t) => t.name === '--color-bg')!.themes).toEqual({
       dark: '#000',
       dim: '#333',
     })
@@ -168,7 +171,8 @@ describe('design tokens over MCP', () => {
   it('lists and exports them, and tells get_canvas', async () => {
     const json = await mcpCall(ownerKey, 'get_tokens', { canvas_id: canvasId, types: ['color'] })
     expect(json.isError).toBe(false)
-    expect(JSON.parse(json.text).tokens.map((t: DesignToken) => t.name)).toEqual(['--color-ink', '--color-primary'])
+    const { tokens }: { tokens: DesignToken[] } = JSON.parse(json.text)
+    expect(tokens.map((t) => t.name)).toEqual(['--color-ink', '--color-primary'])
     const glob = await mcpCall(ownerKey, 'get_tokens', { canvas_id: canvasId, name_pattern: '*-4', format: 'css' })
     /* the canvas has a dark theme by now, so the export carries its block too */
     expect(glob.text).toBe(
@@ -185,7 +189,7 @@ describe('design tokens over MCP', () => {
     const send = async (kind: string, input: object) => {
       const res = await owner.post(path + '/' + kind, input)
       expect(res.status).toBe(200)
-      return res.json()
+      return res.json() as Promise<{ id: string }>
     }
     await send('tokens', {
       tokens: [
@@ -200,12 +204,12 @@ describe('design tokens over MCP', () => {
       name: 'Unresolved',
       html: '<div style="color:var(--new-name, red)">Text</div>',
     })
-    const snapshot = async () => (await (await owner.get(path)).json()).frames
+    const snapshot = async () => (await (await owner.get(path)).json()).frames as Frame[]
     const before = await snapshot()
     const preview = async (name: string, extra = {}) => {
       const result = await mcpCall(ownerKey, 'get_tokens', { canvas_id: id, impact_of: name, ...extra })
       expect(result.isError, result.text).toBe(false)
-      return JSON.parse(result.text).impact
+      return JSON.parse(result.text).impact as { frames: unknown[] }
     }
     const impact = await preview('--ink')
     expect(impact).toMatchObject({

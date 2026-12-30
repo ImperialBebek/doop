@@ -1,3 +1,4 @@
+import type { Frame } from '../shared/types'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import { clientMessageSchema } from '../shared/roomSchemas.ts'
@@ -25,7 +26,7 @@ afterAll(() => server?.stop())
 type StoredFrame = { id: string; name: string; x: number; width: number; html: string; updatedAt: number }
 
 async function framesOnCanvas(): Promise<StoredFrame[]> {
-  return (await (await owner.get(`/api/canvases/${canvasId}`)).json()).frames
+  return (await (await owner.get(`/api/canvases/${canvasId}`)).json()).frames as Frame[]
 }
 
 describe('POST /api/canvases/:id/frames', () => {

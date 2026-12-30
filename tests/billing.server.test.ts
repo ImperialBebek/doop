@@ -1,3 +1,4 @@
+import type { RouteAnswer } from '../shared/api'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Client, startServer, type Server } from './harness.ts'
 import {
@@ -102,10 +103,10 @@ describe('workspaces behind Stripe', () => {
   })
 
   it('reports billing as enabled with both intervals', async () => {
-    const plans = await (await owner.get('/api/billing/plans')).json()
+    const plans: RouteAnswer<'GET /api/billing/plans'> = await (await owner.get('/api/billing/plans')).json()
     expect(plans.enabled).toBe(true)
     expect(plans.intervals).toEqual(['month', 'year'])
-    expect(plans.plans.map((p: { id: string }) => p.id)).toEqual(['free', 'team', 'enterprise'])
+    expect(plans.plans.map((p) => p.id)).toEqual(['free', 'team', 'enterprise'])
   })
 
   it('a new workspace is a shell: it cannot grow until paid', async () => {
@@ -136,7 +137,9 @@ describe('workspaces behind Stripe', () => {
         owner.post('/api/canvases', { name: 'By hand', workspaceId }),
       ])
       if (create.ok) await owner.delete(`/api/canvases/${(await create.json()).id}`)
-      return [(await page.json()).active, (await me.json()).plan, create.status]
+      const { active }: RouteAnswer<'GET /api/workspaces/:id'> = await page.json()
+      const { plan }: RouteAnswer<'GET /api/me'> = await me.json()
+      return [active, plan, create.status]
     }
     expect(await standing()).toEqual([false, 'free', 402])
     /* a plan given by hand */
@@ -236,10 +239,10 @@ describe('workspaces behind Stripe', () => {
     expect(ws.active).toBe(false)
     expect((await owner.post('/api/canvases', { name: 'Frozen', workspaceId })).status).toBe(402)
     /* the teammate still opens the canvas made while it was paid */
-    const list = await (await mate.get('/api/canvases')).json()
-    const inside = list.filter((c: { workspaceId?: string }) => c.workspaceId === workspaceId)
+    const list: RouteAnswer<'GET /api/canvases'> = await (await mate.get('/api/canvases')).json()
+    const inside = list.filter((c) => c.workspaceId === workspaceId)
     expect(inside).toHaveLength(1)
-    expect((await mate.get(`/api/canvases/${inside[0].id}`)).status).toBe(200)
+    expect((await mate.get(`/api/canvases/${inside[0]!.id}`)).status).toBe(200)
   })
 
   it('a late-arriving older event cannot roll the cancellation back', async () => {
@@ -260,8 +263,8 @@ describe('workspaces behind Stripe', () => {
     await pending.signUp('pending@test.dev', 'Pending')
     /* signed up while canceled: not in, invite still on file */
     expect((await (await pending.get('/api/workspaces')).json()).workspaces).toEqual([])
-    let ws = await (await owner.get(`/api/workspaces/${workspaceId}`)).json()
-    expect(ws.invites.map((i: { email: string }) => i.email)).toEqual(['pending@test.dev'])
+    let ws: RouteAnswer<'GET /api/workspaces/:id'> = await (await owner.get(`/api/workspaces/${workspaceId}`)).json()
+    expect(ws.invites.map((i) => i.email)).toEqual(['pending@test.dev'])
 
     /* the owner subscribes again — a new subscription id */
     const res = await subscriptionChanges('evt_3', 'customer.subscription.created', t0 + 20, {
@@ -324,8 +327,9 @@ describe('a billing change is stored before it is answered', () => {
   })
 
   const workspace = async (name: string): Promise<string> =>
-    (await (await owner.post('/api/workspaces', { name })).json()).id
-  const summary = async (id: string) => (await owner.get(`/api/workspaces/${id}`)).json()
+    (await (await owner.post('/api/workspaces', { name })).json()).id as string
+  const summary = async (id: string) =>
+    (await owner.get(`/api/workspaces/${id}`)).json() as Promise<RouteAnswer<'GET /api/workspaces/:id'>>
   const checkout = (id: string, seats: number) =>
     owner.post(`/api/workspaces/${id}/billing/checkout`, { interval: 'month', seats })
   const setSeats = (id: string, seats: number) => owner.put(`/api/workspaces/${id}/billing/seats`, { seats })
@@ -541,7 +545,9 @@ describe('a billing change is stored before it is answered', () => {
     const [id, other] = [await workspace('Back from checkout'), await workspace('Someone else’s session')]
     stripe.subscriptions.set('sub_back', { workspaceId: id, status: 'active', quantity: 2 })
     const sync = async (ws: string) =>
-      (await owner.post(`/api/workspaces/${ws}/billing/sync`, { sessionId: 'cs_sub_back' })).json()
+      (await owner.post(`/api/workspaces/${ws}/billing/sync`, { sessionId: 'cs_sub_back' })).json() as Promise<
+        RouteAnswer<'POST /api/workspaces/:id/billing/sync'>
+      >
     expect(await sync(other)).toMatchObject({ status: 'inactive' })
     expect(await sync(id)).toMatchObject({ status: 'active', plan: 'team' })
     expect(await billingRow(id)).toMatchObject({ status: 'active', subscription: 'sub_back' })

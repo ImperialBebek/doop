@@ -1,3 +1,4 @@
+import type { RouteAnswer } from '../shared/api'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { Client, startServer, type Server } from './harness'
 
@@ -15,7 +16,7 @@ beforeAll(async () => {
 afterAll(() => server?.stop())
 
 const put = (body: unknown) => alice.req('/api/local-agent', { method: 'PUT', body: JSON.stringify(body) })
-const get = async () => (await alice.get('/api/local-agent')).json()
+const get = async () => (await alice.get('/api/local-agent')).json() as Promise<RouteAnswer<'GET /api/local-agent'>>
 
 it('starts a user who never chose on Opus at medium effort, switched off', async () => {
   expect(await get()).toMatchObject({ enabled: false, model: 'opus', effort: 'medium' })

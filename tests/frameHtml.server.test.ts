@@ -1,3 +1,4 @@
+import type { ClientCanvas } from '../shared/types'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Client, startServer, type Server } from './harness.ts'
 
@@ -25,11 +26,11 @@ describe('escaped HTML never reaches a frame', () => {
   })
 
   async function newFrame(name: string): Promise<string> {
-    return (await (await client.post(`/api/canvases/${canvasId}/frames`, { name })).json()).id
+    return (await (await client.post(`/api/canvases/${canvasId}/frames`, { name })).json()).id as string
   }
   async function htmlOf(frameId: string): Promise<string> {
-    const canvas = await (await client.get(`/api/canvases/${canvasId}`)).json()
-    return canvas.frames.find((f: { id: string }) => f.id === frameId).html
+    const canvas: ClientCanvas = await (await client.get(`/api/canvases/${canvasId}`)).json()
+    return canvas.frames.find((f) => f.id === frameId)!.html
   }
 
   it('decodes a one-shot write sent as entities', async () => {
