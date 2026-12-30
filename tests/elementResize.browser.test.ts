@@ -590,7 +590,7 @@ describe.skipIf(!findBrowserPath())('element resize handles', () => {
       ),
     )
     await page.evaluate(() => {
-      // ElementMove needs the Stage around the fixture's world.
+      // useElementMove needs the Stage around the fixture's world.
       document.querySelector('.world')!.parentElement!.classList.add('stage')
       const store = window.commentPositionStore.getState()
       store.setCanvas({ ...store.canvas!, propertyWriter: 'server' })

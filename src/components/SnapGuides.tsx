@@ -4,7 +4,7 @@ import { useStore } from '../lib/store'
 /* Alignment guide lines, drawn in world coordinates inside the world layer.
    Thickness counter-scales via --zoom (like .remote-cursor) so lines stay
    hairline at any zoom. Only re-renders while a drag is actually snapped.
-   They paint above the dragged copy ElementMove portals into the world
+   They paint above the dragged copy MoveMarks portals into the world
    (z-40), or the line a layer snaps to would hide under the layer itself. */
 export const SnapGuides = memo(function SnapGuides() {
   const guides = useStore((s) => s.snapGuides)

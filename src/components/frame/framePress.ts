@@ -2,7 +2,7 @@ import type { Frame } from '../../../shared/types'
 import type { FrameSession } from '../../lib/frameSession'
 import { canEditOpenCanvas, useStore } from '../../lib/store'
 import { resolvePointerAction } from '../../lib/tools'
-import type { useElementMove } from '../ElementMove'
+import type { useElementMove } from './useElementMove'
 import { designOffset } from './coordinates'
 import type { DragTarget, useFrameDrag } from './useFrameDrag'
 import type { useFrameEditing } from './useFrameEditing'
@@ -62,14 +62,13 @@ export function framePress({ frame, session, selection, edit, elementMove, clear
     if (
       probeOnClick &&
       !skipElement &&
-      elementMove.start(
-        e,
-        (press, move, released) => {
+      elementMove.start(e, {
+        fallback(press, move, released) {
           const drag = startDrag(press, target, true)
           if (move) drag?.move(move)
           if (released) drag?.up()
         },
-        (selector, picked) => {
+        onDoubleClick(selector, picked) {
           /* a double-click on a picked group goes into it, else edits. The
              browser's own dblclick may have gone in already: from the pick
              the press saw, both go to the same layer */
@@ -78,11 +77,11 @@ export function framePress({ frame, session, selection, edit, elementMove, clear
             if (!entered) void enterElementEdit({ selector })
           })
         },
-        (hit) => {
+        onLayerHit(hit) {
           clearHover()
           session.note(hit)
         },
-      )
+      })
     )
       return
     return beginDrag(e, target)

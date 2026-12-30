@@ -135,8 +135,9 @@ page: [INDEX.md](INDEX.md).
   Completed saves survive navigation; unfinished drafts are cancelled. Drawing shortcuts leave
   native fields and rich-text editors alone, except for the drawing textarea's keys: ⌘/Ctrl+Enter,
   Esc and a blur all commit the typed text (an empty draft is dropped).
-- `ElementMove.tsx` moves a drawing over its own frame in place, as a layer, so it keeps its
-  place in the stacking (`leaving` in the gesture); only once the pointer
+- `useElementMove` (`src/components/frame/elementMove/`) takes a press as a layer (`layerHold`) or a floating
+  drawing (`drawingHold`). It moves a drawing over its own frame in place, as a layer, so it keeps its
+  place in the stacking (`leaving` in `layerHold`); only once the pointer
   leaves the frame does it travel as an unclipped copy under the pointer, highlighting the
   destination frame, and a release there lands it through `moveDrawing`. The original is hidden
   in its frame (`doop:drawing-moving`) once the copy paints, and the copy stays until the frames
