@@ -59,6 +59,8 @@ page: [INDEX.md](INDEX.md).
   types go through `ShellRuntime`. Run it with `bun run dev:chromium` or `build:chromium` in
   `desktop/` (Tauri 3 CLI, needs cmake + ninja); see `desktop/README.md`.
   On macOS the release build uses its own `doop Safe Storage` keychain item for cookies.
+  On Linux `src/pinch.rs` replays touchpad pinches on the page as Ctrl+wheel events, since Chromium
+  before 160 ignores them under X11.
 - The prototype player requests native full screen in the desktop shell
   (`src/lib/fullScreen.ts`, Tauri's `setFullscreen` and `core:window:allow-set-fullscreen`).
   In browsers and shells without that grant the player requests full screen on the document

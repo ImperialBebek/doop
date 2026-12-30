@@ -29,6 +29,9 @@ tauri-build = { version = "=3.0.0-alpha.5", features = [] }
 [dependencies]
 tauri = { version = "=3.0.0-alpha.7", features = ["dynamic-acl"] }
 tauri-runtime-cef = "=3.0.0-alpha.8"
+# Chromium's own API, for the migrated cookies (src/webkit_migration.rs) and
+# the browser's X11 window (src/pinch.rs); pinned to tauri-runtime-cef's version
+cef = "=156.6.1"
 # Resolve the CEF profile before Tauri's app path resolver is available.
 dirs = "7"
 tauri-plugin-opener = "=3.0.0-alpha.3"
@@ -71,9 +74,6 @@ objc2-foundation = { version = "0.3", features = [
   "NSURL",
   "block2",
 ] }
-# the migrated cookies go straight to Chromium's cookie manager, with their
-# expiry; pinned to the version tauri-runtime-cef uses
-cef = "=156.6.1"
 objc2-web-kit = { version = "0.3", features = [
   "WKHTTPCookieStore",
   "WKNavigation",
@@ -83,6 +83,10 @@ objc2-web-kit = { version = "0.3", features = [
   "block2",
   "objc2-app-kit",
 ] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# touchpad pinches from the X server (src/pinch.rs)
+x11rb = { version = "0.14", features = ["xinput"] }
 
 [profile.release]
 strip = true

@@ -1077,6 +1077,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "toml_edit",
+ "x11rb",
 ]
 
 [[package]]

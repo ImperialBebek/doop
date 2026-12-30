@@ -64,6 +64,8 @@ mod codex;
 mod external;
 mod fonts;
 mod host_env;
+#[cfg(all(chromium, target_os = "linux"))]
+mod pinch;
 mod server;
 mod updates;
 mod view_menu;
@@ -597,6 +599,8 @@ fn main() {
             #[cfg(windows)]
             let builder = builder.zoom_hotkeys_enabled(true);
             let _webview_window = builder.build()?;
+            #[cfg(all(chromium, target_os = "linux"))]
+            pinch::hear(&_webview_window);
             server::check_on_launch(app.handle(), entry.parse()?);
             #[cfg(target_os = "macos")]
             if let Ok(ns_window) = _webview_window.ns_window() {
