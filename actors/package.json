@@ -6,7 +6,7 @@
     "@noble/hashes": "2.5.1",
     "css-select": "7.0.0",
     "drizzle-orm": "0.45.4",
-    "durable-actors": "0.26.2",
+    "durable-actors": "0.27.1",
     "parse5": "8.1.1",
     "postcss": "8.5.35",
     "postcss-safe-parser": "7.1.0",

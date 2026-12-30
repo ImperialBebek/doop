@@ -6,7 +6,7 @@ declare class ActorDefinitionError extends Error {
 }
 /** Remote failure. Retrying an `outcome_unknown` operation may run it twice; `unavailable` never ran. */
 declare class ActorInvocationError extends Error {
-    /** Error category, such as `actor_error` or `outcome_unknown`. New codes may be added. */
+    /** Error category, such as `actor_error`, `out_of_memory` or `outcome_unknown`. New codes may be added. */
     readonly code: string;
     /** Identifies this caller attempt; it is not an application idempotency key. */
     readonly requestId: string;

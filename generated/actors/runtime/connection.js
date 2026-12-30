@@ -54,7 +54,10 @@ export class SessionConnection {
     send(data) {
         if (this.stopped)
             throw new Error("Actor connection is closed");
-        this.write({ frame: JSON.stringify(data) });
+        const frame = JSON.stringify(data);
+        if (tooLarge(frame))
+            throw new Error("Actor connection messages are limited to 32 MiB");
+        this.write({ frame });
     }
     invoke(actorName, actorId, method, args) {
         if (actorName !== this.options.actorName || actorId !== this.options.actorId)
@@ -62,6 +65,15 @@ export class SessionConnection {
         if (this.stopped)
             return Promise.reject(new Error("Actor connection is closed"));
         const call = ++this.nextCall;
+        let frame;
+        try {
+            frame = JSON.stringify({ $call: call, method, args });
+        }
+        catch (error) {
+            return Promise.reject(error);
+        }
+        if (tooLarge(frame))
+            return Promise.reject(new ActorInvocationError("payload_too_large", String(call), "the call exceeds 32 MiB"));
         return new Promise((resolve, reject) => {
             const frame = JSON.stringify({ $call: call, method, args });
             this.calls.set(call, { resolve, reject, sent: false });
@@ -167,7 +179,9 @@ export class SessionConnection {
         for (const [id, call] of this.calls)
             if (call.sent) {
                 this.calls.delete(id);
-                call.reject(new ActorInvocationError("outcome_unknown", String(id), "the connection closed before the call's outcome arrived"));
+                call.reject(code === MESSAGE_TOO_BIG
+                    ? new ActorInvocationError("payload_too_large", String(id), reason)
+                    : new ActorInvocationError("outcome_unknown", String(id), "the connection closed before the call's outcome arrived"));
             }
         if (this.stopped)
             return;
@@ -240,4 +254,11 @@ function socketUrl(session, options) {
     url.searchParams.set("actorName", options.actorName);
     url.searchParams.set("actorId", options.actorId);
     return url.toString();
+}
+const MAX_MESSAGE_BYTES = 32 * 1024 * 1024;
+const MESSAGE_TOO_BIG = 1009;
+function tooLarge(frame) {
+    if (frame.length * 3 <= MAX_MESSAGE_BYTES)
+        return false;
+    return frame.length > MAX_MESSAGE_BYTES || new TextEncoder().encode(frame).byteLength > MAX_MESSAGE_BYTES;
 }
