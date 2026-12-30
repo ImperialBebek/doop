@@ -56,27 +56,6 @@ import {
   runChatCompletionsTurn,
   type ChatCompletionsConfig,
 } from './chatCompletionsAgent.ts'
-/* the server tier's Mistral run is the same Chat Completions transport the
-   mistral-key account uses, on the server's own key */
-
-/**
- * Which model runs a Doop Agent turn, and on whose bill.
- *
- * Two layers, resolved in this order:
- *
- *  - a user's own model account (their ChatGPT subscription or an OpenAI API
- *    key) — the moment one is connected, that user's runs move onto it and
- *    the free-task meter stops applying to them;
- *  - the server tier, which pays for the free tasks every account starts
- *    with. DOOP_AGENT_PROVIDER picks what it runs on: 'anthropic' (the
- *    default, on ANTHROPIC_API_KEY), 'azure' (the AZURE_OPENAI_* vars, GPT on
- *    Azure) or 'mistral' (MISTRAL_API_KEY on La Plateforme).
- *
- * A run bills exactly ONE person: the requester behind the work it claims. The
- * queue is worked one requester at a time rather than sweeping several people's
- * cards into a single call, so nobody's subscription ever pays for someone
- * else's request.
- */
 
 export type ServerProvider = 'anthropic' | 'azure' | 'mistral'
 type Provider = ServerProvider | ModelAccountKind | 'claude-local' | CliAgentProvider | 'gemini-cloud'
@@ -102,18 +81,13 @@ export interface AgentModel {
   label: string
   /** the user whose account pays, when it isn't the server's key */
   userId?: string
-  /** false = the model cannot see images and the run degrades to no visual
-   *  review; absent means true (every pre-roster provider has vision) */
+  /** Omitted means vision is supported. Set false to strip images before sending. */
   vision?: boolean
   runHarness?: (req: LocalHarnessRequest) => Promise<LocalAgentResult>
   run(req: AgentTurnRequest): Promise<AgentTurnResult>
 }
 
 export { ModelAuthError, ModelConfigurationError, ModelUnavailableError }
-
-/* ---------------------------------------------------------------- */
-/* the server tier: pays for everyone's free tasks                  */
-/* ---------------------------------------------------------------- */
 
 const ANTHROPIC_MODEL = env.DOOP_AGENT_MODEL
 
@@ -135,18 +109,7 @@ function anthropicTier(model: string = ANTHROPIC_MODEL): AgentModel | null {
   }
 }
 
-/**
- * One Anthropic turn, streamed and collected into a message.
- *
- * Streaming is not for show here: it is what lets a turn run long. The SDK
- * refuses a non-streaming request whose max_tokens implies more than ten
- * minutes of generation ("Streaming is required for operations that may take
- * longer than 10 minutes"), and GitHub recon asks for 32k tokens per turn. A
- * bigger client timeout would silence that check but leave a silent HTTP
- * connection open for the whole generation, which proxies drop. Over SSE the
- * SDK's timeout only guards the wait for headers; the response itself stays
- * alive on the API's ping events until the message is complete.
- */
+/** Large token budgets can require streaming. SSE pings keep proxies from closing an idle connection. */
 export async function runAnthropicTurn(
   client: Anthropic,
   model: string,
@@ -203,8 +166,7 @@ function azureTier(): AgentModel | null {
           signal: req.signal,
         })
       } catch (err) {
-        /* these are the SERVER's credentials — "reconnect your account" would
-           send users chasing a connection they don't have */
+        /* Server credential failures must never ask the requester to reconnect. */
         if (err instanceof ModelAuthError) {
           throw new Error(
             'Azure OpenAI rejected this server’s credentials — check AZURE_OPENAI_API_KEY and AZURE_OPENAI_DEPLOYMENT',
@@ -217,12 +179,7 @@ function azureTier(): AgentModel | null {
   }
 }
 
-/**
- * The Mistral free tier: a La Plateforme key on MISTRAL_API_KEY, running
- * DOOP_AGENT_MISTRAL_MODEL over the Chat Completions transport (Mistral's API
- * speaks it natively). The URL stays a server constant — a configurable one
- * would be an SSRF target, same reason the Azure endpoint is fixed-shape.
- */
+/** A user-controlled endpoint would let requests reach the server's private network. */
 function mistralTier(model: string = env.DOOP_AGENT_MISTRAL_MODEL): AgentModel | null {
   if (!env.MISTRAL_API_KEY) {
     warnOnce(
@@ -245,8 +202,6 @@ function mistralTier(model: string = env.DOOP_AGENT_MISTRAL_MODEL): AgentModel |
           signal: req.signal,
         })
       } catch (err) {
-        /* these are the SERVER's credentials — "reconnect your account" would
-           send users chasing a connection they don't have */
         if (err instanceof ModelAuthError) {
           throw new Error('Mistral rejected this server’s credentials — check MISTRAL_API_KEY', { cause: err })
         }
@@ -267,8 +222,6 @@ function serverProvider(): ServerProvider {
   return env.DOOP_AGENT_PROVIDER
 }
 
-/** What the boot banner reports: which provider the free tier would run on,
- *  and whether it actually can. */
 export function serverTierInfo(): { provider: ServerProvider; ready: boolean } {
   const provider = serverProvider()
   return { provider, ready: serverTiers[provider]() !== null }
@@ -280,10 +233,6 @@ function warnOnce(message: string) {
   warnedAbout.add(message)
   console.log(message)
 }
-
-/* ---------------------------------------------------------------- */
-/* a user's own account                                             */
-/* ---------------------------------------------------------------- */
 
 const BYO_LABELS: Record<AccountKindName, string> = {
   chatgpt: 'ChatGPT',
@@ -310,15 +259,10 @@ const CHAT_COMPLETIONS_CONFIGS: Partial<
   'mistral-key': mistralConfig,
 }
 
-/* the OpenAI-shaped transports take one system string; cache breakpoints are
-   an Anthropic concept and simply flatten away */
+/* Only Anthropic understands the cache breakpoints. */
 function joinSystem(req: AgentTurnRequest): string {
   return req.system.map((block) => block.text).join('\n\n')
 }
-
-/* ---------------------------------------------------------------- */
-/* a custom provider: an endpoint its person named                  */
-/* ---------------------------------------------------------------- */
 
 /** Where a custom provider's turns go and with what credentials. */
 export interface CustomTarget {
@@ -327,16 +271,8 @@ export interface CustomTarget {
   headers?: Record<string, string>
 }
 
-/** The Messages API version a custom Anthropic-compatible endpoint is spoken
- *  to in, whatever version the SDK has moved on to for Anthropic's own API. */
 export const CUSTOM_ANTHROPIC_VERSION = '2023-06-01'
 
-/**
- * One turn on a custom provider's model, over the API type its person
- * picked. Every request goes through customProviderFetch (public addresses
- * only, DNS pinned, no redirects), and the output budget is held to what the
- * model was said to allow.
- */
 export function customTurn(target: CustomTarget, model: CustomModel): AgentModel['run'] {
   const { config, apiKey, headers = {} } = target
   const budget = (req: AgentTurnRequest) => Math.min(req.maxTokens, model.maxOutputTokens ?? req.maxTokens)
@@ -345,12 +281,10 @@ export function customTurn(target: CustomTarget, model: CustomModel): AgentModel
       apiKey: apiKey || null,
       baseURL: config.baseUrl,
       fetch: customProviderFetch,
-      /* What compatible endpoints are built against, and what discoverCustomModels
-         sends them: the key as X-Api-Key under API version 2023-06-01. The SDK
-         would send it as Authorization: Bearer under its own, newer version. With
-         no key the header is omitted explicitly, or the SDK refuses to send
-         anything; omitting Authorization also keeps a credential from this
-         server's environment away from someone else's endpoint. */
+      /*
+       * Explicitly omit unused auth headers so the SDK cannot send server credentials to a custom endpoint.
+       * Match the API version and key header used for discovery.
+       */
       defaultHeaders: {
         'anthropic-version': CUSTOM_ANTHROPIC_VERSION,
         Authorization: null,
@@ -394,11 +328,7 @@ export function customTurn(target: CustomTarget, model: CustomModel): AgentModel
     })
 }
 
-/**
- * The conversation with every image, top-level or inside a tool result,
- * swapped for the text note the Chat Completions transport uses: a model said
- * not to see images must not be sent any, whichever tool produced them.
- */
+/** Text-only providers also reject images nested inside tool results. */
 export function withoutImages(messages: Anthropic.MessageParam[]): Anthropic.MessageParam[] {
   const note = { type: 'text' as const, text: IMAGE_OMITTED_NOTE }
   return messages.map((message) => {
@@ -482,8 +412,7 @@ function byoModel(account: ModelAccount): AgentModel {
       vision: option?.vision ?? false,
       async run(req) {
         const live = await withFreshToken(account)
-        /* Fail after the resident claims the task, where provider errors can
-           be surfaced on its card instead of aborting the queue sweep. */
+        /* Surface provider errors on the claimed task. */
         if (!option)
           throw new ModelUnavailableError(`Le Chat model ${model} is unavailable. Refresh the model list and retry.`)
         if (!live.accessToken || !live.accountId || !live.plan) {
@@ -528,8 +457,7 @@ function byoModel(account: ModelAccount): AgentModel {
     label: `${BYO_LABELS[kind]} (${accountModelFor(account)}, ${effortFor(account)} effort)`,
     userId: account.userId,
     async run(req) {
-      /* refreshed per turn, not per run: a long design run outlives an
-         hour-long access token */
+      /* A run can outlast the access token. Refresh per turn. */
       const live = await withFreshToken(account)
       return runOpenAiTurn(live, {
         system: joinSystem(req),
@@ -543,20 +471,8 @@ function byoModel(account: ModelAccount): AgentModel {
 }
 
 /**
- * Pick the model for one run, billed to exactly one person: `payerId` is the
- * human whose work the run is about to claim. Returns null when nothing can
- * run it — they have no account of their own and the server tier is off.
- *
- * A connected account wins outright: someone who has just linked their own
- * subscription expects the very next task to run on it, and the free tier is a
- * trial to get them here, not a balance to spend down first. It also means
- * connecting stops costing us anything from that moment on.
- *
- * `pick` is what the card asked for (the composer's choice): one of the
- * person's connections — the Claude Plan or a CLI agent on their desktop, or
- * one of their model accounts — and the model and effort on it. Work without a pick (a
- * comment, an automation), or with one naming a connection that is gone or
- * switched off, runs on their default (agentDefaults.ts).
+ * Resolve one requester's work at a time. A card's model and effort belong only to the connection it names. Null
+ * leaves work queued when no runner is available.
  */
 export async function pickModel(payerId?: string, pick?: RunnerPick): Promise<AgentModel | null> {
   if (!payerId) return serverTiers[serverProvider()]()
@@ -632,17 +548,7 @@ export async function pickModel(payerId?: string, pick?: RunnerPick): Promise<Ag
   return serverTiers[serverProvider()]()
 }
 
-/* ---------------------------------------------------------------- */
-/* image descriptions: a small tier, never the design model          */
-/* ---------------------------------------------------------------- */
-
-/**
- * The model that describes an uploaded image on a user's own account
- * (shared/imageDescriptions.ts): the provider's small vision tier from
- * DESCRIBER_MODELS, or the account's own model at low reasoning effort where
- * the provider's roster is per subscription. Null when the account's model
- * cannot see images — the caller falls through to the server tier.
- */
+/** Null lets image descriptions fall back to the server tier when this account lacks vision. */
 export function accountDescriber(account: ModelAccount): AgentModel | null {
   const small: ModelAccount = {
     ...account,
@@ -653,9 +559,6 @@ export function accountDescriber(account: ModelAccount): AgentModel | null {
   return byoModel(small)
 }
 
-/** The server tier's describer: Haiku on the Anthropic key, the one
- *  deployment on Azure, Mistral Small on a La Plateforme key. Null when the
- *  free tier is off. */
 export function serverDescriber(provider: ServerProvider = serverProvider()): AgentModel | null {
   if (provider === 'anthropic') return anthropicTier(DESCRIBER_ANTHROPIC_MODEL)
   if (provider === 'mistral') return mistralTier(DESCRIBER_MISTRAL_MODEL)

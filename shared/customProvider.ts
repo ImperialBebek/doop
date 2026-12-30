@@ -1,27 +1,3 @@
-/**
- * A custom provider: any endpoint that speaks the OpenAI Chat Completions or
- * the Anthropic Messages API (a self-hosted vLLM, LiteLLM, a regional cloud,
- * a gateway), connected by its base URL, an optional key and the models the
- * person lists. One is a model account like any other (its kind is
- * `custom:<id>`), so it switches on and off, can be the default and shows in
- * the composer's picker under the name the person gave it.
- *
- * Nothing about a custom endpoint is known in advance, so what the agent
- * needs to know rides on each model: whether it sees images (screenshots are
- * stripped for one that does not, rather than failing the first visual
- * review) and how many tokens it may write per turn.
- *
- * A Chat Completions provider can also draw: it lists which entries of
- * Doop's image-model catalogue (IMAGE_MODELS) it serves, each under the id
- * the endpoint knows it by, and generate_image calls its OpenAI Images API
- * (`POST {base}/images/generations`) for them (server/agents/imageGen.ts). One that
- * lists image models may list no chat models at all: it is then an image
- * provider only and never runs the agent (`drawsOnly`).
- *
- * This module is the one validator both the server and the Settings form
- * use; the server re-checks everything it is sent.
- */
-
 import { IMAGE_MODELS } from './modelMenu.ts'
 
 export const CUSTOM_PROVIDER_PREFIX = 'custom:'
@@ -37,9 +13,6 @@ export function isCustomProviderKind(value: unknown): value is CustomProviderKin
 export const CUSTOM_API_TYPES = ['openai-chat', 'anthropic'] as const
 export type CustomApiType = (typeof CUSTOM_API_TYPES)[number]
 
-/** Which field a Chat Completions endpoint reads the output budget from:
- *  OpenAI's current one, or the older name many compatible servers still
- *  expect. */
 const CUSTOM_TOKEN_PARAMS = ['max_tokens', 'max_completion_tokens'] as const
 export type CustomTokenParam = (typeof CUSTOM_TOKEN_PARAMS)[number]
 
@@ -62,8 +35,7 @@ export interface CustomImageModel {
   id?: string
 }
 
-/** What a custom provider is, as stored and as Settings shows it. The key
- *  and the extra headers are kept apart (sealed) and never sent back. */
+/** Keep secrets separate. Settings must never receive the stored key or extra headers. */
 export interface CustomProviderConfig {
   name: string
   apiType: CustomApiType
@@ -71,8 +43,7 @@ export interface CustomProviderConfig {
   models: CustomModel[]
   /** Chat Completions only; `max_tokens` when unset */
   tokenParam?: CustomTokenParam
-  /** Chat Completions only: send earlier turns' `reasoning_content` back,
-   *  which DeepSeek- and Kimi-style servers refuse to run without */
+  /** Some providers reject tool conversations that omit earlier reasoning. */
   echoReasoning?: boolean
   /** Chat Completions only: the catalogue image models its Images API serves */
   imageModels?: CustomImageModel[]
@@ -90,8 +61,7 @@ const MAX_KEY = 2000
 /* the agent asks for 16k per turn; a cap past this is a typo, not a model */
 const MAX_OUTPUT_TOKENS = 1_000_000
 
-/* request headers a person may not set: they would re-route or re-frame the
-   request rather than describe it, or overwrite the key field's own header */
+/* Block headers that could reroute or change the framing of a request. */
 const RESERVED_HEADERS = new Set([
   'host',
   'content-length',
@@ -117,9 +87,7 @@ export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string }
 
 const fail = (error: string): { ok: false; error: string } => ({ ok: false, error })
 
-/** The base URL as it will be stored: http(s), no credentials, query or
- *  fragment, no trailing slash. Whether its host may be reached is the
- *  server's call (server/models/customProviderFetch.ts). */
+/** Validating the URL's shape does not establish that the host is safe to contact. */
 export function normalizeBaseUrl(raw: string): Parsed<string> {
   const text = raw.trim()
   if (!text) return fail('Enter the base URL of the API')
@@ -231,8 +199,7 @@ export function parseCustomProviderConfig(
   }
 }
 
-/** An image provider only: it lists no chat model, so it never runs the
- *  agent (no default, no composer pick, no image descriptions). */
+/** An image-only connection cannot run the agent. */
 export function drawsOnly(config: Pick<CustomProviderConfig, 'models'>): boolean {
   return config.models.length === 0
 }

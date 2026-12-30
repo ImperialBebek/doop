@@ -3,22 +3,9 @@ import { fetchPinnedPublicUrl, parsePublicHttpUrl } from '../lib/publicUrl.ts'
 import type { RequestInit as UndiciRequestInit } from 'undici'
 
 /**
- * The only way a request reaches a custom provider. Every other model
- * transport talks to a fixed URL; this one's URL is whatever a person typed,
- * which makes it a server-side fetch target: an SSRF into whatever network
- * Doop runs on. So, unless the operator says the instance's own network is
- * fair game (DOOP_CUSTOM_PROVIDER_PRIVATE_HOSTS, for a self-hosted Doop whose
- * models run beside it):
- *
- *  - the URL must be https on a public host name or address;
- *  - the host is resolved once and the connection is pinned to the approved
- *    addresses, so a DNS answer that changes between check and connect (a
- *    rebind onto 127.0.0.1 or a cloud metadata address) cannot redirect it;
- *  - redirects are refused outright, since each hop would need the same
- *    checks and no API we speak to needs one.
- *
- * Responses are cut off past MAX_RESPONSE_BYTES whichever way they arrive,
- * so an endpoint that streams forever cannot fill the server's memory.
+ * Treat custom endpoints as untrusted. Unless the operator allows private hosts, require public HTTPS and pin
+ * the approved addresses to prevent DNS rebinding. A redirect would need a fresh check. Cap even streamed bodies
+ * to bound memory use.
  */
 
 const MAX_RESPONSE_BYTES = 32 * 1024 * 1024
@@ -33,8 +20,7 @@ function privateHostsAllowed(): boolean {
   return env.DOOP_CUSTOM_PROVIDER_PRIVATE_HOSTS
 }
 
-/** The URL if this server may send a request to it, before any network I/O;
- *  the public-address check on its resolved addresses happens per request. */
+/** URL validation alone cannot rule out a private DNS answer. */
 export function reachableUrl(raw: string | URL): URL {
   let url: URL
   try {
@@ -60,8 +46,6 @@ export function reachableUrl(raw: string | URL): URL {
   }
 }
 
-/** A fetch for custom-provider requests, shaped like the global one so it
- *  can be handed to the Anthropic SDK as its `fetch`. */
 export async function customProviderFetch(input: string | URL | Request, init: RequestInit = {}): Promise<Response> {
   const url = reachableUrl(input instanceof Request ? input.url : input)
   const options = { ...init, redirect: 'error' as const }
@@ -72,8 +56,6 @@ export async function customProviderFetch(input: string | URL | Request, init: R
     try {
       response = await fetchPinnedPublicUrl(url, options as Omit<UndiciRequestInit, 'dispatcher'>)
     } catch (error) {
-      /* the resolved address was private: say so, rather than a bare
-         "fetch failed" that sends the person debugging their endpoint */
       if (error instanceof Error && error.message === 'that host is not reachable from here') {
         throw new CustomProviderUrlError(
           'This server can only reach public APIs: that host resolves to a local or private address.',

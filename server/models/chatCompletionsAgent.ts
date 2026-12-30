@@ -13,45 +13,6 @@ import {
 import type { StopReason, TurnBlock, TurnRequest, TurnResult } from './openaiAgent.ts'
 import type { CustomTokenParam } from '../../shared/customProvider.ts'
 
-/**
- * Runs one Doop Agent turn against an OpenAI-compatible Chat Completions
- * endpoint, speaking the Anthropic message shape the agent loop is written
- * in. This is the transport behind the wide-roster providers:
- *
- *  - OpenRouter (a user's `sk-or-` key) — one key, many vendors' models;
- *  - Google Gemini (a user's AI Studio key), through Google's own
- *    OpenAI-compatibility endpoint;
- *  - DeepSeek and Kimi (Moonshot), whose own APIs speak Chat Completions,
- *    and Kimi Code, a Kimi membership's coding quota;
- *  - Mistral (La Plateforme), whose API is Chat Completions as well.
- *
- * The built-in providers' URLs are fixed constants: a configurable base URL
- * would be a server-side fetch target, i.e. an SSRF into whatever network
- * Doop runs on. The one exception is a custom provider, whose URL a person
- * typed; its config carries server/models/customProviderFetch.ts as its `fetch`,
- * which only reaches public addresses unless the operator allows more.
- *
- * Chat Completions shares the Responses API's one real impedance mismatch:
- * `role: 'tool'` messages are text-only, so images inside tool results are
- * re-attached as a following user message (openaiAgent's flattenToolResult).
- * On top of that this transport carries the roster's second mismatch: some
- * models cannot see images at all. With `vision: false` every image — tool
- * result or user block — is replaced by a text note here, at the one choke
- * point all seven image-producing tools pass through, so no request can 400
- * on a modality the model lacks.
- *
- * DeepSeek and Kimi think out loud in `reasoning_content` and refuse (400) a
- * tool-calling conversation that drops it from an earlier assistant turn.
- * The reasoning rides the run's history as a `thinking` block and goes back
- * out where the config asks for it (`echoReasoning`).
- *
- * Gemini 3 and later sign each tool call (`extra_content.google.thought_signature`
- * on the `tool_calls` entry) and refuse (400, "missing a thought_signature")
- * the next request if the call comes back without it. A call's `extra_content`
- * rides its `tool_use` block in the run's history and goes back out on the same
- * call, unchanged; providers that send none get none back.
- */
-
 const OPENROUTER_URL = env.OPENROUTER_CHAT_URL
 const GEMINI_OPENAI_URL = env.GEMINI_OPENAI_CHAT_URL
 const DEEPSEEK_URL = env.DEEPSEEK_CHAT_URL
@@ -64,8 +25,7 @@ export const IMAGE_OMITTED_NOTE = '[image omitted — the selected model cannot 
 const APP_ORIGIN = env.BETTER_AUTH_URL
 
 export interface ChatCompletionsConfig {
-  /** one of the fixed URL constants above, or a custom provider's URL — which
-   *  then comes with the guarded `fetch` */
+  /** User-supplied URLs must use customProviderFetch. */
   url: string
   headers: Record<string, string>
   model: string
@@ -77,8 +37,6 @@ export interface ChatCompletionsConfig {
   echoReasoning?: boolean
   /** Mistral replays native content chunks, including signed thinking. */
   nativeContent?: boolean
-  /** sent as `reasoning_effort` when set — Mistral's wire values map straight
-   *  over from Doop's effort ids (low/medium/high/xhigh, plus none/max) */
   reasoningEffort?: string
   /** the field the output budget goes in; `max_tokens` when unset */
   tokenParam?: CustomTokenParam
@@ -132,8 +90,7 @@ export function kimiConfig(apiKey: string, model: string, vision: boolean): Chat
 export function kimiCodeConfig(apiKey: string, model: string, vision: boolean): ChatCompletionsConfig {
   return {
     url: KIMI_CODE_URL,
-    /* Kimi Code's terms ask every tool to name itself truthfully; a disguised
-       client can cost the member their plan */
+    /* Identify this client honestly to avoid violating Kimi Code's terms. */
     headers: { Authorization: `Bearer ${apiKey}`, 'User-Agent': `Doop/${packageJson.version}` },
     model,
     label: 'Kimi Code',
@@ -180,10 +137,6 @@ export function lechatConfig(
   }
 }
 
-/* ---------------------------------------------------------------- */
-/* Anthropic messages -> Chat Completions messages                  */
-/* ---------------------------------------------------------------- */
-
 type ChatPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }
 
 type ChatMessage =
@@ -204,8 +157,7 @@ interface ChatToolCall {
   extra_content?: unknown
 }
 
-/** a `tool_use` block as this transport keeps it: the call's `extra_content`
- *  stays with it for the next request. Never reaches the Messages API. */
+/** Preserve extra_content on the same tool call. Gemini can reject the next turn without its signature. */
 type ChatToolUseBlock = Anthropic.ToolUseBlockParam & { extra_content?: unknown }
 type MistralBlock = TurnBlock & { mistralContent?: CompletionContentPart[] }
 
@@ -255,9 +207,7 @@ function toMessages(
       })
       continue
     }
-    /* a user message: tool results first (they must directly follow the
-       assistant's tool_calls), then any remaining text/images, then the
-       images the text-only tool messages had to leave behind */
+    /* Tool replies must immediately follow the assistant's calls. Images require a separate user message. */
     const userParts: ChatPart[] = []
     const trailingImages: ChatPart[] = []
     for (const block of message.content) {
@@ -312,10 +262,6 @@ function toTools(tools: Anthropic.Tool[]): unknown[] {
   }))
 }
 
-/* ---------------------------------------------------------------- */
-/* Chat Completions output -> Anthropic blocks                      */
-/* ---------------------------------------------------------------- */
-
 interface CompletionContentPart {
   type?: string
   text?: string
@@ -348,13 +294,10 @@ function fromCompletion(body: CompletionBody, label: string, nativeContent = fal
   const choice = body.choices?.[0]
   if (!choice?.message) throw new Error(`${label} returned an empty response`)
   const content: TurnBlock[] = []
-  /* kept for the next request, never shown: the signature is Anthropic's and
-     this block never reaches the Messages API */
+  /* Keep reasoning in history for providers that require it on subsequent turns. */
   if (choice.message.reasoning_content) {
     content.push({ type: 'thinking', thinking: choice.message.reasoning_content, signature: '' })
   }
-  /* content is a string, or an array of parts when the model reasons — an
-     array read as a string is what turns a reply into "[object Object]" */
   const raw = choice.message.content
   const parts: CompletionContentPart[] =
     typeof raw === 'string' ? (raw ? [{ type: 'text', text: raw }] : []) : (raw ?? [])
@@ -379,8 +322,7 @@ function fromCompletion(body: CompletionBody, label: string, nativeContent = fal
     try {
       input = call.function?.arguments ? JSON.parse(call.function.arguments) : {}
     } catch {
-      /* a malformed argument blob becomes an empty call; the tool's own
-         validation then returns a usable error to the model */
+      /* Let the tool report invalid arguments so the model can retry. */
       input = {}
     }
     const block: ChatToolUseBlock = {
@@ -394,8 +336,7 @@ function fromCompletion(body: CompletionBody, label: string, nativeContent = fal
   }
   const truncated = choice.finish_reason === 'length'
   const stop: StopReason = refused ? 'refusal' : toolCalls > 0 ? 'tool_use' : truncated ? 'max_tokens' : 'end_turn'
-  /* a response with nothing in it would end the loop silently; make it a
-     visible failure instead */
+  /* Empty responses would silently end the tool loop. */
   if (!content.some((block) => block.type !== 'thinking') && !refused)
     throw new Error(`${label} returned an empty response`)
   /* Keep the exact native assistant content, including non-text references
@@ -405,10 +346,6 @@ function fromCompletion(body: CompletionBody, label: string, nativeContent = fal
   }
   return { content, stop_reason: stop }
 }
-
-/* ---------------------------------------------------------------- */
-/* transport                                                        */
-/* ---------------------------------------------------------------- */
 
 export async function runChatCompletionsTurn(config: ChatCompletionsConfig, req: TurnRequest): Promise<TurnResult> {
   const send = config.fetch ?? fetch

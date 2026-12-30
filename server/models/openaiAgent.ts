@@ -4,42 +4,8 @@ import type Anthropic from '@anthropic-ai/sdk'
 import type { ModelAccount } from './modelAccounts.ts'
 import { ModelStreamInterruptedError } from './modelTurnRetry.ts'
 
-/**
- * Runs one Doop Agent turn on OpenAI, speaking the Anthropic message shape
- * the agent loop is already written in. Everything OpenAI-specific — the
- * Responses API item format, tool-call ids, streaming — is contained here, so
- * server/agents/resident.ts stays a single provider-neutral loop.
- *
- * Three transports, one body:
- *  - a connected ChatGPT subscription, through the same Codex backend the
- *    Codex CLI uses (SSE only, no max_output_tokens);
- *  - a plain OpenAI API key against api.openai.com (ordinary JSON);
- *  - an Azure OpenAI deployment (same Responses API, authenticated with
- *    Azure's api-key header) — SERVER config only, the free tier when
- *    DOOP_AGENT_PROVIDER=azure. Deliberately not a connectable per-user
- *    account: a user-supplied endpoint would be a server-side fetch target,
- *    i.e. an SSRF into whatever network Doop runs on.
- *
- * The one real impedance mismatch is images. Anthropic returns screenshots
- * inside tool results; the Responses API only accepts text in a
- * function_call_output, so each image is re-attached as a following user
- * message. The model sees the same pixels in the same order.
- */
-
 export const CHATGPT_URL = env.CHATGPT_RESPONSES_URL
 export const OPENAI_URL = env.OPENAI_RESPONSES_URL
-/**
- * The OpenAI tiers a ChatGPT sign-in and an API key can both reach: the
- * current lineup on developers.openai.com/api/docs/models (checked
- * 2026-11-24), GPT-6.2 Astra and Sol, GPT-6.1 Terra and GPT-6 Luna, the
- * newest of each tier. On Codex, Astra and Sol run "on supported plans", and
- * an Enterprise or Edu admin has to switch them on first. Users pick one in
- * Settings — they are paying for it, and the tiers trade real money against
- * real quality — so this list is the menu, not a detail. Ordered best-first;
- * the default is Sol, which OpenAI calls its go-to model for everyday work
- * and Codex selects by default: Astra bills four times Sol per token, which
- * is a choice to opt into. The live catalog adds older generations below.
- */
 export const AGENT_MODELS = [
   { id: 'gpt-6.2-astra', name: 'GPT-6.2 Astra', blurb: 'Flagship — the sharpest reasoning, at the highest price' },
   { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', blurb: 'The everyday workhorse. A good default for design work' },
@@ -49,9 +15,7 @@ export const AGENT_MODELS = [
 
 export const DEFAULT_OPENAI_MODEL = env.DOOP_AGENT_OPENAI_MODEL
 const REASONING_EFFORT = env.DOOP_AGENT_OPENAI_EFFORT
-/* Azure deployments are named by their owner and can host non-reasoning
-   models, which reject a `reasoning` block outright — so unlike the OpenAI
-   paths there is no default effort: unset means the parameter stays home. */
+/* Azure deployment names hide model capabilities. Omit unset effort because some deployments reject reasoning. */
 const AZURE_REASONING_EFFORT = env.AZURE_OPENAI_REASONING_EFFORT
 /* Azure's v1 surface needs no api-version; older resources can pin one. */
 const AZURE_API_VERSION = env.AZURE_OPENAI_API_VERSION
@@ -60,12 +24,10 @@ export function isKnownModel(id: string): boolean {
   return AGENT_MODELS.some((model) => model.id === id)
 }
 
-/** What this account runs on: the user's choice, else the server default. */
 export function modelFor(account: Pick<ModelAccount, 'model'>): string {
   return account.model || DEFAULT_OPENAI_MODEL
 }
 
-/** How hard it thinks per turn: the user's choice, else the server default. */
 export function effortFor(account: Pick<ModelAccount, 'effort'>): string {
   return account.effort || REASONING_EFFORT
 }
@@ -74,8 +36,7 @@ export function effortFor(account: Pick<ModelAccount, 'effort'>): string {
    admits other originators. */
 export const ORIGINATOR = env.CHATGPT_ORIGINATOR
 
-/* thinking blocks carry a Chat Completions model's `reasoning_content`, which
-   DeepSeek and Kimi need sent back on every later turn of a run */
+/* Preserve reasoning across tool calls for providers that require it on the next turn. */
 export type TurnBlock = Anthropic.TextBlockParam | Anthropic.ToolUseBlockParam | Anthropic.ThinkingBlockParam
 export type StopReason = 'end_turn' | 'tool_use' | 'max_tokens' | 'refusal'
 
@@ -92,17 +53,14 @@ export interface TurnResult {
   stop_reason: StopReason
 }
 
-/** The connection is no longer usable (revoked, expired past refresh, or the
- *  key was rotated) — the user has to reconnect. */
+/** Reconnecting the account can fix this failure. */
 export class ModelAuthError extends Error {}
 
 /** A connection the person has to fix in Settings, its message saying how:
  *  the card shows that message as it is. */
 export class ModelConfigurationError extends ModelAuthError {}
 
-/** The account is fine but cannot run the chosen model — Astra not on a
- *  ChatGPT plan, an API key without access to it — so the fix is a
- *  different tier in Settings, not a reconnect. */
+/** The credential is valid. The selected model is unavailable to this account. */
 export class ModelUnavailableError extends Error {}
 
 /* how the OpenAI-shaped surfaces phrase "no such model for you": the API's
@@ -115,10 +73,6 @@ const MODEL_UNAVAILABLE =
 export function isModelUnavailable(detail: string): boolean {
   return MODEL_UNAVAILABLE.test(detail)
 }
-
-/* ---------------------------------------------------------------- */
-/* Anthropic messages -> Responses input items                      */
-/* ---------------------------------------------------------------- */
 
 export type Part = { type: 'input_text'; text: string } | { type: 'input_image'; image_url: string; detail: 'auto' }
 
@@ -136,10 +90,7 @@ export function imagePart(source: { type: string; media_type?: string; data?: st
   return null
 }
 
-/** Split a tool result into the text the function_call_output carries and the
- *  images that have to ride along in a separate user message. Shared with the
- *  Chat Completions transport, whose `role: 'tool'` messages are text-only in
- *  exactly the same way. */
+/** Tool outputs are text-only. Attach images in the following user message. */
 export function flattenToolResult(block: Anthropic.ToolResultBlockParam): { text: string; images: Part[] } {
   const images: Part[] = []
   const texts: string[] = []
@@ -232,10 +183,6 @@ function toTools(tools: Anthropic.Tool[]): unknown[] {
   }))
 }
 
-/* ---------------------------------------------------------------- */
-/* Responses output -> Anthropic blocks                             */
-/* ---------------------------------------------------------------- */
-
 interface ResponseBody {
   status?: string
   incomplete_details?: { reason?: string }
@@ -269,8 +216,7 @@ function fromResponse(body: ResponseBody): TurnResult {
       try {
         input = item.arguments ? JSON.parse(item.arguments) : {}
       } catch {
-        /* a malformed argument blob becomes an empty call; the tool's own
-           validation then returns a usable error to the model */
+        /* Let the tool report invalid arguments so the model can retry. */
         input = {}
       }
       content.push({
@@ -283,25 +229,12 @@ function fromResponse(body: ResponseBody): TurnResult {
   }
   const truncated = body.status === 'incomplete' && body.incomplete_details?.reason === 'max_output_tokens'
   const stop: StopReason = refused ? 'refusal' : toolCalls > 0 ? 'tool_use' : truncated ? 'max_tokens' : 'end_turn'
-  /* a response with nothing in it would end the loop silently; make it a
-     visible failure instead */
+  /* Empty responses would silently end the tool loop. */
   if (content.length === 0 && !refused) throw new Error('OpenAI returned an empty response')
   return { content, stop_reason: stop }
 }
 
-/* ---------------------------------------------------------------- */
-/* transports                                                       */
-/* ---------------------------------------------------------------- */
-
-/**
- * Pull the final response out of a Responses SSE stream.
- *
- * The output items are accumulated from `response.output_item.done` rather
- * than read off the terminal event: ChatGPT's Codex backend sends a
- * `response.completed` that carries only bookkeeping (id, usage, end_turn)
- * and no output array, so trusting that event alone yields an empty turn.
- * api.openai.com does include the array, and it wins when present.
- */
+/** Codex can omit output from response.completed. Accumulate completed items as a fallback. */
 export async function readEventStream(res: Response): Promise<ResponseBody> {
   if (!res.body) throw new Error('OpenAI returned no response body')
   const reader = res.body.getReader()
@@ -361,7 +294,6 @@ export async function responseError(res: Response, label: string): Promise<Error
   return new Error(`${label} request failed (${res.status}). ${detail}`)
 }
 
-/** One turn against a connected ChatGPT subscription. */
 async function runChatgpt(account: ModelAccount, req: TurnRequest): Promise<TurnResult> {
   const res = await fetch(CHATGPT_URL, {
     method: 'POST',
@@ -391,7 +323,6 @@ async function runChatgpt(account: ModelAccount, req: TurnRequest): Promise<Turn
   return fromResponse(await readEventStream(res))
 }
 
-/** One turn against a plain OpenAI API key. */
 async function runApiKey(account: ModelAccount, req: TurnRequest): Promise<TurnResult> {
   const res = await fetch(OPENAI_URL, {
     method: 'POST',
@@ -413,8 +344,6 @@ async function runApiKey(account: ModelAccount, req: TurnRequest): Promise<TurnR
   return fromResponse((await res.json()) as ResponseBody)
 }
 
-/** Everything one Azure OpenAI call needs, straight from the AZURE_OPENAI_*
- *  env vars — server config, never user input. */
 export interface AzureConfig {
   /** the resource base (https://….openai.azure.com) or a full …/responses URL */
   endpoint: string
@@ -431,7 +360,6 @@ export function azureResponsesUrl(endpoint: string): string {
   return AZURE_API_VERSION ? `${url}?api-version=${encodeURIComponent(AZURE_API_VERSION)}` : url
 }
 
-/** One turn against an Azure OpenAI deployment. */
 export async function runAzureTurn(config: AzureConfig, req: TurnRequest): Promise<TurnResult> {
   const res = await fetch(azureResponsesUrl(config.endpoint), {
     method: 'POST',

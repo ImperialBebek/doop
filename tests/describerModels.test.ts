@@ -2,13 +2,6 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { accountDescriber, serverDescriber } from '../server/models/agentModel.ts'
 import { type ModelAccount } from '../server/models/modelAccounts.ts'
 
-/**
- * The describer never runs on the model a person picked for design work: each
- * provider has a small vision tier (shared/modelMenu.ts DESCRIBER_MODELS), the
- * OpenAI kinds keep their model at low effort, and a text-only pick yields
- * nothing so the caller can fall through to the server tier.
- */
-
 /* the server tier reads its key through env at call time; a getter lets
    vi.stubEnv decide per test */
 vi.mock('../server/env.ts', async (importOriginal) => {

@@ -19,43 +19,6 @@ import {
   responseError,
 } from '../models/openaiAgent.ts'
 
-/**
- * AI image generation for design agents (the generate_image tool, MCP and
- * resident). Powers the same "make me a hero illustration" moment Paper's
- * paper-gen:// URLs do, but as a tool call that returns a stored asset.
- *
- * There is no image model of our own: the user picks one from the shared
- * IMAGE_MODELS registry in Settings (else the server default), and each
- * entry's provider names the credentials that can run it:
- *
- *  - `openai` (GPT Image) rides the Responses API's hosted `image_generation`
- *    tool — a connected ChatGPT subscription through the Codex backend or an
- *    OpenAI key, else the server's OPENAI_API_KEY. The Codex backend ignores
- *    the tool's `model` (ChatGPT picks), so the subscription has no choice;
- *  - `openai-api` (the GPT Image API row: 2.6, 2.5, chatgpt-image-latest, 1.5, 1 Mini) calls OpenAI's Image API
- *    (`/v1/images/generations`) on an OpenAI key only — the user's, else the
- *    server's — where those models are documented and the model id is
- *    honoured;
- *  - `gemini` (Nano Banana) calls generateContent with image output — a
- *    connected Gemini key, else the server's GEMINI_API_KEY;
- *  - `ark` (Seedream, BytePlus ModelArk) — server-only via ARK_API_KEY; there
- *    is no ByteDance BYO account.
- *
- * Any catalogue entry can also run on a custom provider (an OpenAI-compatible
- * gateway the person connected) that lists it among its image models: Doop
- * calls that endpoint's Images API (`{base}/images/generations`) with the id
- * the endpoint knows the model by. A connected account of the model's own
- * provider goes first, then such a gateway, then a server key.
- *
- * Whoever pays for the agent run pays for its images; nobody's subscription
- * ever draws for someone else, and an unavailable choice refuses with the fix
- * rather than quietly billing a different key.
- *
- * The Codex path is Codex's current app behaviour, not a published contract:
- * keep every request detail in this one module so a change upstream is a
- * local fix.
- */
-
 /* the registry entry used when a user never picked one */
 const DEFAULT_IMAGE_MODEL = env.DOOP_IMAGE_MODEL
 /* the text model that fronts OpenAI's hosted tool; unset = the account's own tier */
@@ -117,14 +80,10 @@ export function serverImageGenEnabled(): boolean {
 const INSTRUCTIONS =
   'You are an image generation service. Call the image_generation tool exactly once with the user prompt as given; do not rewrite, expand, soften or discuss it. Pass the required size through unchanged — the caller sized it for a specific slot in a design. Reply with nothing else.'
 
-/* gpt-image-2 on this path refuses `background: transparent` ("not supported
-   for this model"), so cut-outs are not offered: a design places the image in
-   a box or masks it with CSS. */
+/* This route rejects transparent backgrounds. */
 function requestBody(routerModel: string, imageModel: string, req: ImageRequest) {
   const size = SIZES[req.aspect ?? 'square']
-  /* the fronting model chooses the tool's arguments itself and will pick a
-     square for a mascot however the tool is configured, so the size is stated
-     in the prompt as well as on the tool */
+  /* Specify the aspect ratio in the prompt because the router chooses the tool arguments. */
   const text = `${req.prompt}\n\nRequired size: ${size}`
   return {
     model: routerModel,
@@ -156,8 +115,6 @@ async function generateViaResponses(url: string, headers: Record<string, string>
   const response = await readEventStream(res)
   const call = (response.output ?? []).find((item) => item.type === 'image_generation_call')
   if (!call) {
-    /* the router answered in prose instead of drawing — typically a policy
-       refusal, and the text says why */
     const text = (response.output ?? [])
       .flatMap((item) => item.content ?? [])
       .map((part) => part.text || part.refusal || '')
@@ -216,8 +173,6 @@ interface OpenAiImageResponse {
   data?: { b64_json?: string }[]
 }
 
-/* No text model fronts this call, so the prompt reaches the image model as
-   written and the size is the request's own field. */
 function imageApiGenerator(apiKey: string, label: string, model: string): Generator {
   /* the server's key is billed as "server" but the error names the provider */
   const provider = 'OpenAI'
@@ -284,8 +239,7 @@ function geminiGenerator(apiKey: string, label: string, model: string): Generato
       })
       if (!res.ok) {
         const err = await responseError(res, 'Gemini')
-        /* Gemini reports a bad key as a 400, which responseError reads as
-           generic — rewrite it to the auth class so the fix is "reconnect" */
+        /* Gemini can report a bad key as a generic 400. */
         if (/api key not valid/i.test(err.message))
           throw new ModelAuthError('Gemini rejected the API key', { cause: err })
         throw err
@@ -294,8 +248,6 @@ function geminiGenerator(apiKey: string, label: string, model: string): Generato
       const parts = body.candidates?.[0]?.content?.parts ?? []
       const inline = parts.find((part) => part.inlineData?.data)?.inlineData?.data
       if (!inline) {
-        /* the model answered in prose instead of drawing — typically a policy
-           refusal, and the text says why */
         const text = parts
           .map((part) => part.text || '')
           .join(' ')
@@ -313,8 +265,6 @@ function geminiGenerator(apiKey: string, label: string, model: string): Generato
 
 const ARK_IMAGES_URL = env.ARK_IMAGES_URL
 
-/* Seedream takes explicit pixel sizes; these mirror the 1:1 / 3:2 / 2:3
-   aspects at a resolution comfortably inside its supported range */
 const ARK_SIZES: Record<ImageAspect, string> = {
   square: '2048x2048',
   landscape: '2304x1536',
@@ -349,8 +299,7 @@ function arkGenerator(apiKey: string, label: string, model: string): Generator {
       const image = body.data?.[0]
       if (image?.b64_json) return Buffer.from(image.b64_json, 'base64')
       if (image?.url) {
-        /* some Ark deployments only return URLs — fetch through the SSRF
-           guard rather than trusting the host blindly */
+        /* Treat provider-returned URLs as untrusted. */
         const { fetchRemote } = await import('../assets/assets.ts')
         return fetchRemote(image.url)
       }
@@ -389,12 +338,7 @@ interface ImagesApiResponse {
 
 const DATA_URL = /^data:image\/[\w.+-]+;base64,/
 
-/* Compatible servers differ on what they accept, so the request carries only
-   what the OpenAI Images API documents for every model: no output format or
-   response format (gpt-image refuses `response_format`; a gateway answers
-   with whichever of b64_json and url it likes, and both are read). Quality is
-   sent for the GPT Image models alone, sizes as the model's own provider
-   takes them. */
+/* Avoid optional format fields that some compatible endpoints reject. Responses can contain base64 or a URL. */
 function customImageGenerator(route: CustomImageRoute, option: ImageModelOption): Generator {
   const { account, model } = route
   const label = account.custom.name
@@ -447,23 +391,12 @@ function customImageGenerator(route: CustomImageRoute, option: ImageModelOption)
 /* which model, on whose credentials                                */
 /* ---------------------------------------------------------------- */
 
-/* A connected account pays for its own provider's models and nothing else
-   (a custom provider for the catalogue entries it lists):
-   the server keys only ever cover users who connected nothing — with one
-   deliberate exception, Seedream, which has no BYO path at all, so setting
-   ARK_API_KEY is the operator opting into paying for it. Credentials come
-   from the accounts switched on; whether the server may pay depends on every
-   connected account, so switching them all off never moves the charge onto
-   the server. The ChatGPT subscription is preferred over an OpenAI key when
-   both are on, since it costs the person nothing extra. */
 interface PayerAccounts {
   /** every account connected, on or off */
   all: readonly ModelAccount[]
   /** switched on: the credentials a run may use */
   on: readonly ModelAccount[]
-  /** connected anything that runs the agent, on or off: no server key pays
-   *  for them. An image-only custom provider doesn't count: it pays for the
-   *  models it lists, and the server keys still cover the rest. */
+  /** Disabled chat accounts still count. Switching them off must not shift charges to the server. */
   own: boolean
 }
 const NO_ACCOUNTS: PayerAccounts = { all: [], on: [], own: false }
@@ -545,9 +478,7 @@ function nativeGenerator(option: ImageModelOption, accounts: readonly ModelAccou
   }
 }
 
-/** The server's key for the model, if it may pay: only for someone with no
- *  account of their own, on or off (Seedream, which has no BYO account, for
- *  everyone once the operator sets its key). */
+/** Ark has no personal key path. Configuring it explicitly opts into server billing. */
 function serverGenerator(option: ImageModelOption, own: boolean): Generator | undefined {
   switch (option.provider) {
     case 'openai':
@@ -579,8 +510,6 @@ function unavailableReason(option: ImageModelOption): string {
   }
 }
 
-/** What would draw this model for this payer: their own account of its
- *  provider, else a custom provider serving it, else a server key. */
 function imageGenerator(option: ImageModelOption, accounts: PayerAccounts): Generator | undefined {
   const native = nativeGenerator(option, accounts.on)
   if (native) return native
@@ -619,8 +548,6 @@ async function payerAccounts(payerId: string): Promise<PayerAccounts> {
   return { all, on: all.filter((account) => account.enabled), own }
 }
 
-/** The model a run will draw with: the user's pick, else the server default,
- *  else the first entry their credentials can run. */
 async function chosenImageModel(
   payerId: string | undefined,
   accounts: PayerAccounts,
@@ -641,24 +568,15 @@ async function chosenImageModel(
   return IMAGE_MODELS.find((entry) => available(entry, accounts)) ?? fallback ?? null
 }
 
-/**
- * The generator for one payer: the image model they picked (else the server
- * default), on their own credentials first, else the matching server key.
- * An explicit pick that cannot run refuses with the fix — it never quietly
- * swaps in a different model or bills a key the user did not choose. When no
- * model at all can run, the refusal names what to connect instead.
- */
+/** An unavailable explicit choice must fail instead of silently switching models or payers. */
 export async function generatorFor(payerId?: string): Promise<Generator> {
-  /* a lookup failure must not read as "no account": that would quietly move
-     the charge from the user's own account onto the server key */
+  /* A lookup failure must never shift the charge to the server. */
   const accounts = payerId
     ? await payerAccounts(payerId).catch((err) => {
         console.error('[image-gen] could not read the connected model accounts', err)
         throw new Error('could not read your connected model accounts — try again in a moment')
       })
     : NO_ACCOUNTS
-  /* nothing at all can draw: say what the person can connect, not why the
-     default model in particular cannot run (they never picked it) */
   if (!IMAGE_MODELS.some((entry) => available(entry, accounts))) {
     return { ok: false, reason: noImageProviderReason(accounts) }
   }
@@ -671,8 +589,6 @@ export async function generatorFor(payerId?: string): Promise<Generator> {
 /* the finished image                                               */
 /* ---------------------------------------------------------------- */
 
-/** Recompress the model's png (large) into what a frame should load, and
- *  cut a preview the agent can judge it by. */
 async function finish(png: Buffer, billedTo: string): Promise<GeneratedImage> {
   const image = sharp(png)
   const meta = await image.metadata()
@@ -704,8 +620,7 @@ export async function generateImage(payerId: string | undefined, req: ImageReque
     return finish(png, generator.label)
   } catch (err) {
     if (err instanceof ModelAuthError && generator.authHint) {
-      /* these are the SERVER's credentials — "reconnect your account" would
-         send users chasing a connection they don't have */
+      /* A server credential failure cannot be fixed by reconnecting a personal account. */
       throw new Error(`the image provider rejected this server’s ${generator.authHint}`, { cause: err })
     }
     throw err

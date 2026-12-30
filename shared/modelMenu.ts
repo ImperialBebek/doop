@@ -1,13 +1,3 @@
-/**
- * Curated model menus for the BYO providers, shared by server and client the
- * same way CLAUDE_MODELS is (shared/localAgent.ts). Hand-picked rather than
- * fetched from provider catalogs: every entry here has been judged fit for
- * design work, and the `vision` flag is what gates degraded no-screenshot
- * runs, so it must be deliberate, not scraped. Where a provider publishes a
- * catalog (server/models/modelCatalog.ts) these entries become the recommendations
- * at the top of it rather than the whole menu.
- */
-
 export interface ModelOption {
   id: string
   name: string
@@ -25,9 +15,6 @@ export interface ModelOption {
    optional snapshot date (`gpt-6.2-sol-2026-11-01`) */
 const OPENAI_ID = /^(gpt-\d+(?:\.\d+)?|o\d+)((?:-[a-z0-9.]+)*?)(-\d{4}-\d{2}-\d{2})?$/
 
-/** An OpenAI id spelled the way the curated menu spells it:
- *  `gpt-6.1-sol` → "GPT-6.1 Sol", `o4-mini` → "o4 Mini". An id of another
- *  shape is returned as it is. */
 export function openaiModelName(id: string): string {
   const match = OPENAI_ID.exec(id)
   if (!match) return id
@@ -42,29 +29,18 @@ export function openaiModelName(id: string): string {
   ].join(' ')
 }
 
-/** The name a catalog gives a model, unless it only re-spells the id
- *  ("GPT-6.1-Sol", "gpt-6.1-sol"): then the id formatted like the curated
- *  entries, so one menu never mixes two spellings of the same scheme. */
 export function openaiDisplayName(id: string, displayName: string | undefined): string {
   const name = displayName?.trim()
   if (name && name.toLowerCase().replace(/\s+/g, '-') !== id) return name
   return openaiModelName(id)
 }
 
-/** How new an OpenAI model's generation is, for ordering a menu newest
- *  first: GPT-6.2 is [6, 2], GPT-6 is [6, 0]. The o-series predates GPT-5,
- *  and an id of no known shape sorts last with it. */
 export function openaiGeneration(id: string): [number, number] {
   const match = /^gpt-(\d+)(?:\.(\d+))?/.exec(id)
   return match ? [Number(match[1]), Number(match[2] ?? 0)] : [0, 0]
 }
 
-/**
- * The OpenRouter roster. Ids and image-input capability verified against
- * GET https://openrouter.ai/api/v1/models (input_modalities) — re-check both
- * when editing. Ordered best-first; text-only entries say so in the blurb
- * because the picker renders the same words the flag enforces.
- */
+/** Verify image input support before enabling screenshots for a model. */
 export const OPENROUTER_MODELS: ModelOption[] = [
   {
     id: 'moonshotai/kimi-k3.1-pro',
@@ -158,13 +134,7 @@ export const GEMINI_MODELS: ModelOption[] = [
 
 export const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen'
 
-/**
- * DeepSeek direct (a platform.deepseek.com key). A curated roster like
- * OpenRouter's, since the vision flag differs within it and DeepSeek's
- * catalog does not say which model sees images. Checked against
- * api-docs.deepseek.com; Pro stays text-only until its image input is
- * confirmed, a degraded run being safer than a 400 on the first screenshot.
- */
+/** The catalog lacks vision metadata. Unconfirmed models must stay text-only to avoid failed screenshot requests. */
 export const DEEPSEEK_MODELS: ModelOption[] = [
   {
     id: 'deepseek-flash',
@@ -182,8 +152,6 @@ export const DEEPSEEK_MODELS: ModelOption[] = [
 
 export const DEFAULT_DEEPSEEK_MODEL = 'deepseek-flash'
 
-/** Kimi direct (a platform.moonshot.ai key). Checked against
- *  platform.kimi.ai/docs/models; every K3 tier sees images. */
 export const KIMI_MODELS: ModelOption[] = [
   {
     id: 'kimi-k3.1-pro',
@@ -202,9 +170,6 @@ export const KIMI_MODELS: ModelOption[] = [
 
 export const DEFAULT_KIMI_MODEL = 'kimi-k3.1-pro'
 
-/** Kimi Code (a key from a Kimi membership's Kimi Code console, billed to the
- *  membership). Its own endpoint and ids, per kimi.com/code/docs; the K3
- *  tiers are the platform's, which see images. */
 export const KIMI_CODE_MODELS: ModelOption[] = [
   {
     id: 'k3.1-pro',
@@ -223,11 +188,6 @@ export const KIMI_CODE_MODELS: ModelOption[] = [
 
 export const DEFAULT_KIMI_CODE_MODEL = 'k3.1-pro'
 
-/** Mistral direct (a La Plateforme / console.mistral.ai key). Checked against
- *  docs.mistral.ai: Large 4, Small 4 and the Ministral 3 family all take image
- *  input, so every entry here has vision. Mistral's catalog also lists
- *  embeddings, audio and OCR models, which is why this stays a curated roster
- *  like DeepSeek's rather than a live merge. */
 export const MISTRAL_MODELS: ModelOption[] = [
   {
     id: 'mistral-large-4',
@@ -251,12 +211,6 @@ export const MISTRAL_MODELS: ModelOption[] = [
 
 export const DEFAULT_MISTRAL_MODEL = 'mistral-large-4'
 
-/** A Le Chat subscription (signed in with a Mistral account, no API key).
- *  These are the model ids the Mistral Vibe CLI itself sends to
- *  api.mistral.ai/v1 with the OIDC id token as bearer and the caller's
- *  organization/workspace in x-external-* headers — the route the CLI's
- *  browser sign-in ends up on. All tiers in the subscription lineup see
- *  images. */
 export const LECHAT_MODELS: ModelOption[] = [
   {
     id: 'mistral-large-4-0',
@@ -276,18 +230,7 @@ export const LECHAT_MODELS: ModelOption[] = [
 
 export const DEFAULT_LECHAT_MODEL = 'mistral-large-4-0'
 
-/**
- * The image-model registry. `provider` names the credential family that can
- * run it — imageGen resolves a generator per provider (user account first,
- * then a server key). Adding a model later is one entry here, plus a new
- * generator in server/agents/imageGen.ts only if it introduces a new provider.
- *
- * `openai` runs on a ChatGPT subscription or an OpenAI key; `openai-api` on an
- * OpenAI key only. The ChatGPT (Codex) backend ignores the image tool's
- * `model` (a made-up id draws the same image, probed 2026-11-12), so a
- * subscription cannot choose: it gets the one `openai` entry, and the models
- * an API key can pick are their own family.
- */
+/** ChatGPT ignores the image tool's model field. Only API keys can select specific OpenAI image models. */
 export type ImageProvider = 'openai' | 'openai-api' | 'gemini' | 'ark'
 
 export interface ImageModelOption {
@@ -373,9 +316,6 @@ export const IMAGE_MODELS: ImageModelOption[] = [
 ]
 
 /** One place for "what do we call this account kind" — Settings, meter lines. */
-/** Claude API (a user's Anthropic key): full ids, which the Messages API
- *  wants; the aliases in shared/localAgent.ts are Claude Code's, not the
- *  API's. The live catalog (server/models/modelCatalog.ts) adds newer ones. */
 export const ANTHROPIC_MODELS: ModelOption[] = [
   {
     id: 'claude-fable-5-1',
@@ -418,14 +358,7 @@ export const ANTHROPIC_MODELS: ModelOption[] = [
 
 export const DEFAULT_ANTHROPIC_MODEL = 'claude-opus-5-5'
 
-/**
- * The small, vision-capable tier an image description runs on, per account
- * kind (shared/imageDescriptions.ts): a paragraph about a screenshot never
- * needs the model the owner picked for design work. The OpenAI kinds are
- * absent on purpose: the ChatGPT backend answers for a short list of models
- * that differs per subscription, so those keep the account's own model and
- * drop to low reasoning effort instead.
- */
+/** ChatGPT has no override because available models vary by plan. */
 export const DESCRIBER_MODELS: Readonly<Record<string, string>> = {
   'anthropic-key': 'claude-haiku-5-5',
   'gemini-key': 'gemini-3.8-flash',
@@ -440,12 +373,6 @@ export const DESCRIBER_ANTHROPIC_MODEL = 'claude-haiku-5-5'
 /** The server tier's describer when DOOP_AGENT_PROVIDER is mistral. */
 export const DESCRIBER_MISTRAL_MODEL = 'mistral-small-4'
 
-/**
- * How hard an OpenAI model thinks per turn, on a ChatGPT subscription or an
- * OpenAI key: the user's pick rides the account (`PATCH /api/model-account`),
- * and the server's `DOOP_AGENT_OPENAI_EFFORT` is what runs until they pick.
- * The picker offers these four; the env var also admits `none` and `max`.
- */
 const REASONING_EFFORTS = ['low', 'medium', 'high', 'xhigh'] as const
 export type ReasoningEffort = (typeof REASONING_EFFORTS)[number]
 
@@ -460,8 +387,7 @@ export function isReasoningEffort(value: unknown): value is ReasoningEffort {
   return REASONING_EFFORTS.some((effort) => effort === value)
 }
 
-/** The four to offer, plus the effort in effect when it is not one of them
- *  (a server default of `none` or `max`): a picker must show what is active. */
+/** Include the effective effort even when it falls outside the usual choices. */
 export function reasoningEffortOptions(
   active: string,
   supported?: readonly string[],

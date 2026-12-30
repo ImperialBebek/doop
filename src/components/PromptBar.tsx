@@ -30,22 +30,9 @@ import type { LayerKind } from '../lib/layers'
 import { t as translate, useT } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
-/**
- * The canvas's front door to the resident team: the prompt composer
- * docked to the bottom of the Agents tab. It queues cards, and the tasks
- * they start show up in the list above it.
- *
- * Screenshots and images attach via the paperclip (or a paste into the
- * field); on send they land on the canvas as reference frames and the card
- * carries their ids so the agent looks at them before designing.
- */
-
 const MAX_ATTACHMENTS = 4
 /** the scope chip's label is cut here so a long text node never eats the row */
 const MAX_SCOPE_LABEL = 24
-/** Bottom padding for the scrolling list right above the composer: the scope
- *  chip's row (34px: its 10px top padding and the 24px chip) floats over the
- *  end of that list, and 12px more keeps the last line off the chip's edge. */
 export const SCOPE_ROW_CLEARANCE = 'pb-[46px]'
 /** the field grows with the draft up to this many lines, then scrolls */
 const MAX_COMPOSER_LINES = 6
@@ -69,16 +56,8 @@ const FLY_WINDOW_MS = 3 * 60_000
 let cancelPendingFlight: (() => void) | null = null
 
 /**
- * After a submit, the first frame that wasn't on the canvas before gets a
- * camera flight — the deliverable must stream in on-screen, never somewhere
- * off-canvas the user has to go find. A store subscription rather than an
- * effect: the composer lives in a panel tab, and switching tabs (or closing
- * the panel) while the agent works must not cancel the flight. Leaving the
- * canvas does: another canvas's frames are all "new" to this watch, and a
- * flight there would land on something unrelated. A newer submit replaces
- * an older watch. A component's main is not the deliverable: the watch
- * keeps waiting past it rather than pulling the person onto the Components
- * page.
+ * Watch the store across tab changes, but stop on canvas changes. A component main is not the requested
+ * deliverable.
  */
 function flyToNextFrame(canvasId: string, extraKnown: string[]) {
   cancelPendingFlight?.()
@@ -109,11 +88,8 @@ function setSend(send: ComposerSend | null) {
 }
 
 /**
- * The send itself, detached from the component: the composer unmounts with
- * its tab, and a send that fails after the user switched away must still
- * report back when the tab returns. Progress and outcome go to the store;
- * the draft is cleared only once the card is queued, so a failure leaves
- * the text in place for a retry.
+ * Sending must survive the tab unmounting. Keep the draft until the card is queued so a failed send can be
+ * retried.
  */
 async function sendPrompt(args: {
   canvasId: string
@@ -139,16 +115,8 @@ async function sendPrompt(args: {
   }
   setSend({ canvasId, status: 'busy' })
   try {
-    /* attachments first: each becomes a reference frame on the canvas, and
-       the card carries the frame ids so the agent views them before
-       designing. Known-ids include them so the camera saves its flight for
-       the agent's deliverable, not the user's own screenshots. */
     const refFrames = await uploadImageFrames(canvasId, files, { fallbackName: 'Attached image' })
-    /* the composer's pick rides on the card, so the task runs on what the
-       picker beside the send button shows */
     const runner = currentRunnerPick()
-    /* "@copy tighten the hero" goes to the Copywriter, "@copy @a11y …" to
-       both in that order; no mention is Doop's */
     const mentioned = mentionedRoles(text, store.canvas?.team ?? AGENT_ROLES).map((role) => role.id)
     const card = await api.addCard(
       canvasId,
@@ -221,8 +189,7 @@ export function PromptBar({ canvasId }: { canvasId: string }) {
   const selectedElements = useStore((s) => s.selectedElements)
   const selectedId = useStore((s) => s.selectedId)
   const selectedElement = useStore((s) => s.selectedElement)
-  /* the scoped frame's name and HTML, never the frames list: a peer's drag step or an agent's chunk into
-     another frame makes a new list many times a second, and the layer name below costs a parse of the HTML */
+  /* Subscribe only to the scoped frame's content to avoid rerendering on unrelated drag updates. */
   const frameId = selectedElement?.frameId ?? selectedId
   const frameName = useStore((s) => s.canvas?.frames.find((f) => f.id === frameId)?.name)
   const frameHtml = useStore((s) =>
@@ -241,9 +208,7 @@ export function PromptBar({ canvasId }: { canvasId: string }) {
   const runnerStore = useRunnerPick()
   const picked = resolveRunnerPick(runnerStore.runners, runnerStore.stored)
   const pickedProvider = picked?.pick.provider
-  /* the selection is the prompt's scope until the chip is dismissed — × or
-     Esc drops it entirely, no stepping up to the frame. Keyed on the scope
-     so a new selection brings the chip back. */
+  /* Dismissing scope leaves the canvas selection intact. */
   const [dismissed, setDismissed] = useState<string | null>(null)
   const chip = useMemo<ScopeChip | null>(() => {
     if (!frameId || frameName === undefined) return null
@@ -270,8 +235,6 @@ export function PromptBar({ canvasId }: { canvasId: string }) {
     }
   }, [frameId, frameName, frameHtml, selectedIds, selectedElement, selectedElements, dismissed, t])
   const [attachments, setAttachments] = useState<Attachment[]>([])
-  /* attachment slips (too big, too many) — local and brief, unlike a failed
-     send, which the store keeps until the draft changes */
   const [attachError, setAttachError] = useState<string | null>(null)
   /* an image file is being dragged over the composer */
   const [dropping, setDropping] = useState(false)
@@ -292,15 +255,11 @@ export function PromptBar({ canvasId }: { canvasId: string }) {
     if (inputRef.current) autosize(inputRef.current)
   }, [text])
 
-  /* ⌘/: the page has opened the panel on this tab — take the keyboard. The
-     request is a timestamp so a composer mounted later (a tab switch some
-     minutes on) does not re-run an old one. */
   useEffect(() => {
     if (focusAt && Date.now() - focusAt < FOCUS_REQUEST_TTL_MS) inputRef.current?.focus()
   }, [focusAt])
 
-  /* previews are object URLs — release whatever is still held on unmount
-     (via a ref: an empty-deps cleanup would close over the first render) */
+  /* Read the latest URLs from a ref so cleanup never revokes a preview still in use. */
   const attachmentsRef = useRef(attachments)
   useEffect(() => {
     attachmentsRef.current = attachments
@@ -315,8 +274,7 @@ export function PromptBar({ canvasId }: { canvasId: string }) {
   function addFiles(list: Iterable<File>) {
     const images = [...list].filter((f) => f.type.startsWith('image/'))
     if (!images.length) return
-    /* Joining a paid workspace also lifts the limit on personal canvases. Only
-       the server knows the current membership, so reject just the absolute cap here. */
+    /* Only the server knows whether a paid workspace also covers this personal canvas. */
     const limit = PRO_UPLOAD_BYTES
     const oversize = images.find((f) => f.size > limit)
     const fitting = images.filter((f) => f.size <= limit)
@@ -342,8 +300,6 @@ export function PromptBar({ canvasId }: { canvasId: string }) {
     }
     const files = attachments.map((a) => a.file)
     await sendPrompt({ canvasId, text: clean, files, scope: chip?.scope, allowance })
-    /* the thumbnails go once the card is queued: the files were handed to
-       the upload, and a failure keeps the text and the previews for a retry */
     if (useStore.getState().composerDrafts[canvasId] === '') {
       attachments.forEach((a) => URL.revokeObjectURL(a.preview))
       setAttachments([])
@@ -357,16 +313,13 @@ export function PromptBar({ canvasId }: { canvasId: string }) {
       setDismissed(JSON.stringify(chip.scope))
       return
     }
-    /* Enter sends, ⇧Enter breaks the line; an Enter that commits an IME
-       composition is neither */
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault()
       void submit(text)
     }
   }
 
-  /* dropped images attach like pasted ones; claiming the drag keeps the
-     canvas, which listens on the window, from turning it into frames */
+  /* Claim image drops before the canvas can insert them. */
   function onDragOver(e: DragEvent<HTMLDivElement>) {
     if (!e.dataTransfer.types.includes('Files')) return
     e.preventDefault()
@@ -536,8 +489,7 @@ export function PromptBar({ canvasId }: { canvasId: string }) {
           <Tooltip label={meter ?? t('panels.promptSendTooltip')} side="top" align="end">
             <span
               className="inline-flex rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-faint"
-              /* while the button is disabled the wrapper takes its tab stop,
-                 so the meter can be reached and read without a pointer */
+              /* Keep the meter keyboard-accessible while the button is disabled. */
               tabIndex={busy || !text.trim() ? 0 : -1}
               aria-label={meter ?? undefined}
             >
