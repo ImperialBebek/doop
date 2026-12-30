@@ -45,9 +45,7 @@ export interface CommentReplyDraft {
 
 const EMPTY_COMMENT_REPLY_DRAFT: CommentReplyDraft = { text: '', mentions: [] }
 
-/** A send from the Agents tab composer: in flight, or how the last one
- *  ended. Lives in the store because the composer unmounts with its tab and
- *  a failure must still be there when the tab comes back. */
+/** Keep send status across composer unmounts. */
 export type ComposerSend =
   | { canvasId: string; status: 'busy' }
   | { canvasId: string; status: 'sent'; at: number }
@@ -68,7 +66,6 @@ export interface Notice {
   details?: NoticeDetails
 }
 
-/** Who is streaming into a frame: enough to name, color and identify them. */
 type StreamActor = { name: string; color: string; agentKey?: string }
 
 /** A frame title or Layers frame row can carry an open Inspector to the
@@ -79,9 +76,7 @@ export interface State {
   canvas: ClientCanvas | null
   presences: Record<string, Presence>
   cursors: Record<string, { x: number; y: number }>
-  /** peers' cameras, keyed by clientId. Kept out of `presences` on purpose:
-   *  a camera moves many times a second, and a new presences map re-renders
-   *  components that read the whole roster. */
+  /** Keep frequent camera updates from rerendering the whole presence roster. */
   peerViewports: Record<string, PeerViewport>
   activity: ActivityItem[]
   /** the Activity tab has read the canvas's lines since the room last joined */
@@ -99,165 +94,96 @@ export interface State {
   decisions: DesignDecision[]
   /** distiller rule proposals (newest first) */
   proposals: MemoryProposal[]
-  /** which tab the side panel shows — in the store so a Memory-suggestion
-   *  toast anywhere in the app can jump straight to the Memory tab */
   panelTab: PanelTab
-  /** every selected frame, in selection order — marquee and ⇧-click build
-   *  this up; a plain click collapses it to one */
+  /** Selection order matters. The last frame is primary. */
   selectedIds: string[]
-  /** the primary selection (the last frame added) — what the Inspector,
-   *  presence, and the flow overlay follow */
   selectedId: string | null
-  /** the active canvas tool in the bottom toolbar */
   tool: Tool
   /** space bar held: the stage pans on drag instead of drawing a marquee */
   panMode: boolean
   /** a file is being dragged over the page: every frame keeps its shield up,
    *  so a drop over a frame being edited still reaches the canvas */
   fileDragging: boolean
-  /** the Inspector panel is showing — opened by clicking a frame's name, not
-   *  by mere selection, so clicking around a frame doesn't slide the panel in */
   inspectorOpen: boolean
-  /** the Page panel (the page's own settings) has the properties slot while
-   *  nothing is selected; opened from the rail, it stays until closed */
   pagePanelOpen: boolean
   /** open frame context menu; deferPanel hides the Inspector until it closes
    *  (right-click selecting a frame must not slide a panel in under the menu) */
   ctxMenu: { frameId: string; deferPanel: boolean } | null
-  /** the element outlined inside the selected frame — a click on the frame
-   *  surface and a click on a Layers row both land here, so the outline in
-   *  the frame and the highlighted row stay in step */
   selectedElement: { frameId: string; selector: string } | null
-  /** every element picked in `selectedElement`'s frame, the primary last:
-   *  ⇧-click on the surface or ⌘/Ctrl-click in the Layers rail adds to it
-   *  (⇧-click there replaces it with a range). Read it through
-   *  `pickedSelectors`, which ignores a list that no longer
-   *  holds the primary */
+  /** One frame's selection, primary last. Use pickedSelectors to account for a single pick. */
   selectedElements: string[]
-  /** the element under the pointer in the Layers panel — its frame outlines
-   *  it on the canvas, the same as a hover over the frame itself */
   hoveredLayer: { frameId: string; selector: string } | null
-  /** a comment pin being dragged: its thread root and where the pointer
-   *  holds it, in world px — CanvasComments draws the ghost there, above
-   *  every frame, while the pin itself hides */
+  /** Pointer position is in world pixels. */
   commentDrag: { id: string; x: number; y: number } | null
-  /** the element properties panel is showing — opened by a pick (a click on
-   *  the frame surface or a Layers row) unless `propertiesClosed`, it then
-   *  follows whatever element is selected until it is closed. Picks go through
-   *  `panelOnPick`, never a bare `setElementPanelOpen(true)` */
   elementPanelOpen: boolean
-  /** the person closed the properties slot (the element panel or the frame
-   *  Inspector): picks and frame-name clicks no longer open either until they
-   *  open it again from the rail. Per browser, so it sticks across visits */
+  /** A manual close suppresses automatic reopening across visits. */
   propertiesClosed: boolean
-  /** the Layers rail is showing (desktop); the choice sticks across visits */
   layersOpen: boolean
-  /** the Agents panel is showing; each canvas opens with it in a wide window (CanvasPage) */
   agentsOpen: boolean
-  /** which face the Layers panel shows: the layer tree, or the design tokens */
   layersTab: 'layers' | 'components' | 'tokens'
-  /** ⌘. — every panel and toolbar is off screen, leaving only the canvas.
-   *  A plain overlay flag: the panels' own open/closed state is untouched
-   *  underneath, so toggling back shows exactly what was open before */
+  /** Hiding the UI preserves the underlying panel state. */
   uiHidden: boolean
-  /** Prototype mode: the element panel shows its Interactions tab and the
-   *  stage draws each interaction's connector to its target frame */
   prototypeMode: boolean
-  /** live alignment guide lines while a frame drag is snapped to a neighbour */
   snapGuides: SnapGuide[]
-  /** ⇧R — the rulers along the stage's top and left edges; the choice sticks */
   rulers: boolean
   /** the pixel grid, other people's cursors and the comment pins; the choice sticks */
   viewOptions: ViewOptions
-  /** the ruler guide clicked last, which Delete removes */
   selectedGuideId: string | null
-  /** ⌘Y — frames drawn as outlines, fills off; nothing is saved */
   outlines: boolean
   /** ⌥L asks the Layers panel to fold every row; it watches the stamp */
   layersCollapseAt: number
-  /** Find is open in the Layers tab, in the place of the page list and the tree. Each ⌘F makes a new object, so one
-   *  pressed while it is open puts the keyboard back in the field; `replace` came from ⌥⌘F. */
   find: {
     mode: 'find' | 'replace'
     /** the panel was collapsed, and is again after */ panelWasShut: boolean
   } | null
-  /** what Find last looked for, so opening it again starts from there */
   findQuery: string
   /** the Edit menu's Find next / previous, until Find takes it */
   findStep: 1 | -1 | null
   connected: boolean
-  /** the join for the current canvasId was refused: no such canvas (deleted,
-   *  or the id in the URL was never one) — CanvasPage shows a not-found
-   *  screen instead of an unusable, unresponsive canvas UI */
   canvasNotFound: boolean
-  /** a signed-out guest's join was refused (a private canvas, or the owner
-   *  turned the link off mid-visit) — App shows the sign-in form instead */
   signInRequired: boolean
   /** a reconnect revealed a newer client bundle on the server — offer a reload */
   updateReady: boolean
   /** frameId -> color, set briefly when a remote actor updates a frame */
   flashes: Record<string, { color: string; at: number }>
-  /** frameId -> actor currently streaming a design into it */
   /** frame id -> the agent streaming into it (agentKey: shared/agentIdentity.ts) */
   streams: Record<string, StreamActor>
-  /** a transient toast — in the store so long actions fired from surfaces
-   *  that close at once (a context menu) can still report back. A `busy`
-   *  notice (an export in flight) stays up until the next notice replaces it. */
   notice: Notice | null
-  /** the free-tier wall is showing — in the store so any surface that hits
-   *  the resident-task limit (prompt bar, element comment) can raise it */
   limitWall: boolean
   /** bumped whenever the allowance could have changed (a model account was
    *  connected or dropped) so every meter on screen re-reads it */
   allowanceVersion: number
-  /** a request for the Stage to glide the camera to a frame — the prompt bar
-   *  raises it so a first deliverable streams in on-screen, never off-canvas */
   flyTo: { frameId: string; at: number } | { point: { x: number; y: number }; at: number } | null
   openCommentThreadId: string | null
-  /** a request for a frame to enter image crop mode on one of its layers (from the Image popover) */
   cropRequest: { frameId: string; selector: string; at: number } | null
-  /** when the "Design it" composer in the Agents tab was last asked to take
-   *  focus (⌘/) — a timestamp, so a composer that mounts long after an old
-   *  request does not grab the keyboard */
+  /** Ignore stale focus requests when the composer remounts. */
   composerFocusAt: number
   /** the composer's unsent text per canvas — collapsing the panel or
    *  switching tabs unmounts the field and must not eat the draft */
   composerDrafts: Record<string, string>
   composerSend: ComposerSend | null
-  /** clientId of the peer whose camera this one is tracking (Figma-style
-   *  follow); any camera move of our own lets go. An agent is followed to the
-   *  frame it works on, and stays followed while it is idle and out of the
-   *  presence roster: its clientId (`agent:<name>`) is the same when it comes back */
   following: string | null
   /** the agent being followed, as last seen, so the follow pill can name it
    *  while it is idle and not in `presences` */
   followedAgent: Presence | null
 
   activePageId: string | null
-  /** pages whose frames' HTML is not here, or not current: the room's `init`
-   *  left them out, or sent one of their frames without its HTML since. Their
-   *  frames carry their metadata, and their HTML is '' or an old copy, until
-   *  `page:frames` brings the page (pageReady, src/lib/pages.ts). Every other
-   *  page, one made after the join included, the room keeps current here */
+  /** Metadata may be present while a page's HTML is missing or stale. */
   stalePages: Record<string, true>
-  /** frames whose HTML is on its way from the canvas's actor (src/lib/actorReads.ts): the room
-   *  told of them without it (a frame made, or moved here from a page not read) on a page that
-   *  is shown. Their page shows; they themselves are not ready (frameHtmlReady), so nothing
-   *  saves or exports their '' or old copy */
+  /**
+   * Individual frames can be missing or evicted even on a loaded page. Check frameHtmlReady before saving or
+   * exporting.
+   */
   pendingFrames: Record<string, true>
   /** `keepFollow`: the follow loop itself moving to its leader's page, so the
    *  follow stays on (any other page switch lets go, as a camera move does) */
   setActivePage(id: string, opts?: { keepFollow?: boolean }): void
   setPages(pages: import('../../shared/types').CanvasPageInfo[], canvasId?: string): void
-  /** paint one page locally (this client's own edit, before or after its save) */
   setPageBackgroundLocal(pageId: string, background: string | null): void
   pageBackgroundPreview: { canvasId: string; pageId: string; color: string } | null
   setPageBackgroundPreview(preview: State['pageBackgroundPreview']): void
-  /** `loadedPageIds`: the pages whose frames carry their HTML (every other
-   *  page is stale). Left out, a new canvas counts as whole and the same canvas
-   *  keeps the pages it had. A frame without `html` keeps the copy here, or ''. */
+  /** An omitted loadedPageIds preserves stale pages on rejoin. Deferred frames can still lack HTML. */
   setCanvas(c: ClientCanvas | WireCanvas | null, loadedPageIds?: readonly string[], deferred?: boolean): void
-  /** a page's frames whole, answering `page:load`: the page is loaded from now on */
   setPageFrames(pageId: string, frames: Frame[]): void
   /** the room stopped keeping this page current here (`page:dropped`): read it again before it shows */
   setPageStale(pageId: string): void
@@ -271,12 +197,10 @@ export interface State {
   setCursor(clientId: string, x: number, y: number): void
   setEditing(clientId: string, frameId: string | null): void
   setPeerViewport(clientId: string, viewport: PeerViewport): void
-  /** start (clientId) or stop (null) following a peer's camera */
   setFollowing(clientId: string | null): void
   /** camera write that keeps the follow alive — only the follow loop uses it */
   setViewportFollowing(v: Viewport): void
   setStatus(clientId: string, status: string | null): void
-  /** the room (re)joined: the Activity tab reads the canvas's lines again when shown */
   resetActivity(): void
   /** the lines the Activity tab read during join `join`, joined to those the room sent meanwhile */
   takeActivity(items: ActivityItem[], join: number): void
@@ -295,13 +219,9 @@ export interface State {
   /** a frame from the room; one without `html` keeps what is here, and a
    *  loaded page it lands on is loaded no more until it is read again */
   upsertFrame(f: Frame | WireFrame): void
-  /** a frame's metadata from the room, for a browser that reads frames' HTML from the canvas's
-   *  actor: the HTML here is kept, no page goes stale, and a frame whose HTML this browser does
-   *  not hold current (new, or moved from a page it has not read) waits for it (`pendingFrames`) */
+  /** Room metadata can arrive ahead of the HTML. Mark only the affected frames pending. */
   upsertFrameMeta(f: WireFrame): void
-  /** frames read from the canvas's actor: their HTML taken, their fields only where they are
-   *  as new as the copy here (the room may have brought later fields already). A frame this
-   *  browser does not know is left out: the room says which frames there are */
+  /** Accept HTML without rolling back newer fields received from the room. */
   adoptActorFrames(frames: readonly Frame[]): void
   /** a page read from the canvas's actor whole (`asked`: the frames the read named): it is
    *  shown from now on, and a frame on it the read did not name waits for its HTML */
@@ -312,7 +232,6 @@ export interface State {
   patchFramesLocal(patches: Readonly<Record<string, Partial<Frame>>>, snapGuides?: SnapGuide[]): void
   removeFrame(frameId: string): void
   renameCanvasLocal(name: string): void
-  /** the canvas's print color map, as the room or a save left it */
   setPrintColorsLocal(colors: import('../../shared/printColors').PrintColor[]): void
   closeSharingLocal(): void
   setThumbnailLocal(frameId: string | null): void
@@ -320,15 +239,11 @@ export interface State {
   setGuidelineLocal(name: string, doc: GuidelineDoc | null): void
   /** a component changed in the room, or was deleted (null) */
   setComponentLocal(id: string, component: import('../../shared/components').WireComponentDef | null): void
-  /** counts what the workspace's libraries have published or withdrawn since this
-   *  page loaded: the Components panel reads its library again when it moves */
   libraryTick: number
   bumpLibrary(): void
   /** replace the open canvas's design tokens and themes (the room sends the whole list) */
   setTokensLocal(tokens: DesignToken[], themes: string[]): void
-  /** the canvas's Doop Agent team changed (a room `team` message) */
   setTeamLocal(team: AgentRole[]): void
-  /** the canvas's workspace changed its frame statuses */
   setFrameStatusesLocal(statuses: FrameStatus[]): void
   setDecisionCaptureLocal(enabled: boolean): void
   setDecisions(decisions: DesignDecision[]): void
@@ -342,21 +257,15 @@ export interface State {
   setLimitWall(v: boolean): void
   allowanceChanged(): void
   requestFlyTo(frameId: string): void
-  /** glide the camera to a world point at the current zoom (a peer's cursor) */
   requestFlyToPoint(x: number, y: number): void
   setOpenCommentThread(id: string | null): void
-  /** open crop mode on an image layer in its owning frame */
   requestImageCrop(frameId: string, selector: string): void
   clearCropRequest(): void
-  /** put the keyboard in the Agents tab's composer (the page opens the panel
-   *  on that tab first) */
   requestComposerFocus(): void
   setComposerDraft(canvasId: string, text: string): void
   setComposerSend(send: ComposerSend | null): void
   select(id: string | null, opts?: SelectionOptions): void
-  /** ⇧-click: add the frame to the selection, or drop it if already in */
   toggleSelect(id: string, opts?: SelectionOptions): void
-  /** marquee: replace the selection with these frames */
   selectMany(ids: string[], opts?: SelectionOptions): void
   /** picks a tool the caller's role allows; drawing needs edit, the
    *  Comment tool needs comment — anything else is ignored */
@@ -367,36 +276,23 @@ export interface State {
   setPanMode(v: boolean): void
   setFileDragging(v: boolean): void
   setInspectorOpen(v: boolean): void
-  /** a click on a frame's name: the Inspector opens unless the person closed
-   *  the properties slot (`propertiesClosed`) */
   showInspector(): void
   setPagePanelOpen(v: boolean): void
   openCtxMenu(menu: { frameId: string; deferPanel: boolean }): void
   closeCtxMenu(): void
   setSelectedElement(el: { frameId: string; selector: string } | null): void
   setHoveredLayer(el: { frameId: string; selector: string } | null): void
-  /** ask the Layers panel to rename a frame or layer, opening the panel */
   setCommentDrag(drag: { id: string; x: number; y: number } | null): void
-  /** an element picked by the user — on the frame surface or in the Layers
-   *  rail: selects it and opens its properties panel; picking nothing clears
-   *  the selection and closes the panel */
   pickElement(el: { frameId: string; selector: string } | null, only?: boolean): void
-  /** add the element to the picked set of its frame, or drop it from the
-   *  set; an element in another frame starts a new set */
   toggleElement(el: { frameId: string; selector: string }): void
   /** replace the picked set with these elements of one frame, the last
    *  the primary (⌘A inside a frame, a keyboard walk of the tree) */
   pickElements(frameId: string, selectors: string[]): void
   setElementPanelOpen(v: boolean): void
-  /** the person closed the element panel: it stays closed across picks */
   closeProperties(): void
-  /** the person opened the element panel again: picks open it once more */
   openElementPanel(): void
-  /** the rail's button with a frame and no element picked: the Inspector
-   *  opens and clicks open the slot again */
   openInspector(): void
   setLayersOpen(v: boolean): void
-  /** Layers as the window starts with it: closed in a narrow one, else as last chosen in a window with room */
   resetLayersOpen(): void
   setAgentsOpen(v: boolean): void
   setLayersTab(tab: 'layers' | 'components' | 'tokens'): void
@@ -428,7 +324,6 @@ const RULERS_KEY = 'doop:rulers'
 /* Allow time to render and verify a large export before clearing the notice. */
 const BUSY_NOTICE_MAX_MS = 5 * 60_000
 
-/** a per-browser on/off choice, stored as '1' / '0'; unset or unreadable is `fallback` */
 function readFlag(key: string, fallback: boolean): boolean {
   try {
     const value = localStorage.getItem(key)
@@ -457,20 +352,14 @@ function layersOpenAtRest(): boolean {
 /* collapsing the panel ends the Find in it */
 const LAYERS_CLOSED = { layersOpen: false, find: null } satisfies Partial<State>
 
-/** What opening a side panel closes: a narrow window has room for one. The
- *  properties are not closed but wait behind Layers and Agents (`fits` in
- *  CanvasPage), so a pick made in Layers leaves Layers open. */
+/** Narrow windows have room for one side panel. */
 function roomForPanel(): Partial<State> {
   return readCanvasLayout() === 'narrow' ? { ...LAYERS_CLOSED, agentsOpen: false } : {}
 }
 
 /**
- * The server renders a frame again, with no write of it, when a component it uses changes
- * its markup: `html` and `rendered` move and `updatedAt` stays (the frame stores a reference
- * to the component, so nothing a save could conflict with changed). A copy of the frame that
- * left the server before that (a save's HTTP response overtaken by the room's message) has
- * the same `updatedAt` and the older rendering: it keeps its other fields and takes the
- * newer rendering this browser already holds.
+ * A component change can advance rendered without changing updatedAt. A late save response must not undo the
+ * newer rendering.
  */
 function newestRendering(incoming: Frame, held: Frame | undefined): Frame {
   if (!held || held.updatedAt !== incoming.updatedAt) return incoming
@@ -478,17 +367,13 @@ function newestRendering(incoming: Frame, held: Frame | undefined): Frame {
   return { ...incoming, html: held.html, rendered: held.rendered }
 }
 
-/** A frame as the store keeps it: its source. What the canvas supplies to every frame
- *  (component stylesheets, token values) is composed in where a frame is shown
- *  (src/lib/frameCompose.ts), so a frame that arrives carrying those blocks (stored before
- *  lean storage, or sent by a server that still writes them) is taken without them. */
+/** Strip legacy embedded styles and tokens. Display code composes them from current canvas data. */
 function asSource<F extends { html?: string }>(frame: F, components: readonly SharedComponent[] | undefined): F {
   if (typeof frame.html !== 'string') return frame
   const html = sourceOf(frame.html, components ?? [])
   return html === frame.html ? frame : { ...frame, html }
 }
 
-/** ends a follow: the leader and, for an agent, its last-seen record */
 const UNFOLLOW = { following: null, followedAgent: null }
 
 /* Only a live root can own an open popover or an unsent reply. */
@@ -606,9 +491,6 @@ export const useStore = create<State>((set, get) => ({
             : canvas.id === s.canvas?.id
               ? s.stalePages
               : {},
-        /* leaving a canvas (CanvasPage unmounts or its id changes) ends ⌘.
-         hide-UI, so the next canvas never opens with its chrome gone; a
-         re-join of the same canvas keeps it */
         uiHidden: canvas ? s.uiHidden : false,
         /* an agent follow outlives the agent's presence, not the canvas */
         ...(s.following && canvas?.id !== s.canvas?.id ? UNFOLLOW : {}),
@@ -736,9 +618,7 @@ export const useStore = create<State>((set, get) => ({
       delete presences[clientId]
       delete cursors[clientId]
       delete peerViewports[clientId]
-      /* the person we were following left: nothing to track any more. An
-         agent leaves the roster whenever it goes idle and is still followed,
-         from where it was last seen */
+      /* An idle agent can leave the roster temporarily. Keep following its last known position. */
       const leader =
         s.following !== clientId
           ? {}
@@ -1036,9 +916,7 @@ export const useStore = create<State>((set, get) => ({
   setComposerDraft: (canvasId, text) =>
     set((s) => ({
       composerDrafts: { ...s.composerDrafts, [canvasId]: text },
-      /* a failure stays up until the draft is touched again: it is not on a
-         timer, so a send that failed while another tab was open is still
-         there when this one comes back */
+      /* Keep send failures visible across tab changes until the draft changes. */
       composerSend: s.composerSend?.status === 'error' ? null : s.composerSend,
     })),
   setComposerSend: (composerSend) => set({ composerSend }),
@@ -1130,8 +1008,6 @@ export const useStore = create<State>((set, get) => ({
     }))
   },
   setElementPanelOpen: (elementPanelOpen) => set({ elementPanelOpen }),
-  /* closing either panel empties the slot: the element panel and the frame
-     Inspector it covered both go, and stay shut until the rail opens one */
   closeProperties: () => {
     writeFlag(PROPERTIES_CLOSED_KEY, true)
     set({ elementPanelOpen: false, propertiesClosed: true, inspectorOpen: false })
@@ -1252,19 +1128,15 @@ function frameSelection(s: State, selectedIds: string[], opts?: SelectionOptions
   }
 }
 
-/* no element picked, and no panel for one */
 const NO_PICK: Partial<State> = { selectedElement: null, selectedElements: [], elementPanelOpen: false }
 
-/** The picked elements' selectors in `selectedElement`'s frame, the primary
- *  last; empty when nothing is picked. A path that set the primary alone
- *  leaves a stale list behind, which counts as a set of one. */
+/** Use the primary pick when there is no explicit multi-selection. */
 export function pickedSelectors(s: Pick<State, 'selectedElement' | 'selectedElements'>): string[] {
   const primary = s.selectedElement?.selector
   if (!primary) return []
   return s.selectedElements.at(-1) === primary ? s.selectedElements : [primary]
 }
 
-/** The elements picked in this frame, which tell its runtime how deep in its groups a click lands. */
 export function pickedIn(frameId: string): string[] {
   const s = useStore.getState()
   return s.selectedElement?.frameId === frameId ? pickedSelectors(s) : []
@@ -1290,12 +1162,10 @@ export function roleOf(s: Pick<State, 'canvas'>): CanvasRole {
   return s.canvas?.role ?? 'edit'
 }
 
-/** May the caller change the open canvas? View and comment links may not. */
 export function canEditOpenCanvas(s: Pick<State, 'canvas'>): boolean {
   return roleAllows(roleOf(s), 'edit')
 }
 
-/** May the caller comment on the open canvas? */
 export function canCommentOpenCanvas(s: Pick<State, 'canvas'>): boolean {
   return roleAllows(roleOf(s), 'comment')
 }
@@ -1313,11 +1183,7 @@ export function toolAllowed(tool: Tool, role: CanvasRole): boolean {
   return true
 }
 
-/** A frame from the room as the store keeps it: one sent without its HTML
- *  keeps the copy here (stale, its page not loaded) or ''. */
-/** What a pick does to the properties slot: the element panel opens, unless the
- *  person closed it, when the slot empties (a frame Inspector left showing would
- *  describe the frame while an element is picked, and hide the rail's way back). */
+/** Respect an explicit close even when the selection changes. */
 function panelOnPick(s: State): Partial<State> {
   return s.propertiesClosed ? { elementPanelOpen: false, inspectorOpen: false } : { elementPanelOpen: true }
 }
@@ -1334,9 +1200,7 @@ function offPage(s: State, frameId: string, pageId: string): Partial<State> {
   }
 }
 
-/** A frame read from the actor over the copy here: the read's fields and HTML, keeping what the
- *  room alone says: the sign-off (it lives in Postgres, .context/reference/actor-writes.md,
- *  with `approvedVia`) and the rendering count at this version. */
+/** Approval belongs to the room. Keep its rendering counter only when the versions agree. */
 function mergeRead(held: Frame, read: Frame): Frame {
   const { rendered, approval, ...rest } = held
   const { approval: _actorApproval, ...fields } = read

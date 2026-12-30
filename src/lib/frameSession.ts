@@ -23,20 +23,9 @@ import { rewriteElement, sameDocument } from './layers'
 import type { TextFormatState } from './richText'
 
 /**
- * An open frame's conversation with the runtime in its iframe (src/frame-runtime): one session per
- * mounted frame, outside React, which holds the private port, knows which document the iframe
- * shows, puts every question to it and keeps where the elements someone watches are.
- *
- * The document changes from both sides: the canvas posts what its store holds, the runtime sends
- * back what was edited in it. The session numbers the documents it posts, the runtime counts the
- * edits it sends, and every reply and every edit carries both (`DocumentStamp`). So the session
- * knows what the iframe shows whatever order messages arrive in, and an answer about an older
- * document shows itself: `ask` puts the question again, and a caller gets an answer about the
- * document the canvas has, or null. An agent's stream is ahead of every answer: there it is about
- * the document the canvas had when it was asked, or a newer one.
- *
- * An open text stays as it is in the iframe while newer documents are shown around it
- * (`showDocument` in src/frame-runtime/edit.ts), and here in every document that is on its way there.
+ * Both sides change the document. Compare the posted document number and runtime edit count before using a
+ * reply. During streaming, accept the version requested or a newer one so a continuous stream cannot starve
+ * reads.
  */
 
 /** A frame's document: the source the canvas stores and that with what the canvas supplies composed in. */
@@ -273,9 +262,7 @@ export function createFrameSession(frameId: string, host: FrameHost) {
     if (undecided && latest().showing.source === latest().source) measure()
   }
 
-  /** The canvas's document may have changed: post it, a stream's chunks a few times a second. The
-   *  next one waits until the last one shows, or a slow frame would fall behind and every answer
-   *  be about a document already out of date. */
+  /** Wait for the previous document to render so a slow frame cannot accumulate stale stream updates. */
   function update() {
     window.clearTimeout(timer)
     const wait = coming.length ? REPLY_TIMEOUT_MS : POST_EVERY_MS
@@ -322,8 +309,6 @@ export function createFrameSession(frameId: string, host: FrameHost) {
     })
   }
 
-  /** Have the iframe show the canvas's document, or `instead` until the canvas's changes (the copy
-   *  a drag moves). True once it does. */
   function showDocument(instead?: string): Promise<boolean> {
     const current = host.document()
     if (!current || (instead !== undefined && !win)) return Promise.resolve(false)
@@ -382,10 +367,7 @@ export function createFrameSession(frameId: string, host: FrameHost) {
     return about.doc === latest().doc && (peek || !ahead())
   }
 
-  /** Ask the frame something, about the document the canvas has now. A question is answered about
-   *  that one or not at all: null without a runtime, an answer in time, or the caller's turn.
-   *  `peek` takes what the iframe shows as it is and gives up on an answer that is out of date
-   *  already, for what is asked again on every change anyway. */
+  /** Return null when the current request cannot be answered. A peek may inspect what is already visible. */
   const ask: AskFrame = async (type, payload, { turn, timeout = REPLY_TIMEOUT_MS, peek = false } = {}) => {
     const question = QUESTIONS.has(type)
     const until = Date.now() + timeout
@@ -462,8 +444,6 @@ export function createFrameSession(frameId: string, host: FrameHost) {
     for (const selector of watched()) void locate(selector, true)
   }
 
-  /** Keep where these elements are in `boxes`, through every change of the document; `located`
-   *  hears each answer. */
   function watch(selectors: readonly string[], located?: (found: Located) => void): () => void {
     const { boxes } = state.getState()
     const watcher = { selectors, seen: new Set(selectors.filter((selector) => boxes[selector])), located }
@@ -604,8 +584,6 @@ export function createFrameSession(frameId: string, host: FrameHost) {
     savedAs = undefined
   }
 
-  /** Talk to the runtime in `from()`'s window until the returned function is called. In development React connects,
-   *  ends that and connects again as a frame is mounted. */
   function connect(from: () => Window | null | undefined, relayed: typeof relay): () => void {
     hangUp()
     relay = relayed

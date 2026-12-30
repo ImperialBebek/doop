@@ -21,9 +21,7 @@ import { posthog } from './posthog'
 export { saveLayerName, saveStack } from './history/frameCommands'
 export { guidesLeaving } from './history/pageCommands'
 
-/** Local undo/redo for this client's own frame edits. Undo re-issues the
- *  inverse through the normal API, so every collaborator sees it live —
- *  remote actors' work is never undone from here. */
+/** Record only local edits. Undo is a new write visible to collaborators. */
 
 /* consecutive edits to the same fields land as one entry within this window
    (the Inspector autosaves every 700ms while typing) */
@@ -197,19 +195,14 @@ export function recordCreate(frame: Frame): HistoryEntry {
   return entry
 }
 
-/** Take an entry back out of the history: for an action that was rolled
- *  back (a move whose save failed) or called off (a cancelled duplicate),
- *  so the next undo is the last thing that actually happened. */
+/** Rolled-back actions must not consume an undo step. */
 export function dropEntry(entry: HistoryEntry) {
   const { history } = editorSession()
   history.undo = history.undo.filter((e) => e !== entry)
   history.redo = history.redo.filter((e) => e !== entry)
 }
 
-/** A transfer whose source half never landed (another save to the source
- *  won): only the destination half stays, so undo leaves the source as it
- *  was saved rather than writing the pre-move source over it. The entry
- *  keeps its place among the edits around it. */
+/** If another save won at the source, undo only the destination. */
 export function keepTransferDestination(entry: HistoryEntry) {
   if (entry.type === 'transfer') entry.entries = entry.entries.slice(0, -1)
 }
@@ -227,9 +220,7 @@ function movedEntry(before: Frame | null, after: Frame | null): Entry {
 export function recordDrawingTransfer(
   destination: { before: Frame | null; after: Frame },
   source: { before: Frame; after: Frame | null },
-  /** a restack the move needed first (a page renumbered to make room for
-   *  the destination): undone after the destination goes, redone before
-   *  it comes back */
+  /** Undo the prerequisite restack last. */
   stack?: { before: StackWrite[]; after: StackWrite[] },
 ): HistoryEntry {
   const canvasId = source.before.canvasId
@@ -240,10 +231,7 @@ export function recordDrawingTransfer(
   return entry
 }
 
-/** Layers moved between frames as one undo step: the destination's new
- *  html first, then each source's change — a shell's delete. Undo runs
- *  them reversed, so the sources are whole again before the destination
- *  loses the elements. */
+/** Restore sources before removing the copies at the destination. */
 export function recordLayersTransfer(
   destination: { before: Frame; after: Frame },
   sources: { before: Frame; after: Frame | null }[],
@@ -260,9 +248,7 @@ export function recordLayersTransfer(
   return entry
 }
 
-/** One source of a layers transfer never left (a save to it won): its
- *  child entry comes out, so undo writes nothing over the newer save. The
- *  destination's child, first in the list, is not a source's. */
+/** Drop only the conflicting source. The first entry belongs to the destination. */
 export function dropTransferSource(entry: HistoryEntry, frameId: string) {
   if (entry.type !== 'transfer') return
   entry.entries = entry.entries.filter(
@@ -270,12 +256,7 @@ export function dropTransferSource(entry: HistoryEntry, frameId: string) {
   )
 }
 
-/** A canvas shape's shell rewritten in place (shapes grouped into it, or
- *  its group split back into shapes) as one undo step: the shells made for
- *  it, the host's new document and box, then the shells it took in, deleted.
- *  Undo runs it backwards, so every shape is back before the host gives
- *  its group up, and the host has its group again before any shell made
- *  from it goes. */
+/** Undo in reverse order so a shape exists in its shell before losing its place in the group, or vice versa. */
 export function recordShellRewrite(
   host: { before: Frame; after: Frame },
   created: Frame[],
@@ -313,9 +294,6 @@ export function noteSaved(entry: HistoryEntry, frame: Frame) {
   }
 }
 
-/** A frame dragged around canvas shapes: it was created with them already
- *  inside, and their shells went — one guarded step, like a shell rewrite
- *  but with nothing rewritten (the frame is new). */
 export function recordFrameAround(frame: Frame, removed: Frame[]): HistoryEntry {
   const entry: Entry = {
     type: 'transfer',
@@ -330,10 +308,7 @@ export function recordFrameAround(frame: Frame, removed: Frame[]): HistoryEntry 
   return entry
 }
 
-/** A shell a rewrite could not delete (a save to it won): the step no
- *  longer deletes it, and redoes the host as it was saved without it. When
- *  the step created its host rather than rewriting one, the create's
- *  snapshot carries the shell-less html instead. */
+/** Preserve a concurrently saved shell and keep it out of the host on redo. */
 export function keepShell(entry: HistoryEntry, frameId: string, hostAfter: Patch) {
   if (entry.type !== 'transfer') return
   entry.entries = entry.entries.filter((e) => e.type !== 'delete' || e.frameId !== frameId)
@@ -345,9 +320,7 @@ export function keepShell(entry: HistoryEntry, frameId: string, hostAfter: Patch
   }
 }
 
-/** A page duplicated together with its frames: one undo step that removes
- *  the frames before the page (a page with frames cannot be deleted) and
- *  brings the page back before the frames on redo. */
+/** A page cannot be deleted until its frames are gone. */
 export function recordPageCopy(
   canvasId: string,
   before: CanvasPageInfo[],
@@ -391,15 +364,10 @@ export function recordCreates(frames: Frame[], retryHtml?: ReadonlyMap<string, s
   push(entries.length === 1 && first ? first : { type: 'group', entries })
 }
 
-/** Paste to replace, as one undo step: the replacements, already created,
- *  then the targets, deleted now, as a single transfer. A transfer runs its
- *  members in turn and stops where one fails, keeping the rest on the stack
- *  to retry, so undo brings every original back before it removes any
- *  replacement, however many frames were replaced. `leftovers` are copies
- *  that replace nothing (a failed replacement could not take them back, or
- *  their target was deleted meanwhile): undo removes them last. Each target
- *  goes only as it was checked: one edited since is refused by the server
- *  and stays, and the step then has no copy of it to bring back. */
+/**
+ * Restore originals before removing replacements. Keep unfinished steps for retry and never restore over a newer
+ * edit.
+ */
 export function replaceFramesTracked(replacements: { target: Frame; created: Frame[] }[], leftovers: Frame[] = []) {
   const created = [...leftovers, ...replacements.flatMap((r) => r.created)]
   const removed = replacements.map((r) => r.target)
@@ -439,9 +407,7 @@ export function deleteFrameTracked(frame: Frame) {
   deleteFramesTracked([frame])
 }
 
-/** Delete several frames as one undo step. A frame whose page is still on its
- *  way holds a blank or stale copy here, which undo would bring back: the page
- *  is read first, and the frames as they are then are deleted. */
+/** Load missing HTML before recording snapshots or undo can restore blank frames. */
 export function deleteFramesTracked(frames: Frame[]) {
   const session = editorSession()
   if (!frames.every((frame) => frameHtmlReady(useStore.getState(), frame.id))) {

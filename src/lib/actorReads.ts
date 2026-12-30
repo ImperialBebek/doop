@@ -7,36 +7,8 @@ import { hasLocalEdit, onLocalEditSettled, resetLocalEdits } from './localEdits'
 import { useStore, type State } from './store'
 
 /**
- * canvas-actors (.context/reference/actor-writes.md): on a canvas its actor writes, a
- * browser reads frames' HTML from the actor itself, as it already sends its edits there
- * (src/lib/actorFrames.ts). The room (src/lib/ws.ts) still says which frames there are and
- * carries their fields, presence, comments, components and tokens; it sends no frame HTML to
- * this browser but a stream's (server/canvas/frames/roomFrames.ts).
- *
- * - A page is read when it is shown or waited on and its frames are not here (`readPage`):
- *   its frames' ids from the room's metadata, read in bounded answers (`remaining` asked again).
- *   A commit to one of its frames whose answer already came makes the page wait for that frame
- *   again, so a page is never shown with older HTML than the actor holds.
- * - Every write the actor commits is pushed to its sockets as a small `committed-write`; the
- *   frames whose HTML it changed are read, batched, one read in flight at a time, so answers
- *   land in revision order (a frame whose read is on its way is not asked again: the answer
- *   follows the event on the same socket). A change of fields alone needs no read: the room
- *   carries it. This tab's own edits (by request id) are not read back.
- * - A read answer is never laid over a frame this tab has an edit of unconfirmed, from the
- *   moment the change lands in the store to its save's answer (src/lib/localEdits.ts): the frame
- *   is read again once the edit is confirmed.
- * - A frame the room tells of without HTML this browser holds (made, or moved from a page it
- *   has not read) waits for it (`pendingFrames`) and is read. One the actor does not answer,
- *   or answers with placeholders (`lost`, `failed`), is the room's: its page is asked for whole
- *   (`onRoomPage`). A copy held current is kept over placeholders.
- * - When the socket opens again (a reconnect, a fresh ticket) the actor answers its index
- *   first, and every frame here it holds at a later version than the HTML here is read again.
- * - A frame mid-stream comes from the room, healed; read here it is healed the same way
- *   (`streaming` in the answer). A component's change re-reads the frames here using it.
- *
- * Nothing here runs unless the room's `init` said `actorReads`. If the actor cannot be reached
- * (no ticket, the socket never opens, reads keep going unanswered, the canvas is no longer the
- * actor's), the room is asked to send frames' HTML again (`onActorReadsFailed`).
+ * Room metadata and actor HTML arrive independently. Never replace unconfirmed local edits with a read.
+ * Reconcile versions on reconnect and fall back to room reads if the actor stays unavailable.
  */
 
 /** how long a read may go unanswered before the socket is dropped and opened again */
@@ -111,10 +83,7 @@ export function actorReadsActive(canvasId?: string): boolean {
   return !!reader && !reader.stopped && (canvasId === undefined || reader.canvasId === canvasId)
 }
 
-/**
- * Room metadata can advance a frame's version ahead of its HTML. Only use
- * the HTML for whole-frame undo once this reader has confirmed that version.
- */
+/** Metadata can advance ahead of HTML. Whole-frame undo needs a confirmed copy. */
 export function actorHtmlCurrent(frame: Pick<Frame, 'canvasId' | 'id' | 'updatedAt'>) {
   if (!reader || reader.stopped || reader.canvasId !== frame.canvasId) return true
   return (
@@ -126,9 +95,7 @@ export function actorHtmlCurrent(frame: Pick<Frame, 'canvasId' | 'id' | 'updated
   )
 }
 
-/** Start reading this canvas's frames from its actor (the room's `init` said `actorReads`).
- *  Again for the same canvas (a rejoin), it catches up: the actor's index is asked for, and
- *  every frame newer there than here is read. */
+/** Rejoining an existing canvas must catch up on writes missed while disconnected. */
 export function startActorReads(canvasId: string) {
   if (reader && !reader.stopped && reader.canvasId === canvasId) {
     catchUp()
@@ -185,9 +152,7 @@ export function readPage(pageId: string) {
   pump(current)
 }
 
-/** Read these frames again (a component they use changed, a stream ended). The room is another
- *  channel than the actor's socket: a read already on its way may have been answered before the
- *  change, so a frame in flight is queued again (the queue holds each frame once). */
+/** The room and actor use different sockets. A read in flight may predate the change, so queue it again. */
 export function rereadFrames(frameIds: readonly string[]) {
   const current = reader
   if (!current || current.stopped) return

@@ -1,9 +1,3 @@
-/* What the action registry's entries do to the canvas: the Object,
-   Arrange, Text and Edit commands carried over to frames on the page and to
-   the HTML layers inside them. Frames move through the frame API (one undo
-   step per command); layers change through the frame runtime's live style
-   and geometry edits, or as a rewrite of the frame's HTML. */
-
 import type { Frame } from '../../../shared/types'
 import { BODY_PATH, elementPath } from '../../../shared/elementPath'
 import { canvasPages } from '../../../shared/pages'
@@ -161,9 +155,6 @@ const ALIGN_GEOMETRY: Record<AlignEdge, { axis: Axis; edge: 'start' | 'center' |
   bottom: { axis: 'y', edge: 'end' },
 }
 
-/** ⌥A and friends: frames line up with each other; one layer lines up in
- *  its parent (as the Design panel's align buttons do), several with each
- *  other. */
 export function align(edge: AlignEdge): boolean {
   const p = pickedLayers()
   if (p && !p.standalone) {
@@ -272,9 +263,7 @@ export function groupSelection(kind: 'group' | 'frame'): boolean {
   return true
 }
 
-/** The frame as it is now, when it is still the document the pick was made
- *  in; null (with a notice) when an edit landed meanwhile, since positional
- *  layer paths may then name other layers. */
+/** After a concurrent edit a positional path can identify a different layer. */
 function unchangedFrame(picked: Frame): Frame | null {
   const live = useStore.getState().canvas?.frames.find((f) => f.id === picked.id)
   if (live && live.html === picked.html && !live.locked) return live
@@ -282,10 +271,7 @@ function unchangedFrame(picked: Frame): Frame | null {
   return null
 }
 
-/* Where the layer at `selector` sits: the row holding it (null for a root
-   layer) and the rows beside it, itself included. Walked on the tree rather
-   than read off the selector, since a path anchored on an #id says nothing
-   about the elements above that id. Null when the selector is not a layer. */
+/* An ID-anchored selector need not include the parent. Walk the tree. */
 function placeOf(tree: LayerNode[], selector: string): { parent: LayerNode | null; siblings: LayerNode[] } | null {
   const above = ancestorsOf(tree, selector)
   if (!above) return null
@@ -293,10 +279,7 @@ function placeOf(tree: LayerNode[], selector: string): { parent: LayerNode | nul
   return { parent, siblings: parent ? parent.children : tree }
 }
 
-/** How a new box must lay out what it takes from `parent` so nothing moves:
- *  a flex parent's flow, carried onto the box (the box itself becomes one
- *  flex item); none for a parent in normal flow. Null for a grid, whose
- *  tracks a wrapper cannot keep. */
+/** Carry the parent's flex flow into the wrapper. A grid cannot safely be split this way. */
 async function inheritedLayout(frameId: string, parent: string): Promise<string | null | undefined> {
   const cs = await computedStyles(frameId, parent, [
     'display',
@@ -419,10 +402,7 @@ function planInCss(plan: GroupPlan, scaleX: number, scaleY: number): GroupPlan {
   return { ...plan, gap: Math.max(0, Math.round(plan.gap / (plan.direction === 'row' ? scaleX : scaleY))) }
 }
 
-/** Group layers that all sit absolute (drawn shapes, earlier groups) into
- *  one absolute box where they were: a flex row or column when they run one
- *  after another, else pinned at their spots. False when they are not all
- *  placed that way, for the flow-keeping group to take over. */
+/** Preserve the positions of absolutely placed children relative to their new group. */
 async function groupPlaced(p: Picked, name: string, flex: boolean): Promise<boolean> {
   const placed = await Promise.all(p.selectors.map((s) => placementOf(p.frame.id, s)))
   if (placed.some((item) => !item?.absolute)) return false
@@ -483,11 +463,7 @@ async function groupPlaced(p: Picked, name: string, flex: boolean): Promise<bool
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
-/** Where each layer of an absolute group goes when the group does: absolute
- *  at the spot it shows now, in the group's own containing block. Keyed by
- *  layer path; empty for a group in flow, whose layers flow on in its place.
- *  Null when a group is placed absolute but turned or scaled, which its
- *  layers could not keep once it is gone. */
+/** Translate positions back to the parent when dissolving an absolute group. */
 async function freedPlacements(
   frame: Frame,
   selectors: string[],
@@ -606,11 +582,6 @@ async function rectsOf(frameId: string, selectors: string[]): Promise<Box[]> {
   return infos.flatMap((info) => (info ? [info.rect] : []))
 }
 
-/** ⇧A: a box holding layers becomes a flex container laid out the way its
- *  children already run; anything else (a leaf, several siblings, a box
- *  already in auto layout) is wrapped in a new auto layout box. The space
- *  between the layers becomes the gap and their margins along the flow go,
- *  so nothing moves. */
 export async function addAutoLayout(): Promise<boolean> {
   const p = pickedLayers()
   if (!p || p.standalone || p.frame.locked) return false

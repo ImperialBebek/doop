@@ -1,10 +1,3 @@
-/**
- * The parent's line to a frame's sandboxed document. A frame's session
- * (frameSession.ts) registers its iframe's window when the runtime there
- * reports ready; anything else on the page (the element properties panel)
- * reaches the live document through these calls instead of holding an iframe
- * ref of its own.
- */
 import type { DropTarget, FlowPlacement } from './layers'
 import type { Interaction } from '../../shared/prototype'
 import type { TextFormatCommand } from './richText'
@@ -40,10 +33,7 @@ export async function elementMoveTarget(
   return reply?.result
 }
 
-/** Where the frame's body places its absolute layers from, in design px
- *  from the frame's corner (a positioned body with a margin moves it), and
- *  the scale it draws them at; the corner itself when the frame is not
- *  mounted. */
+/** A positioned body can offset absolute layers from the frame corner. */
 export function bodyPlacementOrigin(frameId: string): PlacementOrigin | Promise<PlacementOrigin> {
   /* nothing to ask, and no turn of the event loop spent, without a live frame */
   if (!mounted.has(frameId)) return FRAME_CORNER
@@ -57,17 +47,12 @@ export interface PlacementOrigin {
 }
 const FRAME_CORNER: PlacementOrigin = { x: 0, y: 0, scale: { x: 1, y: 1 } }
 
-/** How the element sits once the Layers panel moves it to `target`: the
- *  placement a canvas drag there would give it, or undefined to keep its
- *  styles as authored (and when the frame is not mounted). */
+/** Undefined leaves authored styles intact, including when the frame is unmounted. */
 export async function layerPlacement(frameId: string, selector: string, target: DropTarget) {
   const reply = await requestFrame(frameId, 'doop:layer-placement', { selector, target })
   return reply?.styles ?? undefined
 }
 
-/** The runtime's summary of one element: computed styles resolved to what
- *  the Design panel shows, plus the inline styles the element already carries.
- *  What `inspect()` in src/frame-runtime/inspect.ts answers; the compiler holds the two together. */
 export interface ElementInfo {
   tag: string
   id: string
@@ -145,9 +130,7 @@ export interface ElementInfo {
   borderStyle: string
   borderColor: string
   borderRadius: number | null
-  /** A vector layer's SVG paint (an `<svg>` of shapes, or a shape), read
-   *  from its first shape: Fill and Stroke edit these instead of the box's
-   *  background and border. `inline` is that shape's inline paint. */
+  /** Vector paint reflects the first shape. */
   vector?: {
     fill: string
     /** `fill-opacity`, which the panel folds into the fill's alpha */
@@ -244,9 +227,7 @@ interface FrameSubscription {
   handler: (message: FrameMessage) => void
 }
 const subscriptions = new Set<FrameSubscription>()
-/* the subscriptions by the window their `from()` gives, so a message reads
-   only its sender's: built again once one is added or dropped, and when a
-   window none gave posts (an iframe that has loaded since) */
+/* Index by window to avoid scanning every frame on each message. */
 let routes: Map<MessageEventSource, FrameSubscription[]> | null = null
 let listening = false
 
@@ -261,9 +242,6 @@ function subscribersOf(source: MessageEventSource): FrameSubscription[] {
   return routes.get(source) ?? []
 }
 
-/* The one window listener for every frame's runtime: a reply resolves the
-   request it answers, and every message, replies too, reaches the
-   subscriptions of the window it came from. */
 function listen() {
   if (listening) return
   listening = true
@@ -288,9 +266,7 @@ function listen() {
   })
 }
 
-/* A frame's window carries whatever its own scripts post, so what is not a
-   `doop:*` message is no runtime's. Past its name a message has the shape
-   protocol.ts gives it: the runtime's word, as it always was. */
+/* Frame scripts can forge any doop: message. Never use the prefix to authenticate a sender. */
 function frameMessage(data: unknown): FrameMessage | null {
   if (typeof data !== 'object' || data === null) return null
   const type = (data as { type?: unknown }).type
@@ -309,10 +285,7 @@ export function finishFrameSettle(win: Window, reqId: number) {
   finishRequest(win, 'doop:settle-result', reqId, { type: 'doop:settle-result', reqId })
 }
 
-/** Hear what the runtime in `from()`'s window posts: its events, and the
- *  replies to requests whoever sent them. `from` is read again when a window
- *  no subscription gave posts, so an iframe that has not loaded yet is heard
- *  once it has. */
+/** Retry window lookup on a miss because an iframe can load after subscription. */
 export function onFrameMessage(
   from: () => Window | null | undefined,
   handler: (message: FrameMessage) => void,
@@ -327,8 +300,6 @@ export function onFrameMessage(
   }
 }
 
-/** Tell a frame's runtime something; nothing happens without a window. A
- *  frame is a sandboxed srcdoc with an opaque origin, so the target is '*'. */
 export function postToFrame(win: Window | null | undefined, message: EditorMessage, transfer?: Transferable[]) {
   if (!win) return
   if (transfer) win.postMessage(message, '*', transfer)
@@ -374,8 +345,6 @@ function frameRegistered(frameId: string): Promise<void> {
   })
 }
 
-/** Re-read after the runtime registers, renders HTML, is edited or loads font
- *  faces. Store updates can precede the frame's throttled render. */
 export function onFrameChange(frameId: string, cb: () => void): () => void {
   return subscribe(changeListeners, frameId, cb)
 }
@@ -389,8 +358,6 @@ function notify(listeners: Map<string, Set<() => void>>, frameId: string) {
   listeners.get(frameId)?.forEach((cb) => cb())
 }
 
-/** Re-read when the text selected inside an edited element changes: the
- *  Design panel's text fields show and edit the selected run. */
 export function onTextSelection(frameId: string, cb: () => void): () => void {
   return subscribe(selectionListeners, frameId, cb)
 }
@@ -406,9 +373,7 @@ function subscribe(listeners: Map<string, Set<() => void>>, frameId: string, cb:
   }
 }
 
-/** Ask the frame's runtime and resolve with its reply: an answer about the
- *  document the canvas has now (`FrameSession.ask`), or null when the frame
- *  is not registered or gives none in time. */
+/** Null means no runtime or no timely answer for the current document. */
 export function requestFrame<K extends FrameRequestType>(
   frameId: string,
   type: K,
@@ -418,10 +383,7 @@ export function requestFrame<K extends FrameRequestType>(
   return mounted.get(frameId)?.ask(type, payload, options) ?? Promise.resolve(null)
 }
 
-/** Post `{ type, ...payload }` to a window the caller holds itself (its own
- *  iframe, a prototype screen): null when it never answers. Every
- *  request is numbered here, so two callers asking one frame the same
- *  question never take each other's answers. */
+/** Request IDs distinguish concurrent callers asking the same frame the same question. */
 export function askFrameWindow<K extends FrameRequestType>(
   win: Window,
   type: K,
@@ -448,16 +410,10 @@ export function askFrameWindow<K extends FrameRequestType>(
 const SNAPSHOT_TIMEOUT_MS = 15_000
 
 export interface FrameSnapshot {
-  /** the live document with what an image export needs captured in (canvas
-   *  pixels, picked image sources, CSSOM rules); null when the runtime
-   *  could not read it all (a tainted canvas) */
+  /** Preserve live state missing from source HTML, including canvas pixels. */
   html: string | null
 }
 
-/** The frame's document as the runtime shows it, or null when the frame
- *  is not mounted. A mounted frame that does not answer in time counts as
- *  one that could not be read, never as unmounted: its saved HTML would
- *  render without what the runtime shows. */
 export async function snapshotFrame(frameId: string): Promise<FrameSnapshot | null> {
   if (!mounted.has(frameId)) return null
   const reply = await requestFrame(frameId, 'doop:snapshot', {}, { timeout: SNAPSHOT_TIMEOUT_MS })
@@ -469,9 +425,7 @@ function infoOf(reply: { info: ElementInfo | null } | null): ElementInfo | null 
   return reply && typeof reply.info === 'object' ? reply.info : null
 }
 
-/** What ⌥ measures from the picked elements: their boxes (the primary's
- *  first), the box around the primary, and what sits at the design point when
- *  that is none of them. */
+/** The primary selection's box comes first. */
 export interface ElementMeasure {
   rects: ElementInfo['rect'][]
   parent: ElementInfo['rect']
@@ -517,9 +471,6 @@ export async function editPickedLayers(frameId: string, targets: PickedLayerEdit
   return reply?.layers
 }
 
-/** Write inline styles onto the element. The runtime saves the edited
- *  document through the frame's normal edit path and answers with the
- *  element's fresh properties. */
 /** `uniformText` makes the patch's type the whole layer's: the inline runs
  *  under it drop their own values, and <b> / <i> / <u> runs their formatting. */
 export async function styleElement(
@@ -531,9 +482,7 @@ export async function styleElement(
   return infoOf(await requestFrame(frameId, 'doop:style', { selector, styles, uniformText }))
 }
 
-/** The frame's own fill, as Figma's frame Fill: the root element that paints
- *  the frame's background (`body`, or `html` when only the root is painted),
- *  its computed color and the inline value the Fill field binds tokens on. */
+/** Read the root that actually paints the frame background. */
 export interface FrameFill {
   selector: 'body' | 'html'
   backgroundColor: string
@@ -551,8 +500,6 @@ export async function readFrameFill(frameId: string): Promise<FrameFill | null> 
   return reply && typeof reply.fill === 'object' ? reply.fill : null
 }
 
-/** Replace image content through the same live edit/undo path as styles;
- *  resolves with whether the frame took it. */
 export async function replaceElementImage(
   frameId: string,
   selector: string,
@@ -570,16 +517,12 @@ export interface ScannedHotspot {
   interactions: Interaction[]
 }
 
-/** Every element of the live document that carries prototype interactions,
- *  including ones a script created; empty when the frame is not mounted. */
 export async function scanHotspots(frameId: string): Promise<ScannedHotspot[]> {
   const reply = await requestFrame(frameId, 'doop:proto-scan', {})
   return Array.isArray(reply?.items) ? reply.items : []
 }
 
-/** Preview a whole scrub locally, then save once or restore its original CSS.
- *  `followers` (a `begin` only) are the rest of a multi-pick: a `move` of the
- *  element carries them by the same delta, and a cancel puts them back too. */
+/** A cancelled gesture must restore the whole selection, including followers. */
 export async function styleGesture(
   frameId: string,
   selector: string,
@@ -589,9 +532,7 @@ export async function styleGesture(
   return infoOf(await requestFrame(frameId, 'doop:style-gesture', { selector, phase, followers }))
 }
 
-/** Toggle a text format over whole layers, as ⌘B does with a text layer
- *  selected. Resolves with the layers' selectors afterwards (a paragraph
- *  turned list changes tag), or null when the frame did not format. */
+/** Formatting may change tag names. Use the returned selectors for subsequent edits. */
 export async function formatElementText(
   frameId: string,
   selectors: string[],
@@ -601,10 +542,7 @@ export async function formatElementText(
   return Array.isArray(reply?.selectors) ? reply.selectors : null
 }
 
-/** The element's computed values for `properties`, or null when the selector
- *  no longer resolves or the frame is not mounted. `fromTextRun` reads them
- *  off the element's first text run instead, where a bold or italic run's
- *  formatting shows. */
+/** A text run can override the computed style of its containing layer. */
 export async function computedStyles(
   frameId: string,
   selector: string,
@@ -615,8 +553,6 @@ export async function computedStyles(
   return reply && reply.values && typeof reply.values === 'object' ? reply.values : null
 }
 
-/** ⌘Y: draw every mounted frame (and any frame mounted later) as outlines.
- *  Nothing is saved. */
 export function setOutlines(on: boolean) {
   outlines = on
   for (const { win } of mounted.values()) postToFrame(win, { type: 'doop:outlines', on })
@@ -625,10 +561,7 @@ export function setOutlines(on: boolean) {
 /* the frames told to hold their animations while the canvas zooms (setFramesHeld) */
 const heldWindows = new Set<Window>()
 
-/** While the canvas zooms: hold the animations of every mounted frame that
- *  animates (the frame runtime's hold.ts) still, or let them go on from where
- *  they stopped. Called on every zoom step, so a frame mounted or animating
- *  mid-zoom is held from the next one. Nothing is saved. */
+/** Include frames mounted mid-zoom. */
 export function setFramesHeld(on: boolean) {
   if (on) {
     for (const { win } of mounted.values()) {

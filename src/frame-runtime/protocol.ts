@@ -1,18 +1,4 @@
-/* What the editor and a frame's runtime say to each other: every `doop:*`
-   message, in both directions, with the fields it carries. Both sides
-   compile against these maps (src/lib/frameBridge.ts sends and listens for
-   the editor, commands.ts and the other runtime modules answer), so a
-   misspelt name or a renamed field is a type error on the side that got it
-   wrong, not a reply that is quietly undefined.
-
-   - FrameRequests: the editor asks, the runtime answers `doop:<name>-result`
-     with the request's reqId (frameBridge's `askFrameWindow`).
-   - FrameCommands: the editor tells the runtime, nothing comes back.
-   - FrameEvents: the runtime tells the editor on its own.
-   - RuntimePortMessage: keys, wheels, saves and a mouse's side buttons, which travel over the
-     private port (channel.ts), never as window messages.
-
-   Types only: nothing here is in the runtime's bundle. */
+/* Privileged input and saves travel over the private port. Frame scripts can forge ordinary window messages. */
 
 import type { Interaction, SideButtonStep } from '../../shared/prototype'
 import type {
@@ -45,9 +31,7 @@ type Picked = { selected?: string | string[] }
 /** a request's id, echoed by its reply: frameBridge numbers its own, the prototype player names some */
 export type ReqId = number | string
 
-/** Which document a message from the runtime is about: `doc` is the editor's number for the last
- *  one rendered there (0 before the first it numbered), `edits` how many edited documents the
- *  runtime has sent. Every reply and every save carries one. */
+/** doc counts editor documents (zero before the first numbered render). edits counts changes sent by the runtime. */
 export interface DocumentStamp {
   doc: number
   edits: number
