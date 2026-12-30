@@ -1,5 +1,5 @@
 import { reportRender } from '../components/componentRenderReports.ts'
-import { setTimeout as sleep } from 'node:timers/promises'
+import { setTimeout as sleep, setImmediate as yieldTurn } from 'node:timers/promises'
 import { nanoid } from 'nanoid'
 import { actors } from './actorClient.ts'
 import { isDeepStrictEqual } from 'node:util'
@@ -33,7 +33,7 @@ import { appliedRevision, asFeeder, noteAppliedBaseline } from './actorWriters.t
 import type { CanvasWrite } from '../canvasWrites.ts'
 import { lastCommit } from '../../db/writes/commitQueue.ts'
 import { refreshResident } from '../frames/compactResident.ts'
-import { frameFields, htmlLoaded } from '../frames/frameHtml.ts'
+import { frameFields, htmlKey, htmlLoaded, mentionsAny } from '../frames/frameHtml.ts'
 import { afterCommit, detached, mustHold, restOn, stand, transaction } from '../../db/writes/journal.ts'
 import { runResolvingLibraries } from '../components/libraryAttachment.ts'
 import { store } from '../store.ts'
@@ -42,7 +42,8 @@ import { answerWrite } from '../writeAnswers.ts'
 import { renderActorFrame, sameDefinitions } from './actorRender.ts'
 import { refuseOverTyping } from '../frames/frameInUse.ts'
 import { needsWaking } from '../frames/frameRest.ts'
-import { WORKER_THRESHOLD } from '../frames/frameThread.ts'
+import { frameSnapshots } from '../frames/frameSnapshot.ts'
+import { enqueue } from '../frames/propagation.ts'
 import { isDeleted, markRenderRev, MAX_COMPONENT_HISTORY, type ComponentDef } from '../../../shared/components.ts'
 import type { DesignToken } from '../../../shared/designTokens.ts'
 import type { TokenCommand } from '../../../shared/tokenCommands.ts'
@@ -848,7 +849,7 @@ function announceTokens(canvasId: string, answer: DryRunAnswer, how: Filing, tok
 
 interface PreparedRerenders {
   defs: ComponentDef[]
-  renders: Map<Frame, { prior: string; html: string }>
+  renders: Map<Frame, { version: symbol; html?: string; refresh?: ReturnType<typeof refreshResident> }>
 }
 
 function eligibleForRender(frame: Frame, written: Set<string>) {
@@ -875,32 +876,56 @@ async function prepareRerenders(
     else defs[at] = def
   }
   const ids = followed.map((def) => def.id)
-  const targets = canvas.frames.filter(
-    (frame) =>
-      eligibleForRender(frame, written) &&
-      !refreshResident(frame, ids, defs) &&
-      ids.some((id) => frame.html.includes(id)),
-  )
-  if (
-    !targets.length ||
-    (targets.reduce((size, frame) => size + frame.html.length, 0) < WORKER_THRESHOLD &&
-      followed.every((def) => def.template.length < WORKER_THRESHOLD))
-  )
-    return
-  const renders = new Map<Frame, { prior: string; html: string }>()
-  for (const frame of targets) {
-    if (!htmlLoaded(frame) || actions.isFrameMidStream(frame.id)) continue
-    const prior = frame.html
-    const html = needsWaking(prior, defs)
-      ? await renderActorFrame({ canvasId, frameId: frame.id, html: prior, defs })
-      : undefined
-    renders.set(frame, { prior, html: html ?? prior })
+  const renders: PreparedRerenders['renders'] = new Map()
+  const snapshot = frameSnapshots()
+  const started = performance.now()
+  let slice = started
+  let workers = 0
+  let expanded = 0
+  let workerMs = 0
+  // Revisit edits or loads that overtook the worker. A continuously edited frame gets a queued turn.
+  for (let pass = 0; pass < 3; pass++) {
+    let waited = false
+    for (const frame of canvas.frames) {
+      if (performance.now() - slice > 8) {
+        waited = true
+        await yieldTurn()
+        slice = performance.now()
+      }
+      if (!eligibleForRender(frame, written)) continue
+      const version = htmlKey(frame)
+      if (renders.get(frame)?.version === version) continue
+      const refresh = refreshResident(frame, ids, defs)
+      if (refresh || !mentionsAny(frame, ids)) {
+        renders.set(frame, { version, refresh })
+        continue
+      }
+      const document = snapshot(frame)
+      if ('html' in document && !needsWaking(document.html, defs)) {
+        renders.set(frame, { version })
+        continue
+      }
+      if ('source' in document) expanded++
+      const before = performance.now()
+      const html = await renderActorFrame({ canvasId, frameId: frame.id, document, defs })
+      slice = performance.now()
+      workerMs += slice - before
+      workers++
+      waited = true
+      renders.set(frame, { version, html })
+    }
+    if (!waited) break
   }
+  const elapsed = Math.round(performance.now() - started)
+  if (elapsed >= 250 || renders.size >= 100)
+    console.info(
+      '[component-render]',
+      JSON.stringify({ loaded: renders.size, expanded, workers, workerMs: Math.round(workerMs), elapsedMs: elapsed }),
+    )
   return { defs, renders }
 }
 
-/** Only publish in the feeder transaction. Frames loaded or changed while the worker ran
- * need a fresh render. A memory-only rerender can change HTML without changing updatedAt. */
+/** Only publish results for the exact snapshot. A memory-only change leaves updatedAt unchanged. */
 function rerenderUsing(
   canvasId: string,
   followed: ComponentDef[],
@@ -913,19 +938,19 @@ function rerenderUsing(
   const renders = prepared && sameDefinitions(canvas.components ?? [], prepared.defs) ? prepared.renders : undefined
   let count = 0
   const ids = followed.map((def) => def.id)
+  const retry: string[] = []
   for (const frame of canvas.frames) {
     if (!eligibleForRender(frame, written)) continue
-    const refresh = refreshResident(frame, ids, canvas.components ?? [])
-    if (refresh === 'unchanged') continue
-    if (refresh) {
-      if (actions.rerenderFromActor(canvasId, frame.id, refresh, actor)) count++
+    const result = renders?.get(frame)
+    if (!result || result.version !== htmlKey(frame)) {
+      retry.push(frame.id)
       continue
     }
-    if (!ids.some((id) => frame.html.includes(id))) continue
-    const result = renders?.get(frame)
-    const html = result?.prior === frame.html ? result.html : store.wakeHtml(canvasId, frame.html, frame.id)
-    if (html !== frame.html && actions.rerenderFromActor(canvasId, frame.id, html, actor)) count++
+    const change = result.refresh ?? result.html
+    if (change !== undefined && change !== 'unchanged' && actions.rerenderFromActor(canvasId, frame.id, change, actor))
+      count++
   }
+  if (retry.length) afterCommit(() => enqueue('propagate', canvasId, ids, actor, { onlyFrameIds: retry }))
   if (!count) return
   const names = followed.map((def) => `“${def.name}”`)
   actions.logComponent(canvasId, actor, `updated ${names.join(', ')} in ${count} frame${count === 1 ? '' : 's'}`)

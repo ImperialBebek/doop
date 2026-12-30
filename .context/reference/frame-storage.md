@@ -353,7 +353,9 @@ page: [INDEX.md](INDEX.md).
   `server/canvas/frames/storedText.ts` works them out, `server/db/writes/frameOutline.ts` writes them): how many instances of each
   component a frame's stored text places, and what else a list says of a frame. Written in the statement that writes the
   frame's HTML (`writeOutlined`), in a guarded property edit's transaction and in a conversion's. What a component is
-  built from is its definition's to say, so a component change writes none of it. True while `outline_at` is the row's
+  built from is stored separately in `component_dependencies`. A save writes direct reference names and ids with
+  the parent. Postgres reads only dependencies written by the same transaction as their definition. Missing rows
+  fall back to the template. Changing a component writes no frame placements. True while `outline_at` is the row's
   `updated_at`: a write that leaves them alone (an older release, a copied canvas or
   page) makes them unknown until the frame's next save. `loadOutlines` (`server/canvas/frames/frameOutlines.ts`) has them in memory for
   the lists, and reads the HTML of the frames whose row does not say, and of no other. It writes nothing. An actor

@@ -1,4 +1,4 @@
-import { ActorUsage } from './actorUsage.ts'
+import { actorCounts } from './actorUsage.ts'
 import { isApproved } from '../shared/frameStatuses.ts'
 import {
   idSource,
@@ -51,14 +51,6 @@ export class ActorComponentStore extends ActorCommandStore implements ComponentC
   readonly renderedForUsage: string[] = []
   readonly ids: IdSource
   private readonly undo: Undo[] = []
-  private readonly uses: ActorUsage
-  private readonly touched = new Set<string>()
-
-  protected override forgetFrame(id: string) {
-    super.forgetFrame(id)
-    this.touched.add(id)
-  }
-
   readonly now: () => number
 
   constructor(
@@ -66,11 +58,10 @@ export class ActorComponentStore extends ActorCommandStore implements ComponentC
     canvasId: string,
     settings: CommandSettings,
     command: { by: string; ids?: CommandIds; agent?: boolean } & LibraryFields,
-    options: WriteStoreOptions & { usage?: ActorUsage } = {},
+    options: WriteStoreOptions = {},
     now: () => number = Date.now,
   ) {
     super(db, canvasId, settings, options, command, now)
-    this.uses = options.usage ?? new ActorUsage()
     this.now = now
 
     this.by = command.by
@@ -98,7 +89,7 @@ export class ActorComponentStore extends ActorCommandStore implements ComponentC
   usage(componentId: string): ComponentUsage {
     const usage: ComponentUsage = { instances: 0, frames: [] }
     const ids = this.frameIds()
-    const counts = this.uses.counts(ids, this.components(), componentId, this.touched, (id) => this.storedText(id))
+    const counts = actorCounts(this.db, this.components(), componentId, (id) => this.storedText(id))
     for (const id of ids) {
       let instances = counts.get(id)
       if (instances === null) {

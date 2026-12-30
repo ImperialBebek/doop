@@ -708,6 +708,13 @@
       "when": 1798659055649,
       "tag": "0100_task_feedback_and_memory_proposals_out_of_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1798667011680,
+      "tag": "0101_component_dependencies",
+      "breakpoints": true
     }
   ]
 }

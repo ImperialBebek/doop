@@ -41,7 +41,7 @@ import type { Conn } from '../server/realtime/rooms.ts'
 const writers = await import('../server/canvas/actor/actorWriters.ts')
 const { openActorCanvas, readActorFrames, closeActorCanvas, isActorFrame, actorCanvasOf, setActorCanvas } =
   await import('../server/canvas/actor/actorFrames.ts')
-const { unloadHtml, htmlLoaded } = await import('../server/canvas/frames/frameHtml.ts')
+const { unloadHtml, htmlLoaded, setRenderedHtml } = await import('../server/canvas/frames/frameHtml.ts')
 const { runOperation, WorkBudgetError } = await import('../server/canvas/workBudget.ts')
 const { deleteComponent } = await import('../server/canvas/components/componentActions.ts')
 const propagation = await import('../server/canvas/frames/propagation.ts')
@@ -815,7 +815,7 @@ describe('the feeder of an actor canvas', () => {
     const stamp = user.updatedAt
     const wake = vi.spyOn(store, 'wakeHtml')
     await host.deliver(canvasId, commit)
-    expect(wake).toHaveBeenCalled()
+    expect(wake).not.toHaveBeenCalled()
     expect(user.html).toContain('Updated')
     expect(user.updatedAt).toBe(stamp)
     expect(filedVersions).toEqual([])
@@ -835,6 +835,50 @@ describe('the feeder of an actor canvas', () => {
       })
     })
   }
+
+  it('does not write out unrelated compact frames while applying a component commit', async () => {
+    const { commit, user } = await badge()
+    const canvas = store.getCanvas(canvasId)!
+    const view = '<main><i data-doop-instance="unrelated">Other</i></main>'
+    const expand = vi.fn(() => view)
+    for (let i = 0; i < 150; i++) {
+      const frame = { ...user, id: 'unrelated' + i }
+      setRenderedHtml(frame, view, expand)
+      canvas.frames.push(frame)
+    }
+    const send = vi.spyOn(Piscina.prototype, 'run')
+    await host.deliver(canvasId, commit)
+    expect(expand).not.toHaveBeenCalled()
+    expect(user.html).toContain('Updated')
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  it('expands an affected compact frame on the worker from its original definitions', async () => {
+    const { commit, component, user } = await badge()
+    const { wakingMap } = await import('../shared/frameLift.ts')
+    const { keepFrameMap, standingMap } = await import('../server/canvas/frames/frameMaps.ts')
+    const { forgetView } = await import('../server/canvas/frames/frameHtml.ts')
+    component.template = component.template.replace('New', 'New' + 'x'.repeat(4000))
+    const uses = Array.from(
+      { length: 16 },
+      (_, i) => `<doop-use component="${component.id}" id="p${String(i).padStart(5, '0')}"></doop-use>`,
+    )
+    const { view, map } = wakingMap(`<html><body>${uses.join('')}</body></html>`, [component], user.id)
+    user.html = view
+    keepFrameMap(user, map)
+    expect(standingMap(user)).toBeDefined()
+    forgetView(user)
+    const work: string[] = []
+    const { onOperation } = await import('../server/canvas/workBudget.ts')
+    const stop = onOperation({ begin: ({ name }) => work.push(name), end: () => {} })
+    try {
+      await host.deliver(canvasId, commit)
+      expect(work.filter((name) => name.startsWith('write out frame'))).toEqual([])
+      expect(user.html).toContain('Updated')
+    } finally {
+      stop()
+    }
+  })
 
   it('prepares a large batch of small frames off-thread and publishes it before the next revision', async () => {
     const { commit, frames, user } = await badge(padding.slice(0, 13200), 3)
@@ -1649,12 +1693,17 @@ describe('the actor host, as #655 was reviewed', () => {
     await propagation.whenIdle()
     setActorCanvas(canvasId, true)
     const main = outer.mainFrameId!
-    const wake = vi.spyOn(store, 'wakeHtml').mockImplementation((_canvas, html) => `${html}<!--again-->`)
+    const definitions = store.getComponents(canvasId)
+    definitions[definitions.indexOf(inner)] = {
+      ...inner,
+      rev: inner.rev + 1,
+      template: inner.template.replace('>In<', '>Changed<'),
+    }
     const before = sent.length
     const turn = await runOperation('turn', canvasId, () =>
       runCanvasWrite(canvasId, { type: 'propagate-frame', frameId: main, componentIds: [inner.id], actor: ada }),
     )
-    wake.mockRestore()
+    expect(store.getFrame(main)!.html).toContain('Changed')
     expect(turn).toMatchObject({ touched: { id: main } })
     const told = sent.slice(before) as { type: string; id?: string }[]
     expect(told.some((message) => message.type === 'component' && message.id === outer.id)).toBe(true)
@@ -1663,10 +1712,11 @@ describe('the actor host, as #655 was reviewed', () => {
     setActorCanvas(canvasId, false)
     await runOperation('delete', canvasId, async () => deleteComponent(canvasId, inner.id, ada))
     setActorCanvas(canvasId, true)
-    const again = vi.spyOn(store, 'wakeHtml').mockImplementation((_canvas, html) => `${html}<!--more-->`)
+    const again = vi.spyOn(Piscina.prototype, 'run')
     const skipped = await runOperation('turn', canvasId, () =>
       runCanvasWrite(canvasId, { type: 'propagate-frame', frameId: main, componentIds: [inner.id], actor: ada }),
     )
+    expect(again).not.toHaveBeenCalled()
     again.mockRestore()
     expect(skipped).toEqual({})
   })

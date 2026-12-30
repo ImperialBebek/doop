@@ -1,6 +1,7 @@
 import { nestingOf, type ComponentUsage } from '../../../shared/componentCommands.ts'
 import { isApproved } from '../../../shared/frameStatuses.ts'
 import type { Canvas } from '../../../shared/types.ts'
+import { storedReferences } from '../../db/writes/componentRows.ts'
 import { placedIn } from '../frames/storedText.ts'
 
 /* A placement can count as in use even when an override hides it in the rendered frame. */
@@ -19,7 +20,7 @@ export const NOT_PLACED: ComponentPlacement = { instances: 0, frames: [], inside
 
 export function placementsOf(canvas: Canvas): Map<string, ComponentPlacement> {
   const defs = canvas.components ?? []
-  const nesting = nestingOf(defs)
+  const nesting = nestingOf(defs, storedReferences)
   const names = new Map(defs.map((def) => [def.id, def.name]))
   const placements = new Map<string, ComponentPlacement>()
   for (const { id } of defs) {

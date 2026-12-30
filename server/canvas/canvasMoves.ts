@@ -3,6 +3,7 @@ import { actors } from './actor/actorClient.ts'
 import { loadActorContent } from './actor/actorContent.ts'
 import { readInBatches } from './actor/actorFrames.ts'
 import { chunksOf } from '../lib/chunks.ts'
+import { insertDependencies } from '../db/writes/componentRows.ts'
 import { db } from '../db/index.ts'
 import { componentRow, frameRow, revisionRows, tokenRow } from '../db/contentRows.ts'
 import * as t from '../db/schema.ts'
@@ -45,6 +46,7 @@ export async function moveCanvasToPostgres(canvasId: string): Promise<{ frames: 
     const revisions = content.components.flatMap((def) => revisionRows(canvasId, def.id, def.history))
     const tokens = content.tokens.map((token) => tokenRow(canvasId, token))
     for (const rows of chunksOf(components, INSERT_BATCH)) await tx.insert(t.components).values(rows)
+    await insertDependencies(tx, canvasId, content.components)
     for (const rows of chunksOf(revisions, INSERT_BATCH)) await tx.insert(t.componentRevisions).values(rows)
     for (const rows of chunksOf(tokens, INSERT_BATCH)) await tx.insert(t.designTokens).values(rows)
     await tx

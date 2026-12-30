@@ -14,7 +14,7 @@ vi.mock('../server/db/index.ts', async () => {
 })
 
 const { db } = await import('../server/db/index.ts')
-const { componentRefs, frames } = await import('../server/db/schema.ts')
+const { componentRefs, componentDependencies, frames } = await import('../server/db/schema.ts')
 const persist = await import('../server/db/persist.ts')
 const { store } = await import('../server/canvas/store.ts')
 const { htmlLoaded } = await import('../server/canvas/frames/frameHtml.ts')
@@ -126,6 +126,41 @@ async function refsOf(canvasId: string) {
 
 const save = async (id: string, patch: Parameters<typeof store.updateFrame>[1]) =>
   await persist.saveFrameNow(store.updateFrame(id, patch, 'owner')!)
+
+it('stores direct dependencies, including unresolved swaps, without rewriting frames', async () => {
+  const { canvasId } = await coldCanvas()
+  const edges = async () =>
+    (await db.select().from(componentDependencies).where(eq(componentDependencies.canvasId, canvasId)))
+      .sort((a, b) => a.reference.localeCompare(b.reference))
+      .map((row) => [row.parentId, row.reference])
+  expect(await edges()).toEqual([[button.id, icon.id]])
+  const before = await refsOf(canvasId)
+  const revised = {
+    ...button,
+    rev: 2,
+    template: `<doop-use component="Panel" overrides='{"inner":{"swap":"Upcoming"}}'></doop-use>`,
+  }
+  persist.saveComponent(canvasId, revised, true)
+  await persist.settleWrites(() => undefined)
+  expect(await edges()).toEqual([
+    [button.id, 'Panel'],
+    [button.id, 'Upcoming'],
+  ])
+  const canvas = (await persist.readCanvas(canvasId))!
+  const { storedReferences } = await import('../server/db/writes/componentRows.ts')
+  expect(
+    storedReferences(canvas.components!.find((def) => def.id === button.id)!)
+      ?.slice()
+      .sort(),
+  ).toEqual(['Panel', 'Upcoming'])
+  await db.execute(sql`UPDATE components SET template = '<i></i>' WHERE id = ${button.id} AND canvas_id = ${canvasId}`)
+  const legacy = (await persist.readCanvas(canvasId))!
+  expect(storedReferences(legacy.components!.find((def) => def.id === button.id)!)).toBeUndefined()
+  persist.saveComponent(canvasId, { ...button, rev: 3, template: '<div></div>' }, true)
+  await persist.settleWrites(() => undefined)
+  expect(await edges()).toEqual([])
+  expect(await refsOf(canvasId)).toEqual(before)
+})
 
 it('writes which components a frame places, a swapped one and one in a slot as well', async () => {
   const { canvasId, ids } = await coldCanvas()

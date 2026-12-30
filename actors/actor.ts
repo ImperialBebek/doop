@@ -31,6 +31,7 @@ import {
   designTokenTexts,
   frameRowOf,
   insertFrameRow,
+  fileFrameRefs,
   writeCanvasSetting,
   writeComponent,
   writeFrameDigest,
@@ -41,7 +42,6 @@ import {
 } from './actor-db/rows.ts'
 import { ActorDefinitions } from './actorDefinitions.ts'
 import { ActorCommandStore, checkCommandSettings, checkDryRun } from './actorCommandStore.ts'
-import { ActorUsage } from './actorUsage.ts'
 import { VIEWS_ANSWER_CHARS, viewReader } from './actorViews.ts'
 import type { WriteStoreOptions } from './actorWriteStore.ts'
 import {
@@ -79,7 +79,6 @@ export class CanvasActor extends Actor<
   @Ephemeral private orm: Orm
   @Persisted @Emittable committed: FramesEvent | null = null
   @Ephemeral private definitions: ActorDefinitions
-  @Ephemeral private usage = new ActorUsage()
   /* Save one overflow frame for the next batch. Frame or component writes invalidate it. */
   @Ephemeral private overflow: Rendered | null = null
   @Persisted private editSettings: HeldEditSettings | null = null
@@ -223,15 +222,7 @@ export class CanvasActor extends Actor<
     let answer: DryRunAnswer | undefined
     try {
       await this.db.transaction(async () => {
-        answer = answerCommand(
-          this.db,
-          this.id,
-          this.revision,
-          checked,
-          settings,
-          this.definitions,
-          this.usage.at(this.revision),
-        )
+        answer = answerCommand(this.db, this.id, this.revision, checked, settings, this.definitions)
         throw new DryRun()
       })
     } catch (error) {
@@ -260,8 +251,7 @@ export class CanvasActor extends Actor<
         const ran = withRunEffects(
           this.db,
           versioningOf(checked),
-          () =>
-            answerCommand(this.db, this.id, next, checked, settings, this.definitions, this.usage.at(this.revision)),
+          () => answerCommand(this.db, this.id, next, checked, settings, this.definitions),
           (html) => (settings.compactFrames ? restingHtml(html, this.definitions.read()) : html),
         )
         if (!ran.answer.ok) {
@@ -279,7 +269,6 @@ export class CanvasActor extends Actor<
     if ('committed' in result && result.committed) {
       this.revision = next
       this.committed = committedEvent(next, { kind: 'command', requestId }, result.effects)
-      this.usage.committed(this.committed)
       this.overflow = null
       this.definitions.forgetAll()
       this.definitions.forgetFrames()
@@ -591,6 +580,8 @@ export class CanvasActor extends Actor<
     this.overflow = null
     this.definitions.forgetFrames()
     await this.db.transaction(async () => {
+      await this.orm.delete(schema.frameComponentRefs)
+      await this.orm.delete(schema.componentDependencies)
       await this.orm.delete(frames)
       await this.orm.delete(frameDigests)
       this.definitions.forgetAll()
@@ -623,12 +614,12 @@ export class CanvasActor extends Actor<
       const patch = budget.run(() => checkConversion('actor', row, this.definitions.read(), backup, action))
       if (typeof patch === 'string') return patch
       await this.orm.update(frames).set(patch).where(eq(frames.id, id))
+      fileFrameRefs(this.db, id, patch.html)
       ++this.revision
       return action === 'apply' ? 'applied' : 'restored'
     })
     if (result === 'applied' || result === 'restored') {
       this.overflow = null
-      this.usage = new ActorUsage()
       this.definitions.forgetFrames()
     }
     return result
@@ -657,6 +648,7 @@ export class CanvasActor extends Actor<
           .update(frames)
           .set({ ...change, html: patch.source })
           .where(eq(frames.id, frameId))
+        fileFrameRefs(this.db, frameId, patch.source)
         event = {
           type: 'committed-write',
           revision,
@@ -683,7 +675,6 @@ export class CanvasActor extends Actor<
     if (answer.kind === 'committed' && event) {
       this.revision = revision
       this.committed = event
-      this.usage.committed(event)
       this.overflow = null
       this.definitions.forgetFrames()
       return { ...answer, event, reference }
@@ -793,7 +784,7 @@ export class CanvasActor extends Actor<
             ? undefined
             : await this.orm.select().from(frames).where(eq(frames.id, frameId)).get()
         const result = withRunEffects(this.db, { kind: 'write' }, () =>
-          answerCommand(this.db, this.id, next, checked, settings, this.definitions, this.usage.at(this.revision)),
+          answerCommand(this.db, this.id, next, checked, settings, this.definitions),
         )
         const { answer } = result
         if (!answer.ok) {
@@ -824,7 +815,6 @@ export class CanvasActor extends Actor<
     const { event, effects } = ran
     this.revision = next
     this.committed = event
-    this.usage.committed(event)
     this.overflow = null
     const { answer } = ran as { answer: DryRunAnswer }
     const htmlChanged = effects.frames.some((effect) => effect.id === frameId && effect.htmlChanged)
@@ -2140,7 +2130,6 @@ function answerCommand(
   checked: DryRunCommand,
   settings: DryRunSettings,
   definitions: ActorDefinitions,
-  usage: ActorUsage,
 ): DryRunAnswer {
   const limits = parseLimits(settings)
   const answer = withIdStream(settings.seed, () =>
@@ -2150,7 +2139,7 @@ function answerCommand(
           const options = { definitions, budget, otherLimits: limits }
           if (isDryTokenCommand(checked)) return dryTokenRun(db, canvasId, revision, checked, settings, options)
           if (isDryComponentCommand(checked) || isDryLibraryCommand(checked))
-            return dryComponentRun(db, canvasId, revision, checked, settings, { ...options, usage })
+            return dryComponentRun(db, canvasId, revision, checked, settings, options)
           if (isDryStreamCommand(checked)) return dryStreamRun(db, canvasId, revision, checked, settings, options)
           const store = new ActorCommandStore(db, canvasId, settings, options, libraryFieldsOf(checked))
           if (isDryFrameMetaCommand(checked)) {

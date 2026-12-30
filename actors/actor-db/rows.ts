@@ -1,11 +1,14 @@
 import { createHash } from 'node:crypto'
 import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/sqlite-proxy'
+import { instanceCounts, referenceNames } from '../../shared/componentCommands.ts'
 import { HostFault } from '../../shared/components.ts'
 import { frameRowFields, type FrameRowSource } from '../../shared/frameFields.ts'
 import {
   canvasSettings,
   componentRevisions,
+  componentDependencies,
+  frameComponentRefs,
   components,
   designTokens,
   frameDigests,
@@ -163,19 +166,74 @@ export function frameRowOf(frame: FrameRowSource): Omit<typeof frames.$inferInse
 export function insertFrameRow(db: SqlDatabase, row: typeof frames.$inferInsert) {
   capturePrior(db, row.id, row.html)
   run(db, build.insert(frames).values(row))
+  fileFrameRefs(db, row.id, row.html)
 }
 
 export function updateFrameRow(db: SqlDatabase, row: Omit<typeof frames.$inferInsert, 'html'> & { html?: string }) {
   const { id, createdAt: _createdAt, ...set } = row
   capturePrior(db, id, row.html)
   run(db, build.update(frames).set(set).where(eq(frames.id, id)))
+  if (row.html !== undefined) fileFrameRefs(db, id, row.html)
 }
 
 export function deleteFrameRow(db: SqlDatabase, frameId: string) {
   capturePrior(db, frameId)
   run(db, build.delete(propertyHistory).where(eq(propertyHistory.frameId, frameId)))
+  run(db, build.delete(frameComponentRefs).where(eq(frameComponentRefs.frameId, frameId)))
   run(db, build.delete(frameDigests).where(eq(frameDigests.frameId, frameId)))
   run(db, build.delete(frames).where(eq(frames.id, frameId)))
+}
+
+export function fileFrameRefs(db: SqlDatabase, frameId: string, html: string) {
+  const names = referenceNames(html)
+  const ids = instanceCounts(html)
+  const refs = new Set([...names.keys(), ...ids.keys()])
+  // A known empty frame must be distinguishable from one saved before the index.
+  if (!refs.size) refs.add('')
+  run(db, build.delete(frameComponentRefs).where(eq(frameComponentRefs.frameId, frameId)))
+  for (const batch of chunks([...refs], STATEMENT_ROWS)) {
+    run(
+      db,
+      build.insert(frameComponentRefs).values(
+        batch.map((reference) => ({
+          frameId,
+          reference,
+          lookup: reference.trim().toLowerCase(),
+          placements: names.get(reference) ?? 0,
+          markers: ids.get(reference) ?? 0,
+        })),
+      ),
+    )
+  }
+}
+
+export function unindexedFrames(db: SqlDatabase) {
+  return raw<{ id: string }>(
+    db,
+    'SELECT id FROM frames WHERE NOT EXISTS (SELECT 1 FROM frame_component_refs WHERE frameId = frames.id)',
+  )
+}
+
+export function storedDependencies(db: SqlDatabase) {
+  const result = new Map<string, string[]>()
+  for (const { parentId, reference } of run<typeof componentDependencies.$inferSelect>(
+    db,
+    build.select().from(componentDependencies),
+  )) {
+    const refs = result.get(parentId) ?? []
+    refs.push(reference)
+    result.set(parentId, refs)
+  }
+  return result
+}
+
+export function referringFrames(db: SqlDatabase, keys: ReadonlySet<string>) {
+  return chunks([...keys], STATEMENT_ROWS).flatMap((batch) =>
+    run<typeof frameComponentRefs.$inferSelect>(
+      db,
+      build.select().from(frameComponentRefs).where(inArray(frameComponentRefs.lookup, batch)),
+    ),
+  )
 }
 
 export type FrameDigestRow = typeof frameDigests.$inferSelect
@@ -295,6 +353,16 @@ export function writeComponent(
 ): void {
   const { id: _id, ...set } = component
   run(db, build.insert(components).values(component).onConflictDoUpdate({ target: components.id, set }))
+  const def = component.def
+  const template =
+    def && typeof def === 'object' && 'template' in def && typeof def.template === 'string' ? def.template : ''
+  run(db, build.delete(componentDependencies).where(eq(componentDependencies.parentId, component.id)))
+  const refs = [...referenceNames(template).keys()]
+  for (const batch of chunks(refs, STATEMENT_ROWS))
+    run(
+      db,
+      build.insert(componentDependencies).values(batch.map((reference) => ({ parentId: component.id, reference }))),
+    )
   writeRevisions(db, revisions)
   if (keep !== undefined) pruneRevisions(db, component.id, keep)
 }
@@ -337,8 +405,12 @@ const SNAPSHOT_TABLES: Record<RowsSnapshot['kind'], readonly (readonly [string, 
   component: [
     ['components', 'id'],
     ['component_revisions', 'componentId'],
+    ['component_dependencies', 'parentId'],
   ],
-  frame: [['frames', 'id']],
+  frame: [
+    ['frames', 'id'],
+    ['frame_component_refs', 'frameId'],
+  ],
   token: [['design_tokens', 'name']],
   setting: [['canvas_settings', 'key']],
 }

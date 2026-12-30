@@ -1,10 +1,11 @@
 import type { ComponentDef } from '../../../shared/components.ts'
+import type { FrameDocument } from '../frames/frameSnapshot.ts'
 import { frameThread } from '../frames/frameThread.ts'
 
 export interface ActorRender {
   canvasId: string
   frameId: string
-  html: string
+  document: FrameDocument
   defs: readonly ComponentDef[]
 }
 

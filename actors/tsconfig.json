@@ -12,5 +12,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "server", "shared"]
+  "include": ["*.ts", "actor-db"]
 }

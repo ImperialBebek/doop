@@ -1,4 +1,5 @@
-import { and, eq, lt } from 'drizzle-orm'
+import { and, eq, lt, sql } from 'drizzle-orm'
+import { referenceNames } from '../../../shared/componentCommands.ts'
 import { MAX_COMPONENT_HISTORY, type ComponentDef, type ComponentSnapshot } from '../../../shared/components.ts'
 import type { Canvas } from '../../../shared/types.ts'
 import { actorComponentRow, componentRow, revisionRows } from '../contentRows.ts'
@@ -10,12 +11,26 @@ import { queueComponentWrite } from './componentQueue.ts'
 /* Definitions the database holds as they stand: what a canvas's read found, and every one whose
    write has landed. A reference is only as good as the row it renders from after a restart, so
    an instance of a definition not in here is stored written out. */
-const storedDefs = new WeakSet<ComponentDef>()
+const storedDefs = new WeakMap<ComponentDef, readonly string[] | undefined>()
 
 export const isStored = (def: ComponentDef) => storedDefs.has(def)
 
 /** The database holds this definition as it stands: it was read from there. */
-export const noteStored = (def: ComponentDef) => void storedDefs.add(def)
+export const noteStored = (def: ComponentDef, names?: readonly string[]) => void storedDefs.set(def, names)
+export const storedReferences = (def: ComponentDef) => storedDefs.get(def)
+
+function children(template: string) {
+  const names = [...referenceNames(template).keys()]
+  // Unindexable raw overrides must not prevent saving the component.
+  return names.some((name) => name.length > 256 || name.includes('\0') || !name.isWellFormed()) ? undefined : names
+}
+
+export async function insertDependencies(tx: Pick<Db, 'insert'>, canvasId: string, defs: readonly ComponentDef[]) {
+  const edges = defs.flatMap((def) =>
+    (children(def.template) ?? []).map((reference) => ({ canvasId, parentId: def.id, reference })),
+  )
+  for (const batch of chunksOf(edges, COMPONENT_INSERT_BATCH)) await tx.insert(t.componentDependencies).values(batch)
+}
 
 /*
  * Revisions are immutable. Until the full history is loaded, memory can contain only recent additions. Never use
@@ -70,18 +85,33 @@ export async function readComponentRevisions(canvasId: string): Promise<Map<stri
 const ofComponent = (canvasId: string, id: string) =>
   and(eq(t.componentRevisions.canvasId, canvasId), eq(t.componentRevisions.componentId, id))
 
-function upsertRow(on: Pick<Db, 'insert'>, row: ReturnType<typeof componentRow>) {
+async function upsertRow(
+  on: Pick<Db, 'insert' | 'execute'>,
+  row: ReturnType<typeof componentRow>,
+  names: readonly string[] = [],
+) {
   const { canvasId: _canvasId, id: _id, createdAt: _createdAt, ...set } = row
-  return on
+  const write = on
     .insert(t.components)
     .values(row)
     .onConflictDoUpdate({ target: [t.components.canvasId, t.components.id], set })
+    .returning({ canvasId: t.components.canvasId, parentId: t.components.id })
+  const edges = t.componentDependencies
+  const refs = sql`${JSON.stringify(names)}::jsonb`
+  await on.execute(sql`WITH saved AS ${write}, dropped AS (
+      DELETE FROM ${edges} USING saved WHERE ${edges.canvasId}=saved.canvas_id AND ${edges.parentId}=saved.id
+        AND NOT jsonb_exists(${refs},${edges.reference})
+    )
+    INSERT INTO ${edges} (canvas_id, parent_id, reference)
+    SELECT saved.canvas_id, saved.id, jsonb_array_elements_text(${refs}) FROM saved
+    ON CONFLICT (canvas_id,parent_id,reference) DO UPDATE SET reference=excluded.reference`)
 }
 
 /** `historyWhole`: the definition's history holds every revision the table keeps (its canvas's
  *  revisions were read, or it has none); false files what it carries and leaves the rest. */
 export function saveComponent(canvasId: string, def: ComponentDef, historyWhole: boolean) {
   const row = componentRow(canvasId, def)
+  const names = children(def.template)
   const { history } = def
   const key = componentKey(canvasId, def.id)
   /* inside the row's queue, so revisions are filed in the order their saves were made */
@@ -89,14 +119,14 @@ export function saveComponent(canvasId: string, def: ComponentDef, historyWhole:
     if (!historyWhole) {
       /* the canvas's revisions are not in memory: what this history added is filed, the rest left as it is */
       await db.transaction(async (tx) => {
-        await upsertRow(tx, row)
+        await upsertRow(tx, row, names)
         if (history.length)
           await tx
             .insert(t.componentRevisions)
             .values(revisionRows(canvasId, def.id, history))
             .onConflictDoNothing()
       })
-      storedDefs.add(def)
+      noteStored(def, names)
       return
     }
     const filed = revisionsFiled.get(key)
@@ -105,12 +135,12 @@ export function saveComponent(canvasId: string, def: ComponentDef, historyWhole:
     const restarted = filed !== undefined && def.rev <= filed
     const added = restarted || filed === undefined ? history : history.filter((entry) => entry.rev > filed)
     if (!added.length && !restarted) {
-      await upsertRow(db, row)
-      storedDefs.add(def)
+      await upsertRow(db, row, names)
+      noteStored(def, names)
       return
     }
     await db.transaction(async (tx) => {
-      await upsertRow(tx, row)
+      await upsertRow(tx, row, names)
       if (restarted) await tx.delete(t.componentRevisions).where(ofComponent(canvasId, def.id))
       if (!added.length) return
       await tx
@@ -124,7 +154,7 @@ export function saveComponent(canvasId: string, def: ComponentDef, historyWhole:
         .where(and(ofComponent(canvasId, def.id), lt(t.componentRevisions.rev, oldest)))
     })
     noteRevisionsFiled(canvasId, def.id, history)
-    storedDefs.add(def)
+    noteStored(def, names)
   })
 }
 
@@ -162,6 +192,7 @@ export async function insertCopiedComponents(tx: Pick<Db, 'insert'>, { id, compo
   if (!components?.length) return
   for (const batch of chunksOf(components, COMPONENT_INSERT_BATCH))
     await tx.insert(t.components).values(batch.map((def) => componentRow(id, def)))
+  await insertDependencies(tx, id, components)
   const revisions = components.flatMap((def) => revisionRows(id, def.id, def.history))
   for (let at = 0; at < revisions.length; at += REVISION_INSERT_BATCH) {
     await tx
@@ -175,6 +206,6 @@ export async function insertCopiedComponents(tx: Pick<Db, 'insert'>, { id, compo
 export function noteCopiedComponents({ id, components }: Canvas) {
   for (const def of components ?? []) {
     noteRevisionsFiled(id, def.id, def.history)
-    storedDefs.add(def)
+    noteStored(def, children(def.template))
   }
 }

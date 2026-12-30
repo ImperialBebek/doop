@@ -166,6 +166,7 @@ interface Large {
   key: symbol
   overview: ReturnType<typeof htmlOverview>
   instances: ReadonlyMap<string, number>
+  otherReferences: boolean
 }
 const largeReaders = new WeakMap<() => string, Large>()
 
@@ -189,7 +190,12 @@ export function setRenderedHtml(frame: Frame, html: string, render: () => string
   forgetView(frame)
   keepView(key, html)
   const get = () => largeViews.read(key, () => noteWriteOut(render(), currentOperation()?.name))
-  largeReaders.set(get, { key, overview: htmlOverview(html), instances: instanceCounts(html) })
+  largeReaders.set(get, {
+    key,
+    overview: htmlOverview(html),
+    instances: instanceCounts(html),
+    otherReferences: /data-doop-component=|data-doop-lost-use=|<doop-use\b/i.test(html),
+  })
   Object.defineProperty(frame, 'html', {
     enumerable: true,
     configurable: true,
@@ -217,6 +223,16 @@ export function htmlAtHand(frame: Frame, longest: number): boolean {
 export function renderedAtHand(read: (() => string) | undefined, longest: number): boolean {
   const large = read && largeReaders.get(read)
   return !large || large.overview.length <= longest || largeViews.has(large.key)
+}
+
+export function mentionsAny(frame: Frame, ids: readonly string[]): boolean {
+  if (!ids.length) return false
+  const large = largeReader(frame)
+  if (large) return large.otherReferences || ids.some((id) => large.instances.has(id))
+  const compact = resident(frame)
+  if (compact) return !compact.defs || compact.defs.some((def) => ids.includes(def.id))
+  const html = frame.html
+  return ids.some((id) => html.includes(id)) || html.includes('data-doop-lost-use=') || html.includes('<doop-use ')
 }
 
 /** How many instances of each component a frame shows, nested ones included. */

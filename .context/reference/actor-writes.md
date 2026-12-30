@@ -82,12 +82,12 @@ page: [INDEX.md](INDEX.md).
   (`remaining`); a frame it could not
   render whole (`failed`, `lost`) keeps what memory held. Definitions a commit saved come into memory and the loaded
   frames using them are rendered again, memory only (`rerenderFromActor`).
-  The feeder prepares batches of at least 32,768 UTF-16 code units across the affected frames, or with a
-  changed template that large, before entering its transaction. One reusable worker for actor canvases
-  (`server/canvas/actor/actorRenderWorker.ts`) renders one frame at a time against the definitions the commit will install.
-  The feeder checks the live definitions and each frame's identity, HTML and stream state before publishing
-  the revision together. It renders newly loaded or changed frames from live state. Large actor propagation
-  turns use this same worker. Reads on open and page load share two page workers with local canvases,
+  The feeder checks the instance counts of large frames and the definitions of compact ones before reading
+  HTML. A reusable worker (`server/canvas/actor/actorRenderWorker.ts`) expands a compact snapshot from its
+  original definitions and renders with the new definitions. The feeder validates frame and HTML identity,
+  definitions and stream state before publishing. It retries edits and loads that overtook preparation, queuing
+  any remaining races for a fresh propagation turn on the same worker.
+  Reads on open and page load share two page workers with local canvases,
   with a 30 s deadline per frame including queue time. Both paths discard stale results. Local propagation
   has a separate worker. Workers exit after a minute idle.
 

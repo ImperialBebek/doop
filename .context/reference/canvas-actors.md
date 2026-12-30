@@ -151,11 +151,12 @@ page: [INDEX.md](INDEX.md).
   `runComponentCommand` (`shared/componentCommands.ts`, the write half of `server/canvas/components/componentActions.ts` moved
   there; the server's local host runs the same functions over `componentStoreFor` in
   `server/canvas/components/componentCommandStore.ts`) over `ActorComponentStore` (`actors/actorComponentStore.ts`: every frame
-  written as a frame command writes one, `applyWrite` and `create-frame`; usage counted from the stored text,
-  instance markers and references (`instanceCounts`, `referenceCounts`), a frame rendered only where it holds a
-  component that nests this one (`componentsNesting`); a frame a deletion leaves using it stored again at rest;
-  `create-components`' refused entry undone by putting its rows back, `snapshotRows` / `restoreRows`, with no
-  savepoint) and answer `kind: 'components'` (`DryRunComponentsAnswer`: the entry's answer with definitions by
+  written as a frame command writes one, `applyWrite` and `create-frame`. SQLite stores direct template references in
+  `component_dependencies` and per-frame markers and placements in `frame_component_refs` in the same transaction.
+  Older frames get their rows on first usage lookup. `actorCounts` resolves names against the current definitions
+  and follows parents with `nestingOf`. Ambiguous counts still require rendering. Deleting a component freezes its
+  instances. `snapshotRows` and `restoreRows` undo a refused `create-components` entry without a savepoint) and
+  answer `kind: 'components'` (`DryRunComponentsAnswer`: the entry's answer with definitions by
   id, the frames written, their issues, a Components page added, the components the server would queue; a
   changed main writes no other frame there). Ids come in the command (`ids`: definitions, frames, a page, and a
   `seed` the server's entry mints for each command, from which both hosts draw element ids and part keys in

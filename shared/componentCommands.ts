@@ -210,8 +210,12 @@ const NAMES_COMPONENT = /swap|doop-use/i
  *  (shared/components.ts `findComponent`).
  *  @public */
 export function referenceCounts(text: string, defs: readonly ComponentDef[]): Map<string, number> {
+  return resolveReferences(referenceNames(text), defs)
+}
+
+function resolveReferences(refs: Iterable<[string, number]>, defs: readonly ComponentDef[]) {
   const counts = new Map<string, number>()
-  for (const [ref, count] of referenceNames(text)) {
+  for (const [ref, count] of refs) {
     const def = findComponent(defs, ref)
     if (def) counts.set(def.id, (counts.get(def.id) ?? 0) + count)
   }
@@ -365,11 +369,23 @@ export function componentsNesting(defs: readonly ComponentDef[], id: string): Se
   return nestingOf(defs).above(id)
 }
 
-export function nestingOf(defs: readonly ComponentDef[]) {
+export function nestingOf(
+  defs: readonly ComponentDef[],
+  references?: (def: ComponentDef) => readonly string[] | undefined,
+) {
   // Build from this command's definitions. A rollback or replacement
   // never leaves an actor with a cached edge to a speculative component.
   const graph = new DependencyIndex()
-  for (const def of defs) graph.replace(def.id, String(def.rev), referenceCounts(def.template, defs))
+  for (const def of defs) {
+    const names = references?.(def)
+    const edges = names
+      ? resolveReferences(
+          names.map((name) => [name, 1]),
+          defs,
+        )
+      : referenceCounts(def.template, defs)
+    graph.replace(def.id, String(def.rev), edges)
+  }
   return {
     directlyAbove: (id: string): readonly string[] => [...(graph.consumers(id)?.keys() ?? [])],
     above: (id: string) => above(graph, id),

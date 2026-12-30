@@ -31,6 +31,30 @@ export const components = sqliteTable('components', {
   def: text({ mode: 'json' }).$type<Json>().notNull(),
 })
 
+export const componentDependencies = sqliteTable(
+  'component_dependencies',
+  {
+    parentId: text().notNull(),
+    reference: text().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.parentId, t.reference] }),
+    index('component_dependencies_reference_idx').on(t.reference),
+  ],
+)
+
+export const frameComponentRefs = sqliteTable(
+  'frame_component_refs',
+  {
+    frameId: text().notNull(),
+    reference: text().notNull(),
+    lookup: text().notNull(),
+    markers: integer().notNull(),
+    placements: integer().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.frameId, t.reference] }), index('frame_component_refs_lookup_idx').on(t.lookup)],
+)
+
 /** An earlier revision of a component: written once, never changed, the newest few kept. */
 export const componentRevisions = sqliteTable(
   'component_revisions',

@@ -47,6 +47,7 @@ flowchart LR
 | Comments and replies                            | `comments`, pinned to an element (by its id in the frame HTML), a point on a frame or a point on the canvas                                       |
 | Components                                      | `components`, earlier states in `component_revisions`; on actor canvases, in the actor's database, the Postgres row without its content           |
 | Which components a frame uses                   | `component_refs`, written with the frame's HTML; on actor canvases, right after it                                                                |
+| Which components a template uses                | `component_dependencies` in the database holding the definition. Resolve direct references against current names and ids.                         |
 | Published library components                    | `library_components`: the snapshot other canvases of the workspace use                                                                            |
 | Design tokens                                   | `design_tokens`, the theme list on the canvas row; on actor canvases, only in the actor's database                                                |
 | Style guides                                    | `guidelines`, history in `guideline_versions`                                                                                                     |
