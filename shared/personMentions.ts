@@ -1,18 +1,4 @@
-/**
- * People @mentioned in a comment. A mention is `@` and the person's name as
- * their account spells it (`@Ana Souza`), matched without case, at the start
- * of the text or after a space or punctuation, and ending where a letter or
- * digit does not follow. The editor's picker writes exactly that, and an
- * agent tags someone by writing it too, so the text is the whole record:
- * nothing beside it is stored, and the server reads the mentions again from
- * the text when it decides who to tell.
- *
- * Longer names win over a prefix of them (`@Ana Souza` over `@Ana`), and two
- * mentions never share characters. Names are not unique: where several people
- * share the one written, the editor sends the ids it picked alongside the text,
- * and a name nobody picked among several reaches nobody rather than a guess
- * (resolvePersonMentions).
- */
+/** Prefer longer matches so a person's first name cannot capture a longer mention. */
 
 import { withoutMentions, type Roster } from './agents.ts'
 
@@ -65,9 +51,7 @@ export function mentionedPeople<P extends Mentionable>(text: string, people: rea
   return out
 }
 
-/** How the editor's picker marks an agent it picked among the ids it sends
- *  (`agent:polish`), so a person named like the agent's handle is not taken
- *  for it. */
+/** Distinguish an agent pick from a person with the same name. */
 export const AGENT_PICK = 'agent:'
 
 export interface ResolvedMentions {
@@ -78,11 +62,10 @@ export interface ResolvedMentions {
   roleText: string
 }
 
-/** Who a comment's text mentions among `people`. A name several people share
- *  goes to those of them in `picked` (the ids the editor's picker chose), and
- *  to nobody when none of them was picked. Where the picker chose an agent
- *  (`AGENT_PICK`) whose handle is written there, and none of the people the
- *  name could be, the mention is the agent's and is left in `roleText`. */
+/**
+ * Shared names need explicit picker IDs. Leave an explicit agent pick in roleText when no matching person was
+ * picked.
+ */
 export function resolvePersonMentions(
   text: string,
   people: readonly Mentionable[],
@@ -141,9 +124,6 @@ export function activeMentionQuery(text: string, caret: number): { start: number
   return { start: at, query }
 }
 
-/** Whether a name answers a typed query: the whole name, or any of its words,
- *  starts with it. A trailing space counts, so `@Ana ` still leads to
- *  `Ana Souza` but a name just picked (`@Ana Souza `) answers nothing more. */
 export function nameMatches(name: string, query: string): boolean {
   const q = query.trimStart().toLowerCase()
   if (!q) return true

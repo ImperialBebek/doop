@@ -1,24 +1,6 @@
 import type { FrameApproval } from './types.ts'
 
-/**
- * Frame statuses: where a frame is in a team's hand-over, as a workspace names
- * it ("Ready for review", "Approved", "Implemented"). Each workspace keeps its
- * own ordered list; personal canvases use the defaults. Every status belongs to
- * one of four fixed categories, and every rule reads the category, never the
- * name, so a workspace can rename and add statuses without breaking sign-off,
- * automations or agents:
- *
- * - `draft`: not yet in front of anyone
- * - `review`: someone should look at it
- * - `approved`: signed off, OK to build (what `ready_for_dev` always meant)
- * - `done`: implemented
- *
- * `approved` and `done` are sign-offs: entering one records who and the version
- * they saw, and a design edit sends the frame back to the first `review` status.
- * The status lives on the frame's `approval` record (`statusId`, `category`); a
- * frame without one is in the first draft status.
- */
-
+/** Workspace labels can change. Use the category to decide whether a status counts as sign-off. */
 export const FRAME_STATUS_CATEGORIES = ['draft', 'review', 'approved', 'done'] as const
 export type FrameStatusCategory = (typeof FRAME_STATUS_CATEGORIES)[number]
 

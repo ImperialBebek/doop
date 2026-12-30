@@ -1,21 +1,6 @@
 /**
- * Base64 in submitted HTML: data: URIs, and long blocks of base64 text that are
- * not one. A frame is stored whole, sent whole to every viewer on each edit and read whole
- * by agents, and every earlier state of it is kept whole too, so a font, picture or clip
- * pasted into it as base64 costs every one of those round-trips (one frame carried a 40 KB
- * TTF per weight). Full browser and import documents can move files to asset storage
- * (server/canvas/frames/frameAssets.ts). Other writes that add one are refused.
- *
- * This is the detection, pure so that whichever host runs a write runs it (the server, a canvas
- * actor). What to tell the agent, worded for the surface it wrote through, is the server's
- * (server/canvas/frames/inlineData.ts).
- *
- * Blocks without a data URI prefix can also contain embedded pictures or
- * compressed pages. Each saved version would carry another copy.
- *
- * Only what the write ADDS is refused. A rewrite can carry over files the frame already
- * holds, e.g. older PDF imports. A block may also come back smaller or in pieces (a
- * span cut out of it, two blocks joined): what counts is how much of it the frame did not hold.
+ * Count only newly embedded data. Rewriting an older import can retain existing files or split their encoded
+ * text across fragments.
  */
 
 import { decodeQuotes } from './fonts.ts'
@@ -34,9 +19,7 @@ export interface InlineData {
 /** What a block of base64 outside a data: URI is listed as: it names no type of its own. */
 export const EMBEDDED = 'embedded/base64'
 
-/** A run of base64 characters this long, with nothing else in it, is data and not markup,
- *  code or a URL: 4,096 characters is 3 KB of bytes, where the longest thing a design writes
- *  that way (an integrity hash, an id, a signed URL's token) is a few hundred. */
+/** Use a high threshold to avoid classifying ordinary identifiers and integrity hashes as files. */
 export const EMBEDDED_MIN_LENGTH = 4096
 
 const DATA_URI =

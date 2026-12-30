@@ -10,25 +10,8 @@ import type { CanvasEvent } from './events.ts'
 import type { ActorKind, Canvas, ElementComment } from '../../shared/types.ts'
 
 /**
- * Comment email: tells the people a canvas is shared with about comments and
- * replies they were not in the room to see. Listens to the canvas event bus
- * (server/canvas/events.ts), so REST and MCP comments both count.
- *
- * Who: the owner, invited members, the members of the canvas's workspace, and
- * everyone who already wrote in the thread — minus the person who just wrote,
- * and minus anyone who can no longer open the canvas by the time it sends.
- * An agent's reply is news to everyone, including the account whose key or
- * session ran the agent: that account did not type the words.
- *
- * When: not instantly. A review session is a burst of comments, so each
- * recipient's mail for a canvas is held for COALESCE_MS and sent as one
- * message. Held mail is in memory only — a restart during the window drops
- * it, which is acceptable for a courtesy email and keeps this state-free.
- *
- * Someone a comment @mentions is told at once instead (tellMentioned).
- *
- * Requires SMTP (server/ops/mailer.ts). Without it nothing is queued: an email
- * nobody receives is not worth logging on every comment.
+ * Batch ordinary notifications in memory. A restart can drop a digest. Mentions go directly to the resolved
+ * recipients and bypass the batch.
  */
 
 export const COALESCE_MS = 2 * 60_000
@@ -49,11 +32,9 @@ interface Batch {
 
 const batches = new Map<string, Batch>() // `${userId}\n${canvasId}`
 
-/** User ids a comment is news to: two access reads, whoever is asked about. */
+/** Only exclude human authors. An agent reply can still be news to the account that ran it. */
 export async function recipientsFor(canvas: Canvas, comment: ElementComment, actorKind: ActorKind): Promise<string[]> {
-  /* the people it is shared with for good, as far as that still holds: the
-     share link counts for nobody here, or one link at any level would mail a
-     private folder's comments to the rest of its workspace */
+  /* Check durable access so a share link cannot expose a private folder's comments to the workspace. */
   const durable = [canvas.ownerId, ...(canvas.memberIds ?? [])].filter((id): id is string => !!id)
   if (canvas.workspaceId) durable.push(...(await workspaceMemberIds(canvas.workspaceId)))
   /* share-link visitors leave no durable trace — the thread they wrote in is
@@ -91,9 +72,7 @@ export function onCanvasEvent(canvasId: string, event: CanvasEvent): void {
   if (mentioned.length) void tellMentioned(canvasId, item, mentioned)
 }
 
-/** Email the people a comment @mentions (resolved when it was posted,
- *  server/canvas/canvasPeople.ts), each once. Someone who switched comment emails
- *  off, was banned or can no longer open the canvas is not written to. */
+/** Recheck eligibility before sending, even for recipients resolved when the comment was posted. */
 async function tellMentioned(canvasId: string, item: PendingComment, ids: string[]) {
   try {
     const people = await mailableForComments(ids)
@@ -154,11 +133,7 @@ async function flush(key: string) {
   batches.delete(key)
   if (!batch) return
   try {
-    /* the canvas may have been deleted, the person removed from it (or the
-       share link turned off), banned or opted out during the window — all
-       of which mean: send nothing. Access is checked here, not only when
-       the batch opened, so a comment never reaches someone who could no
-       longer open the canvas to read it. */
+    /* The canvas or the recipient's access can disappear during the batching window. */
     const canvas = store.canvasIfLoaded(batch.canvasId) ?? (await store.open(batch.canvasId))
     if (!canvas || !(await canAccessCanvas(batch.userId, canvas))) return
     const [person] = await mailableForComments([batch.userId])

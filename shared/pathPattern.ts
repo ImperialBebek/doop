@@ -1,17 +1,7 @@
-/* A request's path with everything that is not the route's own taken out, so failures of one
-   route group together in analytics and nothing a person chose rides along as a route name: no
-   canvas or frame id, and no agent handle, token name, guideline name or skill handle either
-   (those are ordinary lowercase words, so how a segment looks says nothing).
-
-   A path is read against a list of routes by position: a segment the list has a fixed word for at
-   that place is kept, any other becomes `:id`. A path the list does not know fails safe: from
-   where it leaves the list on, a segment is kept only when it is one of the list's own words, so
-   the worst a missing route does is report its name as `:id`.
-
-   A route defined in shared/api needs no entry here: the browser calls it by its key, which has
-   its pattern (`call`, src/lib/api.ts), and the server adds those keys to its list
-   (shared/routePattern.ts). `OTHER_ROUTES` has the rest. tests/routePattern.fast.test.ts reads the
-   paths out of `src/` and the mounts out of `server/` and fails for one that is missing. */
+/*
+ * Derive analytics labels from known route patterns. User-chosen names can look like static path segments, so
+ * guessing from their spelling can leak private data.
+ */
 
 import { optionalRoutes } from './optionalExtensions.ts'
 

@@ -17,25 +17,9 @@ import { store } from '../../canvas/store.ts'
 import { withArgsCanvases } from '../toolLoads.ts'
 import { WriteRefusedError } from '../../lib/writeRefusal.ts'
 
-/**
- * The agent API (`/api/v1`): frames as files over plain HTTP, for a process that holds an agent
- * key (the `doop` CLI, a CI job). It is a second front end on the write path the MCP tools use
- * (`runCanvasWrite`, the same roles, the same inline-data rule, one operation per request), with
- * the things a tool result cannot carry: the HTML as the body both ways, a status code per kind
- * of failure, and the frame's version as an `ETag` so `If-Match` makes an overwrite of somebody
- * else's edit impossible instead of unlikely.
- *
- *   GET  /api/v1/frames/:id/html            the frame as agents edit it (`?form=rendered`: as it renders)
- *   PUT  /api/v1/frames/:id/html            replace it; `If-Match: "<version>"` refuses a stale file
- *   POST /api/v1/canvases/:id/frames        a new frame from the body (`?name=&width=&height=&page=`)
- *
- * An agent is its account and the name in `Doop-Agent`, the identity an MCP agent of that name
- * has, so its presence, tasks and the feedback people leave it are one across both.
- * Everything else an agent does stays on `/mcp`. Behaviour: .context/reference/agents.md.
- */
-
 /** the largest frame `/mcp` accepts as a tool argument, kept for the raw body */
 const MAX_HTML_BYTES = '10mb'
+/* Keep agent identity consistent across HTTP and MCP so both share presence and feedback. */
 const AGENT_HEADER = 'doop-agent'
 /** what the CLI is to presence and analytics: the client name an MCP client states in `initialize` */
 const CLIENT_NAME = 'doop-cli'
@@ -107,10 +91,6 @@ function bodyOf(req: express.Request): string | undefined {
 
 const COMPONENT_ISSUE = 'COMPONENT: '
 
-/** What a frame write answers: the frame, whether the canvas stored the markup differently
- *  than it was sent (a client then reads it back), `warnings` for what could not be done as
- *  written (an instance of a component that does not exist), `notes` for what it should have
- *  reused, and what people on the canvas asked for meanwhile. */
 async function written({ frame, review }: DocumentSaved, actor: Actor) {
   const summary = summaryOf(frame)
   const { notes, asSent } = await review
@@ -185,11 +165,6 @@ export function mountAgentApi(app: express.Express): void {
     else fail(res, 404, 'not_found', `no ${what} with that id accessible to this account`)
     return false
   }
-  /** One request is one operation with its canvas loaded and held, as one tool call is. A
-   *  handler answers a refusal at once (nothing was written) and hands back its answer to a
-   *  write as a `Reply`, which is sent after the operation has committed: nothing that leaves
-   *  the process says a write happened before it has. */
-  /* every agent API route names one frame or canvas by `:id` */
   type IdRequest = express.Request<{ id: string }>
   const route =
     (

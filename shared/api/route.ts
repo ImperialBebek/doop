@@ -1,22 +1,6 @@
 import type { z } from 'zod'
 
-/* One definition for each `/api` route: its method and path, what it takes and what it answers.
-   Both sides are derived from it. The server registers the route by its key, checks the query and
-   the body against it before the handler runs, and does not compile when the handler returns
-   anything but `answer` (`routesOn`, server/http/apiRoute.ts). The browser calls it by the same key
-   and has its input and answer typed by it (`call`, src/lib/api.ts).
-
-     export const memberRoutes = {
-       'PATCH /api/canvases/:id/members/:userId': {
-         body: z.object({ role: canvasRole }),
-         answer: json<{ ok: true }>(),
-       },
-     } satisfies RouteTable
-
-   The key is what to search for: it finds the definition, the handler and the caller.
-
-   The browser imports only types from this folder, so neither zod nor a schema is in its bundle
-   (`boundaries/layers` in scripts/lint-import-boundaries.mjs holds it to that). */
+/* Browser imports must remain type-only so server validation schemas stay out of the bundle. */
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 type RouteKey = `${Method} /api/${string}`

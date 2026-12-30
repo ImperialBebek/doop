@@ -6,21 +6,10 @@ import type { AnswerOf, BodyOf, ParamsOf, QueryOf, RouteDefinition } from '../..
 import { InputError } from './inputError.ts'
 import { plainWording } from './zodWording.ts'
 
-/* The server's half of a route defined in shared/api: who may use it, and what it does.
-
-     const on = routesOn(app)
-     on('PATCH /api/canvases/:id/members/:userId', canvasOwner, async ({ canvas, params, body }) => {
-       if (!canvas.members?.includes(params.userId)) return refuse(404, 'not a member')
-       await setMemberRole(canvas, params.userId, body.role)
-       return { ok: true }
-     })
-
-   In this order: the gate loads what the route reads and checks the caller's access, the query
-   and the body are checked against the definition (400, naming the field), and the handler
-   answers by returning. A handler that returns anything but the definition's answer does not
-   compile. A refusal is returned too, never thrown: what the handler changed before it stays,
-   where an error thrown undoes the request (server/http/middleware/errors.ts) and is answered with the
-   definition's `failure`. Only an `InputError` thrown is a refusal: a 400 with its message. */
+/*
+ * Returning a refusal preserves earlier writes. Throw to trigger rollback, except for InputError which the
+ * handler wrapper converts into a 400 response.
+ */
 
 /** Who may use a route, and what they get to work on. */
 export interface Gate<Params, Found extends object> {
