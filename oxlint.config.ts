@@ -250,8 +250,9 @@ export default defineConfig({
         'actors/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}',
         'server/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}',
       ],
-      jsPlugins: ['./scripts/lint-import-boundaries.mjs'],
+      jsPlugins: ['./scripts/lint-import-boundaries.mjs', '@bensandee/eslint-plugin'],
       rules: {
+        'bensandee/max-comment-lines': ['error', { maxLines: 9 }],
         'boundaries/layers': 'error',
         'boundaries/server-areas': 'error',
         'import/no-cycle': 'error',

@@ -123,6 +123,7 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@bensandee/eslint-plugin": "0.22.0",
     "@cloudflare/oxlint-config": "0.4.0",
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",

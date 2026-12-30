@@ -5,7 +5,7 @@ yours to follow.
 
 ## Comments
 
-Briefly explain a constraint, decision or failure mode only when a reader could easily miss it.
+Explain only a constraint, decision or failure mode a reader could miss. Stay under 10 lines.
 Skip implementation summaries, feature lists, repeated constants and change history. Prefer tests
 for behavior. Keep tooling directives and required documentation.
 
