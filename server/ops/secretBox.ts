@@ -2,27 +2,6 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { env } from '../env.ts'
 import type { SecretKey } from '../env.ts'
 
-/**
- * Encryption at rest for the credentials doop keeps on behalf of its users:
- * model-account keys and tokens, integration tokens, GitHub PATs, Linear and
- * Slack installations, webhook signing secrets. A copy of the database alone
- * (a backup, a leaked connection string) then yields ciphertext; reading a
- * value back also takes a key from SECRETS_ENCRYPTION_KEYS, which lives only
- * in the server's environment.
- *
- * Stored form: `enc:v1:<key id>:<base64url(iv ‖ ciphertext ‖ tag)>`, AES-256-GCM
- * with a fresh 12-byte IV per write. The key id names which configured key
- * sealed the value, so keys rotate: put the new key first, keep the old one
- * listed, and the boot backfill (server/db/secretBackfill.ts) re-seals every row
- * under the new key, after which the old one can go.
- *
- * Values written before encryption existed, or while no key is configured,
- * are plain strings and read back as they are; the backfill seals them once a
- * key is set. A sealed value whose key is not configured is an error rather
- * than a pass-through: handing ciphertext to a provider as a token would fail
- * somewhere far less obvious.
- */
-
 const PREFIX = 'enc:v1:'
 const IV_BYTES = 12
 const TAG_BYTES = 16

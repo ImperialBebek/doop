@@ -1,18 +1,3 @@
-/* The ChatGPT app surface of the MCP server. ChatGPT (and any MCP Apps host)
-   can render an HTML component next to a tool result; here that is a preview
-   card showing the frames a tool just touched, rendered from the public
-   /i/<frame>.png route, with a button that opens it in Doop: the frame itself
-   when the card shows one, else the canvas, each frame then carrying its own
-   Open link. The model keeps getting the same text results it always did —
-   the component only reads `structuredContent`, so other MCP clients are
-   unaffected.
-
-   Two generations of host API coexist: the MCP Apps standard
-   (`_meta.ui.*`, `text/html;profile=mcp-app`, `ui/notifications/tool-result`
-   over postMessage) and ChatGPT's original aliases (`openai/outputTemplate`,
-   `window.openai.toolOutput`). Both are declared and both are read, so the
-   component works whichever one the host speaks. */
-
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { frameLength } from '../canvas/frames/storedText.ts'
 import { env } from '../env.ts'
@@ -154,21 +139,6 @@ function registerPreviewResource(server: McpServer, uri: string): void {
   )
 }
 
-/* The component: no framework, no build step, nothing fetched but the frame
-   images. Everything it needs arrives as `structuredContent` (a CanvasPreview);
-   it re-renders whenever the host hands it a new one.
-
-   Two host dialects. MCP Apps: the page posts `ui/initialize` to its parent,
-   acknowledges with `ui/notifications/initialized`, then receives
-   `ui/notifications/tool-result` (and theme changes) as JSON-RPC
-   notifications; links open through a `ui/open-link` request. ChatGPT's
-   original API: the result sits on `window.openai.toolOutput`, updates fire
-   `openai:set_globals`, and `window.openai.openExternal` opens links. The
-   script speaks both and uses whichever answers.
-
-   The CSS reads the host's design tokens (`--color-background-primary` …)
-   with fallbacks, so inside ChatGPT the card takes the thread's surface and
-   text colors instead of bringing its own. */
 export function framePreviewHtml(): string {
   return `<!doctype html>
 <html lang="en">

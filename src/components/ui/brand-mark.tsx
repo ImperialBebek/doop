@@ -8,26 +8,9 @@ import posthogArt from './brand/app/posthog.svg'
 import slackLogo from './brand/slack.svg'
 import storybookLogo from './brand/storybook.svg'
 
-/**
- * Every third-party logo the product wears, from one place. A mark is a
- * square `size` px box with the brand's glyph centred in it, drawn in the
- * brand's own colors where it has them (Figma, Google, Gemini, Meta,
- * Photoshop, Canva, Slack, Linear, Microsoft) and in `currentColor` where the brand
- * itself asks for the text color (GitHub, OpenAI, Cursor, OpenRouter, Apple,
- * Grok, opencode, Pi).
- * DeepSeek wears its whale blue; Kimi's K takes the text color beside its
- * blue dot.
- * Claude's default is Anthropic's terracotta; `color` overrides any of the
- * single-color marks.
- *
- * Paths: Simple Icons (CC0) for Claude, OpenAI, Cursor and GitHub; Lobe Icons
- * (MIT) for DeepSeek and Kimi; the
- * providers' own sign-in branding assets for Google, Apple and Microsoft;
- * Wikimedia Commons for Grok; pi.dev's favicon for Pi;
- * each company's brand page for the rest. Wordmarks and tiles that belong to
- * a feature (the automation chain's clock, the integration tiles) stay with
- * that feature and compose a BrandMark.
- */
+/* Claude, OpenAI, Cursor and GitHub use Simple Icons (CC0). DeepSeek and Kimi use Lobe Icons (MIT).
+   Google, Apple and Microsoft use their sign-in assets. Grok comes from Wikimedia Commons, Pi from
+   pi.dev's favicon and the remaining marks from the companies' brand pages. */
 export type Brand =
   | 'figma'
   | 'github'

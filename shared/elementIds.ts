@@ -2,25 +2,6 @@ import { parse, parseFragment, type DefaultTreeAdapterTypes as Tree } from 'pars
 import { elementIdOf, isElementId, newElementId } from './elementId.ts'
 import { DOOP_ATTR } from './doopAttrs.ts'
 
-/**
- * Stamping `data-doop-id` into a frame's source. The browser hands us the
- * positional CSS path of the element someone commented on or linked to
- * (shared/elementPath.ts: `body:nth-of-type(1) > main:nth-of-type(1) > …`, or
- * `#id > …` from the nearest id); we resolve it against the stored HTML the
- * way a browser would and write the attribute into the start tag by source
- * offset, so nothing else in the document is re-serialized.
- *
- * Shared by every host that keeps a canvas's frames: each gives the stamp
- * commands (shared/frameMetaCommands.ts) its own reading and parsing of a
- * frame, and stamps by these rules. Pure, but for the
- * ids it mints (`newElementId`) where none is handed in. A stamp parses with
- * parse5 itself unless it is handed parsers (`StampOptions.parsers`): a canvas
- * actor's commands hand it the engine's, so a stamp is charged to the
- * command's parse budget. The server's stamps stay off its work budget, as
- * they always were: a stamp is a small annotation, and the boot backfill must
- * not fail for good on a frame that is merely slow to parse.
- */
-
 /** The two parse5 entry points a stamp parses with. */
 export interface StampParsers {
   parse: typeof parse

@@ -3,28 +3,6 @@ import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { normalizePath, type Plugin } from 'vite'
 
-/**
- * The frame runtime is built into one classic script and handed to the editor
- * as a string (`import FRAME_RUNTIME from 'virtual:frame-runtime'`), which
- * `FRAME_BOOTSTRAP` inlines into every frame's `srcdoc`. A frame is a
- * sandboxed iframe without `allow-same-origin`, so the script stays inline:
- * loaded from Doop's origin it would need its own CSP, caching and desktop
- * shell rules.
- *
- * esbuild bundles `main.ts` and everything it imports into one IIFE: every
- * module's top level lands in the one function scope, so nothing reaches the
- * window the design's scripts share, as the hand-written closure did. The
- * same plugin serves `bun run dev`, `vite build`, vitest, the browser-test
- * fixture build and Storybook, since they all load vite.config.ts.
- *
- * A production build minifies it, local names included: every frame on a
- * canvas compiles its own copy of the script, so its size is paid once per
- * frame. Nothing in the runtime reads a function's name or its own source
- * text, and the intrinsics `channel.ts` pins are property reads, which
- * minifying neither moves nor inlines. Everything else (the dev server,
- * vitest, Storybook's dev server) keeps it readable for the debugger.
- */
-
 const FRAME_RUNTIME_MODULE = 'virtual:frame-runtime'
 const RESOLVED_ID = '\0' + FRAME_RUNTIME_MODULE
 const ENTRY = fileURLToPath(new URL('./main.ts', import.meta.url))

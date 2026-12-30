@@ -2,24 +2,6 @@ import { htmlTokens } from './htmlTokens.ts'
 import { holdsOverrides, readValue, valuesInTag, writeValue, type QuotedValue } from './quotedValues.ts'
 import { withoutSlotKeys } from './slotKeys.ts'
 
-/**
- * `<` and `>` inside an attribute's value, the one thing two serializers of the same DOM write
- * differently. The HTML Standard's serializer escapes them (`class="[&amp;&gt;svg]:size-4"`)
- * since 2025, and so do current browsers and parse5 from 8.1; parse5 up to 8.0 and older
- * browsers left them as they are (`class="[&amp;>svg]:size-4"`). Both read back as the same
- * value, and Doop holds markup written each way: frames, component templates and overrides
- * stored before the server's serializer changed, and whatever an agent or an older browser sends.
- *
- * What is written is whatever the serializer of the day gives (the escaped form now), and nothing
- * stored is rewritten for it: text of the old form becomes the new one when its element is next
- * serialized. So wherever serialized markup is compared as text with markup kept from earlier
- * (a main against its component's stored template, a definition against its published copy, a
- * fingerprint against a kept one), it is compared in one form, `comparableMarkup`.
- *
- * Read with shared/htmlTokens.ts, whose simplification applies: markup inside an SVG `<title>` or
- * `<style>` is taken for raw text and left as it is, so two such texts compare as different.
- */
-
 /** Every quoted attribute value that holds an `&`, in document order. Text, comments and raw text
  *  (a script's source, a stylesheet) hold none: there an escape is content. */
 function* valuesWithEscapes(html: string): Generator<QuotedValue> {

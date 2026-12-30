@@ -1,32 +1,3 @@
-/**
- * HTML read the way the browser's tokenizer splits it, at string level and in one pass: where
- * its tags, comments and raw text are, as offsets into the string itself. Code that edits a
- * frame's source as text (shared/htmlSlots.ts, the component engine's `<doop-use>` reader) asks
- * this where the real tags are, so that a `<head>` written in a comment, a script's string or an
- * attribute's value is not taken for one, and a `<header>` is not a `<head>`.
- *
- * No tree is built and nothing is decoded, so it runs at the speed of a search (a parse5 parse
- * of the same document costs a few hundred times more), which matters for what runs on every
- * streamed chunk. The rules are the WHATWG tokenizer's:
- *
- * - `<` and an ASCII letter open a tag, `</` and one an end tag; any other `<` is text. A tag's
- *   name runs to whitespace, `/` or `>`, and is compared in ASCII lowercase.
- * - A tag ends at the first `>` outside a quoted attribute value, and a quote opens a value only
- *   where one starts (after `=`): the apostrophe in `<b it's>` opens nothing.
- * - `<!--` opens a comment, closed by `-->` or `--!>` (`<!-->` and `<!--->` close at once).
- *   `<!doctype …>` is a doctype; any other `<!…>`, `<?…>` or `</` with no letter after it is a
- *   bogus comment up to the next `>`.
- * - After a `script`, `style`, `textarea`, `title`, `xmp`, `iframe`, `noembed`, `noframes` or
- *   `noscript` start tag, everything up to its own end tag is text; after `plaintext`, the rest.
- *
- * Simplified: a script's `<!--`-escaped states are not followed, and a `style` or `title` inside
- * `<svg>` is read as raw text, as it would be in HTML.
- *
- * A tag, comment or raw-text element still missing its end when the string runs out (a stream
- * cut mid-tag) is one `unfinished` token to the end, and the last: what it turns out to be
- * depends on what has not arrived yet.
- */
-
 export type HtmlToken =
   /** text between tags; `raw` for a raw-text element's content */
   | { kind: 'text'; start: number; end: number; raw?: true }

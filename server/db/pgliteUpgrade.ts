@@ -2,32 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { PGlite } from '@electric-sql/pglite'
 
-/* PGlite's data directory is PostgreSQL's own on-disk format, which only the major version that
-   wrote it can open: PGlite 0.5 is PostgreSQL 18, 0.6 is PostgreSQL 19, and 0.6 fails to start on an 0.5
-   directory ("PGlite failed to initialize properly"). Upstream has no in-place
-   upgrade (no pg_upgrade build); the way across is PostgreSQL's usual one, a dump read by the old
-   server and restored into the new.
-
-   So the 0.5 engine stays installed beside the current one (`@electric-sql/pglite-pg18`, loaded
-   only here, only when a directory needs it), and before the server opens its database:
-
-     <dir>               PostgreSQL 18, the source of truth for as long as it is there
-     <dir>.upgrade-tmp   the new database while it is being filled; never trusted, removed on sight
-     <dir>.upgraded      the same directory once it is complete, checked and flushed (one rename)
-     <dir>.pg18-backup   the old directory, moved aside (one rename) and kept
-
-   The old directory is only ever renamed, never written by the new engine or deleted. A boot
-   that dies anywhere before the old directory is moved aside starts again from it; one that dies
-   after that finds no <dir> and a complete <dir>.upgraded, and puts it in place.
-
-   The schema travels as pg_dump's pre-data and post-data sections (PostgreSQL 19's pg_dump, which
-   reads an 18 server); the rows travel table by table as COPY text in bounded pieces, since a
-   whole database as one SQL string does not fit a JS string past a few hundred MB. */
-
-/** PG_VERSION of a directory the installed PGlite opens. `pgliteUpgrade.test.ts` checks it
- *  against the engine, so a bump that changes the format fails there, not at somebody's boot. */
 export const CURRENT_PG_VERSION = '19'
-/** PG_VERSION of a directory `@electric-sql/pglite-pg18` (PGlite 0.5) opens. */
 const LEGACY_PG_VERSION = '18'
 
 /** About how much of a table one COPY carries, as stored (text that compressed comes out larger). */
@@ -211,14 +186,7 @@ async function copyDatabase(source: string, target: string, log: Log, pieceBytes
   if (closeFailure) throw new Error('the upgraded database did not close cleanly', { cause: closeFailure })
 }
 
-/**
- * Bring the PGlite data directory `dir` to the format the installed PGlite opens, before it is
- * opened. Nothing to do for a directory that does not exist yet, is empty or is current. A
- * PostgreSQL 18 one (PGlite 0.5) is copied into a new database, which then takes its place; the
- * old directory is kept beside it as `<dir>.pg18-backup`. Safe to interrupt at any point: see
- * the top of this file. Answers the backup's path when it upgraded, null when there was nothing
- * to do.
- */
+/** Returns a backup path only when this call moved the old database aside. */
 export async function upgradePgliteDir(dir: string, options: UpgradeOptions = {}): Promise<string | null> {
   const { log = console.log, pieceBytes = PIECE_BYTES } = options
   const building = `${dir}.upgrade-tmp`
