@@ -272,12 +272,17 @@ export function compactFrameHtml(frame: Frame): string {
 const SUPPLIED_EDIT =
   'that text is part of what Doop supplies to the frame (a component’s stylesheet or the design-token values), not of the frame itself: change the component with update_component or the token with set_tokens'
 
-/** What went wrong with an edit, for the agent that asked for it; `find` names its parameter. */
+/** The current HTML is evidence for a retry. The agent still has to choose an exact, unique old_str. */
 export function frameEditProblem(edit: Exclude<FrameEdit, { html: string }>, find: string, read: string): string {
   if (edit.problem === 'ambiguous')
-    return `${find} occurs ${edit.count} times — include more surrounding context so it matches exactly once.`
-  if (edit.problem === 'supplied') return `${find}: ${SUPPLIED_EDIT}.`
-  return `${find} not found in the frame HTML. Call ${read} to see the current content.`
+    return `old_str occurs ${edit.count} times. Use ${read} with query to find the right occurrence and include enough surrounding HTML to match exactly once.`
+  if (edit.problem === 'supplied') return `old_str: ${SUPPLIED_EDIT}.`
+  const instance = /<\/?doop-use\b/i.test(find) || edit.excerpt?.includes('<doop-use ')
+  const hint = instance
+    ? ' Saving a <doop-use> adds an id if missing and sorts its props. Keep the id when editing the tag.'
+    : ''
+  const excerpt = edit.excerpt ? `\nCurrent HTML around a unique fragment of old_str\n${edit.excerpt}` : ''
+  return `old_str not found in the frame HTML.${hint} Copy a unique exact substring or call ${read} with query to find a label or other literal text.${excerpt}`
 }
 
 /** Why an edit would leave `<doop-use>` or `<template>` tags unpaired: for each such tag, how

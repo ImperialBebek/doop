@@ -371,6 +371,13 @@ describe('a browser save of a large frame of components', () => {
       })
     expect(await edit('component="Tag"')).toEqual({ ok: false, problem: { problem: 'ambiguous', count: 400 } })
     expect(await edit('nowhere')).toEqual({ ok: false, problem: { problem: 'not_found' } })
+    expect(await edit('<doop-use component="Tag" label="Row 9"></doop-use>')).toEqual({
+      ok: false,
+      problem: {
+        problem: 'not_found',
+        excerpt: expect.stringMatching(/^<doop-use component="Tag" id="\w+" label="Row 9"><\/doop-use>$/),
+      },
+    })
   })
 
   it('reads to an agent by the name a component has now', async () => {

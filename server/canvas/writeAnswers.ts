@@ -98,6 +98,8 @@ const answers = {
   'edit-frame-html'(_canvasId, command, result: DocumentResult): EditedFrame {
     const refusal = result?.ok === false ? result.refusal : undefined
     if (refusal?.kind === 'ambiguous') return { ok: false, problem: { problem: refusal.kind, count: refusal.count } }
+    if (refusal?.kind === 'not_found' && refusal.excerpt)
+      return { ok: false, problem: { problem: refusal.kind, excerpt: refusal.excerpt } }
     if (refusal?.kind === 'not_found' || refusal?.kind === 'supplied')
       return { ok: false, problem: { problem: refusal.kind } }
     return writtenInto(command, result)

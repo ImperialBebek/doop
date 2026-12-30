@@ -1234,7 +1234,7 @@ export type DryRunRefusal =
   /** `completes`: a chunk that adds none alone, but completes what its stream's earlier
    *  chunks began */
   | { kind: 'inline'; found: { mime: string; bytes: number }[]; completes?: boolean }
-  | { kind: 'not_found' }
+  | { kind: 'not_found'; excerpt?: string }
   | { kind: 'ambiguous'; count: number }
   | { kind: 'supplied' }
   | { kind: 'element'; left: 'gone' | 'changed' | 'malformed' }

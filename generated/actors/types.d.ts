@@ -854,6 +854,7 @@ type DryRunRefusal =
       }
     | {
           kind: "not_found"
+          excerpt?: string
       }
     | {
           kind: "ambiguous"

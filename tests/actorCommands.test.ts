@@ -632,6 +632,15 @@ describe.skipIf(!!sqliteUnavailable)('a frame HTML command run by the server and
       return frameForms(frameOf(frameId).html, { components, tokens, themes }, contextFor(canvas.id))
     }
 
+    it('returns the same literal excerpt on a miss without changing the frame', async () => {
+      const { compact } = formsOf(screen)
+      const excerpt = /<doop-use [^>]+><\/doop-use>/.exec(compact)![0]
+      const run = await edit('<doop-use component="Badge" label="Alone"></doop-use>', '')
+      expect(run.server).toEqual({ ok: false, problem: { problem: 'not_found', excerpt } })
+      expect(run.actor).toEqual(run.server)
+      expect(formsOf(screen).compact).toBe(compact)
+    })
+
     it('matches the compact form', async () => {
       const forms = formsOf(screen)
       expect(forms.compact).toContain('label="Alone"')

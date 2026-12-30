@@ -261,9 +261,7 @@ export async function runResidentTool(
         if (!edited.ok) {
           if ('missing' in edited) return fail('frame not found on this canvas')
           if ('unbalanced' in edited) return fail(unbalancedProblem(edited.unbalanced, 'old_str', 'new_str'))
-          return fail(
-            'inline' in edited ? edited.inline : frameEditProblem(edited.problem, 'old_str', 'get_frame_html'),
-          )
+          return fail('inline' in edited ? edited.inline : frameEditProblem(edited.problem, find, 'get_frame_html'))
         }
         noteFrameChange(runState, input.frame_id)
         const notes = componentWriteNotes(store.getFrame(input.frame_id)!)

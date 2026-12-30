@@ -193,6 +193,9 @@ page: [INDEX.md](INDEX.md).
   case-insensitive search returns up to five `matches`, each with the match index, snippet offset and exact HTML.
   Both include the version, total character count and `next_offset` for continuing the same read. The HTML limit
   applies across all matches. Instance inspection has its own offset inside `inspect_instances`.
+- When `edit_frame_html` misses in every form, it can quote up to 480 characters of the compact HTML around a
+  unique literal fragment (`shared/frameEditExcerpt.ts`). A short, empty `<doop-use>` appears whole with its ID
+  and sorted props. The excerpt is only for a retry. The failed edit writes nothing.
 - A rewrite lands only on the design the agent has read (`server/canvas/frames/frameRewrite.ts`). A call that replaces a frame's whole
   design (`set_frame_html`, the first chunk of `append_frame_html`, the resident's `set_frame_html` and
   `commit_frame_rewrite`) takes the `version` that came with that design (from `get_frame` or `get_frame_html`,

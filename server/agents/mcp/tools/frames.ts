@@ -288,7 +288,7 @@ export function registerFrameEditTools(server: McpServer, ctx: ToolContext): voi
       if (!edited.ok) {
         if ('missing' in edited) return noFrame(frame_id)
         if ('unbalanced' in edited) return err(unbalancedProblem(edited.unbalanced, 'old_str', 'new_str'))
-        return err('inline' in edited ? edited.inline : frameEditProblem(edited.problem, 'old_str', 'get_frame'))
+        return err('inline' in edited ? edited.inline : frameEditProblem(edited.problem, old_str, 'get_frame'))
       }
       const frame = edited.frame
       return withPreview(
