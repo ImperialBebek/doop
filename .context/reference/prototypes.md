@@ -8,7 +8,8 @@ Frames become a clickable flow: an element says what happens when it is clicked 
 pressed, keyed, or after a delay), the player runs those interactions full screen, and the editor
 wires them up visually. Code: `shared/prototype.ts` (model, parser, canonical writer, HTML
 scanner; the frame runtime bundles the same parser), `src/frame-runtime/proto.ts` (triggers inside the frame),
-`src/components/PrototypePlayer.tsx` and `src/lib/prototypePlayer.ts` (player), `src/components/InteractionsPanel.tsx`,
+`src/components/PrototypePlayer.tsx`, `src/components/player/` (`usePlayerFlow` holds the screens and overlays) and
+`src/lib/prototypePlayer.ts` (player), `src/components/InteractionsPanel.tsx`,
 `PrototypeOverlay.tsx` and `PrototypeAnchorPreview.tsx` (editor), `server/agents/prototypeTools.ts` and
 `server/canvas/prototypeIndex.ts` (`get_prototype`, `set_prototype_start`).
 
