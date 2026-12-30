@@ -108,7 +108,7 @@ function legacyFrameOf<F extends WireFrame>(canvasId: string, frame: F): LegacyF
 function frameFor<F extends WireFrame>(
   conn: Pick<Conn, 'composes' | 'sent' | 'canvasId'>,
   frame: F,
-  composed: (frame: F) => LegacyFrame<F> = (source) => legacyFrameOf(conn.canvasId, source),
+  composed: (frame: F & Frame) => LegacyFrame<F> = (source) => legacyFrameOf(conn.canvasId, source),
   written?: WrittenFrames,
 ): F {
   if (!carriesHtml(frame)) return frame
@@ -230,7 +230,7 @@ const sharedChanges = new Map<string, number>()
  *  composed, from which HTML and at which of the canvas's `sharedChanges`. */
 export interface ReadyFrames {
   written: WrittenFrames
-  composed: Map<string, { version: symbol; shared: number; legacy: LegacyFrame<WireFrame> }>
+  composed: Map<string, { version: symbol; shared: number; legacy: LegacyFrame<Frame> }>
 }
 
 /** how long `readyFrames` keeps passing over frames that changed while it composed; past it,
@@ -294,9 +294,9 @@ async function makeReady(
 }
 
 /** The frame as composed ahead, while its HTML and the canvas's tokens and components are what they were then. */
-function composedNow(canvasId: string, frame: WireFrame, composed: ReadyFrames['composed']) {
+function composedNow(canvasId: string, frame: Frame, composed: ReadyFrames['composed']) {
   const hit = composed.get(frame.id)
-  const current = hit && hit.version === htmlKey(frame as Frame) && hit.shared === (sharedChanges.get(canvasId) ?? 0)
+  const current = hit && hit.version === htmlKey(frame) && hit.shared === (sharedChanges.get(canvasId) ?? 0)
   return current ? hit.legacy : undefined
 }
 
@@ -306,10 +306,10 @@ export function framesFor(
   conn: Pick<Conn, 'composes' | 'sent' | 'canvasId'>,
   ready: ReadyFrames,
 ): (frame: WireFrame) => WireFrame {
-  const composed = (frame: WireFrame): LegacyFrame<WireFrame> => {
+  const composed = (frame: Frame): LegacyFrame<Frame> => {
     const legacy = actions.isFrameStreaming(frame.id) ? undefined : composedNow(conn.canvasId, frame, ready.composed)
     if (!legacy) return legacyFrameOf(conn.canvasId, ready.written.whole(frame))
-    return { key: legacy.key, frame: withHtml(frame as Frame, legacy.frame.html as string) }
+    return { key: legacy.key, frame: withHtml(frame, legacy.frame.html) }
   }
   return (frame) => frameFor(conn, frame, composed, ready.written)
 }

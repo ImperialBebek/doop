@@ -47,9 +47,9 @@ export function composedHtml(canvasId: string, html: string, options?: ComposeOp
  *  composing changes nothing, or it carries no HTML. */
 export function composedFrame<F extends WireFrame>(frame: F, options?: ComposeOptions): F {
   if (!carriesHtml(frame)) return frame
-  const source = frame.html as string
+  const source = frame.html
   const html = composedHtml(frame.canvasId, source, options)
-  return html === source ? frame : (withHtml(frame as unknown as Frame, html) as unknown as F)
+  return html === source ? frame : withHtml(frame, html)
 }
 
 /** HTML of this canvas without what the canvas supplies to every frame. */

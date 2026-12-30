@@ -35,10 +35,10 @@ export function legacyFrame<F extends WireFrame>(
   options?: ComposeOptions,
 ): LegacyFrame<F> {
   if (!canvas || !carriesHtml(frame)) return { frame, key: '' }
-  const source = frame.html as string
+  const source = frame.html
   const composed = composeLegacy(source, resourcesOf(canvas), options)
   return {
-    frame: composed.html === source ? frame : (withHtml(frame as unknown as Frame, composed.html) as unknown as F),
+    frame: composed.html === source ? frame : withHtml(frame, composed.html),
     key: composed.key,
   }
 }
