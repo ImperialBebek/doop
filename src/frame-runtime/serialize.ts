@@ -88,16 +88,7 @@ function isOwnSheet(sheet: CSSStyleSheet): boolean {
   )
 }
 
-/* The document for an image export: what the engine shows that a copy of
-   the HTML loses is captured onto the clone first — the pixels of every
-   <canvas>, the source the browser picked for each <img>, and the rules
-   of every stylesheet as the CSSOM holds them (insertRule, adopted
-   sheets), and an image at an object URL as its bytes, which only this
-   document can read. Images still loading are waited for first, since
-   they have no picked source yet. Resolves null when a canvas will not
-   give up its pixels (tainted) or a blob cannot be read, so the parent
-   lets the server render instead. Live and clone are walked by the same
-   selectors, so they pair by index. */
+/** Null requests a server render when the browser cannot capture the live content. */
 export function exportSnapshot(): Promise<string | null> {
   return imagesSettled().then(snapshotNow)
 }

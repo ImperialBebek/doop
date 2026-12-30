@@ -10,17 +10,6 @@ export type ConnectDestination = 'provider' | 'browser'
 const startConnect = (provider: string, desktop: boolean) =>
   call('POST /api/integrations/:provider/start', { provider, body: { desktop } })
 
-/**
- * Begin connecting an OAuth integration (Meta, Linear, Slack).
- * In a browser this leaves for the provider and lands back on Integrations.
- * In the desktop shell the provider page opens in the system browser, and
- * the browser hands the outcome back over a doop:// link (see
- * shared/desktopConnect.ts). Shells too old to receive that link open
- * Integrations in the browser instead, so the whole connection happens
- * there. Throws when the round trip cannot start; the caller shows why.
- * `onStarted` runs once the server has handed out the provider's URL, just
- * before the person leaves for it.
- */
 export async function connectIntegration(provider: string, onStarted?: () => void): Promise<ConnectDestination> {
   if (!isDesktopShell()) {
     const { url } = await startConnect(provider, false)

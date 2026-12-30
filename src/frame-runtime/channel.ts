@@ -1,13 +1,5 @@
-/* The runtime's trusted line to the editor. Keys and saves travel over a
-   MessagePort the parent hands this runtime once, so a design's own script,
-   which shares the window, has nothing to post a forged key or save
-   through: not the port (it lives in this module), not postMessage (the
-   parent takes keys from the port alone), and no synthetic event (only
-   trusted ones are relayed). Everything the channel touches is pinned when
-   this module is evaluated, before any design script runs: the port's send,
-   Reflect.apply (so no patched Function.prototype.call ever sees the port)
-   and the events' own getters (so a patched prototype cannot turn the key
-   the person pressed into another, or a forged message into the editor's). */
+/* Design scripts share this window and can patch its prototypes. Capture trusted methods and getters
+   before those scripts run and keep the editor port private. */
 
 import type { FrameMessage, RuntimePortMessage } from './protocol'
 

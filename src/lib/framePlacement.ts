@@ -5,17 +5,6 @@ import { useCamera } from './camera'
 import { posthog } from './posthog'
 import { recordCreate } from './history'
 
-/**
- * World-space top-left for a new frame of the given size, centered in the
- * current viewport.
- *
- * Same math `pasteFrameCentered` (frameClipboard.ts) already uses for ⌘V,
- * pulled out so the toolbar's "Add frame" can use it too: a frame you add
- * lands where you're looking, instead of always at the right edge of the
- * canvas (which can be off-screen on a large board - see issue #98).
- * Whole pixels: the view's centre at a fractional zoom is never a place
- * anyone means a frame to be.
- */
 export function frameCenterPosition(
   viewport: { x: number; y: number; zoom: number },
   viewportSize: { width: number; height: number },
@@ -37,16 +26,7 @@ export function frameCenterPosition(
  */
 export const DEFAULT_FRAME_SIZE = { width: 640, height: 480 } as const
 
-/**
- * The viewport a new frame should center in: the Stage's own rendered size,
- * not the window's. The Stage sits below the top bar and any app inset, so
- * window.innerWidth/innerHeight over-counts by that chrome and pushes the
- * calculated center down - on a short window a 480px-tall frame can land
- * partly below the visible area. Same `.stage` query frameClipboard.ts's
- * `pasteFrameAtScreen` already uses to map a click into the canvas. Falls
- * back to the window if the Stage isn't mounted, which should not happen
- * from the entry points that call this.
- */
+/* Window dimensions include the app chrome and would push new frames below the visible center. */
 export function stageViewportSize(): { width: number; height: number } {
   const rect = document.querySelector('.stage')?.getBoundingClientRect()
   return rect ? { width: rect.width, height: rect.height } : { width: window.innerWidth, height: window.innerHeight }

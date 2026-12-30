@@ -26,19 +26,7 @@ import { Textarea } from './ui/textarea'
 import { FieldError } from './ConnectionTable'
 import { cn } from '@/lib/utils'
 
-/**
- * Settings → Doop Agent → Custom provider: any OpenAI- or Anthropic-
- * compatible API by its base URL, an optional key and the models it should
- * offer, each with whether it sees images and how much it may write per
- * turn. Fetch models asks the endpoint for its list; Test runs one turn that
- * has to call a tool, which is how the agent does all its work. A Chat
- * Completions endpoint can also serve Doop's image models through its
- * Images API: each one ticked here, under the id the endpoint knows it by,
- * becomes pickable under Image model.
- *
- * On an edit the stored key and headers are never shown: blank fields keep
- * them, and each has its own Remove.
- */
+/* During edits, blank credential fields preserve stored secrets. Removal must be explicit. */
 
 interface ModelRow {
   key: number

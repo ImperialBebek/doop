@@ -1,15 +1,4 @@
-/* The window frame on Windows. macOS shells overlay the title bar from the
-   start (desktop/src-tauri/src/main.rs); Windows shells open with the native
-   frame and the page swaps it for its own: the tab strip (and, on screens
-   without it, ShellDragBar) carries minimize / maximize / close
-   (src/components/WindowControls.tsx).
-
-   The page drops the frame rather than the shell, because shell and app ship
-   apart: a shell older than the `set_decorations` grant refuses the call and
-   keeps its native frame, and a server running an app older than this module
-   never asks — so no combination leaves a window without a way to close it.
-   Detected by the call succeeding rather than by version, like the other
-   shell capabilities. */
+/* Older shells may lack permission to hide native decorations. Keep the window controls usable in either version. */
 
 import { create } from 'zustand'
 import { desktopPlatform } from './shell'

@@ -1,16 +1,7 @@
 import type { WorkspaceDetail } from '../../shared/types'
 import { api } from './api'
 
-/**
- * The last detail fetched for each workspace, so the Workspace page can draw
- * its people and plan on its first frame instead of a skeleton. Home warms
- * it while a workspace's canvases are in view, since its settings are one
- * rail row away; the page still refetches on arrival and replaces it.
- *
- * Every fetch is its own request: a refresh after an edit must not ride on
- * one that left before the edit. Each is numbered, and an answer (or a
- * failure) older than the one already kept never replaces it.
- */
+/* A refresh after a write must not reuse a request sent before the write. */
 /* a failed fetch leaves `detail: null` at its number, so an older answer
    landing after it cannot bring the dropped detail back */
 const details = new Map<string, { detail: WorkspaceDetail | null; seq: number }>()

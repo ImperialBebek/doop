@@ -2,16 +2,7 @@ import type { FrameCommand, ViewsRead } from '../../actors/actor'
 import type { FrameView } from '../../shared/frameViews'
 import { openActorSocket } from './actorFrames'
 
-/**
- * Frames read straight from the actor that keeps the canvas, in the form the server's `frame-views` answers them
- * (`CanvasActor.answerViews`): on such a canvas their HTML need not pass through the server to be shown. When to
- * read, and which frames, is src/lib/viewportReads.ts's, the same for every canvas.
- *
- * Nothing waits for the socket: without one, or when the actor does not answer, a read resolves with nothing and the
- * caller asks the server. The caller opens it after each read it makes (`open`), not before the first: a ticket asked
- * for beside a visit's first frames would hold them up, as the actor answers one call at a time. After `MAX_FAILURES`
- * in a row the server answers every read of this visit.
- */
+/* Fetching an actor ticket alongside the first frame read can delay that read. */
 
 const ANSWER_MS = 5000
 const MAX_FAILURES = 2

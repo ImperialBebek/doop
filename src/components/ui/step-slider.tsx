@@ -2,17 +2,7 @@ import * as React from 'react'
 
 import { cn } from '@/lib/utils'
 
-/* A pick from a short ordered scale (reasoning effort): the chosen step
-   named above, a pill track filled up to a round thumb, a dot at every step.
-   A native range input lies over the track, so dragging, clicking a step,
-   the arrow keys and screen readers all work as for any slider; its keys are
-   kept from a surrounding menu, which would otherwise take the arrows. While
-   a drag or a key is held the step lives here only, and `onValueChange` runs
-   once, on release: a save per step passed re-rendered the menu mid-drag.
-   A save that returns a promise keeps the picked step showing until it
-   settles; dropping it on release flashed the old step back for the length
-   of the round trip. The slider holds still meanwhile, so a second pick can
-   never be shown and then lost when the first save lands. */
+/* Saving on every step can rerender the menu during a drag. Commit on release and keep the pick until it settles. */
 
 /* the thumb stands proud of the track, so no edge of the fill shows around it */
 const TRACK = 28

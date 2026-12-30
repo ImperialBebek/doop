@@ -36,18 +36,7 @@ const modalVariants = cva(
 const overlayCls =
   'fixed inset-0 z-[60] bg-black/15 motion-safe:data-[state=open]:animate-[fade-in_250ms_ease-out] motion-safe:data-[state=closed]:animate-[fade-out_150ms_ease-out_forwards]'
 
-/* Call sites mount a Modal while it is open and unmount it to close, so by
-   the time Radix could play a closing animation the node is gone. Instead,
-   when an open modal unmounts, a copy of its card and backdrop is left in
-   the document for the length of the closing animation and then removed.
-   The copy is inert and ignores the pointer; typed values and scroll
-   positions are carried over (cloneNode copies neither) so a form does not
-   blank out or jump to the top as it fades. The layout-effect cleanup runs
-   before React detaches the nodes, which is what makes the copy possible.
-   Under reduced motion there is no animation to show, so no copy is left.
-   StrictMode runs the cleanup once at mount too, with the node still in the
-   document, so the copy is taken at once but only kept if the original has
-   really gone a tick later. */
+/* Strict Mode can run cleanup while the original is still mounted. Keep the exit clone only after detachment. */
 const GHOST_MS = 200
 function leaveGhost(node: HTMLElement | null) {
   if (!node || !node.isConnected) return

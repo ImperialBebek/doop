@@ -1,15 +1,4 @@
-/* The app's half of connecting an integration from the desktop shell (the
-   flow is described in shared/desktopConnect.ts): the doop:// link the
-   browser hands back, and the pending connections the app waits for.
-
-   The pending record is what makes an unsolicited doop://integration link
-   harmless and the replayed launch link spent: without a matching pending
-   connection for that provider the link is ignored. The server's own check
-   (the OAuth state belongs to the signed-in user) is the real guard; this
-   only keeps the app from acting on links it never asked for.
-
-   Pure functions and one localStorage record, so tests and both pages can
-   use it freely. */
+/* Pending requests filter unsolicited or replayed links. The server still has to verify OAuth state. */
 
 import { DESKTOP_SCHEME } from './desktopAuth'
 
