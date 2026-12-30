@@ -20,7 +20,7 @@ const settings = await import('../server/canvas/canvasSettings.ts')
 const { renderableFrame } = await import('../server/canvas/frames/unloadedFrames.ts')
 const { CanvasLoadConflict } = await import('../server/canvas/canvasLifecycle.ts')
 const { inCanvasOrder } = await import('../server/db/writes/commitQueue.ts')
-const { FrameHtmlNotLoadedError, htmlLoaded } = await import('../server/canvas/frames/frameHtml.ts')
+const { FrameHtmlNotLoadedError, htmlLoaded, unloadHtml } = await import('../server/canvas/frames/frameHtml.ts')
 
 const HOUR = 60 * 60_000
 
@@ -130,11 +130,22 @@ it('renders one frame of an unloaded canvas without loading the canvas', async (
   expect(htmlLoaded(store.getFrame(secondId)!)).toBe(false)
 })
 
-it('loads the source canvas of a copy', async () => {
+it('copies a canvas without reading its frames or the copies into memory', async () => {
   const { canvasId } = await bootedCanvas('Copy source')
-  const copy = await duplicateCanvas(canvasId, 'owner', 'owner')
-  expect(copy!.frames.map((frame) => frame.html).sort()).toEqual(['<p>first</p>', '<p>second</p>'])
-  expect(store.isLoaded(copy!.id)).toBe(true)
+  const copy = (await duplicateCanvas(canvasId, 'owner', 'owner'))!
+  expect([...store.getCanvas(canvasId)!.frames, ...copy.frames].filter(htmlLoaded)).toEqual([])
+  await store.load(copy.id)
+  expect(copy.frames.map((frame) => frame.html).sort()).toEqual(['<p>first</p>', '<p>second</p>'])
+})
+
+it('copies the edit of a frame that is not stored yet', async () => {
+  const { canvasId, firstId, secondId } = await bootedCanvas('Copy unsaved')
+  await store.load(canvasId)
+  store.updateFrame(firstId, { html: '<p>edited</p>' }, 'owner')
+  unloadHtml(store.getFrame(secondId)!)
+  const copy = (await duplicateCanvas(canvasId, 'owner', 'owner'))!
+  await store.load(copy.id)
+  expect(copy.frames.map((frame) => frame.html).sort()).toEqual(['<p>edited</p>', '<p>second</p>'])
 })
 
 it('keeps a canvas while a frame write is in flight, and drops it once the write lands', async () => {

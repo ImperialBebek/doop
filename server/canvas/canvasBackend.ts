@@ -31,6 +31,8 @@ export interface CanvasBackend {
   close(canvasId: string): void
   /** Read these frames of an open canvas into memory. One written or deleted meanwhile is left as it is. */
   readHtml(canvasId: string, frameIds: readonly string[], memory: CanvasMemory): Promise<void>
+  /** These frames' HTML of an open canvas as stored, by frame id, with nothing taken into memory. */
+  readStored(canvasId: string, frameIds: readonly string[]): Promise<ReadonlyMap<string, string>>
   /** One frame's stored HTML, its canvas open or not, for a render that takes nothing into memory. */
   readFrameHtml(canvasId: string, frameId: string): Promise<string | undefined>
   /** These frames as stored, and the revision they are at, when that is cheaper than opening the

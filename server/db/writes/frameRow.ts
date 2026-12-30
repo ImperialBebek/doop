@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm'
+import type { ComponentDef } from '../../../shared/components.ts'
 import { DOOP_ATTR } from '../../../shared/doopAttrs.ts'
-import type { FrameMap } from '../../../shared/frameMap.ts'
 import type { Frame } from '../../../shared/types.ts'
 import { extractAssetIds } from '../../assets/assets.ts'
 import type { FrameOutline } from '../../canvas/frames/storedText.ts'
@@ -43,7 +43,10 @@ const assetsShown = (canvasId: string, html: string) => extractAssetIds(assetVie
 /** The assets a frame held as its references can show, without writing it out. All it shows is in its
  *  source, its components' markup and the values of their props, and what the canvas composes in for
  *  those. One that every instance overrides is among them. */
-export function assetsNamed(canvasId: string, { source, defs }: Pick<FrameMap, 'source' | 'defs'>): Set<string> {
+export function assetsNamed(
+  canvasId: string,
+  { source, defs }: { source: string; defs: readonly ComponentDef[] },
+): Set<string> {
   const markup = defs.map(
     ({ id, template, props }) => `<i ${DOOP_ATTR.instance}="${id}"></i>${template}${JSON.stringify(props)}`,
   )

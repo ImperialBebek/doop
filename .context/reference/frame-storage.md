@@ -107,9 +107,13 @@ page: [INDEX.md](INDEX.md).
   is copied from what is stored: a frame held as its references is stored as those, links between the copies remapped
   as text, and the copy's frames are out of memory from the start, read on a worker with their page. A frame is stored
   written out when its references do not say all it shows, or when it shows a link to a copied frame that is written in
-  a component's markup, a prop, an override or a slot (`linksThroughInstances`, the actor's `copiedHtml` rule). A
-  Community copy has the import identity taken out of large frames on a worker (`withoutImports`). The rows go in
-  statements of at most `readBatchChars`. The answer and `frame:created` then carry the frames' fields without HTML:
+  a component's markup, a prop, an override or a slot (`linksThroughInstances`, the actor's `copiedHtml` rule).
+  A copied canvas reads no frame into memory: a frame that is there is copied as above, and any other from its stored
+  text (`readStored` of its backend), read again if the frame changes meanwhile. Links are remapped in that text, in
+  what its instances keep of their own (`remapStoredTargets`), and in the copied components and their revisions
+  (`componentLinksFollowing`). A Community copy has the import
+  identity taken out of large frames on a worker (`withoutImports`). The rows go in statements of at most
+  `readBatchChars`. The answer and `frame:created` then carry the frames' fields without HTML:
   the browser reads the page when it shows it, and a connection that joined without `pagesOnDemand` is sent each frame
   whole after it (`followWithHtml`, `server/realtime/broadcast.ts`). The page route answers whole to a request without
   `pagesOnDemand`, a tab on an older bundle, which redoes the copy from the answer. Tests: `frameCopies.test.ts`,

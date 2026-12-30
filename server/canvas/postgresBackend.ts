@@ -48,6 +48,7 @@ export const postgresBackend: CanvasBackend = {
     }
   },
 
+  readStored: (_canvasId, frameIds) => loadFrameHtml(frameIds),
   readFrameHtml: async (_canvasId, frameId) => (await loadFrameHtml([frameId])).get(frameId),
 
   /* not while a save of one of its components has not landed: memory alone holds that revision */

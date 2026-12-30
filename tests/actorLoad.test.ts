@@ -46,7 +46,7 @@ vi.mock('../server/canvas/actor/actorClient.ts', () => ({
         componentsOf: async () => [{ id: button.id, rev: 2, updatedAt: 1, def: definition }],
         revisionsOf: async () => [{ componentId: button.id, rev: 1, snapshot: earlier }],
         destroy: () => (calls.push('destroy'), actor.destroy(id)),
-        seed: () => (calls.push('seed'), actor.seed(id)),
+        seed: (part: unknown) => (calls.push('seed'), actor.seed(id, part)),
         accessVersion: async () => 1,
         editSettingsHeld: async () => null,
         configure: async (_settings: unknown, { version }: { version: number }) => ({ kept: true, version }),
@@ -391,6 +391,7 @@ it('has a new canvas open before the operation that makes it commits, and follow
 it('opens a copy at the revision its actor was seeded with, and follows it once', async () => {
   vi.spyOn(featureFlags, 'has').mockReturnValue(true)
   const { id } = await canvasOnActor()
+  await store.load(id)
   const copy = (await duplicateCanvas(id, 'owner', 'Ada'))!
   await oneSocket(copy.id)
   expect(store.isLoaded(copy.id)).toBe(true)
@@ -398,6 +399,18 @@ it('opens a copy at the revision its actor was seeded with, and follows it once'
   await store.load(copy.id)
   expect(calls).toHaveLength(reads)
   expect((await frameViewReader(copy, [copy.frames[0]!.id], () => false)).revision()).toBe(1)
+})
+
+it('seeds a copy with what the source’s actor holds, reading neither into memory', async () => {
+  vi.spyOn(featureFlags, 'has').mockReturnValue(true)
+  const { id } = await canvasOnActor()
+  const copy = (await duplicateCanvas(id, 'owner', 'Ada'))!
+  const seeded = actor.seed.mock.calls.flatMap(([, part]) => (part as { frames: ActorFrame[] }).frames)
+  expect(seeded.map(({ canvasId, name, html }) => [canvasId, name, html])).toEqual([
+    [copy.id, 'Home', '<p>Home</p>'],
+    [copy.id, 'Other', '<p>Other</p>'],
+  ])
+  expect([...store.getCanvas(id)!.frames, ...copy.frames].filter(htmlLoaded)).toEqual([])
 })
 
 it('reads views of a canvas that is not open without opening it', async () => {

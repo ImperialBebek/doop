@@ -150,7 +150,7 @@ export function mountCanvasRoutes(app: express.Express): void {
     return withWireComponents(await store.createStoredCanvas(name, user.id, workspaceId, folder?.id))
   })
 
-  on('POST /api/canvases/:id/duplicate', { ...anyCanvas, load: loadWholeCanvas }, async ({ canvas, user }) => {
+  on('POST /api/canvases/:id/duplicate', anyCanvas, async ({ canvas, user }) => {
     const place = await copyHome(user.id, canvas)
     if ('status' in place) return notThere(place)
     const copy = await duplicateCanvas(canvas.id, user.id, user.name, place)

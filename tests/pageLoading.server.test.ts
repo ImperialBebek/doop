@@ -167,6 +167,28 @@ it('reads no frame HTML for a route that needs none', async () => {
   await cold(owner.delete(base))
 }, 30_000)
 
+it('duplicates a canvas from what is stored, its prototype links following into its components', async () => {
+  const source: Canvas = await (await owner.post('/api/canvases', { name: 'Linked' })).json()
+  const base = `/api/canvases/${source.id}`
+  const target: Frame = await (await owner.post(`${base}/frames`, { name: 'Target', html: '<p>there</p>' })).json()
+  const html = `<nav><a data-doop-on="click" data-doop-action="navigate:${target.id}">Go</a></nav>`
+  expect((await owner.post(`${base}/components`, { name: 'Nav', html })).status).toBe(200)
+  const uses = '<main><doop-use component="Nav"></doop-use></main>'
+  expect((await owner.post(`${base}/frames`, { name: 'Start', html: uses })).status).toBe(200)
+  await expect.poll(pagesInMemory, { timeout: 10_000, interval: 250 }).toBe(0)
+
+  const answer = await owner.post(`${base}/duplicate`, {})
+  expect(answer.status).toBe(200)
+  const { id } = (await answer.json()) as Canvas
+  expect(await pagesInMemory()).toBe(0)
+
+  const copy = (await (await owner.get(`/api/canvases/${id}`)).json()) as Canvas
+  const copied = (name: string) => copy.frames.find((frame) => frame.name === name)!
+  expect(copied('Start').html).toContain(`navigate:${copied('Target').id}"`)
+  expect(JSON.stringify([copy.frames, copy.components])).not.toContain(target.id)
+  await expect.poll(pagesInMemory, { timeout: 10_000, interval: 250 }).toBe(0)
+}, 30_000)
+
 it('sends the HTML of the opening page only, then reads another page on page:load', async () => {
   const room = new Room({ pageId: other.id })
   try {

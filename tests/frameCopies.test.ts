@@ -11,9 +11,9 @@ import type { Frame } from '../shared/types.ts'
    references: nothing writes them out on this thread, and memory does not hold them. */
 
 vi.mock('../server/db/index.ts', () => ({ db: {} }))
-const { answeredCopies, componentsWithoutImports, copyFrames, copySources } =
+const { answeredCopies, componentLinksFollowing, componentsWithoutImports, copyFrames, copySources } =
   await import('../server/canvas/frames/frameCopies.ts')
-const { htmlLoaded, setHtml } = await import('../server/canvas/frames/frameHtml.ts')
+const { htmlLoaded, setHtml, unloadHtml } = await import('../server/canvas/frames/frameHtml.ts')
 const { keepFrameMap, standingMap } = await import('../server/canvas/frames/frameMaps.ts')
 const { onOperation } = await import('../server/canvas/workBudget.ts')
 
@@ -153,6 +153,86 @@ it('copies the frames as they were when the copy began', async () => {
   setHtml(target.frame, '<p>Edited</p>')
   const { stored } = await copyFrames(sources, { ids, fields: ({ id }) => ({ id: ids.get(id)! }) })
   expect(stored.get('target-copy')!.html).toBe(target.source)
+})
+
+describe('frames out of memory', () => {
+  const json = (value: unknown) => JSON.stringify(value).replaceAll('"', '&quot;')
+  const copyStored = async (
+    frames: Frame[],
+    readStored: (ids: readonly string[]) => Promise<Map<string, string>>,
+    defs = [card],
+  ) => {
+    const sources = await copySources(
+      'canvas',
+      () => frames,
+      () => true,
+      () => defs,
+      readStored,
+    )
+    return copyFrames(sources, { ids, fields: ({ id }) => ({ id: ids.get(id)! }) })
+  }
+
+  it('are copied as stored, their links following, and stay out of memory', async () => {
+    const overrides = ` overrides="${json({ name: { html: link('target') } })}"`
+    const plain = '<p>navigate:target</p><a href="https://x.test/?q=overlay:target">x</a>'
+    const text = `${link('target')}${link('elsewhere')}${plain}<doop-use component="ccard00001"${overrides}></doop-use>`
+    const start = frameWith('start', '')
+    unloadHtml(start)
+    const target = frameWith('target', '<p>There</p>')
+    const read = vi.fn(async (_ids: readonly string[]) => new Map([['start', text]]))
+    const { frames, stored } = await copyStored([start, target], read)
+    expect(read.mock.calls.flat(2)).toEqual(['start'])
+    const html = stored.get('start-copy')!.html
+    expect(html.match(/navigate:target-copy/g)).toHaveLength(2)
+    expect(html.replaceAll('navigate:target-copy', 'navigate:target')).toBe(text)
+    expect(html).toContain(plain)
+    expect(stored.get('target-copy')!.html).toBe('<p>There</p>')
+    expect([start, ...frames].map(htmlLoaded)).toEqual([false, false, false])
+  })
+
+  it('file the images their components show, nested ones included', async () => {
+    const photo = { ...card, id: 'cphoto0001', name: 'Photo', template: '<img src="/a/inner1.png">' }
+    const outer = { ...card, template: '<b><img src="/a/outer1.png"><doop-use component="cphoto0001"></doop-use></b>' }
+    const unused = { ...card, id: 'cother0001', name: 'Other', template: '<img src="/a/other1.png">' }
+    const start = frameWith('start', '')
+    unloadHtml(start)
+    const text = '<img src="/a/hero1.png"><doop-use component="ccard00001"></doop-use>'
+    const { stored } = await copyStored([start], async () => new Map([['start', text]]), [outer, photo, unused])
+    expect([...stored.get('start-copy')!.assets].sort()).toEqual(['hero1', 'inner1', 'outer1'])
+  })
+
+  it('are read again when they change while they are read', async () => {
+    const start = frameWith('start', '')
+    unloadHtml(start)
+    let reads = 0
+    const { stored } = await copyStored([start], async () => {
+      if (!reads++) start.updatedAt = 2
+      return new Map([['start', `<p>read ${reads}</p>`]])
+    })
+    expect(reads).toBe(2)
+    expect(stored.get('start-copy')!.html).toBe('<p>read 2</p>')
+  })
+})
+
+it('points the links of a copied component, and of its earlier revisions, at the copies', () => {
+  const {
+    id: _id,
+    history: _history,
+    ...version
+  } = {
+    ...card,
+    template: `<b>${link('target')}${link('elsewhere')}</b>`,
+    props: [{ name: 'label', type: 'text' as const, default: link('target') }],
+  }
+  const followed = componentLinksFollowing(
+    { ...card, ...version, history: [{ ...version, savedAt: 1, savedBy: 'Ada' }] },
+    ids,
+  )
+  for (const { template, props } of [followed, followed.history[0]!]) {
+    expect(template).toBe(`<b>${link('target-copy')}${link('elsewhere')}</b>`)
+    expect(props).toEqual([{ name: 'label', type: 'text', default: link('target-copy') }])
+  }
+  expect(componentLinksFollowing(card, ids).template).toBe(card.template)
 })
 
 it('leaves out of a Community copy which imported component anything is', async () => {

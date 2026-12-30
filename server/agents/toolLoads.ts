@@ -77,7 +77,7 @@ export async function withArgsCanvases<T>(
   const preview = tool === 'get_tokens' && !!args && typeof args === 'object' && 'impact_of' in args
   // Ordinary instance updates still need the whole canvas.
   const input = args as Record<string, unknown> | undefined
-  const indexOnly = tool === 'get_canvas' && isCompactCanvasView(input?.view)
+  const indexOnly = tool === 'duplicate_canvas' || (tool === 'get_canvas' && isCompactCanvasView(input?.view))
   const lists = LISTS.has(tool) && !indexOnly
   const target = typeof input?.frame_id === 'string' ? input.frame_id : undefined
   const targeted = READS_ONE_FRAME.has(tool) || (tool === 'update_instances' && hasGuardedEdit(input?.instances))

@@ -8,7 +8,7 @@ import { keep, requireBoundary, stand } from '../db/writes/journal.ts'
 import { requireFeeder } from './actor/actorWriters.ts'
 import { backendFor, placeCanvas } from './canvasBackend.ts'
 import { GuideLimitError } from './canvasSettings.ts'
-import { componentsWithoutImports, copyFrames, copySources } from './frames/frameCopies.ts'
+import { componentLinksFollowing, componentsWithoutImports, copyFrames, copySources } from './frames/frameCopies.ts'
 import { rememberFields } from './ownChange.ts'
 import { MAX_PAGES, NO_PAGES, PageLimitError, store } from './store.ts'
 
@@ -39,11 +39,13 @@ export async function duplicateCanvas(
   by: string,
   options: { name?: string; community?: boolean; workspaceId?: string; folderId?: string } = {},
 ): Promise<Canvas | undefined> {
-  const source = await store.load(id)
+  const source = await store.loadPages(id, [])
   if (!source) return undefined
   await store.revisions.load(id)
-  const copying = await sourcesOf(source, () =>
-    options.community ? source.frames.filter((frame) => !frame.demo) : source.frames,
+  const copying = await sourcesOf(
+    source,
+    () => (options.community ? source.frames.filter((frame) => !frame.demo) : source.frames),
+    (ids) => backendFor(source).readStored(id, ids),
   )
   const now = Date.now()
   const canvasId = nanoid(10)
@@ -71,7 +73,7 @@ export async function duplicateCanvas(
     ...(source.components?.length
       ? {
           components: source.components.map((def) => ({
-            ...def,
+            ...componentLinksFollowing(def, frameIds),
             mainFrameId: def.mainFrameId ? (frameIds.get(def.mainFrameId) ?? null) : null,
             updatedAt: now,
             updatedBy: by,
@@ -192,9 +194,9 @@ export async function copyPage(canvasId: string, pageId: string, by: string): Pr
   return { source, page, pages: live, frames, guides }
 }
 
-function sourcesOf(canvas: Canvas, select: () => readonly Frame[]) {
+function sourcesOf(canvas: Canvas, select: () => readonly Frame[], readStored?: Parameters<typeof copySources>[4]) {
   const { isStored } = backendFor(canvas)
-  return copySources(canvas.id, select, isStored, () => store.getComponents(canvas.id))
+  return copySources(canvas.id, select, isStored, () => store.getComponents(canvas.id), readStored)
 }
 
 /** Respect concurrent edits to page names, order and guides. Trim only the copied guides to fit the limit. */
