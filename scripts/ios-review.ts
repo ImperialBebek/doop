@@ -1,3 +1,4 @@
+import { recordOf } from '../shared/isRecord.ts'
 // Run with Node from the repository root. Only the review job receives the API key.
 import { sign } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -36,7 +37,7 @@ function release(): Release {
     !/^\d+$/.test(build) ||
     versions.length !== 4 ||
     versions.some((m) => m[1] !== version) ||
-    JSON.parse(readFileSync('.release-please-manifest.json', 'utf8')).ios !== version
+    recordOf(JSON.parse(readFileSync('.release-please-manifest.json', 'utf8'))).ios !== version
   )
     throw new Error('Check the iOS release tag, build number, manifest and Xcode target versions')
   return { version, build, notes: releaseNotes(readFileSync('ios/CHANGELOG.md', 'utf8'), version) }

@@ -6,12 +6,12 @@ import {
   InvalidCommandError,
   checkCommandObject,
   checkFrameHtmlCommand,
-  isRecord,
   withCanvasSupplies,
   type CanvasSupplies,
   type FrameCommandStore,
   type WrittenHtml,
 } from '../shared/frameCommands.ts'
+import { isRecord } from '../shared/isRecord.ts'
 import { TOKEN_COMMAND_TYPES, checkTokenCommand } from '../shared/tokenCommands.ts'
 import { checkComponentCommand, isComponentCommand } from '../shared/componentCommands.ts'
 import { hostParsers } from '../shared/componentEngine.ts'

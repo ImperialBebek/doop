@@ -1,7 +1,7 @@
 import { FrameHtmlNotLoadedError, setHtml, unloadHtml } from '../server/canvas/frames/frameHtml.ts'
 import { transaction } from '../server/db/writes/journal.ts'
 import { DependencyIndex } from '../shared/dependencyIndex.ts'
-import { componentsNesting } from '../shared/componentCommands.ts'
+import { componentsNesting, referenceNames, referenceStyles } from '../shared/componentCommands.ts'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -94,6 +94,19 @@ afterEach(async () => {
 })
 
 describe('component usage', () => {
+  it('skips malformed overrides while keeping nested references and colors', () => {
+    const overrides = JSON.stringify({
+      broken: null,
+      icon: {
+        style: { background: ['#bad'], color: '#abc' },
+        use: { props: { tint: '#def', other: ['#bad'] }, parts: { label: { swap: 'Badge' } } },
+      },
+    })
+    const html = `<doop-use component="Card" overrides='${overrides}'></doop-use>`
+    expect(Object.fromEntries(referenceNames(html))).toEqual({ Card: 1, Badge: 1 })
+    expect(referenceStyles(html).declarations).toEqual(['color:#abc', 'color:#def'])
+  })
+
   it('is what splitting every frame per component gave', () => {
     const { canvas, frames } = fixture()
     for (const def of canvas.components ?? []) expect(usageOf(canvas, def.id)).toEqual(oldUsageOf(canvas, def.id))

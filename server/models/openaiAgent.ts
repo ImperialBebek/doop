@@ -1,3 +1,4 @@
+import { isRecord } from '../../shared/isRecord.ts'
 import { env } from '../env.ts'
 import { randomUUID } from 'node:crypto'
 import type Anthropic from '@anthropic-ai/sdk'
@@ -262,7 +263,9 @@ export async function readEventStream(res: Response): Promise<ResponseBody> {
         message?: string
       }
       try {
-        event = JSON.parse(payload)
+        const data: unknown = JSON.parse(payload)
+        if (!isRecord(data) || typeof data.type !== 'string') continue
+        event = data as typeof event
       } catch {
         continue
       }

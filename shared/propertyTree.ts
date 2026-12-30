@@ -1,3 +1,4 @@
+import { isRecord } from './isRecord.ts'
 import { isDeleted, isHollow, MAX_NESTING_DEPTH, renderRevOf, type WireComponentDef } from './components.ts'
 import { DOOP_ATTR } from './doopAttrs.ts'
 import { isElementId } from './elementId.ts'
@@ -97,11 +98,9 @@ export function propertyTree<T extends Node>(
       const props = attr(node, DOOP_ATTR.props)
       if (owner && props != null) {
         try {
-          const values = JSON.parse(props)
+          const values: unknown = JSON.parse(props)
           if (
-            !values ||
-            typeof values !== 'object' ||
-            Array.isArray(values) ||
+            !isRecord(values) ||
             !Object.keys(values).length ||
             Object.entries(values).some(
               ([name, value]) => typeof value !== 'string' || !def.props.some((p) => p.name === name),

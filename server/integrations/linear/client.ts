@@ -28,7 +28,7 @@ export async function linearQuery<T>(
   } catch {
     throw new LinearError('Could not reach Linear. Try again.')
   }
-  const body = await response.json().catch(() => null)
+  const body: unknown = await response.json().catch(() => null)
   const envelope = z
     .object({
       data: z.unknown().optional(),

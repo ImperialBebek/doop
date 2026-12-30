@@ -1,3 +1,4 @@
+import { isRecord } from '../../shared/isRecord'
 import type { Viewport } from './camera'
 import { MAX_ZOOM, MIN_ZOOM } from './layoutZoom'
 
@@ -5,11 +6,15 @@ const MAX_PAGE_CAMERAS = 64
 type StageSize = { width: number; height: number }
 type PageCamera = Viewport & StageSize & { pageId: string }
 
-function valid(camera: PageCamera): boolean {
+function valid(camera: unknown): camera is PageCamera {
   return (
-    typeof camera?.pageId === 'string' &&
+    isRecord(camera) &&
+    typeof camera.pageId === 'string' &&
     !!camera.pageId &&
     [camera.x, camera.y, camera.zoom, camera.width, camera.height].every(Number.isFinite) &&
+    typeof camera.width === 'number' &&
+    typeof camera.height === 'number' &&
+    typeof camera.zoom === 'number' &&
     camera.width > 0 &&
     camera.height > 0 &&
     camera.zoom >= MIN_ZOOM &&
@@ -26,7 +31,7 @@ export class CanvasViews {
     if (!canvasId || !userId) return
     this.key = 'doop:canvas-views:' + JSON.stringify([userId, canvasId])
     try {
-      const saved = JSON.parse(localStorage.getItem(this.key) ?? '[]')
+      const saved: unknown = JSON.parse(localStorage.getItem(this.key) ?? '[]')
       if (Array.isArray(saved)) this.cameras = saved.slice(0, MAX_PAGE_CAMERAS).filter(valid)
     } catch {
       /* Storage may be blocked or contain an older format. */

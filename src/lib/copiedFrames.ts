@@ -1,3 +1,4 @@
+import { recordOf } from '../../shared/isRecord'
 import { remapFrameTargets } from '../../shared/prototype'
 import type { Frame } from '../../shared/types'
 import { api } from './api'
@@ -47,7 +48,8 @@ export async function relinkCopies(copies: Copy[]) {
     console.error('Saving copied prototype links failed', failure.reason)
     const what = t('inspector.saveFailed')
     const { canvasId } = session
-    tellEditFailed(what, { error: failure.reason, canvasId, says: what, shown: !session.disposed })
+    const error: unknown = failure.reason
+    tellEditFailed(what, { error, canvasId, says: what, shown: !session.disposed })
   }
   return { ids, saved, retryHtml, failed: !!failure }
 }
@@ -72,6 +74,6 @@ export async function discardCopies<T extends Pick<Frame, 'id' | 'updatedAt'>>(f
   const removed = await Promise.allSettled(frames.map((f) => api.deleteFrame(f.id, f.updatedAt)))
   return frames.filter((_, i) => {
     const result = removed[i]
-    return result?.status === 'rejected' && result.reason?.status !== 404 && !isConflict(result.reason)
+    return result?.status === 'rejected' && recordOf(result.reason).status !== 404 && !isConflict(result.reason)
   })
 }

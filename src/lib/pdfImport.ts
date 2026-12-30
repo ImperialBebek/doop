@@ -95,9 +95,9 @@ function fontUses(mupdf: typeof import('mupdf'), page: PDFPage): Map<number, Fon
   let ligature: { key: number; gid: number; text: string } | null = null
   const vote = (key: number, unicode: number, gid: number, weight: number) => {
     let byChar = votes.get(key)
-    if (!byChar) votes.set(key, (byChar = new Map()))
+    if (!byChar) votes.set(key, (byChar = new Map<number, Map<number, number>>()))
     let byGid = byChar.get(unicode)
-    if (!byGid) byChar.set(unicode, (byGid = new Map()))
+    if (!byGid) byChar.set(unicode, (byGid = new Map<number, number>()))
     byGid.set(gid, (byGid.get(gid) ?? 0) + weight)
   }
   const settle = () => {

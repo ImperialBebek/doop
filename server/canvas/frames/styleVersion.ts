@@ -15,7 +15,7 @@ const versions = new Map<string, Map<string, number>>()
 /** Something frames are supplied with changed: renders that took it are stale. */
 export function bumpStyle(canvasId: string, dependency: string): void {
   let ofCanvas = versions.get(canvasId)
-  if (!ofCanvas) versions.set(canvasId, (ofCanvas = new Map()))
+  if (!ofCanvas) versions.set(canvasId, (ofCanvas = new Map<string, number>()))
   ofCanvas.set(dependency, (ofCanvas.get(dependency) ?? 0) + 1)
 }
 

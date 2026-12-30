@@ -55,7 +55,8 @@ import { withIdStream } from './elementId.ts'
 import { firstBlock } from './htmlBlocks.ts'
 import { bodySlots, placeInHead } from './htmlSlots.ts'
 import { resolveElement } from './elementIds.ts'
-import { InvalidCommandError, isRecord, type FrameFields, type NewFrameFields } from './frameCommands.ts'
+import { InvalidCommandError, type FrameFields, type NewFrameFields } from './frameCommands.ts'
+import { isRecord } from './isRecord.ts'
 import { blankComponent, bumpRevision, contextFor, withinRevision, type FrameWriteStore } from './framePipeline.ts'
 import type { Frame } from './types.ts'
 import { DOOP_ATTR } from './doopAttrs.ts'
@@ -239,15 +240,11 @@ function collectNames(text: string, add: (ref: string) => void) {
 
 /** The overrides of each reference in a text that `mentions` finds something in, by part, and as
  *  written: `parts` is null for ones that are not JSON. */
-function eachOverrides(
-  text: string,
-  mentions: RegExp,
-  visit: (parts: InstanceOverrides['parts'] | null, written: string) => void,
-) {
+function eachOverrides(text: string, mentions: RegExp, visit: (parts: unknown, written: string) => void) {
   for (const match of text.matchAll(USE_OVERRIDES)) {
     const written = match[1] ?? match[2] ?? ''
     if (!mentions.test(written)) continue
-    let parts: InstanceOverrides['parts'] | null = null
+    let parts: unknown = null
     try {
       parts = JSON.parse(
         written
@@ -262,11 +259,13 @@ function eachOverrides(
   }
 }
 
-function eachPart(parts: InstanceOverrides['parts'] | null, visit: (part: PartOverride) => void) {
-  for (const part of Object.values(parts ?? {})) {
-    if (!part) continue
-    visit(part)
-    eachPart(part.use?.parts, visit)
+function eachPart(parts: unknown, visit: (part: Record<string, unknown>, props: unknown) => void) {
+  if (!isRecord(parts)) return
+  for (const part of Object.values(parts)) {
+    if (!isRecord(part)) continue
+    const use = isRecord(part.use) ? part.use : undefined
+    visit(part, use?.props)
+    if (use) eachPart(use.parts, visit)
   }
 }
 
@@ -285,10 +284,15 @@ export function referenceStyles(text: string): { declarations: string[]; markup:
   for (const [opening] of text.matchAll(USE_OPENING))
     for (const [, color] of opening.matchAll(COLOR_ATTRIBUTE)) declarations.push(`color:${color}`)
   eachOverrides(text, NAMES_STYLE, (parts) =>
-    eachPart(parts, (part) => {
-      for (const [name, value] of Object.entries(part.style ?? {})) if (value) declarations.push(`${name}:${value}`)
-      for (const value of Object.values(part.use?.props ?? {}))
-        if (COLOR.test(value)) declarations.push(`color:${value}`)
+    eachPart(parts, (part, props) => {
+      if (isRecord(part.style)) {
+        for (const [name, value] of Object.entries(part.style))
+          if (typeof value === 'string' && value) declarations.push(`${name}:${value}`)
+      }
+      if (isRecord(props)) {
+        for (const value of Object.values(props))
+          if (typeof value === 'string' && COLOR.test(value)) declarations.push(`color:${value}`)
+      }
       for (const content of [part.html, part.slot]) if (typeof content === 'string') markup.push(content)
     }),
   )

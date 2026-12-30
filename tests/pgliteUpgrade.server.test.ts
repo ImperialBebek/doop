@@ -17,7 +17,7 @@ import { drizzle } from 'drizzle-orm/pglite'
 import { migrate } from 'drizzle-orm/pglite/migrator'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { CURRENT_PG_VERSION, upgradePgliteDir } from '../server/db/pgliteUpgrade.ts'
-import { Client, freePort, startServer } from './harness.ts'
+import { Client, startServer } from './harness.ts'
 
 /* The data directory PGlite 0.5 wrote (PostgreSQL 18) and what a boot on PGlite 0.6 makes of it.
    Every old directory here is made by the real 0.5 engine, installed beside the current one for
@@ -329,7 +329,7 @@ describe('a PGlite 0.5 data directory', { timeout: 90_000 }, () => {
       await old.close()
       expect(versionOf(dir)).toBe('18')
 
-      const server = await startServer({ PORT: String(await freePort()) }, root)
+      const server = await startServer({}, root)
       try {
         const client = new Client(server)
         await client.signUp('new@example.com', 'New')

@@ -88,6 +88,13 @@ describe('multi-frame copy and paste', () => {
     expect(api.createFrame.mock.calls[1]![1]).toMatchObject({ x: 210, y: 70 })
   })
 
+  it('ignores malformed JSON and rejects the whole group if one frame is invalid', () => {
+    store.set('doop:frame-clipboard', '{')
+    expect(clipboard.readFrameClip()).toEqual([])
+    store.set('doop:frame-clipboard', JSON.stringify({ frames: [frame('a'), { ...frame('b'), width: 'wide' }] }))
+    expect(clipboard.readFrameClip()).toEqual([])
+  })
+
   it('still reads a single-frame clip written before multi-frame copy', async () => {
     store.set('doop:frame-clipboard', JSON.stringify({ name: 'old', html: '<p>old</p>', width: 200, height: 100 }))
     expect(clipboard.hasFrameClip()).toBe(true)

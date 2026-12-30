@@ -1,3 +1,4 @@
+import { recordOf } from '../../shared/isRecord.ts'
 import { flush, init, signal } from '@glassray/signals'
 import type { AgentFeedbackCategory } from '../../shared/agentFeedback.ts'
 import { env } from '../env.ts'
@@ -17,7 +18,10 @@ init({
   beforeSend(report) {
     const calls = report.context?.recent_tool_calls
     if (!Array.isArray(calls)) return report
-    const recent = calls.map(({ tool, ok, ms, at }) => ({ tool, ok, ms, at }))
+    const recent = calls.map((call: unknown) => {
+      const { tool, ok, ms, at } = recordOf(call)
+      return { tool, ok, ms, at }
+    })
     return { ...report, context: { ...report.context, recent_tool_calls: recent } }
   },
 })

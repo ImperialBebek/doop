@@ -1,3 +1,4 @@
+import { recordOf } from '../../../shared/isRecord.ts'
 import { env } from '../../env.ts'
 import { mailSentTo } from '../mailer.ts'
 import express from 'express'
@@ -64,7 +65,7 @@ export function mountHealthRoutes(app: express.Express): void {
        someone changing the database by hand (an embedded PGlite has one writer, the server) */
     if (!env.isProduction)
       app.post('/test/sql', express.json(), async (req, res) => {
-        const result = await db.execute(sql.raw(String(req.body?.sql ?? '')))
+        const result = await db.execute(sql.raw(String(recordOf(req.body).sql ?? '')))
         res.json({ rows: result.rows })
       })
   }

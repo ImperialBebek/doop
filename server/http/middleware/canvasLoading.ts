@@ -1,3 +1,4 @@
+import { recordOf } from '../../../shared/isRecord.ts'
 import { canvasPages } from '../../../shared/pages.ts'
 import type { Canvas } from '../../../shared/types.ts'
 import type express from 'express'
@@ -75,7 +76,7 @@ export const loadNewFramePage = loadFirst(async (req) => {
   const canvasId = req.params.id
   const canvas = await store.open(canvasId)
   if (!canvas) return
-  const named = req.body?.pageId
+  const named = recordOf(req.body).pageId
   const pageId = typeof named === 'string' ? named : canvasPages(canvas)[0]!.id
   return {
     canvasId,
@@ -85,7 +86,7 @@ export const loadNewFramePage = loadFirst(async (req) => {
 })
 
 export const loadStackFrames = loadFirst((req) => {
-  const writes: unknown = req.body?.frames
+  const writes: unknown = recordOf(req.body).frames
   const ids = Array.isArray(writes)
     ? writes.flatMap((w: { id?: unknown }) => (typeof w?.id === 'string' ? [w.id] : []))
     : []

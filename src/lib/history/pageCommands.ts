@@ -64,7 +64,7 @@ async function restoreBackgrounds(canvasId: string, remembered: CanvasPageInfo[]
     const page = canvas && canvasPages(canvas).find((p) => p.id === id)
     if (page && pageBackground(page) === background) current.setPageBackgroundLocal(id, null)
   }
-  const reason = results.find((r): r is PromiseRejectedResult => r.status === 'rejected')?.reason
+  const reason: unknown = results.find((r): r is PromiseRejectedResult => r.status === 'rejected')?.reason
   const what = `${failed.length === 1 ? 'A page’s background' : `${failed.length} pages’ backgrounds`} could not be put back`
   tellEditFailed(what, {
     error: reason,
@@ -89,7 +89,7 @@ async function restoreGuides(canvasId: string, guides: CanvasGuide[], restored: 
   )
   const failed = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected')
   if (!failed.length) return
-  const reason = failed[0]!.reason
+  const reason: unknown = failed[0]!.reason
   const what = `${failed.length === 1 ? 'A guide' : `${failed.length} guides`} could not be put back`
   tellEditFailed(what, {
     error: reason,

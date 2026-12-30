@@ -33,7 +33,7 @@ export function agentTouch(
      two agents both called "Claude" are two faces */
   const key = agentKeyOf(agent)
   let byKey = agentPresences.get(canvasId)
-  if (!byKey) agentPresences.set(canvasId, (byKey = new Map()))
+  if (!byKey) agentPresences.set(canvasId, (byKey = new Map<string, AgentPresence>()))
   let p = byKey.get(key)
   const isNew = !p
   if (!p) {

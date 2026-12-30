@@ -23,7 +23,8 @@ import {
   type LibraryComponent,
 } from './components.ts'
 import { referencedTokens, tokensUsedBy, type DesignToken } from './designTokens.ts'
-import { InvalidCommandError, isRecord } from './frameCommands.ts'
+import { InvalidCommandError } from './frameCommands.ts'
+import { isRecord } from './isRecord.ts'
 import { blankComponent, bumpRevision, type FrameWriteStore, type LibraryAdoption } from './framePipeline.ts'
 import { DOOP_ATTR } from './doopAttrs.ts'
 

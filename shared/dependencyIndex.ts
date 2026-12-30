@@ -31,9 +31,9 @@ export class DependencyIndex {
     this.delete(source)
     this.forward.set(source, { stamp, counts: next })
     for (const [target, count] of next) {
-      let consumers = this.reverse.get(target)
-      if (!consumers) this.reverse.set(target, (consumers = new Map()))
-      consumers.set(source, count)
+      const consumers = this.reverse.get(target)
+      if (consumers) consumers.set(source, count)
+      else this.reverse.set(target, new Map([[source, count]]))
     }
   }
 

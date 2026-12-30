@@ -16,13 +16,8 @@ import {
   type TokenEdit,
   type TokenResult,
 } from './designTokens.ts'
-import {
-  InvalidCommandError,
-  checkCommandObject,
-  composeWithSupplies,
-  isRecord,
-  type CanvasSupplies,
-} from './frameCommands.ts'
+import { InvalidCommandError, checkCommandObject, composeWithSupplies, type CanvasSupplies } from './frameCommands.ts'
+import { isRecord } from './isRecord.ts'
 import { sameSource, storedForm } from './frameCompose.ts'
 import { usesFamily } from './fonts.ts'
 import { bumpRevision } from './framePipeline.ts'

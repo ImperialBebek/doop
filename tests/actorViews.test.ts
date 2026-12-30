@@ -82,6 +82,15 @@ describe.skipIf(sqliteUnavailable)('the digests kept beside the frames', () => {
     expect(read(held, REFERENCE)).toEqual({ ...first, rendered: false })
   })
 
+  it.each(['{', '{}', '[]', '[null]', '[["missing"]]'])('rebuilds a digest with invalid versions %s', (components) => {
+    const held = db()
+    const first = read(held, REFERENCE)
+    const [row] = frameDigestRows(held, ['f1'])
+    writeFrameDigest(held, { ...row!, components })
+    expect(read(held, REFERENCE)).toEqual(first)
+    expect(read(held, REFERENCE)).toEqual({ ...first, rendered: false })
+  })
+
   it('renders it again once its source is another', () => {
     const held = db()
     const { view: before } = read(held, REFERENCE)

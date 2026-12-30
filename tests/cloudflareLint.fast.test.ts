@@ -7,6 +7,10 @@ it('runs Cloudflare and type-aware rules while keeping Doop’s null checks and 
   const scratch = await scratchRepo([
     ['tsconfig.json', JSON.stringify({ compilerOptions: { target: 'ES2022', types: [] } })],
     ['shared/count.ts', 'declare function count(): number\nexport async function read() { await count() }'],
+    ['shared/name.ts', 'export const name = (text: string) => decodeURIComponent(JSON.parse(text))'],
+    ['actors/cache.ts', 'const cache = JSON.parse("{}")\nexport const found = cache.has("id")'],
+    ['server/body.ts', 'export const body = (text: string): string => JSON.parse(text)'],
+    ['src/lib/saved.ts', 'export const saved = (text: string) => JSON.parse(text).name'],
     ['shared/reducer.ts', 'export const copy = [1, 2].reduce((all, n) => all.concat(n), [] as number[])'],
     ['src/compare.ts', 'export const equal = (n: unknown) => n == 1'],
     ['src/missing.ts', 'export const missing = (n: unknown) => n == null'],
@@ -17,6 +21,12 @@ it('runs Cloudflare and type-aware rules while keeping Doop’s null checks and 
     expect(reports).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ filename: 'shared/count.ts', code: 'typescript(await-thenable)' }),
+        expect.objectContaining({ filename: 'shared/name.ts', code: 'typescript(no-unsafe-argument)' }),
+        expect.objectContaining({ filename: 'actors/cache.ts', code: 'typescript(no-unsafe-assignment)' }),
+        expect.objectContaining({ filename: 'actors/cache.ts', code: 'typescript(no-unsafe-member-access)' }),
+        expect.objectContaining({ filename: 'actors/cache.ts', code: 'typescript(no-unsafe-call)' }),
+        expect.objectContaining({ filename: 'server/body.ts', code: 'typescript(no-unsafe-return)' }),
+        expect.objectContaining({ filename: 'src/lib/saved.ts', code: 'typescript(no-unsafe-member-access)' }),
         expect.objectContaining({ filename: 'shared/reducer.ts', code: 'quality(no-reduce-accumulator-copy)' }),
         expect.objectContaining({ filename: 'src/compare.ts', code: 'eslint(eqeqeq)' }),
         expect.objectContaining({ filename: 'tests/unsafe.test.ts', code: 'typescript(no-explicit-any)' }),

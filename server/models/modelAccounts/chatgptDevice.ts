@@ -1,3 +1,4 @@
+import { isRecord } from '../../../shared/isRecord.ts'
 import type { DeviceFlow } from '../../../shared/api/modelAccounts.ts'
 import { env } from '../../env.ts'
 import { AUTH_USER_AGENT, CLIENT_ID, ISSUER, exchangeAndSave } from './chatgptSignIn.ts'
@@ -46,15 +47,17 @@ export async function beginDeviceAuth(userId: string): Promise<DeviceFlow> {
         : `OpenAI could not start a device sign-in (${res.status}). ${describe(text) || ''}`.trim(),
     )
   }
-  let parsed: { device_auth_id?: string; user_code?: string; usercode?: string; interval?: number }
+  let parsed: unknown
   try {
     parsed = JSON.parse(text)
   } catch {
     throw new Error('OpenAI returned an unreadable device-code response')
   }
+  if (!isRecord(parsed)) throw new Error('OpenAI returned an unreadable device-code response')
   const deviceAuthId = parsed.device_auth_id
   const userCode = parsed.user_code || parsed.usercode
-  if (!deviceAuthId || !userCode) throw new Error('OpenAI did not return a device code')
+  if (typeof deviceAuthId !== 'string' || !deviceAuthId || typeof userCode !== 'string' || !userCode)
+    throw new Error('OpenAI did not return a device code')
 
   const flow: DeviceState = {
     userCode,

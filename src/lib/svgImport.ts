@@ -796,7 +796,8 @@ class Writer {
     }
     if (userBounds) {
       const bounds = transformedBounds(clone, ctm)
-      if (bounds) for (const [name, value] of Object.entries(bounds)) clone.setAttribute(name, String(round(value)))
+      if (bounds)
+        for (const name of ['x', 'y', 'width', 'height'] as const) clone.setAttribute(name, String(round(bounds[name])))
     }
     this.defs.append(clone)
     return copy

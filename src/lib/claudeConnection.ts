@@ -1,3 +1,4 @@
+import { isRecord } from '../../shared/isRecord'
 import { canUsePublicMcpEndpoint } from './mcpConnection'
 
 type ClaudeExtensionBridge = {
@@ -26,8 +27,9 @@ export async function addToClaudeDesktop(mcpUrl: string): Promise<void> {
   const { default: JSZip } = await import('jszip')
   const bundle = await JSZip.loadAsync(await response.arrayBuffer())
   const manifestFile = bundle.file('manifest.json')
-  if (!manifestFile) throw new Error('The Claude extension is incomplete. Please try again after updating Doop.')
-  const manifest = JSON.parse(await manifestFile.async('string'))
+  const manifest: unknown = manifestFile && JSON.parse(await manifestFile.async('string'))
+  if (!isRecord(manifest) || !isRecord(manifest.user_config) || !isRecord(manifest.user_config.server_url))
+    throw new Error('The Claude extension is incomplete. Please try again after updating Doop.')
   // The native handoff is already specific to this Doop instance. Prefill its
   // URL so self-hosted and local users don't have to copy one into Claude.
   manifest.user_config.server_url.default = mcpUrl

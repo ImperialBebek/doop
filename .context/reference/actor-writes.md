@@ -255,7 +255,8 @@ page: [INDEX.md](INDEX.md).
   read a frame again. One the actor holds at a later version than the room has told of waits for the room.
 - The actor sends a frame as stored, with the digest of what it renders to (`actors/actorViews.ts`). The digest is
   kept in `frame_digests` with a hash of the source and the version of each component it was rendered from, and worked
-  out again when one of those changes. A browser that renders something else (an engine changed by a deploy) asks for
+  out again when one of those changes or the saved versions are malformed.
+  A browser that renders something else (an engine changed by a deploy) asks for
   the frame `whole`, which answers its HTML and replaces the digest.
 - The server also answers a frame being written or revealed, one with a component that is gone, and every read of the
   visit once the actor has failed twice in a row. A guest reads through the room.

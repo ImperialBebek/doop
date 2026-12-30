@@ -29,7 +29,7 @@ const host = import.meta.env.VITE_POSTHOG_HOST || `${location.origin}/relay`
    starting on that browser's next load. */
 const INTERNAL_DOMAINS: string[] = (import.meta.env.VITE_POSTHOG_INTERNAL_DOMAINS || '')
   .split(',')
-  .map((d: string) => d.trim().toLowerCase())
+  .map((d) => d.trim().toLowerCase())
   .filter(Boolean)
 const isInternalEmail = (email: string) => INTERNAL_DOMAINS.some((d) => email.toLowerCase().endsWith(`@${d}`))
 const NO_REPLAY_KEY = 'doop:internal-no-replay'

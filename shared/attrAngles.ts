@@ -1,3 +1,4 @@
+import { isRecord } from './isRecord.ts'
 import { htmlTokens } from './htmlTokens.ts'
 import { holdsOverrides, readValue, valuesInTag, writeValue, type QuotedValue } from './quotedValues.ts'
 import { withoutSlotKeys } from './slotKeys.ts'
@@ -25,7 +26,6 @@ const ESCAPED_ANGLE = /&(lt|gt);/g
 const withLiteralAngles = (value: string) => value.replace(ESCAPED_ANGLE, (_, name) => (name === 'lt' ? '<' : '>'))
 
 type Json = Record<string, unknown>
-const isRecord = (value: unknown): value is Json => !!value && typeof value === 'object' && !Array.isArray(value)
 
 /* overrides by part, as shared/components.ts has them (`PartOverride`): `html` and `slot` are
    markup, `use` is a nested instance's own overrides */

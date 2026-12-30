@@ -452,7 +452,7 @@ async function fetchCss(sheetUrl: string, budget: number, depth = 0): Promise<Ca
   }
   /* relative url(...) inside the sheet must resolve against the SHEET's URL,
      not the document base */
-  css = css.replace(/url\(\s*(['"]?)(?!data:|https?:|\/\/|#)([^'")]+)\1\s*\)/g, (_all, q, p) => {
+  css = css.replace(/url\(\s*(['"]?)(?!data:|https?:|\/\/|#)([^'")]+)\1\s*\)/g, (_all, q: string, p: string) => {
     try {
       return `url(${q}${new URL(p, url).href}${q})`
     } catch {

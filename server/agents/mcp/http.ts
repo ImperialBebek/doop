@@ -1,3 +1,4 @@
+import { recordOf } from '../../../shared/isRecord.ts'
 import { reportError } from '../../ops/errorReports.ts'
 import { createHash } from 'node:crypto'
 import { eq } from 'drizzle-orm'
@@ -143,10 +144,11 @@ export async function serveMcpRequest(
      person and client. Tool calls mark actual use,
      throttled because one design task is dozens of calls. */
   if (session?.userId) {
-    const msgs = Array.isArray(req.body) ? req.body : [req.body]
+    const msgs: unknown[] = Array.isArray(req.body) ? req.body : [req.body]
     for (const msg of msgs) {
-      if (msg?.method === 'initialize') {
-        const agentClient = msg.params?.clientInfo?.name
+      const { method, params } = recordOf(msg)
+      if (method === 'initialize') {
+        const { name: agentClient, version } = recordOf(recordOf(params).clientInfo)
         if (bearer) rememberClientName(bearer, agentClient)
         const event = agentConnectionEvent()
         captureDaily(
@@ -155,12 +157,12 @@ export async function serveMcpRequest(
           {
             ...(event && { kind: 'mcp' }),
             agent_client: agentClient,
-            agent_client_version: msg.params?.clientInfo?.version,
+            agent_client_version: version,
           },
           String(agentClient ?? ''),
         )
-      } else if (msg?.method === 'tools/call') {
-        captureThrottled(session.userId, 'custom_agent_used', { first_tool: msg.params?.name })
+      } else if (method === 'tools/call') {
+        captureThrottled(session.userId, 'custom_agent_used', { first_tool: recordOf(params).name })
       }
     }
   }

@@ -16,12 +16,12 @@ import {
   applyWrite,
   checkCommandObject,
   InvalidCommandError,
-  isRecord,
   type ElementRefusal,
   type FrameCommandOutcome,
   type FrameCommandStore,
   type FrameFields,
 } from './frameCommands.ts'
+import { isRecord } from './isRecord.ts'
 import {
   annotatedFields,
   checkFrameMetaPatch,

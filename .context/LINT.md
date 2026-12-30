@@ -10,8 +10,9 @@ or a lint test. The rules code has to follow are in [CODESTYLE.md](CODESTYLE.md#
   `correctness` category enabled. Type-aware lint uses `tsrs`. Compiler diagnostics stay in `bun run typecheck`.
 - Doop keeps its own globals for each environment and bans explicit `any` in tests. Loose equality is allowed
   for null checks. Promise checks allow existing async event handlers in JSX and callback arguments.
-- The migration leaves rules with existing violations off. Re-enable one rule at a time with its fixes.
-  Where only a few files need an exception, keep the rule active elsewhere.
+- Re-enable one Cloudflare rule per commit with its fixes. If a rule has too many findings for one PR,
+  enable it by default and temporarily exempt only the files or folders with remaining findings.
+  Remove each exception as its last finding is fixed.
 - `import/no-cycle` checks runtime imports in `src/`, `server/`, `shared/` and `actors/`. Enable the import
   plugin at the top level so oxlint builds the dependency graph. The layer override scopes the rule.
   `tests/importCyclesLint.fast.test.ts` checks that cycles through re-exports fail and type-only links pass.

@@ -1,3 +1,4 @@
+import { recordOf } from '../../../shared/isRecord.ts'
 import { requestedStatus, isSignOff } from '../../../shared/frameStatuses.ts'
 import { AGENT_WORK_FRESH_MS, deletedAgentWork, signalsEnabled, userReaction } from '../../agents/glassray.ts'
 import { normalizeRotation } from '../../../shared/frameRotation.ts'
@@ -25,7 +26,7 @@ const hasPage = (canvas: Canvas, pageId: string) => !!canvas.pages?.some((page) 
  *  (`retriedBrowserEdit`). */
 const editedFrame = {
   admit: async (req: express.Request<{ id: string }>, res: express.Response) => {
-    const requestId: unknown = req.body?.requestId
+    const requestId: unknown = recordOf(req.body).requestId
     const retry = requestId && typeof requestId === 'string' ? retriedBrowserEdit(req.params.id, requestId) : undefined
     const found = await frame('edit', { atVersion: !retry }).admit(req, res)
     return found && { ...found, retry }

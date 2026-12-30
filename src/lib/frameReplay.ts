@@ -53,7 +53,7 @@ export function installFrameReplay(
   }
   /* every frame's ready signal, canvas and player alike: its own listener,
      where frameBridge's subscriptions each hear one window */
-  window.addEventListener('message', (event) => {
+  window.addEventListener('message', (event: MessageEvent<{ type?: unknown }>) => {
     if (event.data?.type !== 'doop:frame-ready') return
     const frame = Array.from(frames()).find((frame) => frame.contentWindow === event.source)
     if (frame) send(frame)

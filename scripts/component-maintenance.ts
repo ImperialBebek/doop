@@ -1,3 +1,4 @@
+import { isRecord, recordOf } from '../shared/isRecord.ts'
 import { createHash } from 'node:crypto'
 import { mkdir, open, readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -155,15 +156,19 @@ export async function runMaintenance(db: Db, options: Options, report: Reporter)
   }
   if (!directory || !['verify', 'apply', 'restore'].includes(operation))
     throw new Error('An existing backup and operation are required')
-  const { manifest, checksum } = JSON.parse(await readFile(join(directory, 'manifest.json'), 'utf8'))
+  const { manifest, checksum } = recordOf(JSON.parse(await readFile(join(directory, 'manifest.json'), 'utf8')))
   if (
-    !manifest ||
+    !isRecord(manifest) ||
+    typeof manifest.repairs !== 'number' ||
     hash(JSON.stringify(manifest)) !== checksum ||
     manifest.format !== 1 ||
     manifest.canvasId !== canvasId ||
     manifest.owner !== owner ||
     !Array.isArray(manifest.entries) ||
-    manifest.entries.length !== manifest.changed
+    manifest.entries.length !== manifest.changed ||
+    !manifest.entries.every(
+      (e: unknown): e is Entry => isRecord(e) && typeof e.id === 'string' && typeof e.checksum === 'string',
+    )
   )
     throw new Error('Missing, corrupt or mismatched manifest')
   if (operation === 'apply' && manifest.repairs)
@@ -203,7 +208,7 @@ export async function runMaintenance(db: Db, options: Options, report: Reporter)
     owner,
     completed,
     conflicts,
-    repairs: manifest.repairs as number,
+    repairs: manifest.repairs,
     ...(end < entries.length ? { nextOffset: end } : {}),
   }
 }

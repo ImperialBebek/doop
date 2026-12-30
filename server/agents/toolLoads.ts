@@ -20,7 +20,8 @@ function argsCanvases(args: unknown): { canvasIds: Set<string>; unplaced: string
   if (!args || typeof args !== 'object') return { canvasIds, unplaced }
   const { canvas_id, frame_id, frame_ids } = args as Record<string, unknown>
   if (typeof canvas_id === 'string') canvasIds.add(canvas_id)
-  for (const id of [frame_id, ...(Array.isArray(frame_ids) ? frame_ids : [])]) {
+  const ids: unknown[] = Array.isArray(frame_ids) ? frame_ids : []
+  for (const id of [frame_id, ...ids]) {
     if (typeof id !== 'string') continue
     const canvasId = store.getFrame(id)?.canvasId
     if (canvasId) canvasIds.add(canvasId)

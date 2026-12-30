@@ -1,9 +1,10 @@
+import { isRecord } from '../../shared/isRecord.ts'
 const html = '<p>' + 'x'.repeat(2 * 1024 * 1024) + '</p>'
 const attempts = new Map<string, number>()
 const server = Bun.serve({
   hostname: '127.0.0.1',
   port: 0,
-  tls: { cert: Bun.file(process.argv[2]), key: Bun.file(process.argv[3]) },
+  tls: { cert: Bun.file(process.argv[2]!), key: Bun.file(process.argv[3]!) },
   fetch(request, server) {
     const path = new URL(request.url).pathname
     if (path.startsWith('/attempts/')) return Response.json(attempts.get(path.slice('/attempts/'.length)) ?? 0)
@@ -15,17 +16,21 @@ const server = Bun.serve({
     // server's send-buffer limit first.
     backpressureLimit: 128 * 1024 * 1024,
     message(socket, raw) {
-      const message = JSON.parse(String(raw))
-      if (message.type !== 'join') return
+      const message: unknown = JSON.parse(String(raw))
+      if (!isRecord(message) || message.type !== 'join' || typeof message.canvasId !== 'string') return
       const id = message.canvasId
       const count = (attempts.get(id) ?? 0) + 1
       attempts.set(id, count)
       if (id === 'missing') return socket.close(4404, 'not found')
-      if (id === 'malformed') return socket.send(JSON.stringify({ type: 'init', canvas: 'invalid' }))
+      if (id === 'malformed') {
+        socket.send(JSON.stringify({ type: 'init', canvas: 'invalid' }))
+        return
+      }
       if (id === 'retry' && count === 1) return socket.close(1011, 'transient fixture failure')
       if (id === 'paged') {
         const format = message.frameViews
-        if (format?.mode !== 'composed' || format.version !== 1 || format.ifEnabled !== true) return socket.close(4400)
+        if (!isRecord(format) || format.mode !== 'composed' || format.version !== 1 || format.ifEnabled !== true)
+          return socket.close(4400)
         const frames = Array.from({ length: 1000 }, (_, i) => ({
           id: 'f' + i,
           canvasId: id,
@@ -40,13 +45,14 @@ const server = Bun.serve({
           { id: 'main', name: 'Main' },
           { id: 'other', name: 'Other' },
         ]
-        return socket.send(
+        socket.send(
           JSON.stringify({
             type: 'init',
             frameViews: format,
             canvas: { id, name: 'Paged', frames, pages },
           }),
         )
+        return
       }
       if (id === 'comments') {
         const comment = {

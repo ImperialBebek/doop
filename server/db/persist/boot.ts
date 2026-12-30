@@ -1,3 +1,4 @@
+import { isRecord } from '../../../shared/isRecord.ts'
 import { eq, inArray, isNull } from 'drizzle-orm'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -77,13 +78,25 @@ export async function settleInterruptedWork(now = Date.now()): Promise<void> {
 /** One-time import of the pre-DB data/store.json so existing canvases survive. */
 export async function importLegacyJson(): Promise<Canvas[] | null> {
   const file = path.join(process.cwd(), 'data', 'store.json')
-  let parsed: Canvas[]
+  let parsed: unknown
   try {
     parsed = JSON.parse(fs.readFileSync(file, 'utf8'))
   } catch {
     return null
   }
   if (!Array.isArray(parsed) || parsed.length === 0) return null
+  if (
+    !parsed.every(
+      (c: unknown): c is Canvas =>
+        isRecord(c) &&
+        typeof c.id === 'string' &&
+        typeof c.name === 'string' &&
+        typeof c.createdAt === 'number' &&
+        typeof c.updatedAt === 'number' &&
+        Array.isArray(c.frames),
+    )
+  )
+    throw new Error('Invalid canvas in legacy store.json')
   for (const c of parsed) {
     await db
       .insert(t.canvases)

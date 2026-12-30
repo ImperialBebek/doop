@@ -218,7 +218,7 @@ export class CanvasLifecycle {
 
   touchPages(canvasId: string, pageIds: readonly string[], at = Date.now()) {
     let used = this.pagesUsed.get(canvasId)
-    if (!used) this.pagesUsed.set(canvasId, (used = new Map()))
+    if (!used) this.pagesUsed.set(canvasId, (used = new Map<string, number>()))
     for (const pageId of pageIds) used.set(pageId, at)
   }
 

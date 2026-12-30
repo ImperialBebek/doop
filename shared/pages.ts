@@ -1,3 +1,4 @@
+import { isRecord } from './isRecord.ts'
 import type { Canvas, CanvasPageInfo, Frame } from './types.ts'
 
 export function canvasPages(canvas: Pick<Canvas, 'id' | 'pages'>): CanvasPageInfo[] {
@@ -59,7 +60,7 @@ export function samePages(a: unknown, b: CanvasPageInfo[]): boolean {
   return (
     Array.isArray(a) &&
     a.length === b.length &&
-    a.every((page, i) => page?.id === b[i]!.id && page?.name === b[i]!.name)
+    a.every((page, i) => isRecord(page) && page.id === b[i]!.id && page.name === b[i]!.name)
   )
 }
 

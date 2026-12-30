@@ -38,6 +38,8 @@ import {
   type Point,
 } from '../lib/drawing'
 
+type Verdict = { html: string; verdict: ReturnType<typeof htmlVerdict> }
+
 interface Draft {
   drawing: Drawing
   target: DrawingTarget
@@ -46,7 +48,7 @@ interface Draft {
   wrap?: boolean
   /* the shape checks a frame drag asks on every move, cached by frame html
      for the gesture so a move only redoes the cheap geometry */
-  verdicts?: Map<string, { html: string; verdict: ReturnType<typeof htmlVerdict> }>
+  verdicts?: Map<string, Verdict>
 }
 
 /** Stage owns the pointer capture, including presses over a frame's shield.
@@ -323,7 +325,7 @@ export function useCanvasDrawing(stage: RefObject<HTMLDivElement | null>) {
   const cues = useMemo(() => {
     const d = draft?.drawing
     if (!draft || !d || d.tool !== 'frame' || draft.wrap !== undefined) return null
-    const verdicts = draft.verdicts ?? new Map()
+    const verdicts = draft.verdicts ?? new Map<string, Verdict>()
     const probe = (frame: Frame) => {
       /* the html reads are cached for the gesture; the comment check runs
          fresh over them — a comment left mid-drag still keeps the shape out */

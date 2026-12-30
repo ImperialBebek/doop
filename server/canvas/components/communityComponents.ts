@@ -1,3 +1,4 @@
+import { isRecord } from '../../../shared/isRecord.ts'
 import { createHash } from 'node:crypto'
 import { serializeOuter, type DefaultTreeAdapterTypes as Tree } from 'parse5'
 import { communityCopy, ComponentError, fail, type CreateFromHtml } from '../../../shared/componentCommands.ts'
@@ -15,7 +16,6 @@ import {
   MAX_COMPONENTS,
   USE_TAG,
   type ComponentDef,
-  type PartOverride,
 } from '../../../shared/components.ts'
 import { tokensCss, tokensUsedBy } from '../../../shared/designTokens.ts'
 import { DOOP_ATTR } from '../../../shared/doopAttrs.ts'
@@ -30,14 +30,17 @@ import { pushAll } from '../../../shared/pushAll.ts'
 function template(def: ComponentDef, resolve: (ref: string, use?: Tree.Element) => string) {
   const root = parseTemplateRoot(def.template)
   if (!root) fail('Missing component template')
-  function overrides(parts: Record<string, PartOverride>) {
-    if (!parts || typeof parts !== 'object') fail('Invalid overrides')
+  function overrides(parts: unknown) {
+    if (!isRecord(parts)) fail('Invalid overrides')
     for (const part of Object.values(parts)) {
-      if (!part || typeof part !== 'object') continue
+      if (!isRecord(part)) continue
       if (part.swap && typeof part.swap !== 'string') fail('Invalid component swap')
-      if (part.swap) part.swap = resolve(part.swap)
-      if (part.use?.parts) overrides(part.use.parts)
-      const markup = `${part.html ?? ''}${part.slot ?? ''}`.toLowerCase()
+      if (typeof part.swap === 'string' && part.swap) part.swap = resolve(part.swap)
+      if (isRecord(part.use) && part.use.parts) overrides(part.use.parts)
+      const markup = [part.html, part.slot]
+        .filter((s) => typeof s === 'string')
+        .join('')
+        .toLowerCase()
       if (markup.includes(`<${USE_TAG}`) || markup.includes(DOOP_ATTR.instance)) fail('Unsupported nested override')
     }
   }
@@ -49,7 +52,7 @@ function template(def: ComponentDef, resolve: (ref: string, use?: Tree.Element) 
       setAttr(el, 'component', resolve(attrOf(el, 'component') ?? '', el))
       const raw = attrOf(el, 'overrides')
       if (raw) {
-        const parts = JSON.parse(raw)
+        const parts: unknown = JSON.parse(raw)
         overrides(parts)
         setAttr(el, 'overrides', JSON.stringify(parts))
       }

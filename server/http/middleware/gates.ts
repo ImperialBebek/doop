@@ -1,3 +1,4 @@
+import { recordOf } from '../../../shared/isRecord.ts'
 import type express from 'express'
 import { requireCanvas, requireFrame, userActor } from './canvasAccess.ts'
 import { hasDurableCanvasAccess } from '../../workspaces/access.ts'
@@ -42,7 +43,7 @@ export const durableCanvas = provided(
  *  as it stands. */
 export const frame = (need: CanvasRole, { atVersion = false } = {}) => ({
   admit: async (req: express.Request<{ id: string }>, res: express.Response) => {
-    const version: unknown = atVersion ? req.body?.expectedUpdatedAt : undefined
+    const version: unknown = atVersion ? recordOf(req.body).expectedUpdatedAt : undefined
     const found = await requireFrame(req, res, req.params.id, need, version)
     return found && { frame: found, canvas: store.getCanvas(found.canvasId)!, user: req.user!, actor: userActor(req) }
   },

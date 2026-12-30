@@ -41,14 +41,24 @@ export function viewReader(
   const versions = new Map(componentVersions(db).map((held) => [held.id, versionOf(held)]))
   return (frame) => {
     const row = options.whole ? undefined : kept.get(frame.id)
-    if (row?.source !== viewDigest(frame.html) || !JSON.parse(row.components).every(isHeld)) {
+    if (row?.source !== viewDigest(frame.html) || !versionsMatch(row.components)) {
       return { ...renderedView(frame, definitions(), options), rendered: true }
     }
     return { view: sourceView(frame, row.digest), chars: row.chars, rendered: false }
   }
 
-  function isHeld([id, version]: [string, string]) {
-    return versions.get(id) === version
+  function versionsMatch(raw: string) {
+    try {
+      const entries: unknown = JSON.parse(raw)
+      return Array.isArray(entries) && entries.length > 0 && entries.every(isHeld)
+    } catch {
+      return false
+    }
+  }
+
+  function isHeld(entry: unknown) {
+    if (!Array.isArray(entry) || entry.length !== 2) return false
+    return typeof entry[0] === 'string' && typeof entry[1] === 'string' && versions.get(entry[0]) === entry[1]
   }
 }
 

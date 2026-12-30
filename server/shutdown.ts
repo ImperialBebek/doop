@@ -1,3 +1,4 @@
+import { recordOf } from '../shared/isRecord.ts'
 import { flushSignals } from './agents/glassray.ts'
 import { env } from './env.ts'
 import type http from 'node:http'
@@ -30,7 +31,7 @@ export function installShutdown() {
     open
       .map((res) => {
         const req = res.req as express.Request
-        const route: unknown = req.route?.path
+        const route: unknown = recordOf(req.route).path
         const where =
           typeof route === 'string'
             ? `${req.baseUrl ?? ''}${route}`

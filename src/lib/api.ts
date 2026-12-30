@@ -1,3 +1,4 @@
+import { recordOf } from '../../shared/isRecord'
 import { nanoid } from 'nanoid'
 import type { PropertyCommand } from '../../shared/componentPropertyCommand'
 import type { InstanceChange } from '../../shared/componentCommands'
@@ -74,7 +75,7 @@ export class ApiError extends Error {
     this.status = status
     if (retryAfterS !== undefined) this.retryAfterS = retryAfterS
     try {
-      this.body = JSON.parse(text)
+      this.body = recordOf(JSON.parse(text))
     } catch {
       this.body = {}
     }
@@ -122,7 +123,8 @@ export async function req<T>(url: string, init?: RequestInit, route?: string): P
     error.request = `${(asked.method ?? 'GET').toUpperCase()} ${route ?? routeOf(url)}`
     throw error
   }
-  return res.status === 204 ? (undefined as T) : res.json()
+  const body: unknown = res.status === 204 ? undefined : await res.json()
+  return body as T
 }
 
 type CallInput<Key extends ApiRouteKey> = RouteInput<Key> & Pick<RequestInit, 'signal'>

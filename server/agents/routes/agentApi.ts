@@ -1,3 +1,4 @@
+import { recordOf } from '../../../shared/isRecord.ts'
 import express from 'express'
 import { resolveAgentBrand } from '../../../shared/agentBrand.ts'
 import { roleAllows, type CanvasRole } from '../../../shared/canvasRole.ts'
@@ -142,7 +143,7 @@ export function mountAgentApi(app: express.Express): void {
       })
       res.locals.agent = { userId: key.userId, actor: { ...actor, agentKey: mcpAgentKey(key.userId, actor.name) } }
       captureThrottled(key.userId, 'custom_agent_used', {
-        first_tool: `api ${req.method} ${req.route?.path ?? req.path}`,
+        first_tool: `api ${req.method} ${String(recordOf(req.route).path ?? req.path)}`,
       })
       next()
     } catch (error) {

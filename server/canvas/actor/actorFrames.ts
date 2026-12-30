@@ -227,7 +227,7 @@ function destroy(canvasId: string, confirmed: () => void, attempts: number) {
 /** A ticket for this canvas's actor went to this person, at this role (GET /api/canvases/:id/actor). */
 export function noteActorTicket(userId: string, canvasId: string, role: CanvasRole) {
   let canvases = ticketsBy.get(userId)
-  if (!canvases) ticketsBy.set(userId, (canvases = new Map()))
+  if (!canvases) ticketsBy.set(userId, (canvases = new Map<string, Set<CanvasRole>>()))
   /* every role a ticket was given since the canvas's sockets last closed: an older socket may
      still hold one a newer ticket no longer gives */
   let roles = canvases.get(canvasId)

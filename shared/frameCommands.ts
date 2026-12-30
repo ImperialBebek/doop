@@ -1,3 +1,4 @@
+import { isRecord } from './isRecord.ts'
 import { findInComparable } from './attrAngles.ts'
 import { compactDocument, hostParsers, type EngineContext } from './componentEngine.ts'
 import type { ComponentDef, ComponentIssue } from './components.ts'
@@ -212,9 +213,6 @@ export class InvalidCommandError extends Error {
     this.name = 'InvalidCommandError'
   }
 }
-
-export const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /** Validate the discriminator before dispatch on either host. */
 export function checkCommandObject(command: unknown): asserts command is Record<string, unknown> & { type: string } {

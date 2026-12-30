@@ -5,11 +5,11 @@ import {
   InvalidCommandError,
   SURFACES,
   composeWithSupplies,
-  isRecord,
   withCanvasSupplies,
   type CanvasSupplies,
   type FrameCommandStore,
 } from './frameCommands.ts'
+import { isRecord } from './isRecord.ts'
 import { sameSource, storedForm, topSettled } from './frameCompose.ts'
 import { fieldsAfter, isDesignChange, type FrameFields } from './frameFields.ts'
 import { restingHtml } from './frameRest.ts'

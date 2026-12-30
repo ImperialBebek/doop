@@ -1,3 +1,4 @@
+import { recordOf } from '../../shared/isRecord'
 import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '../lib/store'
 import { isJobWorker, roleByAgentName } from '../../shared/agents'
@@ -34,7 +35,8 @@ interface Progress {
 
 function load(): Progress {
   try {
-    return JSON.parse(localStorage.getItem(LS_KEY) ?? '{}')
+    const saved = recordOf(JSON.parse(localStorage.getItem(LS_KEY) ?? '{}'))
+    return { dismissed: saved.dismissed === true, connected: saved.connected === true, tasked: saved.tasked === true }
   } catch {
     return {}
   }

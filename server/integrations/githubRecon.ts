@@ -355,7 +355,10 @@ async function resolveRepoAssets(conn: GithubConnection, html: string, pathSet: 
       console.error(`[github-recon] asset ${p} failed`, err)
     }
   }
-  return html.replace(REPO_REF_RE, (_full, pre, p, post) => pre + (urls.get(p) ?? TRANSPARENT_PX) + post)
+  return html.replace(
+    REPO_REF_RE,
+    (_full, pre: string, p: string, post: string) => pre + (urls.get(p) ?? TRANSPARENT_PX) + post,
+  )
 }
 
 const PAGE_W = 1280

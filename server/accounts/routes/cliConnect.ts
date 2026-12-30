@@ -1,3 +1,4 @@
+import { recordOf } from '../../../shared/isRecord.ts'
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import type { Express, Request, Response } from 'express'
 import {
@@ -102,7 +103,7 @@ const waitingDevice: Gate<unknown, { user: SessionUser; device: DeviceSignIn }> 
     const guesser = [`user:${user.id}`, ...(address ? [`ip:${address}`] : [])]
     if (guesser.some((key) => misses.retryAfter(key) > 0))
       return refuse(429, 'too many wrong codes — wait a few minutes and try again')
-    const userCode = normalizeUserCode(req.body?.user_code)
+    const userCode = normalizeUserCode(recordOf(req.body).user_code)
     const device = userCode ? pendingDevice(userCode) : null
     if (device) return { user, device }
     for (const key of guesser) misses.take(key)
@@ -128,8 +129,9 @@ function storeDevice(device: DeviceSignIn): string | null {
 export function mountCliPublicRoutes(app: Express): void {
   app.post(CLI_EXCHANGE_PATH, async (req: Request, res: Response) => {
     /* taken before it is checked: a wrong verifier uses the code up */
-    const entry = takePending(codes, req.body?.code)
-    if (!entry || !proves(req.body?.verifier, entry.challenge))
+    const body = recordOf(req.body)
+    const entry = takePending(codes, body.code)
+    if (!entry || !proves(body.verifier, entry.challenge))
       return res.status(400).json({ error: 'this sign-in expired — run `doop login` again' })
     await answerWithKey(res, entry.userId, entry.name)
   })
@@ -141,9 +143,10 @@ export function mountCliPublicRoutes(app: Express): void {
     const address = clientAddress(req)
     if (address && !starts.take(address))
       return res.status(429).json({ error: 'too many sign-ins started from here — try again in a few minutes' })
+    const { name } = recordOf(req.body)
     const device: DeviceSignIn = {
       userCode: newUserCode(),
-      name: cliMachineName(typeof req.body?.name === 'string' ? req.body.name : ''),
+      name: cliMachineName(typeof name === 'string' ? name : ''),
       expires: Date.now() + DEVICE_TTL_MS,
       polledAt: 0,
     }
@@ -161,7 +164,7 @@ export function mountCliPublicRoutes(app: Express): void {
 
   app.post(CLI_DEVICE_TOKEN_PATH, async (req: Request, res: Response) => {
     res.set('Cache-Control', 'no-store')
-    const deviceCode: unknown = req.body?.device_code
+    const deviceCode: unknown = recordOf(req.body).device_code
     const device = typeof deviceCode === 'string' ? devices.get(deviceCode) : undefined
     const now = Date.now()
     if (!device || device.expires <= now) {

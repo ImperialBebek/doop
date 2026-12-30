@@ -1,3 +1,4 @@
+import { isRecord } from '../../shared/isRecord'
 import { create } from 'zustand'
 import { navigate } from '../lib/navigate'
 import { authClient } from './auth'
@@ -54,7 +55,11 @@ function storageKey(id: string) {
 function load(id: string): CanvasTab[] {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(storageKey(id)) ?? '[]')
-    return Array.isArray(parsed) ? parsed.filter((t): t is CanvasTab => typeof t?.id === 'string') : []
+    return Array.isArray(parsed)
+      ? parsed.filter(
+          (t: unknown): t is CanvasTab => isRecord(t) && typeof t.id === 'string' && typeof t.name === 'string',
+        )
+      : []
   } catch {
     return []
   }

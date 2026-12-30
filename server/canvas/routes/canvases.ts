@@ -1,3 +1,4 @@
+import { recordOf } from '../../../shared/isRecord.ts'
 import { sendCanvas } from '../canvasJson.ts'
 import { answeredCopies } from '../frames/frameCopies.ts'
 import { copyHome, moveCanvasWorkspace, newCanvasHome, type PlaceRefusal } from '../canvasPlacement.ts'
@@ -90,7 +91,8 @@ const publisher = provided(canvas('edit'), async ({ canvas, user }) => {
 const canvasSettings = {
   admit: async (req: express.Request<{ id: string }>, res: express.Response) => {
     const found = await canvas('edit').admit(req, res)
-    if (!found || req.body?.linkAccess === undefined || (await ownsCanvas(found.user.id, found.canvas))) return found
+    if (!found || recordOf(req.body).linkAccess === undefined || (await ownsCanvas(found.user.id, found.canvas)))
+      return found
     return refuse(403, 'only the owner can change link access')
   },
 }

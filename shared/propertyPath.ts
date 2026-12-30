@@ -1,3 +1,4 @@
+import { isRecord } from './isRecord.ts'
 import type { PropertyTemplate } from './propertyTemplate.ts'
 import {
   inheritedNames,
@@ -88,7 +89,8 @@ export function propertyPath<T extends object>(
         if (props !== stableJson(defaults)) return
       } else {
         try {
-          const values = JSON.parse(props)
+          const values: unknown = JSON.parse(props)
+          if (!isRecord(values)) return
           if (inherited.some((name) => !Object.hasOwn(defaults, name) || values[name] !== defaults[name])) return
           if (Object.keys(defaults).some((name) => typeof values[name] !== 'string')) return
         } catch {

@@ -1,3 +1,4 @@
+import { isRecord } from '../../shared/isRecord'
 import { api } from './api'
 import { useStore } from './store'
 import { useCamera } from './camera'
@@ -17,14 +18,17 @@ function readCapture(text: string) {
   if (!isWebCapture(text)) throw new Error('Not a Doop capture')
   const styled = text.startsWith(STYLED_CAPTURE_PREFIX)
   if (text.length > (styled ? 16_000_000 : 6_100_000)) throw new Error('Capture is too large')
-  const value = JSON.parse(text.slice(styled ? STYLED_CAPTURE_PREFIX.length : CAPTURE_PREFIX.length))
+  const value: unknown = JSON.parse(text.slice(styled ? STYLED_CAPTURE_PREFIX.length : CAPTURE_PREFIX.length))
   if (
-    typeof value?.html !== 'string' ||
+    !isRecord(value) ||
+    typeof value.html !== 'string' ||
     (styled &&
       (typeof value.stylesheet !== 'string' ||
         !value.stylesheet ||
         new TextEncoder().encode(value.stylesheet).length > 5_000_000)) ||
     typeof value.name !== 'string' ||
+    typeof value.width !== 'number' ||
+    typeof value.height !== 'number' ||
     !Number.isInteger(value.width) ||
     !Number.isInteger(value.height) ||
     value.width < 1 ||
@@ -59,11 +63,11 @@ function readCapture(text: string) {
   doc.head.prepend(csp)
   return {
     name: value.name.slice(0, 200),
-    width: value.width as number,
-    height: value.height as number,
+    width: value.width,
+    height: value.height,
     doc,
     csp,
-    stylesheet: styled ? (value.stylesheet as string) : undefined,
+    stylesheet: styled && typeof value.stylesheet === 'string' ? value.stylesheet : undefined,
   }
 }
 

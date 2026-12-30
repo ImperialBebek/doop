@@ -19,7 +19,7 @@ export const emptyBodyByDefault: express.RequestHandler = (req, _res, next) => {
 /** Text of a JSON body as Postgres can hold it, before a route changes anything: what memory gets is
  *  then what is stored. Rows are cleaned once more as they are stored, whatever they come from. */
 export const storableBody: express.RequestHandler = (req, _res, next) => {
-  req.body = storable(req.body)
+  req.body = storable<unknown>(req.body)
   next()
 }
 

@@ -1,3 +1,4 @@
+import { recordOf } from '../../../shared/isRecord.ts'
 import { randomBytes } from 'node:crypto'
 import type { Express, Request, Response } from 'express'
 import { serializeSignedCookie } from 'better-call'
@@ -143,7 +144,7 @@ async function embedSessionCookie(userId: string, keyId: string): Promise<string
 /** Routes the session gate must not cover: mounted before it. */
 export function mountEditorPublicRoutes(app: Express): void {
   app.post(EDITOR_EXCHANGE_PATH, async (req: Request, res: Response) => {
-    const entry = takePending(codes, req.body?.code)
+    const entry = takePending(codes, recordOf(req.body).code)
     if (!entry) return res.status(400).json({ error: 'this sign-in expired — start again from the editor' })
     await answerWithKey(res, entry.userId, entry.name)
   })
