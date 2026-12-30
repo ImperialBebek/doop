@@ -8,41 +8,9 @@ import { detached } from '../../db/writes/journal.ts'
 import { runOperation, WorkBudgetError } from '../workBudget.ts'
 
 /**
- * Component work across a canvas's frames, done in the background. A change to a
- * main (or a request to detach every instance of a component) names the components
- * it concerns and returns; the frames are visited later, ONE turn started per
- * event-loop tick, so no request ever rewrites a canvas synchronously. That
- * synchronous sweep blocked the server's one event loop for minutes on 2026-11-11.
- *
- * Work is kept per canvas and per frame: a frame waits once however many
- * components ask for it, so a burst of edits to one main (or a pull of fifty)
- * prepares each frame once. Canvases take turns, one frame each, so a large
- * canvas cannot starve the others.
- *
- * A turn is one frame of one canvas, and a canvas has at most one turn in flight.
- * A turn can span ticks while a worker prepares a large frame or a canvas actor
- * answers a command. Meanwhile other canvases take their turns,
- * and requests write to the canvas as they always could (a write that lands under
- * a turn's preparation is caught by the turn, which asks to go again). The timeout
- * pauses while another canvas has the worker and restarts at dispatch. If a turn
- * times out, the canvas goes on and drops any late answer. After a turn the job is
- * looked at again: a canvas deleted meanwhile, or a job that ended, takes nothing
- * from the answer, and nothing is reported for it.
- *
- * Which frames a task visits is its handler's `scope`. `loaded` (a changed main,
- * `propagate`): the frames whose HTML is in memory when the work is asked for,
- * and nothing is read or held for it. A frame at rest holds references to its
- * components, not their markup (server/canvas/frames/frameRest.ts), so one that is not in
- * memory needs nothing: it is rendered from the component as it then is when its
- * page is read. `all` (`detach`, which writes real markup into every frame): the
- * canvas is loaded and held (store.load / store.hold) until its queue drains.
- *
- * What is done to a frame belongs to the task's handler (actions/propagation.ts registers
- * `propagate`, frames/frameInstances.ts `detach`); this file only decides which
- * frame is next and when. The server sends each frame's turn through the canvas
- * write entry (server/canvas/canvasWrites.ts routes both tasks with `routeFrameTask` as it
- * loads), so a frame's turn is a command like any other write. Where nothing has
- * routed a task (a test of the actions alone), its handler does the frame itself.
+ * A synchronous sweep can block the event loop. Interleave canvases one frame at a time and coalesce repeated
+ * requests. Propagation only needs loaded frames because stored references expand on read. Detachment must visit
+ * every frame.
  */
 
 export type FrameTask = 'detach' | 'propagate'
@@ -148,9 +116,7 @@ const handlers = new Map<FrameTask, FrameTaskHandler>()
 const routes = new Map<FrameTask, FrameRunner>()
 const jobs = new Map<string, Job>()
 
-/** Work a frame is owed once it is free: asked for while an agent was streaming into it.
- *  Kept apart from the jobs, so a canvas with nothing else to do is idle (and let go) while
- *  the stream stays open, and no tick is spent asking whether it has closed. */
+/** Defer work while a stream owns the frame. */
 interface Deferred {
   canvasId: string
   tasks: Map<FrameTask, { componentIds: Set<string>; actor: Actor }>
@@ -203,11 +169,7 @@ function read(job: Job, load: () => Promise<unknown>, whole: boolean) {
     })
 }
 
-/**
- * Ask for `task` on the frames of the canvas its handler's scope takes in, for these
- * components. Returns at once: nothing is read or written here. `exceptFrameId` is the
- * frame whose own write caused this, which is already up to date.
- */
+/** The triggering write already updated exceptFrameId. */
 export function enqueue(
   task: FrameTask,
   canvasId: string,
@@ -242,9 +204,7 @@ export function enqueue(
 function schedule() {
   if (scheduled || !ring.length) return
   scheduled = true
-  /* detached: a tick is scheduled from inside whatever asked for work, and must never
-     join that request's write boundary (server/db/writes/journal.ts). A tick never rejects: a frame's
-     failure is said and skipped (`guarded`), and anything past that is said here */
+  /* A scheduled turn must not inherit the requesting operation's transaction. */
   setImmediate(() => detached(tick))
 }
 
@@ -276,10 +236,7 @@ function tick() {
   }
 }
 
-/** The job a turn was for is over: its canvas was deleted, or it was finished meanwhile. A
- *  canvas a job holds nothing of (a changed main) can also leave memory with
- *  its frames: they are rendered from their components when next read, so there is nothing left
- *  to do either. A job that works on the whole canvas holds it, so that one stays. */
+/** Discard late results after job replacement or canvas deletion. */
 function gone(job: Job): boolean {
   if (jobs.get(job.canvasId) !== job) return true
   if (store.canvasIfLoaded(job.canvasId)) return false
@@ -418,9 +375,7 @@ function defer(canvasId: string, task: FrameTask, frameId: string, componentIds:
   } else owed.tasks.set(task, { componentIds: new Set(componentIds), actor })
 }
 
-/** The frame is free again (its stream closed, finished or abandoned): what it was owed goes
- *  back into the queue, for that frame alone. A frame deleted meanwhile is simply not there
- *  when its turn comes. */
+/** Resume deferred work even when a stream was abandoned. */
 export function resumeFrame(frameId: string) {
   const owed = deferred.get(frameId)
   if (!owed) return
@@ -434,9 +389,7 @@ export function deferredFrames(): string[] {
   return [...deferred.keys()]
 }
 
-/** A frame that throws is skipped and said so: the queue, and the process, outlive it. One
- *  over its work budget is left as it is in memory (at the revision it had) and catches up
- *  on its own next write, or when its page is next read. */
+/** One bad frame must not block other frames or canvases. */
 function guarded<T>(what: string, canvasId: string, run: () => T): T | undefined {
   try {
     return run()

@@ -1,22 +1,6 @@
 import { firstBlock, withoutBlock } from './htmlBlocks.ts'
 import { placeInHead } from './htmlSlots.ts'
 
-/**
- * Design tokens: a canvas's named design values (colors, spacing, radii,
- * type), each a CSS custom property a frame uses by writing `var(--name)`.
- * The vocabulary is Paper's eleven token types, so an agent that knows
- * Paper's tools can call ours with the same payload, and the names follow
- * Tailwind v4's `@theme` namespaces, so the Tailwind export is a pass-through.
- *
- * A frame stays self-contained: the values of the tokens it names live in its
- * own HTML, in one managed `<style data-doop-tokens>` block, so every renderer
- * that reads frame HTML (the canvas, screenshots, PDF export, the iOS app)
- * resolves them without knowing about the canvas. `withTokenBlock` writes
- * that block. It is composed in wherever a frame is rendered or handed on
- * (shared/frameCompose.ts), not kept in the frame's stored HTML, so a token's
- * value changes without a frame being written.
- */
-
 import { DependencyIndex } from './dependencyIndex.ts'
 import { DOOP_ATTR } from './doopAttrs.ts'
 
@@ -130,9 +114,6 @@ export function isTokenName(value: unknown): value is string {
   return typeof value === 'string' && value.length <= 128 && NAME_RE.test(value)
 }
 
-/** The stored name for what someone typed: trimmed, spaces to hyphens, the
- *  `--` added when it is missing. `color primary` and `--color-primary` are
- *  the same token. The result still has to pass `isTokenName`. */
 export function normalizeTokenName(value: unknown): string {
   if (typeof value !== 'string') return ''
   const text = value.trim().replace(/\s+/g, '-')
@@ -150,9 +131,7 @@ export function aliasOf(value: string): string | null {
   return m?.[1] ?? null
 }
 
-/** A value fit to sit inside a style block: one line, no delimiters that
- *  would end the declaration or the block early. Numbers are taken as given,
- *  since every type has a unitless reading (an opacity, a weight, a ratio). */
+/** Token values must not break out of a CSS declaration or its style block. */
 export function normalizeTokenValue(value: unknown): string | null {
   const text = typeof value === 'number' && Number.isFinite(value) ? String(value) : value
   if (typeof text !== 'string') return null
@@ -237,9 +216,7 @@ function reads(index: DependencyIndex, token: DesignToken) {
   return counts
 }
 
-/** Direct consumers only. A rename edits the token containing the var(),
- * leaving further aliases untouched. Refresh every source before using
- * the reverse map, including tokens never reached by a rendered frame. */
+/** Only direct readers need rewrites on rename. Refresh the index first because arrays can mutate in place. */
 export function tokenReaders(tokens: readonly DesignToken[], name: string): DesignToken[] {
   const index = tokenIndex(tokens)
   const present = new Set<string>()
@@ -295,18 +272,15 @@ function declarations(pairs: readonly (readonly [string, string])[]): string {
   return pairs.map(([name, value]) => `${name}:${value}`).join(';')
 }
 
-/** `:root{--a:1px;--b:var(--a)}` for a token list in display order, then
- *  one block per theme with the values that differ there, scoped to the
- *  `data-doop-theme` attribute on the root or on any subtree. */
 export function tokensCss(tokens: readonly DesignToken[], themeOrder: readonly string[] = []): string {
   if (!tokens.length) return ''
   const sorted = sortTokens(tokens)
   const blocks = [`:root{${declarations(sorted.map((t) => [t.name, t.value]))}}`]
   for (const theme of allThemes(sorted, themeOrder)) {
-    /* a theme block carries every token's value under that theme, so a
-       themed subtree starts from the theme, not from whatever the outer
-       theme set, and an alias (substituted where it is declared) resolves
-       there; a theme with no overrides still gets its block for the same reason */
+    /*
+     * Redeclare every token, even in a theme with no overrides. Nested themes need to reset inherited values and
+     * resolve aliases locally.
+     */
     const pairs = sorted.map((t) => [t.name, effectiveValue(t, theme)] as const)
     blocks.push(`:root[${DOOP_ATTR.theme}="${theme}"],[${DOOP_ATTR.theme}="${theme}"]{${declarations(pairs)}}`)
   }
@@ -318,10 +292,6 @@ function allThemes(tokens: readonly DesignToken[], order: readonly string[]): st
   return [...order, ...themesOf(tokens).filter((theme) => !order.includes(theme))]
 }
 
-/** The HTML with the values of the tokens it names in its own
- *  `<style data-doop-tokens>` block, replaced when they differ and removed
- *  when it names none. Returns the input itself when nothing changes, so
- *  callers can compare by identity. */
 export function withTokenBlock(
   html: string,
   tokens: readonly DesignToken[],
@@ -387,9 +357,7 @@ export function frameTheme(html: string): string | null {
   return m ? (m[1] ?? m[2] ?? m[3] ?? null) : null
 }
 
-/** The HTML with its root switched to a theme (null: the default). The
- *  attribute goes on `<html>`, else `<body>`; a document with neither is
- *  returned as is. */
+/** Null restores the default theme. */
 export function withFrameTheme(html: string, theme: string | null): string {
   const root = ROOT_TAG_RE.exec(html)
   if (!root) return html
@@ -406,9 +374,7 @@ export function tailwindName(token: Pick<DesignToken, 'name' | 'type'>): string 
 }
 
 /** A Tailwind v4 `@theme { }` block, aliases rewritten to their namespaced names. */
-/** Each token's exported name: its type's Tailwind namespace, unless that
- *  collides with another token (`--primary` beside `--color-primary`), in
- *  which case the token keeps its own name so no property is written twice. */
+/** Namespacing can make distinct token names collide. */
 function tailwindNames(tokens: readonly DesignToken[]): Map<string, string> {
   const raw = new Set(tokens.map((t) => t.name))
   const counts = new Map<string, number>()
@@ -425,9 +391,7 @@ function tailwindNames(tokens: readonly DesignToken[]): Map<string, string> {
 export function tokensTailwind(tokens: readonly DesignToken[], themeOrder: readonly string[] = []): string {
   if (!tokens.length) return ''
   const renamed = tailwindNames(tokens)
-  /* every var() naming a token follows the token's new name: an alias, and
-     a reference inside a calc() or a color-mix() alike; what sits between
-     the name and the comma or paren (space, a comment) is kept as written */
+  /* Rewrite references inside expressions as well as simple aliases. */
   const rewrite = (value: string) =>
     value.replace(/var\(\s*(--[a-zA-Z0-9_-]+)((?:\s|\/\*[\s\S]*?\*\/)*[,)])/g, (whole, name: string, end: string) =>
       renamed.has(name) ? `var(${renamed.get(name)}${end}` : whole,

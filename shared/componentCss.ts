@@ -13,11 +13,8 @@ import { DOOP_ATTR } from './doopAttrs.ts'
 import { pushAll } from './pushAll.ts'
 
 /**
- * What a main element takes along from its frame: the rules it uses, scoped so
- * they cannot restyle anything else in a frame that uses the component. The
- * server has no CSSOM, so selectors are matched on what they name (classes,
- * ids, tags, attributes), which over-keeps a rule now and then; scoping makes
- * that harmless. `:where()` adds no specificity, so rules keep their order.
+ * Without a CSSOM, matching can keep extra rules. Scope them to instances with :where() to avoid changing
+ * specificity.
  */
 
 type Element = Tree.Element
@@ -56,11 +53,8 @@ type CssNode =
   | { kind: 'atomic'; name: string; text: string; prelude: string; body: string }
 
 /*
- * Reading a sheet: postcss's tokenizer finds the comments and any string left open, and
- * postcss's forgiving parser the rules. Every text kept (a selector, a block's body, a prelude) is
- * a slice of the sheet as written, comments cut, so a rule kept is byte for byte the rule its author
- * wrote. Only what the reading of rules loses is reported: a declaration inside a rule that does not
- * read (`color red`) costs that declaration alone, as in a browser, and is not.
+ * Slice the original sheet to preserve authored CSS even when the forgiving parser recovers from malformed
+ * rules.
  */
 
 interface ReadCss {
@@ -78,9 +72,7 @@ interface Uncommented {
   openString: number | null
 }
 
-/** The sheet without its comments, cut where the tokenizer finds them: a `/*` inside a string,
- *  after an escape or inside an unquoted url() is text, and quotes inside a comment open no string.
- *  A previous source map is never loaded, so a broken `sourceMappingURL` annotation is just text. */
+/** Comment delimiters can also occur in strings, escapes and unquoted URLs. */
 function withoutComments(source: string): Uncommented {
   const tokens = tokenizer(new Input(source, { map: { prev: false } }), { ignoreErrors: true })
   let css = ''
@@ -153,9 +145,7 @@ interface Failure {
   until: number
 }
 
-/** Where, between `from` and `to`, the forgiving parser passed over text: anything but blanks and
- *  `;` outside a rule or an at-rule (a word, a `}`, a declaration with no rule), at the top or in a
- *  group. A block never closed counts from its start. */
+/** Report text the forgiving parser silently skipped between rules. */
 function strayText(css: string, list: ChildNode[], from: number, to: number): number | undefined {
   let cursor = from
   const gap = (end: number) => {
@@ -280,9 +270,6 @@ interface Tokens {
 
 const noTokens = (): Tokens => ({ tags: new Set(), classes: new Set(), ids: new Set(), attrs: new Set() })
 
-/** One compound of a complex selector, the combinator before it, and what it requires of an
- *  element: names unescaped (`.hover\:bg-red` names `hover:bg-red`), pseudo-classes requiring
- *  nothing we can check here. */
 interface Compound {
   compound: string
   combinator: string
@@ -338,9 +325,7 @@ function compoundMatches(wanted: Tokens, tokens: Tokens): boolean {
   )
 }
 
-/** A compound naming one of the main's elements in a state it is not in yet (`.faq-row[open]`,
- *  `details[open]`, `.card.is-on`): its tag and id are there and so is one of its classes (or,
- *  naming none, its tag or id), and what is missing is a state an element switches into. #517 */
+/** Keep selectors for states the main may enter later. */
 function compoundInState(wanted: Tokens, tokens: Tokens): boolean {
   if (!within(wanted.tags, tokens.tags) || !within(wanted.ids, tokens.ids)) return false
   if (wanted.classes.size) return [...wanted.classes].some((name) => tokens.classes.has(name))
@@ -369,19 +354,14 @@ type Kept = Relevant & { subject?: true }
 /** A pseudo-element ends a selector and cannot sit inside `:is()`. */
 const TRAILING_PSEUDO_ELEMENT = /(::[\w-]+(?:\([^)]*\))?|:(?:before|after|first-line|first-letter))$/i
 
-/** Scoped by its subject: the element it styles has to be an instance or inside one, while what
- *  the selector says about that element's ancestors is left as written (`html.dark`, a theme
- *  attribute, a state on the instance root). Specificity stays the selector's own. */
+/** Constrain the styled element without restricting where its ancestors can match. */
 function scopeSubject(selector: string, scope: string): string {
   const pseudo = TRAILING_PSEUDO_ELEMENT.exec(selector)?.[0] ?? ''
   const base = selector.slice(0, selector.length - pseudo.length).trim()
   return `:is(${base || '*'}):where(${scope}, ${scope} *)${pseudo}`
 }
 
-/** The selector as far as it concerns the subtree: compounds naming ancestors outside it are cut off.
- *  Null when its subject is not in the subtree at all. A subject inside a nested component counts
- *  only when the selector reaches it from one of the main's own elements (`.plan .btn`): that is
- *  this component restyling what it holds, where a bare `.btn` is the nested component's business. */
+/** Null means the selector's subject is outside the subtree. */
 function relevantSelector(selector: string, { own, nested, ancestors }: SubtreeTokens): Relevant | null {
   const compounds = compoundsOf(selector)
   if (!compounds.length) return null
@@ -416,15 +396,7 @@ function joinCompounds(pieces: { compound: string; combinator: string }[]): stri
     .join('')
 }
 
-/**
- * The compounds before `first` name what the main sits in: the rule is how the main looks
- * there, and they are cut, when its ancestors meet them (matched by css-select, values and all;
- * `>` asks it of the main's parent). When they do not (`.login__card h2` for a main outside any
- * card) the rule is someone else's: null. A theme condition that does not hold now, wherever
- * it sits (`html.dark .bar`, `.shell [data-doop-theme="dark"] .bar`), stays as the rule's
- * condition when the rest holds; the rest is cut: the prefix returned. A sibling (`+`, `~`) is
- * not checked, as it never was.
- */
+/** Remove ancestors that match the main's original context. Preserve theme conditions that may become true later. */
 function keptAncestors(
   compounds: { compound: string; combinator: string }[],
   first: number,
@@ -466,9 +438,6 @@ function withoutTheme(compound: string): string {
   return bare || '*'
 }
 
-/** The selector's first compound, up to its first pseudo-class or combinator: a tag, then classes,
- *  ids and attributes. A name may hold escapes, and a hex escape (`\32 `, Tailwind's leading digit)
- *  runs to six hex digits and the one space that ends it, which is no descendant combinator. */
 const LEAD_COMPOUND =
   /^(\*|[a-zA-Z][\w-]*)?((?:[.#](?:[\w\u0080-\uffff-]|\\(?:[0-9a-fA-F]{1,6}[ \t\n\r\f]?|[^\n0-9a-fA-F]))+|\[[^\]]*\])*)/
 
@@ -531,9 +500,6 @@ function ancestorsOf(root: Element): Element[] {
   return chain
 }
 
-/** Whether a selector is about this component: one of its compounds names a class or an id the
- *  main's own elements have, or the main's root tag in an attribute state (`details[open]`). A
- *  rule that is not is a page's, a typo, or a nested component's, never kept on trust. */
 function anchored(selector: string, own: Tokens, rootTag: string): boolean {
   return compoundsOf(selector).some(({ wanted }) => {
     if ([...wanted.classes].some((name) => own.classes.has(name))) return true
@@ -554,9 +520,6 @@ export function sortUnmatched(
   return { kept, dropped: selectors.filter((selector) => !kept.includes(selector)) }
 }
 
-/** The selectors in a stylesheet written for one component that name nothing in its main as it
- *  stands. `extractComponentCss` keeps their rules (scoped by subject); this says which, so the
- *  author can tell a state or a script-added element from a typo. */
 export function unmatchedSelectors(sheet: string, root: Element, variantAttrs: string[] = []): string[] {
   const tokens = mainTokens(root, variantAttrs)
   const unmatched: string[] = []
@@ -647,10 +610,7 @@ export interface ExtractedCss {
   rawCss: string
 }
 
-/** `variantAttrs` are attributes instances wear and the main need not: `data-<enum prop>` on the root.
- *  `sheet` is the frame's own CSS (`frameStylesheets`, no component's source block in it): its rules are
- *  taken when their selectors name something in the main. `own` is the CSS written for this component
- *  (its `data-doop-component-source` block): every rule of it is the component's, whatever it names. */
+/** Instances may carry variant attributes absent from the main. */
 export function extractComponentCss(
   sheet: string,
   root: Element,
@@ -678,11 +638,7 @@ export function extractComponentCss(
   }
   collectDocumentRules(nodes)
 
-  /* a rule written for the component that names nothing in the main as it stands (a state it is
-     not in yet, an element a script adds, one under a theme class on <html>) is kept as written
-     and scoped by its subject, so it reaches nothing outside the instances; but only when it is
-     anchored to the component: a page's rule pasted along (.hero h1), a typo or a rule for a
-     nested component alone (.btn .label) is left out, as before */
+  /* Keep component-specific rules for future states. Scoping prevents them from affecting unrelated elements. */
   const keptRules = (list: CssNode[], write: (relevant: Kept) => string, trusted: boolean): string[] =>
     list.flatMap((node) => {
       if (node.kind === 'group') {

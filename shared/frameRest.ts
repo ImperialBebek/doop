@@ -23,48 +23,19 @@ import {
 import { DOOP_ATTR } from './doopAttrs.ts'
 
 /**
- * A frame at rest and a frame awake. In memory and on the wire a frame's HTML is
- * its rendered source: every component instance written out in full, which is what
- * the room, comments, element ids, exports and the engine read. At rest (the
- * `frames.html` and `frame_versions.html` columns) an instance is a reference,
- * `<doop-use component="<id>" id="…" …>` with its props, overrides and slot content,
- * and is rendered from its component when the frame is read. So a change to a
- * component's markup rewrites no frame: a frame on a page nobody has open is
- * rendered at the component's current markup when the page is next read.
- *
- *  - `restingHtml`: rendered → at rest. An instance becomes a reference only when
- *    the reference, expanded right now, gives exactly the markup the write pipeline
- *    would hold for it (its edits reconciled into overrides, rendered at the current
- *    revision). Anything else stays written out: an instance of a component that is
- *    unknown, deleted, hollow or not yet stored, one that cannot render, one without
- *    an element id, one whose state does not survive the short form.
- *  - `wakingHtml`: at rest → rendered. A reference whose component cannot render
- *    is never dropped: a hollow definition falls back to its newest kept revision
- *    that has markup, and failing that the reference stays in the frame as a visible
- *    placeholder that keeps its text (`lostUsePlaceholder`), which the next save
- *    stores as the reference again. Instances stored written out (every frame from
- *    before this, and the ones kept back above) are brought up to their component's
- *    current revision, as the propagation queue used to do by rewriting them.
- *
- * Both read a mix of the two forms.
- * A canvas on an actor keeps its frames' HTML there in the same two forms: the server
- * writes it at rest and reads it awake (server/canvas/actor/actorFrames.ts), and a browser, which
- * writes to the actor directly, writes it rendered.
+ * Store an instance as a reference only if expanding it preserves the reconciled markup. Keep the full instance
+ * when its definition is unavailable or its state cannot round-trip.
  */
 
 export interface RestOptions {
-  /** is this definition in the database as it stands? A reference to one that is not
-   *  (its write still queued, or failed) would have nothing to render from after a
-   *  restart, so its instances stay written out. Every definition, without it. */
+  /** Referencing an uncommitted definition could leave the frame unreadable after a restart. */
   stored?: (def: ComponentDef) => boolean
   /** Inspect the same tree before reducing outer instances. A refusal leaves the HTML intact. */
   accept?: (doc: Tree.Document) => boolean
 }
 
-/* What an instance's markup becomes at rest: its reference, or null to leave it written
-   out. Kept by a hash of the markup, where it stands and the state of every definition it
-   renders from, so a frame saved again pays only for the instances that changed. */
 const MAX_KEPT_REFERENCES = 50_000
+/* A cached null means keep the full markup. */
 const references = new Map<string, Reference | null>()
 
 interface Reference {
@@ -95,10 +66,7 @@ function strictContext(defs: readonly ComponentDef[]): EngineContext {
 /* never equal to anything a component renders */
 const UNRENDERED = '\u0000unrendered\u0000'
 
-/** Can this reference be rendered whole from these definitions, everything its template
- *  nests included? A placeholder is only made a reference again for a write once it can: a
- *  write renders what it can and records what is missing as hidden, which would outlive the
- *  repair of the definition. */
+/** Check nested dependencies too before restoring a placeholder to a live reference. */
 export function rendersWhole(use: string, defs: readonly ComponentDef[]): boolean {
   try {
     return !expandUses(use, strictContext(defs), [], 0, { final: true }).includes(UNRENDERED)
@@ -127,10 +95,7 @@ function serialOf(def: ComponentDef): number {
 /* every instance marker in a piece of markup: the instance itself, and the ones nested in it */
 const INSTANCE_IDS = new RegExp(`\\s${DOOP_ATTR.instance}="([^"]+)"`, 'g')
 
-/** Everything this instance's markup renders from: its own component, the ones its template
- *  nests, and the ones placed in its slots and overrides, which its reference names too.
- *  Undefined when a definition it needs is not in the database yet: a reference is only as
- *  good as the rows it renders from after a restart. */
+/** Slot content and overrides can introduce dependencies outside the template. */
 function renderedFrom(text: string, defs: readonly ComponentDef[], options: RestOptions): ComponentDef[] | undefined {
   const ids = new Set<string>()
   for (const match of text.matchAll(INSTANCE_IDS)) if (match[1]) ids.add(match[1])
@@ -139,12 +104,8 @@ function renderedFrom(text: string, defs: readonly ComponentDef[], options: Rest
 }
 
 /**
- * The HTML a frame is stored as: each outermost instance as its reference, where that
- * is lossless (see the top of this file), the rest of the document byte for byte. A
- * placeholder for a reference that could not be rendered is stored as that reference.
- * It draws nothing from an open id stream (shared/elementId.ts `withoutIdStream`): the server
- * works it out when it saves a row, outside any command, a canvas actor while one runs, and
- * what it draws is no part of what it answers.
+ * Preserve text outside converted instances byte for byte. Store a lost reference's original text so it can
+ * recover.
  */
 export function restingHtml(html: string, defs: readonly ComponentDef[], options: RestOptions = {}): SourceHtml {
   return restingReferences(html, defs, options).source

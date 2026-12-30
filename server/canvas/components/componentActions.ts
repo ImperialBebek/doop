@@ -52,18 +52,6 @@ import { store } from '../store.ts'
 import { readAgentFrame } from '../frames/framePatch.ts'
 import { mayPublishLibrary } from '../../workspaces/workspaces.ts'
 
-/**
- * What a person or an agent can do with components. Each operation ends in an
- * ordinary frame write through actions.ts, so history, sign-off, the room and
- * propagation all behave as they do for any other edit. The MCP tools, the
- * resident agent and the REST routes share these, so they cannot drift apart.
- * The writes the canvas write entry runs as commands (made, changed, deleted,
- * restored; instances placed and changed) are
- * shared/componentCommands.ts, run here over the server's store
- * (server/canvas/components/componentCommandStore.ts) as a canvas actor runs them over its own.
- * See .context/reference/component-model.md.
- */
-
 export { ComponentError }
 
 /** A library action on a canvas that may not have one: personal, or in a
@@ -133,10 +121,7 @@ export function importedCss(targetCanvasId: string, sourceCanvasId: string, orig
  *  honour them: @charset, @import and @layer statement lists. */
 const LEADING_STATEMENTS = /^(?:\s*(?:@charset\s[^;]*;|@import\s[^;]*;|@layer\s[^{;]*;))*\s*/
 
-/** The carried faces placed as the source canvas has them: after the sheet's
- *  leading @import statements (which the browser ignores once any other rule
- *  precedes them), before the component's own rules, so a face the CSS
- *  declares itself still wins. */
+/** Keep leading @import rules ahead of font declarations or browsers will ignore them. */
 export function withCarriedFaces(rawCss: string, faces: string): string {
   if (!faces) return rawCss
   const lead = LEADING_STATEMENTS.exec(rawCss)?.[0] ?? ''
@@ -222,9 +207,7 @@ export function catalogEntry(
   }
 }
 
-/** A component on another canvas, as something to import: what it is and how to
- *  use it. Not how often it is used there: counting reads that canvas's frame
- *  HTML, which is loaded per canvas and is not this caller's to load. */
+/** Counting usage would require loading the source canvas's frames. */
 export function importableEntry(def: ComponentDef) {
   return {
     id: def.id,
@@ -280,9 +263,6 @@ export function componentDetail(canvas: Canvas, def: ComponentDef, placements = 
   }
 }
 
-/** A frame's HTML the way agents read it: its source, with instances in the short form.
- *  Nothing the canvas supplies is in it, the token block included (a frame stored before
- *  lean storage still carries one): agents write `var(--name)` and never the block. */
 export function compactFrameHtml(frame: Frame): string {
   const read = readAgentFrame(frame)
   if (read) return read.html
@@ -305,12 +285,8 @@ export function frameEditProblem(edit: Exclude<FrameEdit, { html: string }>, fin
 export type Unbalanced = { tags: { tag: BalancedTag; find: TagCount; replace: TagCount }[] }
 
 /**
- * Whether an edit's replacement leaves `<doop-use>` and `<template>` tags paired as the find text
- * had them: it opens as many more than it closes (`net`), and at no point closes more than the find
- * text did before opening them again (`low`), so the tags around the edit pair up as they did. An
- * unclosed `<doop-use>` is read as empty and an unclosed `<template>` swallows the rest of the
- * document, so such an edit is refused whole. It reads the command alone, so every host refuses
- * the same edits.
+ * Preserve both net nesting and the deepest unmatched close. Otherwise a replacement can consume surrounding
+ * markup.
  */
 export function unbalancedEdit(find: string, replace: string): Unbalanced | undefined {
   const before = tagBalance(find)
@@ -390,9 +366,7 @@ export function createComponents(
   return withStore(canvasId, actor, ids, (host) => commands.createComponentsIn(host, entries))
 }
 
-/** Delete a component, softly (shared/componentCommands.ts `deleteComponentIn`): no frame is
- *  written and its instances keep their look. restoreComponent undoes it; cutting the instances
- *  loose is its own act (detachAllInstances). */
+/** Soft deletion keeps existing instances intact. */
 export const deleteComponent = atomic(function deleteComponent(
   canvasId: string,
   ref: string,
@@ -412,10 +386,7 @@ export interface DetachQueued {
   frameIds: string[]
 }
 
-/** Cut every instance of a component loose, keeping its look: plain markup, no longer linked.
- *  Runs in the background queue, a frame per tick (server/canvas/frames/propagation.ts), so it returns
- *  what it queued, not what it did. For a deleted component this is how its leftovers stop
- *  being instances; for one in use it leaves the component with none. */
+/** Detachment is queued. Returning does not mean every frame has changed. */
 export function detachAllInstances(canvasId: string, ref: string, actor: Actor): DetachQueued {
   const canvas = store.getCanvas(canvasId)
   if (!canvas) fail('canvas not found')
@@ -435,11 +406,10 @@ export function detachAllInstances(canvasId: string, ref: string, actor: Actor):
 /* Libraries: another canvas's component, pulled in on request.         */
 /* ------------------------------------------------------------------ */
 
-/** Copy a component (and what it is built from) from a canvas this person can read.
- *  It is linked to its origin: changes there show as an available update here and
- *  arrive only when someone pulls them, so a library can never silently change a
- *  canvas, or withdraw its approvals. The rules are shared/libraryCommands.ts's, which a
- *  canvas actor's dry run runs with what the server attaches (server/canvas/components/libraryAttachment.ts). */
+/**
+ * Imported definitions stay linked. Pulling is explicit so a source edit cannot change an approved design
+ * silently.
+ */
 export function importComponent(
   targetCanvasId: string,
   sourceCanvasId: string,
@@ -472,9 +442,7 @@ function copySource(targetCanvasId: string, sourceCanvasId: string): libraryComm
   }
 }
 
-/** An import of several components ran out of work budget. What it had sub-committed stays,
- *  and the error says so; everything after that was undone by its write boundary, so an
- *  import that only makes new components lands whole or not at all. */
+/** Report committed work even when the rest of the import exceeded its budget. */
 function afterImportRefusal(progress: libraryCommands.ImportProgress, error: unknown): unknown {
   if (!(error instanceof WorkBudgetError) || !progress.kept.length) return error
   return error.afterPartialWork(progress.kept.join(', '))
@@ -619,10 +587,6 @@ export function libraryStatus(canvas: Canvas): LibraryStatus {
   }
 }
 
-/** The workspace's canvases using what this library publishes, and which of their
- *  links are behind its latest publication: where a publish still has to be pulled.
- *  Only canvases it still serves: one past the private folder it moved into is not.
- *  Every canvas of the workspace is read to ask (componentLibrary `workspaceCanvases`). */
 export async function libraryConsumers(canvas: Canvas) {
   return canvas.workspaceId ? consumersAmong(canvas, await workspaceCanvases(canvas.workspaceId)) : []
 }
@@ -657,10 +621,7 @@ export function waitingLibraryUpdates(canvas: Canvas): ComponentDef[] {
   return libraryCommands.waitingUpdates(canvas.components ?? [], (def) => originOf(canvas, def))
 }
 
-/** Publish this canvas's components to its workspace: all of them, or the ones named
- *  (each with what it is built from). Other canvases see an update and pull it when they choose.
- *  `publisherId` is the account acting (the agent's person, for an agent), checked against the
- *  workspace's publish setting. */
+/** Publishing makes an update available. Consumers must still pull it. */
 export async function publishToLibrary(
   canvasId: string,
   refs: readonly string[] | undefined,

@@ -35,33 +35,12 @@ import { refuseUnclosedUses } from './writeRefusal.ts'
 import { rendersWhole } from './frameRest.ts'
 import { DOOP_ATTR } from './doopAttrs.ts'
 
-/**
- * Where components meet the frame store. Every frame write is prepared here
- * first: `<doop-use>` written out, a changed main folded into its component,
- * instances reconciled and brought up to the current revision, and exactly the
- * right stylesheets put in the head. Sync, so no write can slip between the
- * read and the commit. See .context/reference/component-model.md.
- *
- * It reads and writes the canvas through a `FrameWriteStore` and nothing else, so the
- * same pass runs wherever a canvas's components and frames are kept: on the server over
- * its in-memory store (server/canvas/components/components.ts, which adds the journal, the work budget and
- * library adoption around it), and in a canvas actor over its own SQLite
- * (actors/actorWriteStore.ts). What a write does besides (the canvas's font faces, its token
- * block, lean storage's stripping) is not this pass's: the caller runs those on what this
- * returns (`prepareFrameDocument`'s `finish`), so nothing here knows fonts or tokens.
- */
-
-/** What preparing a frame write reads and writes of one canvas. Every method is
- *  synchronous: the pass is one uninterrupted read-and-write of the canvas's components. */
+/** Keep preparation synchronous so another write cannot intervene between reading and updating a main. */
 export interface FrameWriteStore {
   readonly canvasId: string
   /** every definition the canvas has, deleted ones too, as it stands now: one saved through
    *  `saveComponent` is in the next answer. A definition is replaced, never changed in place. */
   components(): readonly ComponentDef[]
-  /** a frame's HTML, rendered (its instances written out), or undefined when the canvas has
-   *  no such frame: what a main's definition is derived from again (`rederiveFromMains`). A
-   *  store that cannot render the frame whole throws rather than answer something a
-   *  template would be derived from */
   frameHtml(frameId: string): string | undefined
   /** is this component's main in that frame? A main can live in a frame other than the one
    *  being written, and a store need not render the frame to say */
@@ -74,17 +53,11 @@ export interface FrameWriteStore {
   readonly leanFrames: boolean
   /** frames are stored with their instances as references: always so on the server */
   readonly compactFrames: boolean
-  /** A write names a component the canvas does not have. A store that can take one up
-   *  (the server, from the canvas's workspace library) returns it, having saved it and
-   *  listed what it added in `adoption.added`; one that cannot says why in `issues`, or
-   *  leaves this out, and the name stays unknown. */
+  /** An unresolved reference can trigger library adoption during a write. */
   missingComponent?(ref: string, adoption: LibraryAdoption, issues: ComponentIssue[]): ComponentDef | undefined
   /** this write is about to run the engine on the canvas (the server notes the canvas on
    *  the operation in progress) */
   noteWork?(): void
-  /** where Doop serves its icon copies, when frame writes on this store point Iconify hotlinks
-   *  there (shared/frameCommands.ts `CanvasSupplies`): templates are then read and derived in
-   *  that form too, so an instance whose icon a write rehosted is not an override */
   readonly iconOrigin?: string
 }
 
@@ -160,10 +133,7 @@ export function bumpRevision(def: ComponentDef, by: string, now = Date.now()): C
   return { ...def, history, rev: def.rev + 1, updatedAt: now, updatedBy: by }
 }
 
-/* Revisions update_component has opened and whose main is still to be written. That write is
-   the rest of the same change, so it fills the open revision instead of adding one: the kept
-   snapshot stays the state instances were rendered from. Every write is sync, so an entry
-   never outlives its update. */
+/* Updating the main completes the open revision. It must not create another one. */
 const openRevisions = new Set<string>()
 
 const revisionKey = (canvasId: string, id: string) => `${canvasId}:${id}`
@@ -222,9 +192,7 @@ function prepareMains(
     const mainElsewhere =
       def.mainFrameId !== null && def.mainFrameId !== frameId && store.frameHoldsMain(def.mainFrameId, id)
     if (claimed.has(id) || mainElsewhere || !frameId || def.source?.library) {
-      /* a copy of a main is an instance, the way copying a Figma main is; and a
-         library component's main lives on its library canvas, so one pasted
-         here (it has no main of its own to be "elsewhere") is an instance too */
+      /* A copied main becomes an instance. A library main belongs to its source canvas. */
       const rendered = renderInstance(def, def, {}, '', { ctx, stack: [] })
       if (rendered) edits.push({ start: found.start, end: found.end, text: serializeOuter(rendered) })
       continue
@@ -247,9 +215,7 @@ function prepareMains(
     const head = headTags()
     const { props, slots } = derivePropsAndSlots(template, def.props)
     const same =
-      /* a definition saved before frames were rehosted still holds Iconify hotlinks: the same icons.
-         And one saved by an older serializer writes `<` and `>` in attribute values its own way
-         (shared/attrAngles.ts): the same markup, never a revision */
+      /* Rehosting icons and escaping attribute values can change bytes without changing markup. */
       sameMarkup(hosted(def.template), template) &&
       hosted(def.css) === css &&
       sameMarkupList(def.head, head) &&
@@ -277,11 +243,6 @@ function prepareMains(
   return { html: edits.length ? splice(html, edits) : html, changed, moved }
 }
 
-/**
- * Re-derive these definitions from their mains in this frame, as a write of the frame would,
- * and nothing else: no other main is looked at and no instance is rendered again. `html` is
- * the frame as the pass would leave it; it differs only where a main needed part keys.
- */
 export function rederiveFromMains(
   store: FrameWriteStore,
   frameId: string,
@@ -354,11 +315,7 @@ export function prepareFrameHtml(
       adopted: adoption.added,
     }
   } catch (error) {
-    /* out of budget part of the way: whoever runs the write undoes a main folded into its
-       definition and a component taken up from the library (the server's write boundary,
-       server/db/writes/journal.ts; an actor's transaction), so neither outlives the frame write that
-       is now not happening.
-       Markup nested past the call stack: the write itself still has to land */
+    /* The write boundary must roll back partial definition changes and library adoption if preparation fails. */
     if (!(error instanceof RangeError)) throw error
     return {
       html: incoming,
@@ -398,11 +355,7 @@ export function dedupeIssues(issues: ComponentIssue[]): ComponentIssue[] {
   })
 }
 
-/** One chunk of a live stream: components render as they arrive. Their stylesheets are
- *  not the frame's to hold (lean storage): whoever is shown the frame mid-stream composes
- *  them in (the browser, the renderer, `legacyFrame` for a client that cannot). With
- *  `DOOP_LEAN_FRAME_STORAGE=false` each goes in once and in place, since the head may
- *  already have gone by, and the last chunk's full pass moves them where they belong. */
+/** With lean storage, the renderer supplies component styles even mid-stream. */
 export function prepareChunk(
   store: FrameWriteStore,
   chunk: string,
@@ -459,14 +412,6 @@ export function blankComponent(
   }
 }
 
-/**
- * A frame write prepared and finished, in the form memory holds the frame in: the components
- * pass, then `finish` (what a write does to the prepared document that this pass knows
- * nothing of: the canvas's font faces and its token block, shared/frameCommands.ts
- * `withCanvasSupplies`), then, where frames are stored lean, without what the canvas supplies
- * to every frame (`sourceOf`, read against the definitions as the write left them). What the
- * server's write keeps (actions.prepareWrite).
- */
 export function prepareFrameDocument(
   store: FrameWriteStore,
   frameId: string,

@@ -5,23 +5,7 @@ import { DOOP_ATTR } from './doopAttrs.ts'
 import type { SourceHtml } from './frameHtml.ts'
 import { htmlTokens } from './htmlTokens.ts'
 
-/**
- * How a frame's source and its view line up. The source holds each outermost component
- * instance as a reference; the view is the same document with every reference written out
- * (shared/frameRest.ts has the account of the two forms). Between the references the two are
- * the same text, so where each reference stands in both is the whole difference.
- *
- * Source to view is cheap. View to source is not: the document is parsed, and every instance
- * is reconciled, rendered and compared. A map saves that for all but the part of a view that
- * changed. The instances on either side of it take the references they had (`mixedDocument`),
- * which leaves a document of about the source's size with only the changed part written out,
- * and both forms may stand in one document everywhere a frame is read or written.
- *
- * This module is string work alone, for the server and the browser. What converts the changed
- * part is shared/frameLift.ts.
- */
-
-/** Where one reference stands in the source, and what it renders in the view. */
+/** Outside expanded references, the source and view share identical text. */
 export interface ReferenceSpan {
   start: number
   end: number
@@ -51,12 +35,7 @@ export interface FrameMap<Def = ComponentDef> extends MappedText {
 
 const CLOSE = `</${USE_TAG}>`
 
-/** The map of a view and its source, or undefined for a pair no map can describe:
- *
- *  - an instance still written out in the source, which may become a reference later, when its
- *    definition is stored or repaired: only a whole conversion looks at it again
- *  - a reference that did not render: the view holds a placeholder, or the reference itself
- *  - a reference with no end tag of its own, which a parser would take what follows it into */
+/** Fall back to whole-document conversion for unresolved, unclosed or already expanded instances. */
 export function frameMap<Def>(
   source: string,
   view: string,
@@ -185,14 +164,7 @@ export interface FrameForm {
   places: readonly (readonly [start: number, end: number])[]
 }
 
-/**
- * `next`, a changed version of a mapped frame, with the instances its changes left alone as
- * their references: written out again, it is `next` to the character. `next` may be a view, or a
- * document with some of its instances as references already, as a browser or an agent may send:
- * it is read as whichever form of the frame it keeps most references of, `forms` among them.
- * Undefined when what changed decides how the text after it is read, or is more than `maxParse`
- * characters, before and after, to tell that from.
- */
+/** Reuse a reference only if expanding it reproduces the edited text exactly. */
 export function mixedDocument(
   map: MappedText,
   next: string,

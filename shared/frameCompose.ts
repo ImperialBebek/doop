@@ -13,24 +13,7 @@ import { DOOP_ATTR } from './doopAttrs.ts'
 import { withoutBlocks } from './htmlBlocks.ts'
 import { headSlots } from './htmlSlots.ts'
 
-/**
- * A frame's stored HTML is its source: the design, the font faces it loads and
- * nothing the canvas supplies to every frame. What the canvas supplies is
- * composed in wherever a document is rendered or handed on as self-contained:
- *
- *  - the stylesheet of every component the document uses, `<style data-doop-component-css>`
- *  - the links and scripts those components brought, marked `data-doop-component-head`
- *  - the values of the design tokens it names, `<style data-doop-tokens>`
- *
- * `composeFrameHtml` puts them in and `stripSharedBlocks` takes them out, both at
- * string level (no parser), so the server and the browser run the same code. A
- * frame stored before this (its blocks written into it) composes to the same
- * document: stale blocks are replaced, never doubled.
- */
-
-/** The request header by which a client says it composes frames itself: REST answers
- *  then carry frames' source. Without it they carry composed documents, as the
- *  native apps and older browser bundles expect. */
+/** Clients without this header need self-contained documents. */
 export const COMPOSES_HEADER = 'x-doop-composes-frames'
 
 /** What a component contributes to the frames using it. */
@@ -161,11 +144,7 @@ function hollowIdsIn(html: string, defs: readonly SharedComponent[]): Set<string
   )
 }
 
-/**
- * The source of a document: without the component stylesheets, the head tags components
- * brought and the token block. The stylesheets of the components in `keep` stay (the
- * hollow ones, see `hollowIdsIn`). Returns the input itself when it carries none.
- */
+/** Keep styles for hollow components because their definitions cannot supply replacements. */
 export function stripSharedBlocks(html: string, keep: ReadonlySet<string> = new Set()): string {
   return stripTokenBlocks(stripComponentHead(html, keep))
 }
@@ -185,9 +164,7 @@ export function storedForm(composed: string, components: readonly SharedComponen
   return leanFrames ? sourceOf(composed, components) : composed
 }
 
-/** Would storing `next` (already in stored form) change a frame now holding `current`? A frame
- *  still holding blocks from before lean storage is unchanged when its source is: a
- *  shared-style change is no reason to write it. */
+/** Ignore legacy embedded styles when comparing stored source. */
 export function sameSource(
   next: string,
   current: string,
@@ -205,13 +182,7 @@ export interface ComposedFrame {
   shared: string
 }
 
-/**
- * The self-contained document, with what was put into it as a value to compare: the source
- * with the stylesheets and head tags of the components it uses at the end of its head, and
- * the values of the tokens it names (its components' rules included) first in it.
- * Idempotent, and the same for a source and for a document that already carries blocks,
- * whatever they held. `html` is the input itself when nothing changed.
- */
+/** Composition must be idempotent because older frames may already contain the supplied blocks. */
 export function composeFrame(source: string, resources: FrameResources, options: ComposeOptions = {}): ComposedFrame {
   if (options.partial && !topSettled(source)) return { html: source as ComposedHtml, shared: '' }
   /* from the source every time: a token block the document already carries would
@@ -234,10 +205,7 @@ export function composeFrameHtml(
   return composeFrame(source, resources, options).html
 }
 
-/** What a document's composition depends on: every token it names (its components' rules
- *  included, and one the canvas does not have yet, so creating it counts), the tokens
- *  those read, and the components it uses. A change to anything else on the canvas leaves
- *  the composed document as it is. */
+/** Track undefined token names too so defining one invalidates the composed document. */
 export function sharedDependencies(
   source: string,
   resources: FrameResources,

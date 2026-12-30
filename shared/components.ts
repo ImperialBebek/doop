@@ -1,14 +1,3 @@
-/**
- * Components: one design used in many places. A component's main is an ordinary
- * element in a frame, marked `data-doop-component`. An instance is that markup
- * written out in full in the frame that uses it, marked `data-doop-instance`, so
- * everything that reads frame HTML (the iframe, exports, screenshots, comments,
- * the Layers panel) needs no idea components exist. Agents read and write the
- * short form, `<doop-use component="Button" label="Buy"></doop-use>`, and it is
- * also how a frame's row keeps an instance at rest (server/canvas/frames/frameRest.ts).
- * See .context/reference/component-model.md.
- */
-
 import { sameMarkup } from './attrAngles.ts'
 import { DOOP_ATTR_PREFIX } from './doopAttrs.ts'
 
@@ -95,26 +84,18 @@ export interface ComponentDef {
   props: ComponentProp[]
   slots: ComponentSlot[]
   rev: number
-  /** the newest revision at which what an instance is rendered from (the template and the
-   *  props) last changed. A revision of the rules alone (stylesheet, head tags) raises
-   *  `rev` and leaves this: every revision from `renderRev` to `rev` renders the same
-   *  markup, an instance is marked with `renderRev`, and it is behind only when its mark
-   *  is older. Absent means `rev`. Set by the store on every save (`store.saveComponent`). */
+  /** Revisions from renderRev through rev share markup. Style-only edits leave renderRev unchanged. Defaults to rev. */
   renderRev?: number
   /** the frame whose element is the main; null once that element is gone */
   mainFrameId: string | null
   code?: ComponentCode
-  /** imported from a library canvas: pulled on request, never pushed. `library`
-   *  marks a link to a workspace library's published snapshot: such a component
-   *  has no main here, and is changed on its library canvas. */
+  /** Library updates take effect on pull. */
   source?: { canvasId: string; componentId: string; rev: number; library?: true }
   /** Identifies an independent copy for subsequent Community selections. Never followed for updates. */
   communityOrigin?: { canvasId: string; componentId: string }
   /** recent earlier states, newest last: rollback and three-way merge of stale saves */
   history: ComponentSnapshot[]
-  /** `deleted` is a soft delete: the definition is kept and frozen, its instances keep
-   *  their markup and stop following it, new uses are refused, and it can be restored.
-   *  Absent means active. */
+  /** Keep deleted definitions so existing instances still render. */
   status?: 'active' | 'deleted'
   deletedAt?: number
   deletedBy?: string
@@ -123,9 +104,7 @@ export interface ComponentDef {
   updatedBy: string
 }
 
-/** A definition as browsers and the native apps get it (room `init`, `component` messages,
- *  REST): without its earlier revisions, which only the server merges against. The editor
- *  reads them on request: `GET /api/canvases/:id/components/:componentId/revisions`. */
+/** Do not send revision history to clients. */
 export type WireComponentDef = Omit<ComponentDef, 'history' | 'communityOrigin'>
 
 export function wireComponent(def: ComponentDef): WireComponentDef {
@@ -146,27 +125,10 @@ export function renderRevOf(state: { rev: number; renderRev?: number }): number 
   return state.renderRev ?? state.rev
 }
 
-/**
- * A fault of whatever holds the canvas (its storage could not be read), which can surface in
- * the middle of the engine's work: a canvas actor reads a definition's earlier states when
- * the engine first asks for them. It is not a failure of any markup. Every place that turns
- * a failed render into placeholders, or leaves instances as they were, lets it through, so
- * it fails the call it happened in and nobody is shown a lost component for it.
- */
+/** Propagate storage failures. Treating them as invalid markup could replace valid instances with placeholders. */
 export class HostFault extends Error {}
 
-/**
- * The definition a reference means: the one with that id, else, by name (whatever its case),
- * the one that is not deleted, else, of several deleted ones under the name, the first made
- * (`createdAt`, then id). The one rule everywhere a reference is resolved, in the engine,
- * the write pipeline and on the server, so they cannot disagree. It goes by what the
- * definitions say, never by where they stand in the list: holders of a canvas's components
- * list them differently (the server's memory as they were added, and by name once it has
- * been restarted; a canvas actor by its rows), and must all read the same one. A canvas
- * has at most one definition that is not deleted under a name, so the last clause only
- * decides between deleted ones: a reference to one of those is refused in a write, and on
- * a read of stored HTML, which still renders it, it names its component by id.
- */
+/** Resolve deleted names deterministically across hosts, regardless of load order. */
 export function findComponent<
   T extends { id: string; name: string; status?: ComponentDef['status']; createdAt?: number },
 >(defs: readonly T[], ref: string): T | undefined {
@@ -193,21 +155,13 @@ export function rendersSame(
   )
 }
 
-/** Set a definition's `renderRev` as it is saved: where it stood when this state renders
- *  what the one it replaces did, else this revision. Decided where a definition is saved (the server's store, a canvas
- *  actor's: actors/actorWriteStore.ts), the one place every save passes, since a revision is opened before its content is known (`bumpRevision`,
- *  then the main's write). The definition is the caller's own fresh object. */
 export function markRenderRev(def: ComponentDef, replaced: ComponentDef | undefined) {
   const carried = replaced ? (rendersSame(replaced, def) ? renderRevOf(replaced) : def.rev) : renderRevOf(def)
   if (carried < def.rev) def.renderRev = carried
   else delete def.renderRev
 }
 
-/** What a component rendered from at the revision an instance is marked with: the
- *  definition itself when that revision renders as it does now, else the kept state
- *  whose span of revisions (`renderRev`..`rev`) holds the mark. Rules-only revisions use
- *  up kept history without moving a mark out of reach: a span is found by any of its
- *  revisions. Undefined when no kept state covers it. */
+/** Look up the revision span because several style revisions can share one markup revision. */
 export function stateAtRev<D extends Pick<ComponentDef, 'rev' | 'renderRev' | 'template' | 'props' | 'history'>>(
   def: D,
   rev: number,
@@ -222,9 +176,7 @@ export function isDeleted(def: Pick<ComponentDef, 'status'> | undefined): boolea
   return def?.status === 'deleted'
 }
 
-/** A definition with no markup: a row that lost its content (an older write landing last,
- *  2026-11-11). Nothing can be rendered from it, so its instances are left exactly as they
- *  are, stylesheet included, until its main is written again and gives it back its markup. */
+/** Missing markup can indicate a damaged definition. Preserve existing instances. */
 export function isHollow(def: Pick<ComponentDef, 'template'> | undefined): boolean {
   return def !== undefined && !def.template.trim()
 }
@@ -234,9 +186,6 @@ export function activeComponents<T extends Pick<ComponentDef, 'status'>>(defs: r
   return (defs ?? []).filter((def) => !isDeleted(def))
 }
 
-/** A component as its workspace library last published it. Canvases in the
- *  workspace use this snapshot, never the library canvas's live definition, so
- *  work in progress there reaches nobody until it is published. */
 export interface LibraryComponent {
   /** the library canvas */
   canvasId: string
@@ -250,10 +199,7 @@ export interface LibraryComponent {
   props: ComponentProp[]
   slots: ComponentSlot[]
   code?: ComponentCode
-  /** nested components this one is built from that come from ANOTHER library,
-   *  by component id → that library's canvas: recorded at publish time, so a
-   *  canvas taking this up follows the same library the publisher did. Ones
-   *  from this same library are not listed. */
+  /** Nested references need their source library because copied canvases can share component IDs. */
   nested?: Record<string, string>
   /** this publication's version: the library canvas's revision when taken, raised
    *  past the last publication's when a change left that revision alone */
@@ -501,9 +447,7 @@ export function componentSignature(def: Pick<ComponentDef, 'name' | 'props' | 's
   return `${def.name}(${props.join(', ')})${slots}`
 }
 
-/** A component whose main was in a frame that is gone: its main is now `mainFrameId` (another
- *  frame carrying its marker) or none, so the catalog never hands out a frame that is gone. A
- *  change to the definition, not a new revision. */
+/** Losing the main leaves its instances linked to the definition. */
 export function releasedMain(def: ComponentDef, mainFrameId: string | null, now: number, by: string): ComponentDef {
   return { ...def, mainFrameId, updatedAt: now, updatedBy: by }
 }
