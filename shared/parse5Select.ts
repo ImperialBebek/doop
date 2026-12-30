@@ -11,8 +11,8 @@ type Node = Tree.Node
 type Element = Tree.Element
 
 const isTag = (node: Node): node is Element => 'tagName' in node
-const kids = (node: Node): Node[] => ('childNodes' in node ? (node.childNodes as Node[]) : [])
-const parentOf = (node: Node): Node | null => ('parentNode' in node ? ((node.parentNode as Node | null) ?? null) : null)
+const kids = (node: Node): Node[] => ('childNodes' in node ? node.childNodes : [])
+const parentOf = (node: Node): Node | null => ('parentNode' in node ? (node.parentNode ?? null) : null)
 
 function textOf(node: Node): string {
   if ('value' in node && typeof node.value === 'string') return node.value

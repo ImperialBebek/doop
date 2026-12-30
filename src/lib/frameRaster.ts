@@ -234,7 +234,7 @@ const XML_ATTR_NAME = new RegExp(`^(xml:)?[${NAME_START}][${NAME_REST}]*$`, 'u')
 
 /* HTML can contain comments and attribute names that serialize into invalid XML. */
 function dropNonXml(root: Document | DocumentFragment): void {
-  const comments = (root.ownerDocument ?? (root as Document)).createTreeWalker(root, NodeFilter.SHOW_COMMENT)
+  const comments = (root.ownerDocument ?? root).createTreeWalker(root, NodeFilter.SHOW_COMMENT)
   const found: Node[] = []
   while (comments.nextNode()) found.push(comments.currentNode)
   for (const comment of found) comment.parentNode?.removeChild(comment)

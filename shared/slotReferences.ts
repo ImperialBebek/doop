@@ -42,7 +42,7 @@ export function slotReferences(
     const end = span.endTag.startOffset
     const inner = source.slice(start, end)
     const ranges = new Map<number, number>()
-    const stack = kidsOf((child as Tree.Template).content)
+    const stack = kidsOf(child.content)
     while (stack.length) {
       const el = stack.pop()!
       if (

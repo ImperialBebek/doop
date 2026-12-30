@@ -129,7 +129,7 @@ export function dryRunOf(command: CanvasWrite, before: Before): DryRunCommand | 
     case 'create-tokens':
     case 'set-tokens':
     case 'set-token-themes':
-      return tokenCommandOf(command) as DryRunCommand
+      return tokenCommandOf(command)
     case 'restore-version': {
       if (!before.version) return undefined
       const { html, width, height } = before.version

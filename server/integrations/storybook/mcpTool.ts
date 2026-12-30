@@ -28,7 +28,7 @@ function asStory(raw: unknown): StoryCapture | null {
   if (!raw.rules.every((rule) => typeof rule === 'string') || !strings(raw.vars)) return null
   return {
     html: raw.html,
-    rules: raw.rules as string[],
+    rules: raw.rules,
     vars: raw.vars as Record<string, string>,
     fontFaces: Array.isArray(raw.fontFaces)
       ? raw.fontFaces.filter((face): face is string => typeof face === 'string')

@@ -12,7 +12,7 @@
  */
 
 import { actors } from '../server/canvas/actor/actorClient.ts'
-import type { ActorFrame, CanvasContent, FramesIndex } from '../actors/actor.ts'
+import type { ActorFrame, FramesIndex } from '../actors/actor.ts'
 
 /** HTML characters asked for in one `frames` call: an answer much larger does not come back. */
 const READ_BATCH_LENGTH = 4_000_000
@@ -30,10 +30,10 @@ if (!process.env.DURABLE_ACTORS_CONTROL_PLANE_URL || !process.env.DURABLE_ACTORS
 }
 
 const actor = actors.CanvasActor.get(canvasId)
-const index = (await actor.index()) as FramesIndex
+const index = await actor.index()
 
 if (frameId) {
-  const frame = (await actor.frame(frameId)) as ActorFrame | null
+  const frame = await actor.frame(frameId)
   if (!frame) {
     console.error(`the actor of ${canvasId} holds no frame ${frameId}`)
     process.exit(1)
@@ -76,7 +76,7 @@ async function finish(): Promise<never> {
 
 /** What the frames are rendered from, where the actor keeps it. */
 async function printContent() {
-  const content = (await actor.content()) as CanvasContent
+  const content = await actor.content()
   const chars = (entries: readonly { length: number }[]) =>
     entries.reduce((sum, entry) => sum + entry.length, 0).toLocaleString('en')
   console.log(

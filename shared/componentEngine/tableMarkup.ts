@@ -26,7 +26,7 @@ const contextElements = new Map<string, Element>()
 function contextElement(tag: string): Element {
   let el = contextElements.get(tag)
   if (!el) {
-    el = defaultTreeAdapter.createElement(tag, parse5Html.NS.HTML, []) as Element
+    el = defaultTreeAdapter.createElement(tag, parse5Html.NS.HTML, [])
     contextElements.set(tag, el)
   }
   return el

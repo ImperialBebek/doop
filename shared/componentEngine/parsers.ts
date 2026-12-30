@@ -26,7 +26,7 @@ export function setEngineParsers(parsers: EngineParsers) {
 export const parseHtml: typeof parseDocument = ((html: string, options?: never) =>
   parse(html, options)) as typeof parseDocument
 
-export const parseHtmlFragment: typeof parseDocumentFragment = ((...args: unknown[]) =>
-  (parseFragment as (...forwarded: unknown[]) => unknown)(...args)) as typeof parseDocumentFragment
+export const parseHtmlFragment: typeof parseDocumentFragment = (...args: unknown[]) =>
+  (parseFragment as (...forwarded: unknown[]) => unknown)(...args)
 
 export const hostParsers = { parse: parseHtml, parseFragment: parseHtmlFragment }

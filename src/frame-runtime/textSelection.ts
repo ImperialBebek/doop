@@ -87,5 +87,5 @@ export function postTextState(): void {
 export function selectedTextRange(el: Element): Range | null {
   if (!editing || activeEl !== el || !textRange || textRange.collapsed || !validTextRange(textRange)) return null
   // Everything selected (a double-click's select-all) is the layer itself.
-  return textRange.toString().trim() === el.textContent!.trim() ? null : textRange
+  return textRange.toString().trim() === el.textContent.trim() ? null : textRange
 }

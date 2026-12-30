@@ -164,7 +164,7 @@ function withoutDocuments({ html: _html, stored: _stored, ...entry }: Json): Jso
 
 /** Keep receipts small so more request IDs survive. Retries can fetch documents separately. */
 export function slimRun(result: CommittedRun): CommittedRun {
-  const answer = withoutDocuments(result.answer as unknown as Json)
+  const answer = withoutDocuments(result.answer)
   delete answer.saved
   if (Array.isArray(answer.frames)) answer.frames = (answer.frames as Json[]).map(withoutDocuments)
   if (answer.replaced && typeof answer.replaced === 'object')

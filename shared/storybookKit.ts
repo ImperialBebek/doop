@@ -443,9 +443,8 @@ function bindTexts(root: Element, texts: ComponentCapture['texts']): string[] {
       )
       if (!node) continue
       if (
-        el.childNodes.filter(
-          (child) => isElement(child) || (child.nodeName === '#text' && (child as Tree.TextNode).value.trim()),
-        ).length === 1
+        el.childNodes.filter((child) => isElement(child) || (child.nodeName === '#text' && child.value.trim()))
+          .length === 1
       )
         found = el
       else {

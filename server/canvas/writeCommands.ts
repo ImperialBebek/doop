@@ -39,7 +39,7 @@ export function beforeOf(canvasId: string, command: CanvasWrite): Before {
 export type TokenWrite = Extract<CanvasWrite, { type: TokenCommand['type'] }>
 
 export function tokenCommandOf({ actor, ...command }: TokenWrite): TokenCommand {
-  return { ...command, by: actor.name } as TokenCommand
+  return { ...command, by: actor.name }
 }
 
 /** The commands that write a frame's document. */

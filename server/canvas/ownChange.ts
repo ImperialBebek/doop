@@ -66,7 +66,7 @@ function copied(field: PropertyDescriptor | undefined): PropertyDescriptor | und
 function fieldWithout(now: PropertyDescriptor | undefined, before?: PropertyDescriptor, after?: PropertyDescriptor) {
   if (isDeepStrictEqual(now, after)) return before
   if (!now || now.get) return now
-  return { ...now, value: without(now.value, before?.value, after?.value) as unknown }
+  return { ...now, value: without(now.value, before?.value, after?.value) }
 }
 
 /** `now` without the step from `before` to `after`. */

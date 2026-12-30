@@ -205,8 +205,8 @@ function streamRecord(
     escaped: stream.escaped,
     lastActivity: stream.lastActivity,
     tail: stream.tail,
-    issues: stream.issues as StreamRecord['issues'],
-    renames: stream.renames as StreamRecord['renames'],
+    issues: stream.issues,
+    renames: stream.renames,
   }
 }
 
@@ -323,7 +323,7 @@ export function tokenOutcome(
   if (!tokens) return undefined
   const { themes, restyled } = tokens
   if (type === 'set-token-themes') return { ok: true, type, themes, changed, restyled }
-  return { ok: true, type, results: (tokens.results ?? []) as TokenResult[], restyled }
+  return { ok: true, type, results: tokens.results ?? [], restyled }
 }
 
 /** The answer of a stream command, or undefined for any other. */

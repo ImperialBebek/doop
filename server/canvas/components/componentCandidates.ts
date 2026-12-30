@@ -75,7 +75,7 @@ function pathTo(el: Element): string {
       .filter((kid) => kid.tagName === tag)
       .indexOf(node)
     steps.unshift(`${tag}:nth-of-type(${nth + 1})`)
-    node = isElement(parent as Element) ? (parent as Element) : undefined
+    node = isElement(parent) ? parent : undefined
   }
   return steps.join(' > ')
 }

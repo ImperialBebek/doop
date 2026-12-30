@@ -531,12 +531,8 @@ function findElement(doc: Tree.Document, element: string): Element | undefined {
 }
 
 function withinInstance(el: Element): boolean {
-  for (
-    let node: Tree.ParentNode | null = el.parentNode;
-    node && isElement(node as Element);
-    node = (node as Element).parentNode
-  ) {
-    if (attrOf(node as Element, DOOP_ATTR.instance) !== undefined) return true
+  for (let node: Tree.ParentNode | null = el.parentNode; node && isElement(node); node = node.parentNode) {
+    if (attrOf(node, DOOP_ATTR.instance) !== undefined) return true
   }
   return false
 }

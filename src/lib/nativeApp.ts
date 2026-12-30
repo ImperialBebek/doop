@@ -52,7 +52,7 @@ type Dismissals = { card?: number; ios?: number }
 function readDismissals(): Dismissals {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}')
-    return parsed && typeof parsed === 'object' ? (parsed as Dismissals) : {}
+    return parsed && typeof parsed === 'object' ? parsed : {}
   } catch {
     return {}
   }

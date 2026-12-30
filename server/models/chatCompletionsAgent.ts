@@ -237,7 +237,7 @@ function toMessages(
             userParts.push({ type: 'text', text: IMAGE_OMITTED_NOTE })
             break
           }
-          const image = imagePart(block.source as never)
+          const image = imagePart(block.source)
           if (image && image.type === 'input_image') {
             userParts.push({ type: 'image_url', image_url: { url: image.image_url } })
           }
@@ -329,7 +329,7 @@ function fromCompletion(body: CompletionBody, label: string, nativeContent = fal
       type: 'tool_use',
       id: call.id || `call_${randomUUID()}`,
       name: call.function?.name || 'unknown',
-      input: input as Record<string, unknown>,
+      input: input,
       ...(call.extra_content === undefined ? {} : { extra_content: call.extra_content }),
     }
     content.push(block)

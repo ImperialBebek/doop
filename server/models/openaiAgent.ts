@@ -101,7 +101,7 @@ export function flattenToolResult(block: Anthropic.ToolResultBlockParam): { text
     for (const part of block.content) {
       if (part.type === 'text') texts.push(part.text)
       else if (part.type === 'image') {
-        const image = imagePart(part.source as never)
+        const image = imagePart(part.source)
         if (image) {
           images.push(image)
           texts.push('[image returned — see the attached image below]')
@@ -154,7 +154,7 @@ function toInput(messages: Anthropic.MessageParam[]): unknown[] {
           break
         }
         case 'image': {
-          const image = imagePart(block.source as never)
+          const image = imagePart(block.source)
           if (image) userParts.push(image)
           break
         }
@@ -265,7 +265,7 @@ export async function readEventStream(res: Response): Promise<ResponseBody> {
       try {
         const data: unknown = JSON.parse(payload)
         if (!isRecord(data) || typeof data.type !== 'string') continue
-        event = data as typeof event
+        event = data
       } catch {
         continue
       }

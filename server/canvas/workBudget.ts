@@ -231,10 +231,10 @@ export const parse: typeof parseDocument = ((html: string, options?: never) =>
   timed(html.length, () => parseDocument(html, options))) as typeof parseDocument
 
 /** parse5's `parseFragment`, charged to the operation in progress. */
-export const parseFragment: typeof parseDocumentFragment = ((...args: unknown[]) => {
+export const parseFragment: typeof parseDocumentFragment = (...args: unknown[]) => {
   const html = args.find((arg): arg is string => typeof arg === 'string') ?? ''
   return timed(html.length, () => (parseDocumentFragment as (...forwarded: unknown[]) => unknown)(...args))
-}) as typeof parseDocumentFragment
+}
 
 /** What the current operation has used: for a test or a log line. */
 export function usage(): { parsedBytes: number; parseMs: number } {

@@ -10,7 +10,7 @@ export function flexAxes(info: FlexInfo) {
   const blockForward = !vertical || info.writingMode.endsWith('-lr')
   const column = info.flexDirection.startsWith('column')
   return {
-    main: (column !== vertical ? 'y' : 'x') as 'x' | 'y',
+    main: column !== vertical ? 'y' : 'x',
     mainForward: (column ? blockForward : inlineForward) !== info.flexDirection.endsWith('-reverse'),
     crossForward: (column ? inlineForward : blockForward) !== (info.flexWrap === 'wrap-reverse'),
     // CSS gap follows logical rows/columns even in vertical writing.

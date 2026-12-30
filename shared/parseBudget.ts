@@ -120,10 +120,10 @@ export function parseBudget(defaults: ParseLimits = PARSE_LIMITS): ParseBudget {
     parsers: {
       parse: ((html: string, options?: never) =>
         timed(html.length, () => parseDocument(html, options))) as typeof parseDocument,
-      parseFragment: ((...args: unknown[]) => {
+      parseFragment: (...args: unknown[]) => {
         const html = args.find((arg): arg is string => typeof arg === 'string') ?? ''
         return timed(html.length, () => (parseDocumentFragment as (...forwarded: unknown[]) => unknown)(...args))
-      }) as typeof parseDocumentFragment,
+      },
     },
     run(work, within = defaults) {
       if (running) return work()

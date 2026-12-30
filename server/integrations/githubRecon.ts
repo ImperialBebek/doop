@@ -6,7 +6,6 @@ import {
   ModelUnavailableError,
   type AgentModel,
 } from '../models/agentModel.ts'
-import type { TurnBlock } from '../models/openaiAgent.ts'
 import { createAsset } from '../assets/assets.ts'
 import * as actions from '../canvas/actions.ts'
 import { runImportWrite } from '../canvas/canvasWrites.ts'
@@ -290,9 +289,7 @@ async function extractDesignSystem(conn: GithubConnection, paths: string[], mode
     const results = []
     for (const call of calls) {
       const wanted = (
-        Array.isArray((call.input as { paths?: unknown })?.paths)
-          ? ((call.input as { paths: unknown[] }).paths as unknown[])
-          : []
+        Array.isArray((call.input as { paths?: unknown })?.paths) ? (call.input as { paths: unknown[] }).paths : []
       )
         .map(String)
         .filter((p) => pathSet.has(p))
@@ -599,9 +596,7 @@ async function sketchScreen(
     const results = []
     for (const call of calls) {
       const wanted = (
-        Array.isArray((call.input as { paths?: unknown })?.paths)
-          ? ((call.input as { paths: unknown[] }).paths as unknown[])
-          : []
+        Array.isArray((call.input as { paths?: unknown })?.paths) ? (call.input as { paths: unknown[] }).paths : []
       )
         .map(String)
         .filter((p) => pathSet.has(p))
@@ -626,7 +621,7 @@ async function sketchScreen(
     }
     messages.push({ role: 'user', content: results })
   }
-  const { html, height } = extractHtml((result?.content ?? []) as { type: string; text?: string }[])
+  const { html, height } = extractHtml(result?.content ?? [])
   const withAssets = await resolveRepoAssets(conn, html, pathSet)
   let frame = await placeRepoFrame(
     canvasId,
@@ -647,7 +642,7 @@ async function sketchScreen(
         quality: 72,
         maxHeight: 8000,
       })
-      messages.push({ role: 'assistant', content: (result?.content ?? []) as TurnBlock[] })
+      messages.push({ role: 'assistant', content: result?.content ?? [] })
       messages.push({
         role: 'user',
         content: [
@@ -668,7 +663,7 @@ async function sketchScreen(
         maxTokens: MODEL_MAX_TOKENS,
       })
       result = fixed
-      const redo = extractHtml(fixed.content as { type: string; text?: string }[])
+      const redo = extractHtml(fixed.content)
       const redoAssets = await resolveRepoAssets(conn, redo.html, pathSet)
       fix = { html: wrapGeneratedHtml(redoAssets, conn, screen), height: redo.height }
     } catch (err) {

@@ -50,7 +50,7 @@ export function mountFrameImageRoutes(app: express.Express): void {
   const FRAME_IMAGE_CACHE = `public, max-age=${FRAME_IMAGE_MAX_AGE}`
 
   app.get('/i/:id.:ext', async (req, res) => {
-    const { id, ext } = req.params as { id: string; ext: string }
+    const { id, ext } = req.params
     if (ext !== 'png' && ext !== 'jpg' && !downloads.has(ext)) return res.status(404).end()
     /* metadata only: a cached image needs no html, and a render reads the
        one frame's html when it starts (renderableFrame). A canvas not in
@@ -178,7 +178,7 @@ export function mountPublicAssetRoutes(app: express.Express): void {
   }
 
   app.get('/a/:id.:ext', async (req, res) => {
-    const { id, ext } = req.params as { id: string; ext: string }
+    const { id, ext } = req.params
     try {
       if (await redirectToBucket(req, res, id, ext)) return
       const found = await getAsset(id)

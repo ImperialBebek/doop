@@ -59,8 +59,7 @@ export function transitionFrames(kind: ProtoTransition, back: boolean): Transiti
 export function sanitizeInteraction(raw: unknown): Interaction | null {
   if (!raw || typeof raw !== 'object') return null
   const i = raw as Partial<Interaction>
-  const o: Partial<Record<keyof OverlaySettings, unknown>> =
-    i.overlay && typeof i.overlay === 'object' ? (i.overlay as Partial<Record<keyof OverlaySettings, unknown>>) : {}
+  const o: Partial<Record<keyof OverlaySettings, unknown>> = i.overlay && typeof i.overlay === 'object' ? i.overlay : {}
   const flag = (v: unknown) => (typeof v === 'boolean' ? String(v) : null)
   try {
     const [parsed] = parseInteractions({

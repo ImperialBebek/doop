@@ -334,5 +334,5 @@ type CheckedHandler = {
 
 /** The shared handler of a tool, if it has one. */
 export function sharedToolHandler(name: string): CheckedHandler | undefined {
-  return Object.hasOwn(HANDLERS, name) ? (HANDLERS[name as SharedToolName] as CheckedHandler | undefined) : undefined
+  return Object.hasOwn(HANDLERS, name) ? HANDLERS[name as SharedToolName] : undefined
 }

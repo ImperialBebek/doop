@@ -145,7 +145,7 @@ export function replaceReferences(
   source.push(before.slice(cursor))
   view.push(shown.slice(viewCursor))
   const used = [...new Set([...map.defs, ...defs])]
-  return keptMap(source.join('') as SourceHtml, view.join(''), spans, used, map.exact)
+  return keptMap(source.join(''), view.join(''), spans, used, map.exact)
 }
 
 /** Are the kept references the only ones in this document, and no placeholder in it? */

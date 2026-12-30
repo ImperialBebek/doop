@@ -17,7 +17,7 @@ type StarState = { days?: string[]; snoozedAt?: number; done?: 'starred' | 'dism
 function read(): StarState {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}')
-    return parsed && typeof parsed === 'object' ? (parsed as StarState) : {}
+    return parsed && typeof parsed === 'object' ? parsed : {}
   } catch {
     return {}
   }

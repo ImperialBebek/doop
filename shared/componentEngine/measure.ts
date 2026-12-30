@@ -1,5 +1,5 @@
 import { pushAll } from '../pushAll.ts'
-import { type Element, type ChildNode, type ParentNode, isElement, attrOf, elementKids } from './tree.ts'
+import { type Element, type ParentNode, isElement, attrOf, elementKids } from './tree.ts'
 
 const MAX_SHAPE_ELEMENTS = 200
 
@@ -17,7 +17,7 @@ export function measureTree(root: ParentNode): Map<Element, Measured> {
   const measured = new Map<Element, Measured>()
   const order: Element[] = []
   const stack: Element[] = elementKids(root)
-  if (isElement(root as ChildNode)) stack.push(root as Element)
+  if (isElement(root)) stack.push(root)
   for (let el = stack.pop(); el; el = stack.pop()) {
     order.push(el)
     pushAll(stack, elementKids(el))

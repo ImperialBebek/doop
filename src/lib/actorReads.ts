@@ -449,5 +449,5 @@ function settlePages(current: Reader) {
 
 /** A frame as the actor answered it, as the store keeps one: a partial document healed. */
 function asFrame(frame: ActorFrame, streaming: boolean): Frame {
-  return (streaming ? { ...frame, html: healPartialHtml(frame.html) } : frame) as Frame
+  return streaming ? { ...frame, html: healPartialHtml(frame.html) } : frame
 }

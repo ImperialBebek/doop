@@ -28,7 +28,7 @@ import { chunksBySize } from '../../lib/chunks.ts'
  *  components than it has. */
 export async function loadActorContent(canvasId: string): Promise<LoadedContent> {
   const actor = actors.CanvasActor.get(canvasId)
-  const index = (await actor.content()) as CanvasContent
+  const index = await actor.content()
   const kept = await readComponents(canvasId, index)
   const revisions: ActorRevision[] = []
   for (const batch of readBatches(index.revisions)) {
@@ -74,7 +74,7 @@ async function readComponents(canvasId: string, index: CanvasContent): Promise<C
 
 /** A canvas's components alone, for what is listed of them (server/canvas/actor/actorComponentRows.ts). */
 export async function readActorComponents(canvasId: string): Promise<ComponentDef[]> {
-  return readComponents(canvasId, (await actors.CanvasActor.get(canvasId).content()) as CanvasContent)
+  return readComponents(canvasId, await actors.CanvasActor.get(canvasId).content())
 }
 
 const THEMES_KEY = 'tokenThemes'

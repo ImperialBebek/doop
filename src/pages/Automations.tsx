@@ -7,7 +7,6 @@ import {
   incompleteReason,
   type Automation,
   type AutomationExample,
-  type Step,
 } from '../../shared/automations'
 import { formatPostHogReading, pagePath } from '../../shared/posthogAutomation'
 import { api } from '../lib/api'
@@ -103,7 +102,7 @@ export function Automations() {
             name: example.name,
             trigger: exampleTrigger(example),
             schedule: { ...example.schedule, tz },
-            steps: example.steps.map((s, i) => ({ ...s, id: `s${i + 1}`, canvasId: '' }) as Step),
+            steps: example.steps.map((s, i) => ({ ...s, id: `s${i + 1}`, canvasId: '' })),
           })
         : await api.createAutomation({
             name: 'Untitled automation',

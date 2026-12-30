@@ -22,7 +22,7 @@ export function setAttr(el: Element, name: string, value: string | null) {
 export const elementKids = (node: ParentNode): Element[] => node.childNodes.filter(isElement)
 
 export function setText(el: Element, value: string) {
-  el.childNodes = [{ nodeName: '#text', value, parentNode: el } as Tree.TextNode]
+  el.childNodes = [{ nodeName: '#text', value, parentNode: el }]
 }
 
 export function directText(el: Element): string {

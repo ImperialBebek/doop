@@ -1729,7 +1729,7 @@ function streamAnswer(
     return { ok: false, revision, refusal: { kind: 'inline', found, completes: outcome.completes } }
   }
   const ids = (defs: readonly ComponentDef[]) => defs.map((def) => def.id)
-  const definitions = saved.map((def) => ({ ...def }) as unknown as Json)
+  const definitions = saved.map((def) => ({ ...def }))
   const { frame, stream } = outcome
   const fields = frame && (({ html: _html, rendered: _rendered, ...rest }) => rest)(frame)
   const kept = stream && {
@@ -2186,7 +2186,7 @@ function refusedAs(revision: number, run: () => DryRunAnswer): DryRunAnswer {
 function withCarriedTokens(db: SqlDatabase, answer: DryRunAnswer): DryRunAnswer {
   if (!answer.ok || !('library' in answer) || !answer.library?.carried.length) return answer
   const tokens = designTokenTexts(db).map((text) => JSON.parse(text) as Json)
-  return { ...answer, library: { ...answer.library, tokens } } as DryRunAnswer
+  return { ...answer, library: { ...answer.library, tokens } }
 }
 
 function validDryRun(command: DryRunCommand, settings: DryRunSettings): DryRunCommand {
@@ -2209,7 +2209,7 @@ function framesAnswer(
   library?: DryRunLibraryEffects,
 ): DryRunAnswer {
   if (!outcome.ok) return { ok: false, revision, refusal: refusalOf(outcome) }
-  const definitions = saved.map((def) => ({ ...def }) as unknown as Json)
+  const definitions = saved.map((def) => ({ ...def }))
   const { replaced } = outcome
   const own = outcome.html && outcome.frames[0] ? afterCarry(outcome.frames[0].id, library) : undefined
   const html =
@@ -2275,7 +2275,7 @@ function boundedAnswer(
   const stored = restyled ? restyled.stored : outcome.stored
   const htmlLength = restyled ? restyled.htmlLength : written.length
   const storedLength = restyled ? restyled.storedLength : (outcome.stored?.length ?? null)
-  const definitions = saved.map((def) => ({ ...def }) as unknown as Json)
+  const definitions = saved.map((def) => ({ ...def }))
   const size =
     htmlLength + (storedLength ?? 0) + JSON.stringify(definitions).length + JSON.stringify(library ?? {}).length
   const tooLarge = html === undefined || size > RENDERED_ANSWER_CHARS

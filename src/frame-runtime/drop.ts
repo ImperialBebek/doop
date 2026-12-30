@@ -175,7 +175,7 @@ export function layerPlacement(selector: unknown, target: DropTarget | null | un
   if (!freeform(parent, source)) return null
   // the box's own layers stay put when only their order changes
   if (floating && parent === source.parentElement) return null
-  return absoluteDrop(parent, source as HTMLElement).styles
+  return absoluteDrop(parent, source).styles
 }
 
 interface Slot {
@@ -221,7 +221,7 @@ export function moveTarget(selector: unknown, x: number, y: number, at: Rect | n
   }
   if (floating && parent === source.parentElement) return { free: true, drop: null }
   if (!straightLayout(parent)) return empty
-  if (freeform(parent, source)) return { free: false, drop: absoluteDrop(parent, source as HTMLElement, at) }
+  if (freeform(parent, source)) return { free: false, drop: absoluteDrop(parent, source, at) }
   const axes = dropAxes(parent)
   const bounds = designRect(parent)
   const children = Array.prototype.filter.call(parent.children, (el: Element) => {

@@ -54,7 +54,7 @@ export async function beginMistralSubAuth(userId: string): Promise<{ url: string
   const { authorization_endpoint } = await mistralOidc()
   const url = new URL(authorization_endpoint)
   url.searchParams.set('response_type', 'code')
-  url.searchParams.set('client_id', MISTRAL_CLIENT_ID!)
+  url.searchParams.set('client_id', MISTRAL_CLIENT_ID)
   url.searchParams.set('redirect_uri', MISTRAL_REDIRECT_URI)
   url.searchParams.set('scope', 'openid profile email offline_access')
   url.searchParams.set('audience', 'https://api.mistral.ai')
@@ -130,7 +130,7 @@ export async function completeMistralSubAuth(userId: string, pastedInput: string
     grant_type: 'authorization_code',
     code,
     redirect_uri: MISTRAL_REDIRECT_URI,
-    client_id: MISTRAL_CLIENT_ID!,
+    client_id: MISTRAL_CLIENT_ID,
     code_verifier: verifier,
   })
   if (!tokens.id_token || !tokens.refresh_token) throw new Error('Mistral did not return a usable token pair')

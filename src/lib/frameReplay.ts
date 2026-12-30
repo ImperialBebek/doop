@@ -135,5 +135,5 @@ export function installFrameReplay(
         broadcast()
       }
     }
-  }, original) as Recorder
+  }, original)
 }

@@ -1,4 +1,4 @@
-import { serialize, serializeOuter, type DefaultTreeAdapterTypes as Tree } from 'parse5'
+import { serialize, serializeOuter } from 'parse5'
 import {
   MAX_NESTING_DEPTH,
   USE_TAG,
@@ -226,8 +226,8 @@ export function assignSlots(use: Element, def: Revision, parts: Record<string, P
         continue
       }
       unnamed.push(serializeOuter(child))
-    } else if (child.nodeName === '#text' && (child as Tree.TextNode).value.trim()) {
-      unnamed.push((child as Tree.TextNode).value)
+    } else if (child.nodeName === '#text' && child.value.trim()) {
+      unnamed.push(child.value)
     }
   }
   if (unnamed.length) {
@@ -238,5 +238,5 @@ export function assignSlots(use: Element, def: Revision, parts: Record<string, P
 
 /* The original element may belong to a cached template. */
 function serializeOuterWithoutSlot(el: Element): string {
-  return serializeOuter({ ...el, attrs: el.attrs.filter((attr) => attr.name !== 'slot') } as Element)
+  return serializeOuter({ ...el, attrs: el.attrs.filter((attr) => attr.name !== 'slot') })
 }

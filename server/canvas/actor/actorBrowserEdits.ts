@@ -6,7 +6,6 @@ import { actors } from './actorClient.ts'
 import { ACTOR_EDIT_FIELDS, onlyFields } from '../../../shared/actorEdits.ts'
 import type { Actor, Frame } from '../../../shared/types.ts'
 import type {
-  ActorEditPatch,
   BrowserEditRequest,
   BrowserEditResult,
   CommittedWrite,
@@ -79,7 +78,7 @@ export async function editThroughActor(
   const ifUpdatedAt = typeof expectedUpdatedAt === 'number' ? expectedUpdatedAt : undefined
   const request: BrowserEditRequest = {
     frameId,
-    patch: patch as ActorEditPatch,
+    patch: patch,
     requestId,
     by: attributionOf(by),
     ...(ifUpdatedAt === undefined ? {} : { ifUpdatedAt }),

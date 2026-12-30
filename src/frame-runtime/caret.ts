@@ -192,7 +192,7 @@ function aligned(
       const at = (i + 1) * width + j + 1
       const both = scores[at - width - 1]! + (part === other[start + j] ? 4 : -1)
       scores[at] = Math.max(0, both, scores[at - width]! - 1, scores[at - 1]! - 1)
-      if (scores[at]! > scores[best]!) best = at
+      if (scores[at] > scores[best]!) best = at
     }
   }
   for (let at = best; scores[at];) {

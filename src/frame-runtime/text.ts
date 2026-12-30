@@ -214,14 +214,14 @@ export function styleTextRange(el: HTMLElement, styles: StylePatch): void {
   })
   const holder = document.createElement('div')
   holder.appendChild(fragment)
-  const text = el.textContent!
+  const text = el.textContent
   el.focus({ preventScroll: true })
   const selection = getSelection()!
   selection.removeAllRanges()
   selection.addRange(range)
   document.execCommand('insertHTML', false, holder.innerHTML)
   restoreSpaces(el, text)
-  textSnapshots.set(el, el.textContent!)
+  textSnapshots.set(el, el.textContent)
   const runs = el.querySelectorAll(`[${DOOP_ATTR.run}]`)
   runs.forEach((run) => {
     run.removeAttribute(DOOP_ATTR.run)
@@ -242,7 +242,7 @@ export function styleTextRange(el: HTMLElement, styles: StylePatch): void {
 const textSnapshots = new WeakMap<Element, string>()
 
 function restoreSpaces(el: Element, before: string): void {
-  const after = el.textContent!
+  const after = el.textContent
   if (after.length !== before.length || after.indexOf(' ') === -1) return
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
   let offset = 0
@@ -425,7 +425,7 @@ export function formatLayers(selectors: string[], command: unknown): string[] | 
   let changed = false
   let retagged = false
   // Positional selectors shift once a layer changes tag: resolve them all first.
-  const layers = selectors.map((selector) => ({ selector, el: styleTarget(selector) as HTMLElement | null }))
+  const layers = selectors.map((selector) => ({ selector, el: styleTarget(selector) }))
   layers.forEach((layer) => {
     const el = layer.el
     if (!el || isLocked(el) || !isTextBlock(el) || el.querySelector(LOCKED)) return
@@ -507,13 +507,12 @@ function lineBefore(node: Text, offset: number): Range | null {
 
 export function installText(): void {
   document.addEventListener('input', (ev) => {
-    if ((ev as InputEvent).inputType === 'historyRedo' && activeEl && textSnapshots.has(activeEl))
+    if (ev.inputType === 'historyRedo' && activeEl && textSnapshots.has(activeEl))
       restoreSpaces(activeEl, textSnapshots.get(activeEl)!)
   })
 
   document.addEventListener('input', (ev) => {
-    const input = ev as InputEvent
-    if (input.inputType !== 'insertText' || input.data !== ' ' || !editing || !activeEl || isLocked(activeEl)) return
+    if (ev.inputType !== 'insertText' || ev.data !== ' ' || !editing || !activeEl || isLocked(activeEl)) return
     const selection = getSelection()!
     if (!selection.rangeCount || !selection.isCollapsed) return
     const node = selection.anchorNode

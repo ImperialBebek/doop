@@ -184,7 +184,7 @@ function forPages(conn: Conn, msg: ServerMessage, composed?: (frame: WireFrame) 
   if (msg.type !== 'frame:created' && msg.type !== 'frame:updated') return msg
   if (conn.frameViews) return { ...msg, frame: frameMeta(msg.frame) }
   const canvas = store.getCanvas(conn.canvasId)
-  const pageId = canvas ? framePageId(canvas, msg.frame as Frame) : undefined
+  const pageId = canvas ? framePageId(canvas, msg.frame) : undefined
   const sendsHtml = roomSendsHtml(conn, pageId, actions.isFrameStreaming(msg.frame.id))
   if (sendsHtml && carriesHtml(msg.frame))
     return conn.composes ? msg : { ...msg, frame: frameFor(conn, msg.frame, composed) }

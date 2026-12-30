@@ -26,7 +26,7 @@ function asStringRecord(value: Record<string, unknown>): Record<string, string> 
 export function asPartRecord(value: Record<string, unknown>): Record<string, PartOverride> {
   const record: Record<string, PartOverride> = {}
   for (const [key, entry] of Object.entries(value))
-    if (entry && typeof entry === 'object' && !Array.isArray(entry)) record[key] = entry as PartOverride
+    if (entry && typeof entry === 'object' && !Array.isArray(entry)) record[key] = entry
   return record
 }
 

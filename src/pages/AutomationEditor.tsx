@@ -344,7 +344,7 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
       name: draft.name === 'Untitled automation' ? example.name : draft.name,
       schedule: { ...example.schedule, tz: draft.schedule.tz },
       trigger: exampleTrigger(example),
-      steps: example.steps.map((s, i) => ({ ...s, id: `s${i + 1}`, canvasId: '' }) as Step),
+      steps: example.steps.map((s, i) => ({ ...s, id: `s${i + 1}`, canvasId: '' })),
     })
   }
 
@@ -357,7 +357,7 @@ export function AutomationEditor({ automationId }: { automationId: string }) {
     const preset = AUTOMATION_EXAMPLES.find((e) => e.id === kind)?.steps[0]
     const integration = kind.startsWith('pull:') ? kind.slice('pull:'.length) : undefined
     const step: Step = preset
-      ? ({ ...preset, id, canvasId } as Step)
+      ? { ...preset, id, canvasId }
       : kind === 'slack'
         ? {
             id,
@@ -1279,7 +1279,7 @@ function ExtensionPullNode({
           className="mt-2.5 text-body"
           placeholder={pull.placeholder}
           value={source}
-          onChange={(e) => onChange({ [pull.field]: e.target.value } as { url: string })}
+          onChange={(e) => onChange({ [pull.field]: e.target.value })}
         />
       )}
       <CanvasPicker

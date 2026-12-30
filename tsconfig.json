@@ -36,6 +36,7 @@
     "addons/emails",
     "addons/scripts/prod",
     "cli",
+    "scripts/actor-inspect.ts",
     "scripts/agent-eval",
     "scripts/bench",
     "scripts/bench-canvas",

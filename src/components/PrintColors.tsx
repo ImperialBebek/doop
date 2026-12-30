@@ -130,7 +130,7 @@ function InkFields({
     <span
       className="grid min-w-[204px] flex-1 grid-cols-4 gap-1 sm:gap-1.5"
       onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) void commit()
+        if (!e.currentTarget.contains(e.relatedTarget)) void commit()
       }}
     >
       {INKS.map((ink) => (

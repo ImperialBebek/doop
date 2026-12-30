@@ -451,7 +451,7 @@ export async function storybookPage({
              inheritance on the root at this rule's cascade position and specificity.
              The same selector on descendants must still inherit from their live parent. */
           if (parentFamily && /^(?:inherit|unset)$/.test(rule.style.fontFamily)) {
-            const selectors = matchingSelectors(rule.selectorText, [root!]).map((s) => `${s.trim()}:where(.sb-root)`)
+            const selectors = matchingSelectors(rule.selectorText, [root]).map((s) => `${s.trim()}:where(.sb-root)`)
             const priority = rule.style.getPropertyPriority('font-family') ? ' !important' : ''
             if (selectors.length) texts.push(`${selectors.join(', ')} { font-family: ${parentFamily}${priority}; }`)
           }

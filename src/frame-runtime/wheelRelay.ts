@@ -65,18 +65,18 @@ function scrollRoom(el: Element, cs: CSSStyleDeclaration, dx: number, dy: number
 function wheelScrolls(ev: WheelEvent, dx: number, dy: number, bounded: boolean): boolean {
   const root = document.scrollingElement || document.documentElement
   const body = document.body
-  const rootStyle = apply(readComputedStyle, window, [document.documentElement]) as CSSStyleDeclaration
+  const rootStyle = apply(readComputedStyle, window, [document.documentElement])
   const bodyRules = rootStyle.overflowX === 'visible' && rootStyle.overflowY === 'visible' && body
-  const path = apply(composedPath, ev, []) as EventTarget[]
+  const path = apply(composedPath, ev, [])
   /* indexed, not for…of: the array iterator is the design's to patch */
   for (let i = 0; i < path.length; i++) {
     const el = path[i]
     if (!el || el === window || apply(readNodeType, el, []) !== 1) continue
     if (bodyRules && el === body && el !== root) continue
     const box = el as Element
-    const cs = apply(readComputedStyle, window, [box]) as CSSStyleDeclaration
+    const cs = apply(readComputedStyle, window, [box])
     const isRoot = box === root
-    const rules = isRoot && bodyRules ? (apply(readComputedStyle, window, [body]) as CSSStyleDeclaration) : cs
+    const rules = isRoot && bodyRules ? apply(readComputedStyle, window, [body]) : cs
     const overflow = dy ? rules.overflowY : rules.overflowX
     if (isRoot ? overflow === 'hidden' || overflow === 'clip' : !/^(auto|scroll|overlay)$/.test(overflow)) continue
     if (scrollRoom(box, cs, dx, dy) >= 1) return true

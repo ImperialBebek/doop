@@ -597,7 +597,7 @@ type Entry = {
 }
 
 function framesOf(effects: RunEffects | EventEffects): Entry[] {
-  return effects.frames.map((frame) => ({ ...frame }) as Entry)
+  return effects.frames.map((frame) => ({ ...frame }))
 }
 
 function isLoaded(frameId: string): boolean {

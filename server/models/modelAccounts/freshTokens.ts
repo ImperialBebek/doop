@@ -116,7 +116,7 @@ function refreshedMistralTokens(account: ModelAccount): Promise<RefreshedTokens>
     try {
       tokens = await mistralTokenRequest({
         grant_type: 'refresh_token',
-        client_id: MISTRAL_CLIENT_ID!,
+        client_id: MISTRAL_CLIENT_ID,
         refresh_token: refreshToken,
       })
     } catch (err) {
