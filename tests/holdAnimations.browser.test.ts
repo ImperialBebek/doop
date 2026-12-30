@@ -156,7 +156,7 @@ describe.skipIf(!findBrowserPath())('animations while the canvas zooms', { timeo
     await viewport(0.8)
     await expect.poll(() => clocks(doc)).toMatchObject({ rates: [0, 0] })
     await expect.poll(() => clocks(doc), { timeout: 2_000 }).toMatchObject({ rates: [1, 1] })
-    expect(await quiet.evaluate(() => (window as unknown as { heard: string[] }).heard)).not.toContain('doop:hold')
+    expect(await quiet.evaluate(() => (window as typeof window & { heard: string[] }).heard)).not.toContain('doop:hold')
   })
 
   it('holds a frame whose only animation is an SVG <animate>, which no CSS animation announces', async () => {

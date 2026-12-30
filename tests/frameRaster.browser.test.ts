@@ -19,6 +19,16 @@ interface Rendered {
   chained: number[]
 }
 
+declare const window: typeof globalThis.window & {
+  render(options: Record<string, unknown>): Promise<Rendered>
+  renderSvg(options: Record<string, unknown>): Promise<Rendered>
+  svgText(options: { html: string }): Promise<string>
+  renderLiveAtOnce(): Promise<Rendered>
+  showLive(): Promise<void>
+  startLiveRender(): Promise<void>
+  liveRender: Promise<Rendered>
+}
+
 /* the user-triggered export is drawn by the browser showing the frame:
    the document, its images and fonts inlined into one SVG, painted to a
    canvas, with no server render */
@@ -28,11 +38,10 @@ describe.skipIf(!findBrowserPath())('rasterizing a frame in the browser', () => 
   beforeEach(async () => {
     page = await pages.open()
     await page.goto(fixtureUrl('frameRaster.html'))
-    await page.waitForFunction(() => typeof (window as { render?: unknown }).render === 'function')
+    await page.waitForFunction(() => typeof window.render === 'function')
   }, 30_000)
 
-  const render = (opts: Record<string, unknown> = {}) =>
-    page.evaluate((o) => (window as unknown as { render: (o: unknown) => Promise<Rendered> }).render(o), opts)
+  const render = (opts: Record<string, unknown> = {}) => page.evaluate((o) => window.render(o), opts)
 
   it('paints the frame, its image included, at the frame size', async () => {
     const out = await render()
@@ -58,16 +67,7 @@ describe.skipIf(!findBrowserPath())('rasterizing a frame in the browser', () => 
   })
 
   it('saves an SVG that draws the frame wherever it is opened, cropped by a clip', async () => {
-    const svg = (opts: Record<string, unknown>) =>
-      page.evaluate(
-        (o) =>
-          (
-            window as unknown as {
-              renderSvg: (o: unknown) => Promise<{ type: string; width: number; height: number } & Rendered>
-            }
-          ).renderSvg(o),
-        opts,
-      )
+    const svg = (opts: Record<string, unknown>) => page.evaluate((o) => window.renderSvg(o), opts)
     const whole = await svg({})
     expect(whole.type).toBe('image/svg+xml;charset=utf-8')
     expect([whole.width, whole.height]).toEqual([300, 300])
@@ -89,10 +89,7 @@ describe.skipIf(!findBrowserPath())('rasterizing a frame in the browser', () => 
       </style>
       <style media="(min-width: 600px)">.box { outline: 3px solid rgb(0, 0, 0) }</style>
       </head><body><div class="box"></div><div class="half"></div><div class="tall imported"></div></body></html>`
-    const text = await page.evaluate(
-      (h) => (window as unknown as { svgText: (o: unknown) => Promise<string> }).svgText({ html: h }),
-      html,
-    )
+    const text = await page.evaluate((h) => window.svgText({ html: h }), html)
     /* a window far wider and taller than the 300px frame */
     const standalone = await pages.open()
     await standalone.setViewport({ width: 1400, height: 900 })
@@ -129,10 +126,7 @@ describe.skipIf(!findBrowserPath())('rasterizing a frame in the browser', () => 
     </body></html>`
 
   it('writes an SVG any XML parser reads when the frame holds HTML-only comments and attribute names', async () => {
-    const text = await page.evaluate(
-      (h) => (window as unknown as { svgText: (o: unknown) => Promise<string> }).svgText({ html: h }),
-      HTML_ONLY_SYNTAX,
-    )
+    const text = await page.evaluate((h) => window.svgText({ html: h }), HTML_ONLY_SYNTAX)
     const parsed = await page.evaluate((t) => {
       const doc = new DOMParser().parseFromString(t, 'image/svg+xml')
       const block = doc.querySelector('.block')
@@ -184,9 +178,7 @@ describe.skipIf(!findBrowserPath())('rasterizing a frame in the browser', () => 
      frame's own document can read: the export failed with "Failed to fetch"
      whenever it beat the image, as on a busy runner. */
   it('reads an image the frame made from an object URL when the export beats its load', async () => {
-    const out = await page.evaluate(() =>
-      (window as unknown as { renderLiveAtOnce: () => Promise<Rendered> }).renderLiveAtOnce(),
-    )
+    const out = await page.evaluate(() => window.renderLiveAtOnce())
     expect(out.blobbed).toEqual([0, 128, 128, 255])
     expect(out.picked).toEqual([0, 0, 255, 255])
     /* an image the first one's load handler added is waited for too */
@@ -194,7 +186,6 @@ describe.skipIf(!findBrowserPath())('rasterizing a frame in the browser', () => 
   })
 
   it('waits for an image still loading when the export is asked for', async () => {
-    type Live = { showLive: () => Promise<void>; startLiveRender: () => Promise<void>; liveRender: Promise<Rendered> }
     /* the frame's own request for its srcset image is held; the export's
        later fetch of the same file, and everything else, goes through */
     let held: HTTPRequest | null = null
@@ -206,12 +197,12 @@ describe.skipIf(!findBrowserPath())('rasterizing a frame in the browser', () => 
       held = request
       sawHeld()
     })
-    await page.evaluate(() => (window as unknown as Live).showLive())
+    await page.evaluate(() => window.showLive())
     await requested
     /* the runtime has the export's question while the image is still out */
-    await page.evaluate(() => (window as unknown as Live).startLiveRender())
+    await page.evaluate(() => window.startLiveRender())
     await held!.continue()
-    const out = await page.evaluate(() => (window as unknown as Live).liveRender)
+    const out = await page.evaluate(() => window.liveRender)
     expect(out.picked).toEqual([0, 0, 255, 255])
     expect(out.blobbed).toEqual([0, 128, 128, 255])
   })
@@ -219,7 +210,7 @@ describe.skipIf(!findBrowserPath())('rasterizing a frame in the browser', () => 
   it('rejects a frame with an image the browser cannot fetch, for the server to render', async () => {
     /* a host nothing answers on */
     const render = page.evaluate(() =>
-      (window as unknown as { render: (o: unknown) => Promise<Rendered> }).render({
+      window.render({
         html: '<html><body><img src="http://127.0.0.1:9/no-cors.png"></body></html>',
       }),
     )

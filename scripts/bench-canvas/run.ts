@@ -5,6 +5,10 @@ import type { Browser, CDPSession, Frame, HTTPRequest, Page } from 'puppeteer-co
 import { doubleClick, drag, epochNow, openPage, press, wheel, zoom, type Probe } from './browser.ts'
 import type { SeededCanvas } from './seed.ts'
 
+declare const window: typeof globalThis.window & {
+  __bench: Probe & { updated: Map<MessageEventSource, number>; pause(): void; resume(): void }
+}
+
 /** The gestures, in the order a run plays them. `camera` ones move the camera, so their camera lag is measured;
  *  `from` is the zoom one starts at, which the gesture before it leaves (and which is set up, unmeasured, when a
  *  run plays it without that one). */
@@ -78,7 +82,7 @@ async function stageCenter(page: Page): Promise<{ x: number; y: number }> {
 }
 
 async function currentScale(page: Page): Promise<number> {
-  return page.evaluate(() => (window as unknown as { __bench: Probe }).__bench.camera.at(-1)?.scale ?? 1)
+  return page.evaluate(() => window.__bench.camera.at(-1)?.scale ?? 1)
 }
 
 /** Which cells of the stage show something other than the canvas (panels, menus, toolbars). */
@@ -108,7 +112,7 @@ async function waitDocs(page: Page, since: number, capMs: number): Promise<numbe
   let lastCount = -1
   while (Date.now() < deadline) {
     const s = await page.evaluate(() => {
-      const probe = (window as unknown as { __bench: { updated: Map<unknown, number> } }).__bench
+      const probe = window.__bench
       /* every frame document, parked ones (useParkedFrames) included */
       const frames = [...document.querySelectorAll('iframe[data-doop-frame]')] as HTMLIFrameElement[]
       const times = frames.map((f) => (f.contentWindow ? probe.updated.get(f.contentWindow) : undefined))
@@ -276,10 +280,7 @@ export async function run(
     data.docsMs = await waitDocs(page, opened, OPEN_CAP_MS)
     /* settled: a second with no long task */
     for (let i = 0; i < 50; i++) {
-      const busy = await page.evaluate(
-        (t) => (window as unknown as { __bench: Probe }).__bench.longtasks.some((l) => l.t + l.ms > t),
-        epochNow() - 1000,
-      )
+      const busy = await page.evaluate((t) => window.__bench.longtasks.some((l) => l.t + l.ms > t), epochNow() - 1000)
       if (!busy) break
       await sleep(200)
     }
@@ -367,14 +368,14 @@ export async function run(
 
     /* idle: no recording and no rAF sampling, which would keep the page busy */
     await recording(false)
-    await page.evaluate(() => (window as unknown as { __bench: { pause(): void } }).__bench.pause())
+    await page.evaluate(() => window.__bench.pause())
     const before = await chromeCpu(browserCdp)
     const idleStart = epochNow()
     await sleep(IDLE_MS)
     const after = await chromeCpu(browserCdp)
     data.windows.idle = { start: idleStart, inputEnd: idleStart, end: epochNow() }
     data.idleCpuPct = Math.round((cpuSpent(before, after) / (IDLE_MS / 1000)) * 100)
-    await page.evaluate(() => (window as unknown as { __bench: { resume(): void } }).__bench.resume())
+    await page.evaluate(() => window.__bench.resume())
     await recording(true)
 
     if (canvas.pages.length > 1)
@@ -390,7 +391,7 @@ export async function run(
     await recording(false)
     data.memoryMB = memoryMB([...(await chromeCpu(browserCdp)).keys()])
     data.probe = await page.evaluate(() => {
-      const { raf, camera, longtasks } = (window as unknown as { __bench: Probe }).__bench
+      const { raf, camera, longtasks } = window.__bench
       return { raf, camera, longtasks }
     })
   } finally {

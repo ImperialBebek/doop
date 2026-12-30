@@ -46,7 +46,7 @@ describe.skipIf(!findBrowserPath())('element panel across standalone shapes', { 
     await page.waitForFunction(() => document.querySelector<HTMLInputElement>('[aria-label="Width"]')?.value === '160')
     // the probe that follows the click lands after its double-click wait
     await new Promise((resolve) => setTimeout(resolve, 600))
-    expect(await page.evaluate(() => (window as unknown as { panelGone: boolean }).panelGone)).toBe(false)
+    expect(await page.evaluate(() => (window as typeof window & { panelGone: boolean }).panelGone)).toBe(false)
     expect(await page.$('[aria-label="Width"]')).not.toBeNull()
   })
 })

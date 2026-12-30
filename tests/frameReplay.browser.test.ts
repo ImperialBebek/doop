@@ -4,18 +4,16 @@ import { findBrowserPath } from '../server/render/screenshot.ts'
 import { fixtureUrl, pagePerTest } from './browser.ts'
 
 type ReplayEvent = { type: number; data: { isAttachIframe?: boolean } }
-declare global {
-  interface Window {
-    events: ReplayEvent[]
-    messages: { type: string; html?: string }[]
-    testReady: boolean
-    startReplay: (privacy?: Record<string, unknown>) => void
-    stopReplay: () => void
-    snapshot: () => void
-    renderReplay: (events: ReplayEvent[]) => void
-    addFrame: (attribute?: string) => void
-    heldTimers: Map<number, () => void>
-  }
+declare const window: typeof globalThis.window & {
+  events: ReplayEvent[]
+  messages: { type: string; html?: string }[]
+  testReady: boolean
+  startReplay: (privacy?: Record<string, unknown>) => void
+  stopReplay: () => void
+  snapshot: () => void
+  renderReplay: (events: ReplayEvent[]) => void
+  addFrame: (attribute?: string) => void
+  heldTimers: Map<number, () => void>
 }
 
 // DOM emulators do not enforce opaque origins or exercise rrweb's real bridge.
@@ -142,11 +140,10 @@ describe.skipIf(!findBrowserPath())('sandboxed frame replay', () => {
     await page.waitForFunction(() => window.events.some((e) => e.data?.isAttachIframe))
     /* out to a holder and back, as a far frame goes: the document stays, never reloaded */
     await page.evaluate(() => {
-      type Mover = { moveBefore(node: Node, child: Node | null): void }
       const frame = document.querySelector('iframe')!
       const holder = document.body.appendChild(document.createElement('div'))
-      ;(holder as unknown as Mover).moveBefore(frame, null)
-      ;(document.body as unknown as Mover).moveBefore(frame, holder)
+      holder.moveBefore(frame, null)
+      document.body.moveBefore(frame, holder)
     })
     await render('<h1>Back from the park</h1>')
     await captured('Back from the park')
@@ -166,14 +163,10 @@ describe.skipIf(!findBrowserPath())('sandboxed frame replay', () => {
   it('records nothing in a parked frame, and records it afresh once it is back', async () => {
     await recordDesign()
     await page.waitForFunction(() => window.events.some((e) => e.data?.isAttachIframe))
-    type Mover = { moveBefore(node: Node, child: Node | null): void }
     await page.evaluate(() => {
       const park = document.body.appendChild(document.createElement('div'))
       park.setAttribute('data-doop-park', '')
-      ;(park.appendChild(document.createElement('div')) as unknown as Mover).moveBefore(
-        document.querySelector('iframe')!,
-        null,
-      )
+      park.appendChild(document.createElement('div')).moveBefore(document.querySelector('iframe')!, null)
     })
     await render('<h1>Edited while parked</h1>')
     const child = page.frames().find((f) => f !== page.mainFrame())!
@@ -182,7 +175,7 @@ describe.skipIf(!findBrowserPath())('sandboxed frame replay', () => {
     await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 500)))
     expect(await page.evaluate(() => JSON.stringify(window.events))).not.toContain('Edited while parked')
     await page.evaluate(() => {
-      ;(document.body as unknown as Mover).moveBefore(document.querySelector('iframe')!, null)
+      document.body.moveBefore(document.querySelector('iframe')!, null)
     })
     /* back home, its page as it now is */
     await captured('Edited while parked')

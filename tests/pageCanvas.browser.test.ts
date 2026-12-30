@@ -332,13 +332,13 @@ describe.skipIf(!findBrowserPath())('page camera and snapping', { timeout: 30_00
     const mod = (await page.evaluate(() => /mac/i.test(navigator.platform))) ? 'Meta' : 'Control'
     await page.evaluate(() => {
       const opened: string[] = []
-      ;(window as unknown as { opened: string[] }).opened = opened
+      window.opened = opened
       window.open = (target?: string | URL) => {
         opened.push(String(target))
         return null
       }
     })
-    const opened = () => page.evaluate(() => (window as unknown as { opened: string[] }).opened)
+    const opened = () => page.evaluate(() => window.opened)
     // hover probes are throttled to one per 40ms with no trailing probe, so each
     // arrival waits for the last one to age out, as a real pointer would
     const settle = () => new Promise((resolve) => setTimeout(resolve, 60))
@@ -346,7 +346,7 @@ describe.skipIf(!findBrowserPath())('page camera and snapping', { timeout: 30_00
     // a web address opens in a new tab and leaves the canvas where it is
     const external = await point('#external')
     await page.mouse.click(external.x, external.y)
-    await page.waitForFunction(() => (window as unknown as { opened: string[] }).opened.length > 0)
+    await page.waitForFunction(() => window.opened.length > 0)
     expect(await opened()).toEqual(['https://example.com/c/c?frame=target'])
     // a link into this canvas naming a frame that is gone reads as no link and does nothing
     await settle()
@@ -628,7 +628,8 @@ describe.skipIf(!findBrowserPath())('pages in the URL', { timeout: 30_000 }, () 
   const open = (search = '', canvas = board) => openCanvasPage(page, frames, search, canvas)
   const activePage = () =>
     page.$eval('[data-page-id]:has(button[aria-current="page"])', (row) => row.getAttribute('data-page-id'))
-  const mounted = () => page.evaluate(() => (window as unknown as { mountedFrames: () => string[] }).mountedFrames())
+  const mounted = () =>
+    page.evaluate(() => (window as typeof window & { mountedFrames: () => string[] }).mountedFrames())
   const search = () => page.evaluate(() => location.search)
   async function switchTo(pageId: string) {
     await page.locator(`[data-page-id="${pageId}"] button`).click()

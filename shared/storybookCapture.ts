@@ -87,7 +87,7 @@ export async function storybookPage({
     on(event: string, listener: (payload: unknown) => void): void
     off(event: string, listener: (payload: unknown) => void): void
   }
-  const win = window as unknown as { __STORYBOOK_PREVIEW__?: Preview; __STORYBOOK_ADDONS_CHANNEL__?: Channel }
+  const win = window as typeof window & { __STORYBOOK_PREVIEW__?: Preview; __STORYBOOK_ADDONS_CHANNEL__?: Channel }
   const storyId = new URL(location.href).searchParams.get('id') ?? ''
   const record = (value: unknown): Record<string, unknown> =>
     value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {}

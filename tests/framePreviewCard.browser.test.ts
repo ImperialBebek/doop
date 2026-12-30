@@ -33,7 +33,7 @@ describe.skipIf(!findBrowserPath())('the frame preview card', () => {
     await page.waitForSelector('.open')
   }
 
-  const opened = () => page.evaluate(() => (window as unknown as { opened: string[] }).opened)
+  const opened = () => page.evaluate(() => window.opened)
   const hrefOf = (selector: string) => page.$eval(selector, (el) => el.getAttribute('data-href'))
 
   it('opens a natural capture’s frame without loading a second screenshot', async () => {

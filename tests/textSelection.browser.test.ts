@@ -4,7 +4,7 @@ import { findBrowserPath } from '../server/render/screenshot'
 import { fixtureUrl, pagePerTest } from './browser'
 
 type Message = { type: string; reqId?: string }
-type Fixture = { messages: Message[] }
+declare const window: typeof globalThis.window & { messages: Message[] }
 
 describe.skipIf(!findBrowserPath())('text selection while editing', () => {
   const pages = pagePerTest()
@@ -13,9 +13,7 @@ describe.skipIf(!findBrowserPath())('text selection while editing', () => {
   beforeEach(async () => {
     page = await pages.open()
     await page.goto(fixtureUrl('frameReplay.html'))
-    await page.waitForFunction(() =>
-      (window as unknown as Fixture).messages?.some((m) => m.type === 'doop:frame-ready'),
-    )
+    await page.waitForFunction(() => window.messages?.some((m) => m.type === 'doop:frame-ready'))
     await page.evaluate(() =>
       document.querySelector('iframe')!.contentWindow!.postMessage(
         {
@@ -26,7 +24,7 @@ describe.skipIf(!findBrowserPath())('text selection while editing', () => {
         '*',
       ),
     )
-    await page.waitForFunction(() => (window as unknown as Fixture).messages.some((m) => m.reqId === 'selection-html'))
+    await page.waitForFunction(() => window.messages.some((m) => m.reqId === 'selection-html'))
     await page.evaluate(() =>
       document.querySelector('iframe')!.contentWindow!.postMessage({ type: 'doop:edit', on: true }, '*'),
     )

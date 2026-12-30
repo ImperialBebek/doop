@@ -4,15 +4,13 @@ import { findBrowserPath } from '../server/render/screenshot'
 import { fixtureUrl, pagePerTest } from './browser'
 import type { Frame } from '../shared/types'
 
-/* the elementPanel fixture's harness, as far as this file uses it (the full
-   declaration lives in elementResize.browser.test.ts) */
 type Harness = {
   seed: (frames: Frame | Frame[]) => void
   setZoom: (zoom: number) => void
   selectFrame: () => void
   deselectFrame: () => void
 }
-type HarnessWindow = { elementPanelHarness: Harness }
+declare const window: typeof globalThis.window & { elementPanelHarness: Harness }
 
 const HTML = '<!doctype html><html><body style="margin:0;background:#ddd"></body></html>'
 
@@ -50,8 +48,8 @@ describe.skipIf(!findBrowserPath())('frame name stacking', () => {
   }
 
   async function seed(frames: Frame[], zoom = 1) {
-    await page.evaluate((zoom) => (window as unknown as HarnessWindow).elementPanelHarness.setZoom(zoom), zoom)
-    await page.evaluate((frames) => (window as unknown as HarnessWindow).elementPanelHarness.seed(frames), frames)
+    await page.evaluate((zoom) => window.elementPanelHarness.setZoom(zoom), zoom)
+    await page.evaluate((frames) => window.elementPanelHarness.seed(frames), frames)
     await page.waitForFunction((n) => document.querySelectorAll('[data-frame-title]').length === n, {}, frames.length)
   }
 
@@ -61,7 +59,7 @@ describe.skipIf(!findBrowserPath())('frame name stacking', () => {
     page.on('pageerror', (error) => errors.push(String(error)))
     await page.setViewport({ width: 1000, height: 900 })
     await page.goto(fixtureUrl('elementPanel.html'))
-    await page.waitForFunction(() => !!(window as unknown as { elementPanelHarness?: unknown }).elementPanelHarness)
+    await page.waitForFunction(() => !!window.elementPanelHarness)
   }, 60_000)
 
   afterAll(() => {
@@ -108,7 +106,7 @@ describe.skipIf(!findBrowserPath())('frame name stacking', () => {
         return { corner: owner(corner), edge: owner(edge) }
       })
     expect(await onTop()).toEqual({ corner: 'cover', edge: 'cover' })
-    await page.evaluate(() => (window as unknown as HarnessWindow).elementPanelHarness.selectFrame())
+    await page.evaluate(() => window.elementPanelHarness.selectFrame())
     await page.waitForSelector('[data-frame-resize-handles]')
     expect(await onTop()).toEqual({ corner: 'grip', edge: 'ring' })
     // the frame itself keeps its place: the cover still hides its content
@@ -125,7 +123,7 @@ describe.skipIf(!findBrowserPath())('frame name stacking', () => {
     // four frames off to the side, so `f` ranks fifth
     const others = ['a', 'b', 'c', 'd'].map((id, i) => frame(id, 700, 20 + i * 120, 100, 100))
     await seed([...others, { ...frame('f', 40, 60, 400, 300), html: BOX }])
-    await page.evaluate(() => (window as unknown as HarnessWindow).elementPanelHarness.deselectFrame())
+    await page.evaluate(() => window.elementPanelHarness.deselectFrame())
     const iframe = (await page.waitForSelector('iframe[title="f"]'))!
     await (await iframe.contentFrame()).waitForSelector('#box')
     const r = (await iframe.boundingBox())!

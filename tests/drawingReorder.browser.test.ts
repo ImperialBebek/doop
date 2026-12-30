@@ -16,6 +16,8 @@ import {
 } from './drawingPage'
 import type { Frame } from '../shared/types'
 
+declare const window: typeof globalThis.window & { seen: string[] }
+
 describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }, () => {
   drawingPage()
 
@@ -413,7 +415,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
       await enterA()
       await page.evaluate(() => {
         const seen: string[] = []
-        ;(window as unknown as { seen: string[] }).seen = seen
+        window.seen = seen
         const tick = () => {
           const picked = window.drawingHarness.state().selectedElement?.selector ?? 'none'
           if (seen.at(-1) !== picked) seen.push(picked)
@@ -430,7 +432,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
       await page.mouse.up()
       /* and the release's probe, once it answers, keeps it */
       await probed()
-      expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual(['#a', '#b'])
+      expect(await page.evaluate(() => window.seen)).toEqual(['#a', '#b'])
     })
 
     it('drags the sibling it presses, not the whole shape', async () => {

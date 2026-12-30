@@ -4,7 +4,7 @@ import { findBrowserPath } from '../server/render/screenshot'
 import { fixtureUrl, pagePerTest } from './browser'
 
 type Message = { type: string; reqId?: string; ok?: boolean }
-type Fixture = { messages: Message[] }
+declare const window: typeof globalThis.window & { messages: Message[] }
 
 /* The live document follows a rename's stamp: the id the saved document
    gives the element, and a rolled-back stamp coming off again. */
@@ -15,9 +15,7 @@ describe.skipIf(!findBrowserPath())('layer renames in the live frame', () => {
   beforeEach(async () => {
     page = await pages.open()
     await page.goto(fixtureUrl('frameReplay.html'))
-    await page.waitForFunction(() =>
-      (window as unknown as Fixture).messages?.some((m) => m.type === 'doop:frame-ready'),
-    )
+    await page.waitForFunction(() => window.messages?.some((m) => m.type === 'doop:frame-ready'))
   }, 60_000)
 
   async function ask(message: Record<string, unknown>) {
@@ -26,8 +24,8 @@ describe.skipIf(!findBrowserPath())('layer renames in the live frame', () => {
       ...message,
       reqId,
     })
-    await page.waitForFunction((id) => (window as unknown as Fixture).messages.some((m) => m.reqId === id), {}, reqId)
-    return page.evaluate((id) => (window as unknown as Fixture).messages.find((m) => m.reqId === id)!, reqId)
+    await page.waitForFunction((id) => window.messages.some((m) => m.reqId === id), {}, reqId)
+    return page.evaluate((id) => window.messages.find((m) => m.reqId === id)!, reqId)
   }
   const attrs = (selector: string) =>
     page

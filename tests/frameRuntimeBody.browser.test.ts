@@ -7,7 +7,7 @@ type Inspect = { classes: string[]; backgroundColor: string; padding: number[] }
 type Message = { type: string; reqId?: string; info?: Inspect }
 /* the replay fixture collects every frame message on window.messages; the
    cast is inlined because puppeteer serialises each callback's source */
-type Fixture = { messages: Message[]; testReady: boolean }
+declare const window: typeof globalThis.window & { messages: Message[]; testReady: boolean }
 
 // Agent design systems (design.how's "glaze", "quartz") scope every rule under
 // a class on <body>. The runtime morphs incoming HTML into its bootstrap
@@ -21,14 +21,9 @@ describe.skipIf(!findBrowserPath())('frame runtime body attributes', () => {
     seq = 0
     page = await pages.open()
     await page.goto(fixtureUrl('frameReplay.html'))
-    await page.waitForFunction(
-      () =>
-        (window as unknown as Fixture).testReady &&
-        (window as unknown as Fixture).messages.some((m) => m.type === 'doop:frame-ready'),
-      {
-        timeout: 60_000,
-      },
-    )
+    await page.waitForFunction(() => window.testReady && window.messages.some((m) => m.type === 'doop:frame-ready'), {
+      timeout: 60_000,
+    })
   }, 60_000)
 
   async function ask<T extends Message>(message: Record<string, unknown>, reply: string): Promise<T> {
@@ -38,13 +33,13 @@ describe.skipIf(!findBrowserPath())('frame runtime body attributes', () => {
       reqId,
     })
     await page.waitForFunction(
-      (reply, reqId) => (window as unknown as Fixture).messages.some((m) => m.type === reply && m.reqId === reqId),
+      (reply, reqId) => window.messages.some((m) => m.type === reply && m.reqId === reqId),
       {},
       reply,
       reqId,
     )
     return page.evaluate(
-      (reply, reqId) => (window as unknown as Fixture).messages.find((m) => m.type === reply && m.reqId === reqId) as T,
+      (reply, reqId) => window.messages.find((m) => m.type === reply && m.reqId === reqId) as T,
       reply,
       reqId,
     )

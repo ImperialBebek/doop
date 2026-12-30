@@ -6,8 +6,8 @@ import { fixtureUrl, pagePerTest } from './browser'
 import { pageOpened } from './canvasPageFixture'
 import type { Canvas, Frame } from '../shared/types'
 
-/* the part of the rulers fixture's harness used here (rulers.browser.test.ts
-   declares the whole of it on Window) */
+declare const window: typeof globalThis.window & { rulersHarness: Harness }
+
 type Harness = {
   seed: (canvas: Canvas) => void
   viewport: (viewport: { x: number; y: number; zoom: number }) => void
@@ -76,10 +76,11 @@ describe.skipIf(!findBrowserPath())('frame edge', { timeout: 60_000 }, () => {
        (layoutZoomFor clamps it), so at these zooms there is nothing to wait for but the
        moved world being painted. A zoom of 100% or more would need that wait back. */
     expect(zoom).toBeLessThan(1)
-    await page.evaluate(
-      (viewport) => (window as unknown as { rulersHarness: Harness }).rulersHarness.viewport(viewport),
-      { x: 300 - 1560 * zoom + offset, y: 80, zoom },
-    )
+    await page.evaluate((viewport) => window.rulersHarness.viewport(viewport), {
+      x: 300 - 1560 * zoom + offset,
+      y: 80,
+      zoom,
+    })
     await page.evaluate(() => new Promise((painted) => requestAnimationFrame(() => requestAnimationFrame(painted))))
   }
 
@@ -87,11 +88,11 @@ describe.skipIf(!findBrowserPath())('frame edge', { timeout: 60_000 }, () => {
     page = await pages.open()
     await page.setViewport({ width: 1200, height: 800, deviceScaleFactor: 1 })
     await page.goto(fixtureUrl('rulers.html'))
-    await page.waitForFunction(() => !!(window as unknown as { rulersHarness?: unknown }).rulersHarness)
+    await page.waitForFunction(() => !!window.rulersHarness)
     await page.evaluate(() => document.documentElement.classList.add('dark'))
     await page.evaluate(
       (frames) =>
-        (window as unknown as { rulersHarness: Harness }).rulersHarness.seed({
+        window.rulersHarness.seed({
           id: 'c',
           name: 'Edges',
           frames,

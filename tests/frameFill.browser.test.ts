@@ -13,7 +13,7 @@ interface FillHarness {
   tokens: (tokens: DesignToken[]) => void
   undo: () => Promise<void>
 }
-type FillWindow = { elementPanelHarness: FillHarness }
+declare const window: typeof globalThis.window & { elementPanelHarness: FillHarness }
 
 const FILL = 'input[aria-label="Fill color"]'
 const OPACITY = 'input[aria-label="Fill opacity"]'
@@ -40,10 +40,10 @@ describe.skipIf(!findBrowserPath())('frame fill', () => {
       updatedBy: 'Tester',
       html,
     }
-    await page.evaluate((frame) => (window as unknown as FillWindow).elementPanelHarness.seed(frame), saved)
+    await page.evaluate((frame) => window.elementPanelHarness.seed(frame), saved)
     const frame = await (await page.waitForSelector('iframe'))!.contentFrame()
     await frame.waitForSelector('#content')
-    await page.evaluate(() => (window as unknown as FillWindow).elementPanelHarness.inspectFrame())
+    await page.evaluate(() => window.elementPanelHarness.inspectFrame())
     await page.waitForSelector(`${FILL}, [aria-label="Add fill"], [aria-label="Remove fill"]`)
     return frame
   }
@@ -148,7 +148,7 @@ describe.skipIf(!findBrowserPath())('frame fill', () => {
     await expect.poll(() => saved.html).toContain('rgba(255, 0, 0, 0.5)')
 
     /* edits a moment apart coalesce into one undo step, as an element's styles do */
-    await page.evaluate(() => (window as unknown as FillWindow).elementPanelHarness.undo())
+    await page.evaluate(() => window.elementPanelHarness.undo())
     await frame.waitForFunction(() => getComputedStyle(document.body).backgroundColor === 'rgba(0, 0, 0, 0)')
     await page.waitForSelector('[aria-label="Add fill"]')
   }, 30_000)
@@ -170,7 +170,7 @@ describe.skipIf(!findBrowserPath())('frame fill', () => {
       '<!doctype html><html><head><style>:root { --brand: #123456 }</style></head><body style="background-color: #ffffff"><p id="content">Hi</p></body></html>',
     )
     await page.evaluate(() =>
-      (window as unknown as FillWindow).elementPanelHarness.tokens([
+      window.elementPanelHarness.tokens([
         { name: '--brand', type: 'color', value: '#123456', order: 0, updatedAt: 0, updatedBy: 'Tester' },
       ]),
     )
@@ -353,7 +353,7 @@ describe.skipIf(!findBrowserPath())('frame fill', () => {
     })
     await expect.poll(() => saved.html).toContain('45%')
     expect(await frame.evaluate(() => getComputedStyle(document.body).backgroundImage)).toContain('rgb(0, 128, 0) 45%')
-    await page.evaluate(() => (window as unknown as FillWindow).elementPanelHarness.undo())
+    await page.evaluate(() => window.elementPanelHarness.undo())
     await page.waitForSelector('[aria-label="Stop 2"][aria-valuenow="40"]')
   })
 
@@ -399,7 +399,7 @@ describe.skipIf(!findBrowserPath())('frame fill', () => {
     await page.waitForSelector(FILL, { hidden: true })
     expect(await gradient()).toBe(original)
     await expect.poll(() => saved.html).not.toContain('171, 205, 239')
-    await page.evaluate(() => (window as unknown as FillWindow).elementPanelHarness.undo())
+    await page.evaluate(() => window.elementPanelHarness.undo())
     await page.waitForSelector(FILL)
     expect(await gradient()).toBe(original)
   })
@@ -508,7 +508,7 @@ describe.skipIf(!findBrowserPath())('frame fill', () => {
       .toEqual([['radial-gradient', 'conic-gradient', 'linear-gradient'], 'contain, auto, cover'])
     await expect.poll(() => saved.html).toMatch(/radial-gradient.*conic-gradient.*linear-gradient/)
     expect(await page.$eval('[data-fill]:last-child [data-grip]', (el) => el === document.activeElement)).toBe(true)
-    await page.evaluate(() => (window as unknown as FillWindow).elementPanelHarness.undo())
+    await page.evaluate(() => window.elementPanelHarness.undo())
     await expect.poll(layers).toEqual(original)
   })
 
@@ -520,7 +520,7 @@ describe.skipIf(!findBrowserPath())('frame fill', () => {
     await page.keyboard.press('ArrowDown')
     await frame.waitForFunction(() => getComputedStyle(document.body).backgroundSize === 'contain, cover')
     await expect.poll(() => saved.html).toMatch(/b\.png.*a\.png/)
-    await page.evaluate(() => (window as unknown as FillWindow).elementPanelHarness.undo())
+    await page.evaluate(() => window.elementPanelHarness.undo())
     await frame.waitForFunction(() => document.body.style.backgroundSize === 'var(--sizes)')
     expect(await frame.evaluate(() => getComputedStyle(document.body).backgroundSize)).toBe('cover, contain')
   })
@@ -537,7 +537,7 @@ describe.skipIf(!findBrowserPath())('frame fill', () => {
     await page.keyboard.press('ArrowDown')
     await frame.waitForFunction(() => getComputedStyle(document.body).backgroundImage.startsWith('radial-gradient'))
     await expect.poll(() => saved.html).toMatch(/radial-gradient.*linear-gradient/)
-    await page.evaluate(() => (window as unknown as FillWindow).elementPanelHarness.undo())
+    await page.evaluate(() => window.elementPanelHarness.undo())
     await frame.waitForFunction(() => getComputedStyle(document.body).backgroundImage.startsWith('linear-gradient'))
   })
 
@@ -740,7 +740,7 @@ describe.skipIf(!findBrowserPath())('frame fill', () => {
       '<!doctype html><html><head><style>:root { --surface: #abcdef }</style></head><body style="background: var(--surface)"><p id="content">Hi</p></body></html>',
     )
     await page.evaluate(() =>
-      (window as unknown as FillWindow).elementPanelHarness.tokens([
+      window.elementPanelHarness.tokens([
         { name: '--surface', type: 'color', value: '#abcdef', order: 0, updatedAt: 0, updatedBy: 'Tester' },
       ]),
     )

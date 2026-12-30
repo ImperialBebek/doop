@@ -10,31 +10,27 @@ import type { DesignToken } from '../shared/designTokens'
 import type { Frame } from '../shared/types'
 import type { ElementInfo, GeometryEdit } from '../src/lib/frameBridge'
 
-declare global {
-  interface Window {
-    skeletonSeen: boolean
-    elementPanelHarness: {
-      seed: (frame: Frame) => void
-      remote: (frame: Frame) => void
-      select: (selector: string) => void
-      selectFrame: () => void
-      deselect: () => void
-      panelOpen: () => boolean
-      openPanel: () => void
-      picked: () => string[]
-      pickAlso: (selector: string) => void
-      nudge: (dx: number, dy: number) => boolean
-      setTool: (tool: 'select' | 'hand') => void
-      setZoom: (zoom: number) => void
-      undo: () => Promise<void>
-      geometry: (selector: string, edit: GeometryEdit) => Promise<ElementInfo | null>
-      redo: () => Promise<void>
-    }
+declare const window: typeof globalThis.window & {
+  skeletonSeen: boolean
+  elementPanelHarness: {
+    tokens: (tokens: DesignToken[]) => void
+    seed: (frame: Frame) => void
+    remote: (frame: Frame) => void
+    select: (selector: string) => void
+    selectFrame: () => void
+    deselect: () => void
+    panelOpen: () => boolean
+    openPanel: () => void
+    picked: () => string[]
+    pickAlso: (selector: string) => void
+    nudge: (dx: number, dy: number) => boolean
+    setTool: (tool: 'select' | 'hand') => void
+    setZoom: (zoom: number) => void
+    undo: () => Promise<void>
+    geometry: (selector: string, edit: GeometryEdit) => Promise<ElementInfo | null>
+    redo: () => Promise<void>
   }
 }
-
-/* the harness's token call, which the Window declaration shared with other test files leaves out */
-type TokensWindow = { elementPanelHarness: { tokens: (tokens: DesignToken[]) => void } }
 
 describe.skipIf(!findBrowserPath())('element design controls', () => {
   const pages = pagePerTest()
@@ -507,7 +503,7 @@ describe.skipIf(!findBrowserPath())('element design controls', () => {
       }
     } finally {
       await frame.evaluate(() => {
-        delete (document.querySelector('#photo') as unknown as { computedStyleMap?: unknown }).computedStyleMap
+        delete (document.querySelector('#photo') as { computedStyleMap?: unknown }).computedStyleMap
       })
     }
   })
@@ -587,7 +583,7 @@ describe.skipIf(!findBrowserPath())('element design controls', () => {
       '#box',
     )
     await page.evaluate(() =>
-      (window as unknown as TokensWindow).elementPanelHarness.tokens([
+      window.elementPanelHarness.tokens([
         { name: '--brand', type: 'color', value: '#ef446c', order: 0, updatedAt: 0, updatedBy: 'Tester' },
       ]),
     )
@@ -1374,7 +1370,7 @@ describe.skipIf(!findBrowserPath())('element design controls', () => {
     )
     await page.evaluate(() => {
       const meta = { updatedAt: 0, updatedBy: 'Tester' }
-      ;(window as unknown as TokensWindow).elementPanelHarness.tokens([
+      window.elementPanelHarness.tokens([
         { ...meta, name: '--text-base', type: 'fontSize', value: 'var(--size)', order: 0 },
         { ...meta, name: '--size', type: 'fontSize', value: '14px', themes: { dark: '1rem' }, order: 1 },
         { ...meta, name: '--ink', type: 'color', value: '#123456', themes: { dark: '#abcdef' }, order: 2 },
@@ -1396,7 +1392,7 @@ describe.skipIf(!findBrowserPath())('element design controls', () => {
         '<div id="scrub" style="width:120px">Scrub me</div><p id="bound" style="font-size:var(--size-lg)">Big</p>',
     })
     await page.evaluate(() =>
-      (window as unknown as TokensWindow).elementPanelHarness.tokens([
+      window.elementPanelHarness.tokens([
         { name: '--size-lg', type: 'fontSize', value: '18px', order: 0, updatedAt: 0, updatedBy: 'Tester' },
         { name: '--size-xl', type: 'fontSize', value: '24px', order: 1, updatedAt: 0, updatedBy: 'Tester' },
       ]),
@@ -1473,7 +1469,7 @@ describe.skipIf(!findBrowserPath())('element design controls', () => {
       target: '<div id="scrub" style="width:120px">Scrub me</div><p id="bound">Big</p>',
     })
     await page.evaluate(() =>
-      (window as unknown as TokensWindow).elementPanelHarness.tokens([
+      window.elementPanelHarness.tokens([
         { name: '--font-display', type: 'fontFamily', value: 'Georgia, serif', order: 0, updatedAt: 0, updatedBy: 'T' },
       ]),
     )
@@ -1977,7 +1973,7 @@ describe.skipIf(!findBrowserPath())('element design controls', () => {
     })
     await page.evaluate(() => window.elementPanelHarness.select('#second'))
     await page.waitForFunction(() => document.body.textContent?.includes('Reading the element'))
-    await frame.evaluate(() => (window as unknown as { restoreStyles: () => void }).restoreStyles())
+    await frame.evaluate(() => (window as typeof window & { restoreStyles: () => void }).restoreStyles())
     // the frame's own unread throws are this test's doing, not the panel's
     for (let i = errors.length - 1; i >= 0; i--)
       if (errors[i]!.includes('styles held by the grace test')) errors.splice(i, 1)

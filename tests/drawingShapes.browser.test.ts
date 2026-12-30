@@ -16,6 +16,8 @@ import {
 } from './drawingPage'
 import type { Frame } from '../shared/types'
 
+declare const window: typeof globalThis.window & { leaked: unknown }
+
 describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }, () => {
   drawingPage()
 
@@ -1039,10 +1041,9 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     /* nor can it fish the port out of the runtime's send, or make the key
        the person pressed read as another one */
     await iframe.evaluate(() => {
-      const w = window as unknown as { leaked: unknown }
       const call = Function.prototype.call as (this: unknown, thisArg: unknown, ...args: unknown[]) => unknown
       Function.prototype.call = function (this: unknown, thisArg: unknown, ...rest: unknown[]) {
-        if (this === MessagePort.prototype.postMessage) w.leaked = thisArg
+        if (this === MessagePort.prototype.postMessage) window.leaked = thisArg
         return call.apply(this, [thisArg, ...rest])
       }
       const key = Object.getOwnPropertyDescriptor(KeyboardEvent.prototype, 'key')!
@@ -1050,7 +1051,7 @@ describe.skipIf(!findBrowserPath())('drawing on the canvas', { timeout: 30_000 }
     })
     await page.keyboard.press('r')
     expect(await page.evaluate(() => window.drawingHarness.state().tool)).toBe('rectangle')
-    expect(await iframe.evaluate(() => (window as unknown as { leaked: unknown }).leaked)).toBeUndefined()
+    expect(await iframe.evaluate(() => window.leaked)).toBeUndefined()
     await forge('h')
     await forge('Delete')
     await forge('Backspace')

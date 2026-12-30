@@ -6,7 +6,7 @@ import type { DocumentStamp } from '../src/frame-runtime/protocol'
 import type { TextFormatCommand } from '../src/lib/richText'
 import type { ElementInfo, StylePatch } from '../src/lib/frameBridge'
 
-type Fixture = {
+declare const window: typeof globalThis.window & {
   messages: {
     type: string
     reqId?: string
@@ -24,6 +24,8 @@ type Fixture = {
     gone?: true
     state?: Record<string, boolean>
     info?: ElementInfo
+    selectors?: string[] | null
+    values?: Record<string, string>
   }[]
 }
 
@@ -35,9 +37,7 @@ describe.skipIf(!findBrowserPath())('rich text editing', { timeout: 30_000 }, ()
   beforeEach(async () => {
     page = await pages.open()
     await page.goto(fixtureUrl('frameReplay.html'))
-    await page.waitForFunction(() =>
-      (window as unknown as Fixture).messages?.some((m) => m.type === 'doop:frame-ready'),
-    )
+    await page.waitForFunction(() => window.messages?.some((m) => m.type === 'doop:frame-ready'))
     frame = page.frames().find((f) => f !== page.mainFrame())!
   })
 
@@ -52,11 +52,11 @@ describe.skipIf(!findBrowserPath())('rich text editing', { timeout: 30_000 }, ()
     await frame.waitForSelector('#text')
     await send({ type: 'doop:edit', on: true, x: 20, y: 20 })
     await frame.waitForSelector('#text[contenteditable]')
-    await page.waitForFunction(() => (window as unknown as Fixture).messages.some((m) => m.type === 'doop:text-state'))
+    await page.waitForFunction(() => window.messages.some((m) => m.type === 'doop:text-state'))
   }
   async function select(start: number, end: number) {
     await page.evaluate(() => {
-      ;(window as unknown as Fixture).messages = []
+      window.messages = []
     })
     await frame.evaluate(
       (start, end) => {
@@ -70,36 +70,29 @@ describe.skipIf(!findBrowserPath())('rich text editing', { timeout: 30_000 }, ()
     )
     await frame.waitForFunction(() => getSelection()!.toString().length > 0)
     // Wait for the selectionchange message before acting from the parent.
-    await page.waitForFunction(() => (window as unknown as Fixture).messages.some((m) => m.type === 'doop:text-state'))
+    await page.waitForFunction(() => window.messages.some((m) => m.type === 'doop:text-state'))
   }
   async function format(command: TextFormatCommand) {
     await page.evaluate(() => {
-      ;(window as unknown as Fixture).messages = []
+      window.messages = []
     })
     await send({ type: 'doop:text-format', command })
-    await page.waitForFunction(() => (window as unknown as Fixture).messages.some((m) => m.type === 'doop:edited'))
+    await page.waitForFunction(() => window.messages.some((m) => m.type === 'doop:edited'))
   }
   let nextReq = 0
   async function ask(type: 'doop:style' | 'doop:inspect', payload: Record<string, unknown>) {
     const reqId = `req-${++nextReq}`
     await send({ ...payload, type, reqId })
-    await page.waitForFunction(
-      (reqId) => (window as unknown as Fixture).messages.some((m) => m.reqId === reqId),
-      {},
-      reqId,
-    )
-    return page.evaluate((reqId) => (window as unknown as Fixture).messages.find((m) => m.reqId === reqId)!.info, reqId)
+    await page.waitForFunction((reqId) => window.messages.some((m) => m.reqId === reqId), {}, reqId)
+    return page.evaluate((reqId) => window.messages.find((m) => m.reqId === reqId)!.info, reqId)
   }
   const style = (styles: StylePatch) => ask('doop:style', { selector: '#text', styles })
   const inspect = () => ask('doop:inspect', { selector: '#text' })
   async function savedHtml() {
-    return page.evaluate(
-      () => (window as unknown as Fixture).messages.filter((m) => m.type === 'doop:edited').at(-1)!.html!,
-    )
+    return page.evaluate(() => window.messages.filter((m) => m.type === 'doop:edited').at(-1)!.html!)
   }
 
-  const heard = (type: string) =>
-    page.evaluate((type) => (window as unknown as Fixture).messages.filter((m) => m.type === type), type)
+  const heard = (type: string) => page.evaluate((type) => window.messages.filter((m) => m.type === type), type)
   /** the next edit the runtime sends after `change` */
   async function edited(change: () => Promise<unknown>) {
     const before = (await heard('doop:edited')).length
@@ -308,7 +301,7 @@ describe.skipIf(!findBrowserPath())('rich text editing', { timeout: 30_000 }, ()
     expect(await frame.$('[contenteditable]')).toBeNull()
     await send({ type: 'doop:edit', on: false })
     await frameBarrier(page)
-    const events = await page.evaluate(() => (window as unknown as Fixture).messages.map((m) => m.type))
+    const events = await page.evaluate(() => window.messages.map((m) => m.type))
     expect(events).toContain('doop:edit-esc')
     expect(events).not.toContain('doop:edited')
   })
@@ -319,11 +312,9 @@ describe.skipIf(!findBrowserPath())('rich text editing', { timeout: 30_000 }, ()
     await send({ type: 'doop:html', html, reqId: 'render' })
     await frame.waitForSelector('#text')
     await send({ type: 'doop:edit', on: true, protectInstances: true, x: 20, y: 20 })
-    await page.waitForFunction(() => (window as unknown as Fixture).messages.some((m) => m.type === 'doop:edit-esc'))
+    await page.waitForFunction(() => window.messages.some((m) => m.type === 'doop:edit-esc'))
     expect(await frame.$('[contenteditable]')).toBeNull()
-    expect(
-      await page.evaluate(() => (window as unknown as Fixture).messages.some((m) => m.type === 'doop:edited')),
-    ).toBe(false)
+    expect(await page.evaluate(() => window.messages.some((m) => m.type === 'doop:edited'))).toBe(false)
     await send({ type: 'doop:edit', on: true, protectInstances: true, x: 20, y: 60 })
     await frame.waitForSelector('#free[contenteditable]')
     await frame.click('#text')
@@ -338,23 +329,21 @@ describe.skipIf(!findBrowserPath())('rich text editing', { timeout: 30_000 }, ()
     await render('<p id="text" style="margin:0;white-space:pre-wrap">Hello\nthere</p><div style="height:300px"></div>')
     expect(await frame.$('#text br')).not.toBeNull()
     await page.evaluate(() => {
-      ;(window as unknown as Fixture).messages = []
+      window.messages = []
     })
     const box = (await (await frame.frameElement())!.boundingBox())!
     await page.mouse.click(box.x + 20, box.y + 110)
     await frame.waitForFunction(() => !document.querySelector('style[data-v-edit]'))
-    await page.waitForFunction(() => (window as unknown as Fixture).messages.some((m) => m.type === 'doop:edit-esc'))
+    await page.waitForFunction(() => window.messages.some((m) => m.type === 'doop:edit-esc'))
     expect(await frame.$('[contenteditable]')).toBeNull()
     await frameBarrier(page)
-    expect(
-      await page.evaluate(() => (window as unknown as Fixture).messages.some((m) => m.type === 'doop:edited')),
-    ).toBe(false)
+    expect(await page.evaluate(() => window.messages.some((m) => m.type === 'doop:edited'))).toBe(false)
   })
 
   it('keeps the edit when a text drag lets go past the text', async () => {
     await render('<p id="text" style="margin:0">Hello there</p><div style="height:300px"></div>')
     await page.evaluate(() => {
-      ;(window as unknown as Fixture).messages = []
+      window.messages = []
     })
     const box = (await (await frame.frameElement())!.boundingBox())!
     await page.mouse.move(box.x + 12, box.y + 10)
@@ -365,9 +354,7 @@ describe.skipIf(!findBrowserPath())('rich text editing', { timeout: 30_000 }, ()
     // (an edit-esc would be posted before the frame answers what is asked after the click)
     await frameBarrier(page)
     expect(await frame.$('style[data-v-edit]')).not.toBeNull()
-    expect(
-      await page.evaluate(() => (window as unknown as Fixture).messages.some((m) => m.type === 'doop:edit-esc')),
-    ).toBe(false)
+    expect(await page.evaluate(() => window.messages.some((m) => m.type === 'doop:edit-esc'))).toBe(false)
   })
 
   it("wears the canvas's cursor outside a text edit, and its own while editing", async () => {
@@ -463,28 +450,25 @@ describe.skipIf(!findBrowserPath())('rich text editing', { timeout: 30_000 }, ()
     await render('<p id="text" style="margin:0;font:24px Arial">One</p>')
     await page.keyboard.press('End')
     await page.evaluate(() => {
-      ;(window as unknown as Fixture).messages = []
+      window.messages = []
     })
     await page.keyboard.press('Enter')
     // the new line's typing save goes out before the marker is typed
-    await page.waitForFunction(() => (window as unknown as Fixture).messages.some((m) => m.type === 'doop:edited'))
+    await page.waitForFunction(() => window.messages.some((m) => m.type === 'doop:edited'))
     await page.evaluate(() => {
-      ;(window as unknown as Fixture).messages = []
+      window.messages = []
     })
     await page.keyboard.type(marker)
     expect(await frame.$$eval(`#text ${tag} li`, (items) => items.map((li) => li.textContent))).toEqual([''])
     // The list is saved as one discrete edit, not left to the typing debounce.
     await page.waitForFunction(
-      (tag) =>
-        (window as unknown as Fixture).messages.some((m) => m.type === 'doop:edited' && m.html?.includes(`<${tag}`)),
+      (tag) => window.messages.some((m) => m.type === 'doop:edited' && m.html?.includes(`<${tag}`)),
       {},
       tag,
     )
     // Past the typing debounce: the conversion was saved once, not again by the space that made it.
     await new Promise((resolve) => setTimeout(resolve, 500))
-    expect(
-      await page.evaluate(() => (window as unknown as Fixture).messages.filter((m) => m.type === 'doop:edited').length),
-    ).toBe(1)
+    expect(await page.evaluate(() => window.messages.filter((m) => m.type === 'doop:edited').length)).toBe(1)
     await page.keyboard.type('Two')
     expect(await frame.$$eval(`#text ${tag} li`, (items) => items.map((li) => li.textContent))).toEqual(['Two'])
     expect(await frame.$eval('#text', (el) => el.textContent)).toBe('OneTwo')
@@ -656,18 +640,8 @@ describe.skipIf(!findBrowserPath())('rich text editing', { timeout: 30_000 }, ()
     const formatLayers = async (selectors: string[], command: TextFormatCommand) => {
       const reqId = `layers-${++nextReq}`
       await send({ type: 'doop:text-format', selectors, command, reqId })
-      await page.waitForFunction(
-        (reqId) => (window as unknown as Fixture).messages.some((m) => m.reqId === reqId),
-        {},
-        reqId,
-      )
-      return page.evaluate(
-        (reqId) =>
-          (window as unknown as Fixture).messages.find((m) => m.reqId === reqId) as unknown as {
-            selectors: string[] | null
-          },
-        reqId,
-      )
+      await page.waitForFunction((reqId) => window.messages.some((m) => m.reqId === reqId), {}, reqId)
+      return page.evaluate((reqId) => window.messages.find((m) => m.reqId === reqId)!, reqId)
     }
     expect((await formatLayers(['#text'], 'bold')).selectors).toEqual(['#text'])
     expect(await frame.$eval('#text b', (el) => el.textContent)).toBe('Hello world')
@@ -695,13 +669,13 @@ describe.skipIf(!findBrowserPath())('rich text editing', { timeout: 30_000 }, ()
       '<p id="text" style="margin:0;font:24px Arial"><span style="font-family: Georgia">Hello</span> world</p>',
     )
     await page.evaluate(() => {
-      ;(window as unknown as Fixture).messages = []
+      window.messages = []
     })
     await frame.evaluate(() => {
       const text = document.querySelector('#text span')!.firstChild!
       getSelection()!.setBaseAndExtent(text, 0, text, 5)
     })
-    await page.waitForFunction(() => (window as unknown as Fixture).messages.some((m) => m.type === 'doop:text-state'))
+    await page.waitForFunction(() => window.messages.some((m) => m.type === 'doop:text-state'))
     await style({ 'font-size': '32px' })
     expect(await frame.$$eval('#text span', (runs) => runs.map((r) => r.getAttribute('style')))).toEqual([
       'font-family: Georgia; font-size: 32px;',
@@ -760,20 +734,8 @@ describe.skipIf(!findBrowserPath())('rich text editing', { timeout: 30_000 }, ()
       fromTextRun: true,
       reqId,
     })
-    await page.waitForFunction(
-      (reqId) => (window as unknown as Fixture).messages.some((m) => m.reqId === reqId),
-      {},
-      reqId,
-    )
-    const copied = await page.evaluate(
-      (reqId) =>
-        (
-          (window as unknown as Fixture).messages.find((m) => m.reqId === reqId) as unknown as {
-            values: Record<string, string>
-          }
-        ).values,
-      reqId,
-    )
+    await page.waitForFunction((reqId) => window.messages.some((m) => m.reqId === reqId), {}, reqId)
+    const copied = await page.evaluate((reqId) => window.messages.find((m) => m.reqId === reqId)!.values, reqId)
     // The paragraph's underline is painted on the run too, though not inherited.
     expect(copied).toEqual({
       'font-weight': '700',
@@ -810,15 +772,13 @@ describe.skipIf(!findBrowserPath())('rich text editing', { timeout: 30_000 }, ()
     await style({ 'font-size': '36px' })
     expect(await frame.$eval('#text span', (el) => el.getAttribute('style'))).toBe('font-size: 36px;')
     await page.evaluate(() => {
-      ;(window as unknown as Fixture).messages = []
+      window.messages = []
     })
     await gesture('cancel')
     expect(await frame.$eval('#text', (el) => el.innerHTML)).toBe('Hello world')
     await send({ type: 'doop:settle', reqId: 'settled' })
-    await page.waitForFunction(() => (window as unknown as Fixture).messages.some((m) => m.reqId === 'settled'))
-    expect(
-      await page.evaluate(() => (window as unknown as Fixture).messages.filter((m) => m.type === 'doop:edited')),
-    ).toEqual([])
+    await page.waitForFunction(() => window.messages.some((m) => m.reqId === 'settled'))
+    expect(await page.evaluate(() => window.messages.filter((m) => m.type === 'doop:edited'))).toEqual([])
     await select(0, 5)
     await gesture('begin')
     await style({ 'font-size': '40px' })
@@ -838,7 +798,7 @@ describe.skipIf(!findBrowserPath())('rich text editing', { timeout: 30_000 }, ()
     await style({ 'font-size': '36px' })
     await ask('doop:style-gesture' as 'doop:style', { selector: '#text', phase: 'cancel' })
     await send({ type: 'doop:settle', reqId: 'settled' })
-    await page.waitForFunction(() => (window as unknown as Fixture).messages.some((m) => m.reqId === 'settled'))
+    await page.waitForFunction(() => window.messages.some((m) => m.reqId === 'settled'))
     await new Promise((r) => setTimeout(r, 500))
     const html = await savedHtml()
     expect(html).toContain('Hello world!')
@@ -875,16 +835,8 @@ describe.skipIf(!findBrowserPath())('rich text editing', { timeout: 30_000 }, ()
       command: 'insertUnorderedList',
       reqId,
     })
-    await page.waitForFunction(
-      (reqId) => (window as unknown as Fixture).messages.some((m) => m.reqId === reqId),
-      {},
-      reqId,
-    )
-    const reply = await page.evaluate(
-      (reqId) =>
-        (window as unknown as Fixture).messages.find((m) => m.reqId === reqId) as unknown as { selectors: string[] },
-      reqId,
-    )
+    await page.waitForFunction((reqId) => window.messages.some((m) => m.reqId === reqId), {}, reqId)
+    const reply = await page.evaluate((reqId) => window.messages.find((m) => m.reqId === reqId)!, reqId)
     expect(reply.selectors).toEqual([
       'body:nth-of-type(1) > div:nth-of-type(1)',
       'body:nth-of-type(1) > div:nth-of-type(2)',
@@ -940,11 +892,7 @@ describe.skipIf(!findBrowserPath())('rich text editing', { timeout: 30_000 }, ()
     expect(await inspect()).toMatchObject({ hasText: true, textMixed: {} })
     const reqId = 'list-layer'
     await send({ type: 'doop:text-format', selectors: ['#text'], command: 'bold', reqId })
-    await page.waitForFunction(
-      (reqId) => (window as unknown as Fixture).messages.some((m) => m.reqId === reqId),
-      {},
-      reqId,
-    )
+    await page.waitForFunction((reqId) => window.messages.some((m) => m.reqId === reqId), {}, reqId)
     expect(await frame.$$eval('#text li b', (runs) => runs.map((r) => r.textContent))).toEqual(['One', 'Two'])
   })
 
@@ -958,7 +906,7 @@ describe.skipIf(!findBrowserPath())('rich text editing', { timeout: 30_000 }, ()
     await send({ type: 'doop:edit', on: true, x: 20, y: 20 })
     await send({ type: 'doop:text-format', command: 'bold' })
     await send({ type: 'doop:settle', reqId: 'settled' })
-    await page.waitForFunction(() => (window as unknown as Fixture).messages.some((m) => m.reqId === 'settled'))
+    await page.waitForFunction(() => window.messages.some((m) => m.reqId === 'settled'))
     expect(await frame.$('[contenteditable]')).toBeNull()
     expect(await frame.$('#text b')).toBeNull()
   })

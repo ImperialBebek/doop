@@ -4,7 +4,7 @@ import { findBrowserPath } from '../server/render/screenshot'
 import { fixtureUrl, pagePerTest } from './browser'
 
 type Message = { type: string; reqId?: string; html?: string; ok?: boolean }
-type Fixture = { messages: Message[]; testReady: boolean }
+declare const window: typeof globalThis.window & { messages: Message[]; testReady: boolean }
 
 describe.skipIf(!findBrowserPath())('layer visibility during text editing', () => {
   const pages = pagePerTest()
@@ -14,9 +14,7 @@ describe.skipIf(!findBrowserPath())('layer visibility during text editing', () =
     seq = 0
     page = await pages.open()
     await page.goto(fixtureUrl('frameReplay.html'))
-    await page.waitForFunction(() =>
-      (window as unknown as Fixture).messages?.some((m) => m.type === 'doop:frame-ready'),
-    )
+    await page.waitForFunction(() => window.messages?.some((m) => m.type === 'doop:frame-ready'))
   }, 60_000)
 
   async function send(message: Record<string, unknown>) {
@@ -28,16 +26,16 @@ describe.skipIf(!findBrowserPath())('layer visibility during text editing', () =
   async function ask(message: Record<string, unknown>) {
     const reqId = `visibility-${++seq}`
     await send({ ...message, reqId })
-    await page.waitForFunction((id) => (window as unknown as Fixture).messages.some((m) => m.reqId === id), {}, reqId)
-    return page.evaluate((id) => (window as unknown as Fixture).messages.find((m) => m.reqId === id)!, reqId)
+    await page.waitForFunction((id) => window.messages.some((m) => m.reqId === id), {}, reqId)
+    return page.evaluate((id) => window.messages.find((m) => m.reqId === id)!, reqId)
   }
   async function finishEdit() {
     await page.evaluate(() => {
-      ;(window as unknown as Fixture).messages = []
+      window.messages = []
     })
     await send({ type: 'doop:edit', on: false })
-    await page.waitForFunction(() => (window as unknown as Fixture).messages.some((m) => m.type === 'doop:edited'))
-    return page.evaluate(() => (window as unknown as Fixture).messages.find((m) => m.type === 'doop:edited')!.html!)
+    await page.waitForFunction(() => window.messages.some((m) => m.type === 'doop:edited'))
+    return page.evaluate(() => window.messages.find((m) => m.type === 'doop:edited')!.html!)
   }
 
   it('keeps hidden layers on the next text save and restores their original display when shown', async () => {

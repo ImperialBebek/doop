@@ -382,6 +382,8 @@ export async function frameBarrier(page: Page, iframe = 'iframe'): Promise<void>
   await nextFrames(page)
 }
 
+declare const window: typeof globalThis.window & Record<`probeAnswer-${string}`, Promise<void>>
+
 /**
  * Arms a wait for the next hit-test answer (`doop:probe-result`) from the
  * frame in `iframe`: a click picks what is under it with a probe once its
@@ -389,13 +391,13 @@ export async function frameBarrier(page: Page, iframe = 'iframe'): Promise<void>
  * resolves two animation frames after the page has taken the answer.
  */
 export async function nextProbeAnswer(page: Page, iframe: string): Promise<() => Promise<void>> {
-  const key = `probeAnswer-${Math.random().toString(36).slice(2)}`
+  const key = `probeAnswer-${Math.random().toString(36).slice(2)}` as const
   await page.evaluate(
     (selector, key) => {
       const win = document.querySelector<HTMLIFrameElement>(selector)?.contentWindow
       if (!win) throw new Error(`nextProbeAnswer: no frame at ${selector}`)
       /* added after the app's own listener, so the app has the answer first */
-      ;(window as unknown as Record<string, Promise<void>>)[key] = new Promise<void>((resolve) => {
+      window[key] = new Promise<void>((resolve) => {
         addEventListener('message', function answered(event) {
           if (event.source !== win || (event.data as { type?: unknown } | null)?.type !== 'doop:probe-result') return
           removeEventListener('message', answered)
@@ -407,7 +409,7 @@ export async function nextProbeAnswer(page: Page, iframe: string): Promise<() =>
     key,
   )
   return async () => {
-    await page.evaluate((key) => (window as unknown as Record<string, Promise<void>>)[key], key)
+    await page.evaluate((key) => window[key], key)
     await nextFrames(page)
   }
 }

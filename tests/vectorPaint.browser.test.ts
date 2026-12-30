@@ -4,7 +4,7 @@ import { findBrowserPath } from '../server/render/screenshot'
 import { fixtureUrl, frameBarrier, pagePerTest } from './browser'
 import type { ElementInfo, StylePatch } from '../src/lib/frameBridge'
 
-type Fixture = {
+declare const window: typeof globalThis.window & {
   messages: {
     type: string
     reqId?: string
@@ -30,9 +30,7 @@ describe.skipIf(!findBrowserPath())('vector paint in the Design panel', { timeou
   beforeEach(async () => {
     page = await pages.open()
     await page.goto(fixtureUrl('frameReplay.html'))
-    await page.waitForFunction(() =>
-      (window as unknown as Fixture).messages?.some((m) => m.type === 'doop:frame-ready'),
-    )
+    await page.waitForFunction(() => window.messages?.some((m) => m.type === 'doop:frame-ready'))
     frame = page.frames().find((f) => f !== page.mainFrame())!
     await page.evaluate(
       (html) => document.querySelector('iframe')!.contentWindow!.postMessage({ type: 'doop:html', html }, '*'),
@@ -49,12 +47,8 @@ describe.skipIf(!findBrowserPath())('vector paint in the Design panel', { timeou
       type,
       reqId,
     })
-    await page.waitForFunction(
-      (reqId) => (window as unknown as Fixture).messages.some((m) => m.reqId === reqId),
-      {},
-      reqId,
-    )
-    return page.evaluate((reqId) => (window as unknown as Fixture).messages.find((m) => m.reqId === reqId)!.info, reqId)
+    await page.waitForFunction((reqId) => window.messages.some((m) => m.reqId === reqId), {}, reqId)
+    return page.evaluate((reqId) => window.messages.find((m) => m.reqId === reqId)!.info, reqId)
   }
   const style = (styles: StylePatch) => ask('doop:style', { selector: '#vec', styles })
   const gesture = (phase: 'begin' | 'commit' | 'cancel') => ask('doop:style-gesture', { selector: '#vec', phase })
@@ -65,9 +59,7 @@ describe.skipIf(!findBrowserPath())('vector paint in the Design panel', { timeou
       return { stroke: path.stroke, strokeWidth: path.strokeWidth, fill: path.fill, border: box.borderTopStyle }
     })
   async function savedHtml() {
-    return page.evaluate(
-      () => (window as unknown as Fixture).messages.filter((m) => m.type === 'doop:edited').at(-1)?.html ?? '',
-    )
+    return page.evaluate(() => window.messages.filter((m) => m.type === 'doop:edited').at(-1)?.html ?? '')
   }
 
   it('reports the path paint, not the box border', async () => {
@@ -83,7 +75,7 @@ describe.skipIf(!findBrowserPath())('vector paint in the Design panel', { timeou
     expect(await paint()).toMatchObject({ stroke: 'rgb(18, 52, 86)', strokeWidth: '6px' })
     await preview('commit')
     const result = await page.evaluate(() =>
-      (window as unknown as Fixture).messages.filter((m) => m.type === 'doop:part-preview-result').at(-1),
+      window.messages.filter((m) => m.type === 'doop:part-preview-result').at(-1),
     )
     expect(result).toMatchObject({ patches: [{ stroke: '#123456', 'stroke-width': '6px' }] })
     expect(await paint()).toMatchObject({ stroke: 'rgb(255, 255, 255)', strokeWidth: '2px' })
@@ -163,10 +155,7 @@ describe.skipIf(!findBrowserPath())('vector paint in the Design panel', { timeou
       )
       await frame.waitForFunction((w) => innerWidth === w, {}, width + 2 * margin)
     }
-    const wanted = () =>
-      page.evaluate(
-        () => (window as unknown as Fixture).messages.filter((m) => m.type === 'doop:bleed-want').at(-1)?.px,
-      )
+    const wanted = () => page.evaluate(() => window.messages.filter((m) => m.type === 'doop:bleed-want').at(-1)?.px)
 
     beforeEach(() => sizeFrame(100, 100, 0))
 
@@ -209,15 +198,8 @@ describe.skipIf(!findBrowserPath())('vector paint in the Design panel', { timeou
             .contentWindow!.postMessage({ type: 'doop:probe', reqId, x: 50, y: 72, grouped: false }, '*'),
         reqId,
       )
-      await page.waitForFunction(
-        (reqId) => (window as unknown as Fixture).messages.some((m) => m.reqId === reqId),
-        {},
-        reqId,
-      )
-      const hit = await page.evaluate(
-        (reqId) => (window as unknown as Fixture).messages.find((m) => m.reqId === reqId)!.hit,
-        reqId,
-      )
+      await page.waitForFunction((reqId) => window.messages.some((m) => m.reqId === reqId), {}, reqId)
+      const hit = await page.evaluate((reqId) => window.messages.find((m) => m.reqId === reqId)!.hit, reqId)
       expect(hit?.selector).toBe('#vec')
       /* the stroke beside the curve's start, left of the box, is drawn in the margin */
       const painted = await frame.evaluate((margin) => {

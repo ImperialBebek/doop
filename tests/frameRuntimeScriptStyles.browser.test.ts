@@ -4,7 +4,7 @@ import { findBrowserPath } from '../server/render/screenshot.ts'
 import { fixtureUrl, pagePerTest } from './browser.ts'
 
 type Message = { type: string; reqId?: string; html?: string }
-type Fixture = { messages: Message[]; testReady: boolean }
+declare const window: typeof globalThis.window & { messages: Message[]; testReady: boolean }
 
 /* A design script that writes its own <style> into the head once, as
    Tailwind's Play CDN (cdn.tailwindcss.com) does with the CSS it generates. */
@@ -21,12 +21,9 @@ describe.skipIf(!findBrowserPath())('frame runtime: styles a design script made'
     seq = 0
     page = await pages.open()
     await page.goto(fixtureUrl('frameReplay.html'))
-    await page.waitForFunction(
-      () =>
-        (window as unknown as Fixture).testReady &&
-        (window as unknown as Fixture).messages.some((m) => m.type === 'doop:frame-ready'),
-      { timeout: 60_000 },
-    )
+    await page.waitForFunction(() => window.testReady && window.messages.some((m) => m.type === 'doop:frame-ready'), {
+      timeout: 60_000,
+    })
   }, 60_000)
 
   async function render(html: string): Promise<void> {
@@ -37,8 +34,7 @@ describe.skipIf(!findBrowserPath())('frame runtime: styles a design script made'
       reqId,
     })
     await page.waitForFunction(
-      (reqId) =>
-        (window as unknown as Fixture).messages.some((m) => m.type === 'doop:html-result' && m.reqId === reqId),
+      (reqId) => window.messages.some((m) => m.type === 'doop:html-result' && m.reqId === reqId),
       {},
       reqId,
     )
@@ -164,16 +160,14 @@ describe.skipIf(!findBrowserPath())('frame runtime: styles a design script made'
     await frame.click('.box')
     await page.keyboard.type(' edited')
     await page.evaluate(() => {
-      ;(window as unknown as Fixture).messages = []
+      window.messages = []
     })
     await page.evaluate((message) => document.querySelector('iframe')!.contentWindow!.postMessage(message, '*'), {
       type: 'doop:edit',
       on: false,
     })
-    await page.waitForFunction(() => (window as unknown as Fixture).messages.some((m) => m.type === 'doop:edited'))
-    const saved = await page.evaluate(
-      () => (window as unknown as Fixture).messages.find((m) => m.type === 'doop:edited')!.html!,
-    )
+    await page.waitForFunction(() => window.messages.some((m) => m.type === 'doop:edited'))
+    const saved = await page.evaluate(() => window.messages.find((m) => m.type === 'doop:edited')!.html!)
     expect(saved).toContain('edited')
     expect(saved).not.toContain('<style id="gen"')
     expect(await boxWidth()).toBe('40px')

@@ -6,8 +6,8 @@ import { fixtureUrl, pagePerTest } from './browser'
 import { pageOpened } from './canvasPageFixture'
 import type { Canvas, Frame } from '../shared/types'
 
-/* the part of the rulers fixture's harness used here (rulers.browser.test.ts
-   declares the whole of it on Window) */
+declare const window: typeof globalThis.window & { rulersHarness: Harness }
+
 type Harness = {
   seed: (canvas: Canvas) => void
   select: (ids: string[]) => void
@@ -50,10 +50,11 @@ describe.skipIf(!findBrowserPath())('a dragged frame', { timeout: 60_000 }, () =
   let page: Page
 
   async function settle(zoom: number) {
-    await page.evaluate(
-      (viewport) => (window as unknown as { rulersHarness: Harness }).rulersHarness.viewport(viewport),
-      { x: CORNER.x, y: CORNER.y, zoom },
-    )
+    await page.evaluate((viewport) => window.rulersHarness.viewport(viewport), {
+      x: CORNER.x,
+      y: CORNER.y,
+      zoom,
+    })
     /* the layout zoom follows 250ms after the camera stops */
     await new Promise((r) => setTimeout(r, 450))
   }
@@ -80,7 +81,7 @@ describe.skipIf(!findBrowserPath())('a dragged frame', { timeout: 60_000 }, () =
    *  selection ring, which pressing the name also draws, cancels out),
    *  so anything left is drawn by the hold alone */
   async function held(zoom: number) {
-    await page.evaluate(() => (window as unknown as { rulersHarness: Harness }).rulersHarness.select(['f']))
+    await page.evaluate(() => window.rulersHarness.select(['f']))
     await settle(zoom)
     const selected = await strip()
     const title = await page.$eval('[data-frame-title]', (el) => {
@@ -104,7 +105,7 @@ describe.skipIf(!findBrowserPath())('a dragged frame', { timeout: 60_000 }, () =
       localStorage.setItem('doop:view-options', JSON.stringify({ pixelGrid: false })),
     )
     await page.goto(fixtureUrl('rulers.html'))
-    await page.waitForFunction(() => !!(window as unknown as { rulersHarness?: unknown }).rulersHarness)
+    await page.waitForFunction(() => !!window.rulersHarness)
   }, 120_000)
 
   afterEach(async () => {
@@ -115,7 +116,7 @@ describe.skipIf(!findBrowserPath())('a dragged frame', { timeout: 60_000 }, () =
     await page.evaluate((dark) => document.documentElement.classList.toggle('dark', dark), theme === 'dark')
     await page.evaluate(
       (frames) =>
-        (window as unknown as { rulersHarness: Harness }).rulersHarness.seed({
+        window.rulersHarness.seed({
           id: 'c',
           name: 'Lift',
           frames,
