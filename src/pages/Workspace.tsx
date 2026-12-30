@@ -1,21 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type {
-  LibraryPublishPolicy,
-  LinkSharingPolicy,
-  WorkspaceDetail,
-  WorkspaceRole,
-  WorkspaceSummary,
-} from '../../shared/types'
+import { useEffect, useState } from 'react'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import type { WorkspaceDetail, WorkspaceRole } from '../../shared/types'
 import { billedSeats, formatUsd, TEAM_SEAT_PRICE, type WorkspaceStatus } from '../../shared/billing'
 import { navigate } from '../lib/navigate'
 import { useUrlParam } from '../hooks/use-url-param'
-import { api, errorMessage, paywalledWorkspace } from '../lib/api'
+import { api, ApiError, errorMessage, paywalledWorkspace } from '../lib/api'
 import { authClient } from '../lib/auth'
 import { cancelLibraryResume, confirmLibraryResume } from '../lib/libraryResume'
 import { takeNameAfterCheckout } from '../lib/upgrade'
 import { posthog } from '../lib/posthog'
-import { cachedWorkspace, fetchWorkspace } from '../lib/workspaceCache'
+import { routeQuery, type Change, type Changes } from '../lib/queries'
 import { AppRail, railLayout, workspacePanesFor, type WorkspacePane } from '../components/AppRail'
+import { LoadFailed } from '../components/LoadFailed'
 import { NameWorkspaceModal, UpgradeModal } from '../components/WorkspaceModals'
 import { SeatStepper } from '../components/SeatStepper'
 import { Avatar } from '../components/ui/avatar'
@@ -37,8 +33,8 @@ import { Skills } from '../components/Skills'
 import { WorkspaceLibraries } from '../components/WorkspaceLibraries'
 import { FrameStatusesCard } from '../components/FrameStatusesCard'
 import { WorkspaceGroups } from '../components/WorkspaceGroups'
+import type { RouteBody } from '../../shared/api'
 import type { GivenRole } from '../../shared/api/workspaces'
-import type { ApprovalPolicy, PersonalCanvasPolicy } from '../../shared/folders'
 import { DashContent, DashHeader, DashLayout, DashMain, DashSubtitle, DashTitle } from '../components/ui/dash'
 import { timeAgo } from '../lib/time'
 import { getLocale, t as translate, useT, type PlainMessageKey } from '../lib/i18n'
@@ -100,8 +96,6 @@ export function Workspace({ workspaceId }: { workspaceId: string }) {
   const t = useT()
   const { data: session } = authClient.useSession()
   const meId = session?.user.id
-  const [ws, setWs] = useState<WorkspaceDetail | null>(() => cachedWorkspace(workspaceId))
-  const [missing, setMissing] = useState(false)
   const [upgrade, setUpgrade] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   /* paid for a workspace the upgrade modal named with a placeholder: ask for the real name */
@@ -117,77 +111,67 @@ export function Workspace({ workspaceId }: { workspaceId: string }) {
   })
   const [picked, setPane] = useUrlParam('pane', { defaultValue: 'members', validate: isPane })
 
-  /* the rail's workspace list, reloaded with the workspace so a rename or a
-     new plan shows in its row too */
-  const [spaces, setSpaces] = useState<WorkspaceSummary[] | undefined>(undefined)
+  /* back from checkout: pulls the subscription rather than wait for the webhook; the page is read after it */
+  const paidFor = useMutation({
+    mutationFn: () => api.syncWorkspaceBilling(workspaceId, landing.sessionId),
+    onSuccess: (summary) => {
+      if (!summary.active || !summary.plan) return
+      posthog.capture('workspace_plan_activated', { workspaceId, interval: summary.interval })
+      showToast(translate('workspace.planActive'))
+      /* they were on the way to a component library when the plan came up:
+         back to that canvas, where the Components panel picks it up */
+      const back = confirmLibraryResume(workspaceId)
+      if (back) navigate(back)
+    },
+    onError: console.error,
+  })
+  const query = useQuery({
+    ...routeQuery('GET /api/workspaces/:id', { id: workspaceId }),
+    enabled: landing.checkout !== 'success' || paidFor.isSuccess || paidFor.isError,
+  })
+  const ws = query.data
+  const missing = query.error instanceof ApiError && query.error.status === 404
+  /* for the rail, so a rename or a new plan shows in its row too */
+  const spaces = useQuery(routeQuery('GET /api/workspaces'))
 
-  /* reloads can overlap (arrival, then an edit): only the latest one's answer is shown */
-  const reloadSeq = useRef(0)
-
-  const reload = useCallback(() => {
-    const seq = ++reloadSeq.current
-    fetchWorkspace(workspaceId)
-      .then((detail) => {
-        if (seq !== reloadSeq.current) return
-        setWs(detail)
-        /* paid for a workspace the upgrade modal named with a placeholder: ask
-           for the real name the first time it shows as paid, whichever load
-           that is (the checkout return, a reload, Refresh) */
-        if (detail.role === 'owner' && detail.active && detail.plan && takeNameAfterCheckout(detail.id)) setNaming(true)
-      })
-      .catch(() => {
-        if (seq === reloadSeq.current) setMissing(true)
-      })
-    api
-      .listWorkspaces()
-      .then((w) => setSpaces(w.workspaces))
-      .catch(console.error)
-  }, [workspaceId])
-
+  const pullSubscription = paidFor.mutate
   useEffect(() => {
-    if (landing.checkout) {
-      const url = new URL(location.href)
-      url.searchParams.delete('checkout')
-      url.searchParams.delete('session_id')
-      url.searchParams.set('pane', 'billing')
-      navigate(url.pathname + url.search + url.hash, { replace: true })
+    if (!landing.checkout) return
+    const url = new URL(location.href)
+    url.searchParams.delete('checkout')
+    url.searchParams.delete('session_id')
+    url.searchParams.set('pane', 'billing')
+    navigate(url.pathname + url.search + url.hash, { replace: true })
+    if (landing.checkout === 'success') pullSubscription()
+    else if (landing.checkout === 'canceled') {
+      cancelLibraryResume(workspaceId)
+      showToast(translate('workspace.checkoutCanceled'))
     }
-    if (landing.checkout === 'success') {
-      /* pull the subscription now rather than wait for the webhook */
-      api
-        .syncWorkspaceBilling(workspaceId, landing.sessionId)
-        .then((summary) => {
-          if (summary.active && summary.plan) {
-            posthog.capture('workspace_plan_activated', { workspaceId, interval: summary.interval })
-            showToast(translate('workspace.planActive'))
-            /* they were on the way to a component library when the plan came up:
-               back to that canvas, where the Components panel picks it up */
-            const back = confirmLibraryResume(workspaceId)
-            if (back) navigate(back)
-          }
-        })
-        .catch(console.error)
-        .finally(reload)
-    } else {
-      if (landing.checkout === 'canceled') {
-        cancelLibraryResume(workspaceId)
-        showToast(translate('workspace.checkoutCanceled'))
-      }
-      reload()
-    }
-  }, [landing, workspaceId, reload])
+  }, [landing, workspaceId, pullSubscription])
+
+  const paid = ws?.role === 'owner' && ws.active && !!ws.plan
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- the note is in the browser's storage, and reading it takes it
+    if (paid && takeNameAfterCheckout(workspaceId)) setNaming(true)
+  }, [paid, workspaceId])
 
   function showToast(message: string) {
     setToast(message)
     window.setTimeout(() => setToast(null), 3200)
   }
 
-  /** every 402 on this page means the same thing */
-  function handle(caught: unknown, fallback: string) {
-    const walled = paywalledWorkspace(caught)
-    if (walled) setUpgrade(t('workspace.needsPlan', { name: ws?.name ?? t('workspace.thisWorkspace') }))
-    else showToast(errorMessage(caught, fallback))
-  }
+  const change = useMutation({
+    mutationFn: ({ write }: Change) => write(),
+    onSuccess: (said) => {
+      if (said) showToast(said)
+    },
+    onError: (caught, { failed }) => {
+      /* every 402 on this page means the same thing */
+      if (paywalledWorkspace(caught))
+        setUpgrade(t('workspace.needsPlan', { name: ws?.name ?? t('workspace.thisWorkspace') }))
+      else showToast(errorMessage(caught, failed))
+    },
+  })
 
   const admin = ws ? ws.role !== 'member' : false
   const isOwner = ws?.role === 'owner'
@@ -217,7 +201,12 @@ export function Workspace({ workspaceId }: { workspaceId: string }) {
   return (
     <DashLayout className={railLayout}>
       {/* the app rail, lit on this workspace, with its panes open under its row */}
-      <AppRail active={`ws:${workspaceId}`} workspaces={spaces} workspacePane={pane} onWorkspacePane={setPane} />
+      <AppRail
+        active={`ws:${workspaceId}`}
+        workspaces={spaces.data?.workspaces}
+        workspacePane={pane}
+        onWorkspacePane={setPane}
+      />
 
       <DashMain className="[background:var(--paper)]">
         <DashHeader variant="bare">
@@ -278,10 +267,11 @@ export function Workspace({ workspaceId }: { workspaceId: string }) {
             </Callout>
           )}
 
+          <LoadFailed queries={[query]} fallback={t('workspace.loadFailed')} className="mt-5 max-w-[1000px]" />
           {!ws ? (
-            <Skeleton shape="card" className="mt-5 max-w-[1000px]" />
+            query.isPending && <Skeleton shape="card" className="mt-5 max-w-[1000px]" />
           ) : pane === 'members' ? (
-            <MembersPane ws={ws} meId={meId} admin={admin} onChange={reload} onError={handle} onToast={showToast} />
+            <MembersPane ws={ws} meId={meId} admin={admin} change={change} />
           ) : pane === 'groups' ? (
             <WorkspaceGroups ws={ws} onToast={showToast} />
           ) : pane === 'fonts' ? (
@@ -294,36 +284,24 @@ export function Workspace({ workspaceId }: { workspaceId: string }) {
           ) : pane === 'libraries' ? (
             <WorkspaceLibraries workspaceId={ws.id} onToast={showToast} />
           ) : pane === 'billing' ? (
-            <BillingPane
-              ws={ws}
-              isOwner={isOwner}
-              onUpgrade={() => setUpgrade('')}
-              onSynced={reload}
-              onToast={showToast}
-            />
+            <BillingPane ws={ws} isOwner={isOwner} change={change} onUpgrade={() => setUpgrade('')} />
           ) : (
-            <GeneralPane ws={ws} admin={admin} isOwner={isOwner} onChange={reload} onToast={showToast} />
+            <GeneralPane ws={ws} admin={admin} isOwner={isOwner} change={change} />
           )}
         </DashContent>
       </DashMain>
 
-      {naming && ws && (
-        <NameWorkspaceModal
-          workspace={ws}
-          onClose={() => {
-            setNaming(false)
-            reload()
-          }}
-        />
-      )}
+      {naming && ws && <NameWorkspaceModal workspace={ws} onClose={() => setNaming(false)} />}
 
       {upgrade !== null && (
         <UpgradeModal
           workspaceId={workspaceId}
           reason={upgrade || undefined}
           onClose={() => {
+            /* a plan may have been bought meanwhile, in another tab */
             setUpgrade(null)
-            reload()
+            void query.refetch()
+            void spaces.refetch()
           }}
         />
       )}
@@ -338,73 +316,54 @@ function MembersPane({
   ws,
   meId,
   admin,
-  onChange,
-  onError,
-  onToast,
+  change,
 }: {
   ws: WorkspaceDetail
   meId?: string
   admin: boolean
-  onChange: () => void
-  onError: (caught: unknown, fallback: string) => void
-  onToast: (message: string) => void
+  change: Changes
 }) {
   const t = useT()
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<GivenRole>('member')
-  const [busy, setBusy] = useState(false)
   const [removing, setRemoving] = useState<{ userId: string; name: string } | null>(null)
+  const busy = change.isPending
 
-  async function invite() {
+  function invite() {
     const clean = email.trim()
     if (!clean || busy) return
-    setBusy(true)
-    try {
-      const result = await api.inviteToWorkspace(ws.id, clean, role)
-      posthog.capture('workspace_member_invited', { pending: 'invite' in result })
-      if ('member' in result) onToast(t('workspace.invitedMember', { name: result.member.name }))
-      else
-        onToast(
-          result.emailed
-            ? t('workspace.inviteEmailed', { email: clean })
-            : t('workspace.invitePending', { email: clean }),
-        )
-      setEmail('')
-      onChange()
-    } catch (caught) {
-      onError(caught, t('workspace.inviteFailed'))
-    } finally {
-      setBusy(false)
-    }
+    change.mutate({
+      failed: t('workspace.inviteFailed'),
+      write: async () => {
+        const result = await api.inviteToWorkspace(ws.id, clean, role)
+        posthog.capture('workspace_member_invited', { pending: 'invite' in result })
+        setEmail('')
+        if ('member' in result) return t('workspace.invitedMember', { name: result.member.name })
+        return t(result.emailed ? 'workspace.inviteEmailed' : 'workspace.invitePending', { email: clean })
+      },
+    })
   }
 
-  async function changeRole(userId: string, next: GivenRole) {
-    try {
-      await api.setWorkspaceRole(ws.id, userId, next)
-      onChange()
-    } catch (caught) {
-      onError(caught, t('workspace.roleChangeFailed'))
-    }
-  }
+  const changeRole = (userId: string, next: GivenRole) =>
+    change.mutate({
+      failed: t('workspace.roleChangeFailed'),
+      write: async () => void (await api.setWorkspaceRole(ws.id, userId, next)),
+    })
 
-  async function remove(userId: string) {
-    try {
-      await api.removeWorkspaceMember(ws.id, userId)
-      if (userId === meId) navigate('/')
-      else onChange()
-    } catch (caught) {
-      onError(caught, t('workspace.removeFailed'))
-    }
-  }
+  const remove = (userId: string) =>
+    change.mutate({
+      failed: t('workspace.removeFailed'),
+      write: async () => {
+        await api.removeWorkspaceMember(ws.id, userId)
+        if (userId === meId) navigate('/')
+      },
+    })
 
-  async function revoke(inviteId: string) {
-    try {
-      await api.revokeWorkspaceInvite(ws.id, inviteId)
-      onChange()
-    } catch (caught) {
-      onError(caught, t('workspace.revokeFailed'))
-    }
-  }
+  const revoke = (inviteId: string) =>
+    change.mutate({
+      failed: t('workspace.revokeFailed'),
+      write: async () => void (await api.revokeWorkspaceInvite(ws.id, inviteId)),
+    })
 
   return (
     <SettingsCard>
@@ -434,7 +393,7 @@ function MembersPane({
               <RoleOptions />
             </Select>
             <Button variant="primary" className="justify-center" disabled={busy || !email.trim()} onClick={invite}>
-              {busy ? t('workspace.inviting') : t('workspace.invite')}
+              {t('workspace.invite')}
             </Button>
           </div>
         )}
@@ -452,7 +411,11 @@ function MembersPane({
                   <Badge tone="accent">{t('workspace.roleOwner')}</Badge>
                 ) : admin ? (
                   <>
-                    <Select value={m.role} onValueChange={(value) => changeRole(m.userId, value as GivenRole)}>
+                    <Select
+                      value={m.role}
+                      disabled={busy}
+                      onValueChange={(value) => changeRole(m.userId, value as GivenRole)}
+                    >
                       <SelectTrigger size="sm" aria-label={t('workspace.roleOf', { name: m.name })}>
                         <SelectValue />
                       </SelectTrigger>
@@ -461,6 +424,7 @@ function MembersPane({
                     <Button
                       variant="bare-danger"
                       size="sm"
+                      disabled={busy}
                       onClick={() => setRemoving({ userId: m.userId, name: self ? 'yourself' : m.name })}
                     >
                       {self ? t('workspace.leave') : t('workspace.remove')}
@@ -473,6 +437,7 @@ function MembersPane({
                       <Button
                         variant="bare-danger"
                         size="sm"
+                        disabled={busy}
                         onClick={() => setRemoving({ userId: m.userId, name: 'yourself' })}
                       >
                         {t('workspace.leave')}
@@ -502,7 +467,7 @@ function MembersPane({
                     {t('workspace.invitedBy', { role: t(ROLE_LABEL[inv.role]), name: inv.invitedByName })}
                   </span>
                 </span>
-                <Button variant="bare" size="sm" onClick={() => revoke(inv.id)}>
+                <Button variant="bare" size="sm" disabled={busy} onClick={() => revoke(inv.id)}>
                   {t('workspace.revoke')}
                 </Button>
               </div>
@@ -522,7 +487,7 @@ function MembersPane({
         confirmLabel={removing?.userId === meId ? t('workspace.leaveWorkspace') : t('workspace.remove')}
         destructive
         onConfirm={() => {
-          if (removing) void remove(removing.userId)
+          if (removing) remove(removing.userId)
           setRemoving(null)
         }}
       />
@@ -535,18 +500,16 @@ function MembersPane({
 function BillingPane({
   ws,
   isOwner,
+  change,
   onUpgrade,
-  onSynced,
-  onToast,
 }: {
   ws: WorkspaceDetail
   isOwner: boolean
+  change: Changes
   onUpgrade: () => void
-  onSynced: () => void
-  onToast: (message: string) => void
 }) {
   const t = useT()
-  const [busy, setBusy] = useState(false)
+  const busy = change.isPending
   /* the seats the owner is about to pay for; null while unchanged */
   const [seatDraft, setSeatDraft] = useState<number | null>(null)
   const perSeat = ws.interval ? TEAM_SEAT_PRICE[ws.interval] : TEAM_SEAT_PRICE.month
@@ -557,49 +520,41 @@ function BillingPane({
   const billed = billedSeats(minimum, people)
   const changingSeats = seatDraft !== null && seatDraft !== ws.seatsBought
 
-  async function saveSeats() {
-    if (busy || seatDraft === null) return
-    setBusy(true)
-    try {
-      await api.setWorkspaceSeats(ws.id, seatDraft)
-      posthog.capture('workspace_seats_changed', { workspaceId: ws.id, seats: seatDraft })
-      setSeatDraft(null)
-      onSynced()
-      onToast(t('plans.seatsUpdated'))
-    } catch (caught) {
-      onToast(errorMessage(caught, t('plans.seatsFailed')))
-    } finally {
-      setBusy(false)
-    }
-  }
   const paid = ws.plan === 'team' && ws.status !== 'inactive'
 
-  async function portal() {
-    if (busy) return
-    setBusy(true)
-    try {
-      posthog.capture('workspace_portal_opened')
-      const { url } = await api.workspacePortal(ws.id)
-      location.assign(url)
-    } catch (caught) {
-      onToast(errorMessage(caught, t('workspace.portalFailed')))
-      setBusy(false)
-    }
+  function saveSeats() {
+    if (seatDraft === null) return
+    change.mutate(
+      {
+        failed: t('plans.seatsFailed'),
+        write: async () => {
+          await api.setWorkspaceSeats(ws.id, seatDraft)
+          posthog.capture('workspace_seats_changed', { workspaceId: ws.id, seats: seatDraft })
+          return t('plans.seatsUpdated')
+        },
+      },
+      { onSuccess: () => setSeatDraft(null) },
+    )
   }
 
-  async function sync() {
-    if (busy) return
-    setBusy(true)
-    try {
-      await api.syncWorkspaceBilling(ws.id)
-      onSynced()
-      onToast(t('workspace.upToDate'))
-    } catch (caught) {
-      onToast(errorMessage(caught, t('workspace.refreshFailed')))
-    } finally {
-      setBusy(false)
-    }
-  }
+  const portal = () =>
+    change.mutate({
+      failed: t('workspace.portalFailed'),
+      write: async () => {
+        posthog.capture('workspace_portal_opened')
+        const { url } = await api.workspacePortal(ws.id)
+        location.assign(url)
+      },
+    })
+
+  const sync = () =>
+    change.mutate({
+      failed: t('workspace.refreshFailed'),
+      write: async () => {
+        await api.syncWorkspaceBilling(ws.id)
+        return t('workspace.upToDate')
+      },
+    })
 
   return (
     <SettingsCard>
@@ -700,14 +655,12 @@ function GeneralPane({
   ws,
   admin,
   isOwner,
-  onChange,
-  onToast,
+  change,
 }: {
   ws: WorkspaceDetail
   admin: boolean
   isOwner: boolean
-  onChange: () => void
-  onToast: (message: string) => void
+  change: Changes
 }) {
   const t = useT()
   const [name, setName] = useState(ws.name)
@@ -718,91 +671,54 @@ function GeneralPane({
     setSeenName(ws.name)
     if (name === seenName) setName(ws.name)
   }
-  const [busy, setBusy] = useState(false)
+  const busy = change.isPending
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [confirmLinkSharingOff, setConfirmLinkSharingOff] = useState(false)
 
-  async function rename() {
+  const update = (patch: RouteBody<'PATCH /api/workspaces/:id'>, saved: string, failed: string, event?: string) =>
+    change.mutate({
+      failed,
+      write: async () => {
+        await api.updateWorkspace(ws.id, patch)
+        if (event) posthog.capture(event, { policy: Object.values(patch)[0] })
+        return saved
+      },
+    })
+
+  function rename() {
     const clean = name.trim()
-    if (!clean || clean === ws.name || busy) return
-    setBusy(true)
-    try {
-      await api.updateWorkspace(ws.id, { name: clean })
-      onChange()
-      onToast(t('workspace.renamed'))
-    } catch (caught) {
-      onToast(errorMessage(caught, t('workspace.renameFailed')))
-    } finally {
-      setBusy(false)
-    }
+    if (clean && clean !== ws.name && !busy)
+      update({ name: clean }, t('workspace.renamed'), t('workspace.renameFailed'))
   }
 
-  async function setLibraryPublish(policy: LibraryPublishPolicy) {
-    if (policy === ws.libraryPublish || busy) return
-    setBusy(true)
-    try {
-      await api.updateWorkspace(ws.id, { libraryPublish: policy })
-      onChange()
-      onToast(t('workspace.libraryPublishSaved'))
-    } catch (caught) {
-      onToast(errorMessage(caught, t('workspace.libraryPublishFailed')))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function setLinkSharing(policy: LinkSharingPolicy) {
-    if (policy === ws.linkSharing || busy) return
-    setBusy(true)
-    try {
-      await api.updateWorkspace(ws.id, { linkSharing: policy })
-      posthog.capture('workspace_link_sharing_changed', { policy })
-      onChange()
-      onToast(t('workspace.linkSharingSaved'))
-    } catch (caught) {
-      onToast(errorMessage(caught, t('workspace.linkSharingFailed')))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function setPolicy(change: () => Promise<unknown>, event: string, value: string) {
-    if (busy) return
-    setBusy(true)
-    try {
-      await change()
-      posthog.capture(event, { policy: value })
-      onChange()
-      onToast(t('folders.settingSaved'))
-    } catch (caught) {
-      onToast(errorMessage(caught, t('folders.settingFailed')))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const setApprovals = (policy: ApprovalPolicy) =>
-    policy !== ws.approvals &&
-    void setPolicy(() => api.updateWorkspace(ws.id, { approvals: policy }), 'workspace_approvals_changed', policy)
-  const setPersonalCanvases = (policy: PersonalCanvasPolicy) =>
-    policy !== ws.personalCanvases &&
-    void setPolicy(
-      () => api.updateWorkspace(ws.id, { personalCanvases: policy }),
+  const setLibraryPublish = (libraryPublish: WorkspaceDetail['libraryPublish']) =>
+    update({ libraryPublish }, t('workspace.libraryPublishSaved'), t('workspace.libraryPublishFailed'))
+  const setLinkSharing = (linkSharing: WorkspaceDetail['linkSharing']) =>
+    update(
+      { linkSharing },
+      t('workspace.linkSharingSaved'),
+      t('workspace.linkSharingFailed'),
+      'workspace_link_sharing_changed',
+    )
+  const setApprovals = (approvals: WorkspaceDetail['approvals']) =>
+    update({ approvals }, t('folders.settingSaved'), t('folders.settingFailed'), 'workspace_approvals_changed')
+  const setPersonalCanvases = (personalCanvases: WorkspaceDetail['personalCanvases']) =>
+    update(
+      { personalCanvases },
+      t('folders.settingSaved'),
+      t('folders.settingFailed'),
       'workspace_personal_canvases_changed',
-      policy,
     )
 
-  async function remove() {
-    setBusy(true)
-    try {
-      await api.deleteWorkspace(ws.id)
-      posthog.capture('workspace_deleted')
-      navigate('/')
-    } catch (caught) {
-      onToast(errorMessage(caught, t('workspace.deleteFailed')))
-      setBusy(false)
-    }
-  }
+  const remove = () =>
+    change.mutate({
+      failed: t('workspace.deleteFailed'),
+      write: async () => {
+        await api.deleteWorkspace(ws.id)
+        posthog.capture('workspace_deleted')
+        navigate('/')
+      },
+    })
 
   return (
     <>
@@ -842,7 +758,7 @@ function GeneralPane({
               <Select
                 value={ws.libraryPublish}
                 disabled={busy}
-                onValueChange={(value) => void setLibraryPublish(value as LibraryPublishPolicy)}
+                onValueChange={(value) => setLibraryPublish(value as WorkspaceDetail['libraryPublish'])}
               >
                 <SelectTrigger className="w-full" aria-label={t('workspace.libraryPublishAria')}>
                   <SelectValue />
@@ -863,7 +779,7 @@ function GeneralPane({
                 value={ws.linkSharing}
                 disabled={busy}
                 onValueChange={(value) =>
-                  value === 'off' ? setConfirmLinkSharingOff(true) : void setLinkSharing(value as LinkSharingPolicy)
+                  value === 'off' ? setConfirmLinkSharingOff(true) : setLinkSharing('allowed')
                 }
               >
                 <SelectTrigger className="w-full" aria-label={t('workspace.linkSharingAria')}>
@@ -888,7 +804,7 @@ function GeneralPane({
               <Select
                 value={ws.approvals}
                 disabled={busy}
-                onValueChange={(value) => setApprovals(value as ApprovalPolicy)}
+                onValueChange={(value) => setApprovals(value as WorkspaceDetail['approvals'])}
               >
                 <SelectTrigger className="w-full" aria-label={t('folders.approvalsAria')}>
                   <SelectValue />
@@ -912,7 +828,7 @@ function GeneralPane({
               <Select
                 value={ws.personalCanvases}
                 disabled={busy}
-                onValueChange={(value) => setPersonalCanvases(value as PersonalCanvasPolicy)}
+                onValueChange={(value) => setPersonalCanvases(value as WorkspaceDetail['personalCanvases'])}
               >
                 <SelectTrigger className="w-full" aria-label={t('folders.personalCanvasesAria')}>
                   <SelectValue />
@@ -930,7 +846,7 @@ function GeneralPane({
           </CardRow>
         )}
       </SettingsCard>
-      <FrameStatusesCard ws={ws} admin={admin} onChange={onChange} onToast={onToast} />
+      <FrameStatusesCard ws={ws} admin={admin} change={change} />
       {isOwner && (
         <SettingsCard tone="flat" className="border-accent-ink/30">
           <CardHeader>
@@ -956,7 +872,7 @@ function GeneralPane({
         destructive
         onConfirm={() => {
           setConfirmLinkSharingOff(false)
-          void setLinkSharing('off')
+          setLinkSharing('off')
         }}
       />
       <ConfirmDialog
@@ -968,7 +884,7 @@ function GeneralPane({
         destructive
         onConfirm={() => {
           setConfirmDelete(false)
-          void remove()
+          remove()
         }}
       />
     </>

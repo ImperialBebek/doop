@@ -125,9 +125,9 @@ page: [INDEX.md](INDEX.md).
   `useUrlParam` reads these choices on reload, Back and Forward. Picking a different section adds a history
   entry, correcting a stale link replaces it (`tests/dashboardNavigation.browser.test.ts`).
   The rail keeps the last lists it drew (`lastLists`), so a page change does not
-  blink its rows out, and fades only when collapsed or expanded. Home warms the Workspace page's
-  detail while a workspace's canvases are in view (`src/lib/workspaceCache.ts`), so its panes draw on
-  the first frame instead of a skeleton; the page refetches on arrival.
+  blink its rows out, and fades only when collapsed or expanded. Home reads the Workspace page's
+  detail ahead while a workspace's canvases are in view (`prefetchQuery`), so its panes draw on
+  the first frame instead of a skeleton; the page reads it again on arrival.
 - Error boundaries (`src/components/ui/error-boundary.tsx`): a render error unmounts everything up to the nearest
   `ErrorBoundary`, which shows one line in the failed area's place ("This couldn't be shown", Retry) and reports it:
   to the console and to PostHog (`captureCaughtError`, with the component that threw), once per repeated failure.

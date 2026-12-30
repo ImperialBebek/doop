@@ -8,8 +8,9 @@ import {
   type FrameStatusCategory,
 } from '../../shared/frameStatuses'
 import type { WorkspaceDetail } from '../../shared/types'
-import { api, errorMessage } from '../lib/api'
+import { api } from '../lib/api'
 import { posthog } from '../lib/posthog'
+import type { Changes } from '../lib/queries'
 import { useT, type PlainMessageKey } from '../lib/i18n'
 import { addToCategory, moveInCategory, newStatusId, patchStatus, removeStatus } from '../lib/frameStatusList'
 import { CATEGORY_LABEL, StatusDot } from './FrameApproval'
@@ -60,20 +61,10 @@ function useEditedCopy<T>(incoming: T) {
 
 /** Workspace → General → Frame statuses: the statuses its canvases' frames
  *  move through, grouped by their fixed categories. Admins edit; members read. */
-export function FrameStatusesCard({
-  ws,
-  admin,
-  onChange,
-  onToast,
-}: {
-  ws: WorkspaceDetail
-  admin: boolean
-  onChange: () => void
-  onToast: (message: string) => void
-}) {
+export function FrameStatusesCard({ ws, admin, change }: { ws: WorkspaceDetail; admin: boolean; change: Changes }) {
   const t = useT()
   const list = useEditedCopy<readonly FrameStatus[]>(ws.frameStatuses)
-  const [busy, setBusy] = useState(false)
+  const busy = change.isPending
   const problem = list.dirty ? parseFrameStatuses(list.draft) : undefined
   const error = typeof problem === 'string' ? problem : undefined
 
@@ -82,23 +73,19 @@ export function FrameStatusesCard({
     list.edit((current) => addToCategory(current, status))
   }
 
-  async function save(statuses: readonly FrameStatus[] | null) {
-    setBusy(true)
-    try {
-      const summary = await api.setWorkspaceFrameStatuses(ws.id, statuses)
-      posthog.capture('workspace_frame_statuses_changed', {
-        count: summary.frameStatuses.length,
-        custom: summary.frameStatusesCustom,
-      })
-      list.commit(summary.frameStatuses)
-      onChange()
-      onToast(t('workspace.statusesSaved'))
-    } catch (caught) {
-      onToast(errorMessage(caught, t('workspace.statusesFailed')))
-    } finally {
-      setBusy(false)
-    }
-  }
+  const save = (statuses: readonly FrameStatus[] | null) =>
+    change.mutate({
+      failed: t('workspace.statusesFailed'),
+      write: async () => {
+        const summary = await api.setWorkspaceFrameStatuses(ws.id, statuses)
+        posthog.capture('workspace_frame_statuses_changed', {
+          count: summary.frameStatuses.length,
+          custom: summary.frameStatusesCustom,
+        })
+        list.commit(summary.frameStatuses)
+        return t('workspace.statusesSaved')
+      },
+    })
 
   return (
     <SettingsCard>
@@ -163,7 +150,7 @@ export function FrameStatusesCard({
             size="sm"
             variant="primary"
             disabled={busy || !list.dirty || !!error}
-            onClick={() => void save(list.draft)}
+            onClick={() => save(list.draft)}
           >
             {t('common.save')}
           </Button>
@@ -173,7 +160,7 @@ export function FrameStatusesCard({
             </Button>
           )}
           {ws.frameStatusesCustom && !list.dirty && (
-            <Button size="sm" disabled={busy} onClick={() => void save(null)}>
+            <Button size="sm" disabled={busy} onClick={() => save(null)}>
               {t('workspace.statusesReset')}
             </Button>
           )}

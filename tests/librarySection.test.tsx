@@ -53,6 +53,7 @@ vi.mock('../src/lib/store', () => {
   return { useStore }
 })
 import { LibraryNotices, LibrarySection, PublishLibraryDialog } from '../src/components/LibrarySection'
+import { withQueries } from './support/queries'
 import { libraryAttention, resetUpsellMemory, useCanvasLibrary } from '../src/lib/library'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -334,7 +335,7 @@ it('offers a library with canvases on an older version to update them everywhere
     skipped: [{ canvas_id: 'k2', canvas_name: 'Pricing', reason: 'no_edit_access', message: 'no' }],
   })
   await act(async () =>
-    root.render(<LibraryNotices canvasId="canvas1" canEdit status={published} onPublish={() => {}} />),
+    root.render(withQueries(<LibraryNotices canvasId="canvas1" canEdit status={published} onPublish={() => {}} />)),
   )
   expect(container.querySelector('[data-library-behind]')?.textContent).toContain('2 canvases are on an older version')
   expect(container.textContent).toContain('Landing, Pricing')

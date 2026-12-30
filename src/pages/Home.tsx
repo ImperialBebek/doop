@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import type { ClientCanvas, CanvasMeta, WorkspaceSummary } from '../../shared/types'
 import { folderRoleAllows, type FolderSummary } from '../../shared/folders'
 import { colorFor } from '../../shared/types'
@@ -77,7 +78,7 @@ import { ConfirmDialog } from '../components/ui/alert-dialog'
 import { Toast } from '../components/ui/toast'
 import { DashContent, DashHeader, DashLayout, DashMain } from '../components/ui/dash'
 import { useT, type PlainMessageKey } from '../lib/i18n'
-import { prefetchWorkspace } from '../lib/workspaceCache'
+import { routeQuery } from '../lib/queries'
 import { pressedKey } from '../lib/keys'
 
 /** how the list is ordered; the default is what the server already sends */
@@ -370,10 +371,12 @@ export function Home() {
   const path = folderList && scopedFolder ? folderPath(folderList, scopedFolder) : []
   const accessSummary = useAccessSummary()
   /* its settings are one rail row away: have them ready to draw */
+  const queries = useQueryClient()
   const currentWorkspaceId = currentWorkspace?.id
   useEffect(() => {
-    if (currentWorkspaceId) prefetchWorkspace(currentWorkspaceId)
-  }, [currentWorkspaceId])
+    if (currentWorkspaceId)
+      void queries.prefetchQuery(routeQuery('GET /api/workspaces/:id', { id: currentWorkspaceId }))
+  }, [queries, currentWorkspaceId])
   /* the workspace in view brings its folders */
   useEffect(() => {
     if (!scopedWorkspace) return

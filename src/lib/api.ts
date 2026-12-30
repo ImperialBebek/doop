@@ -543,7 +543,6 @@ export const api = {
     }),
   updateLibraryEverywhere: (canvasId: string) =>
     call('POST /api/canvases/:id/library/update-consumers', { id: canvasId }),
-  workspaceLibraries: (workspaceId: string) => call('GET /api/workspaces/:id/libraries', { id: workspaceId }),
   /** `stands`: is the element still where `element` says? */
   createComponent: (canvasId: string, body: RouteBody<'POST /api/canvases/:id/components'>, stands: () => boolean) =>
     sendWhileBusy(() => call('POST /api/canvases/:id/components', { id: canvasId, body }), stands),

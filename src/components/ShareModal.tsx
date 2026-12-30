@@ -9,7 +9,7 @@ import {
 import { LINK_ACCESS_LEVELS, toLinkAccess, type CanvasRole, type LinkAccess } from '../../shared/canvasRole'
 import { navigate } from '../lib/navigate'
 import { api, errorMessage, paywalledWorkspace } from '../lib/api'
-import { routeQuery } from '../lib/queries'
+import { routeQuery, type Change } from '../lib/queries'
 import { LoadFailed } from './LoadFailed'
 import { PERSONAL_WORKSPACE, UpgradeModal } from './WorkspaceModals'
 import { authClient } from '../lib/auth'
@@ -78,9 +78,6 @@ const INVITE_ROLE_LABELS: Record<CanvasRole, PlainMessageKey> = {
 }
 
 const INVITE_ROLE_ORDER: readonly CanvasRole[] = ['view', 'comment', 'edit']
-
-/** What a change here sends and tells the caller, and what to say when it fails without a reason. */
-type Change = { write: () => Promise<void>; failed: string }
 
 /* One sharing surface for the canvas and dashboard. The caller owns canvas
    state; this component reports access changes back to it. */

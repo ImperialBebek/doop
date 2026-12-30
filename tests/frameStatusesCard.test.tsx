@@ -2,15 +2,23 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { useMutation } from '@tanstack/react-query'
 import type { WorkspaceDetail, WorkspaceSummary } from '../shared/types'
 import { DEFAULT_FRAME_STATUSES } from '../shared/frameStatuses'
 import { FrameStatusesCard } from '../src/components/FrameStatusesCard'
 import { api } from '../src/lib/api'
+import type { Change } from '../src/lib/queries'
+import { withQueries } from './support/queries'
 
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const ws = { id: 'w', frameStatuses: DEFAULT_FRAME_STATUSES, frameStatusesCustom: false } as unknown as WorkspaceDetail
+
+/* the Workspace page makes every change of its panes through one mutation */
+function Card({ ws }: { ws: WorkspaceDetail }) {
+  return <FrameStatusesCard ws={ws} admin change={useMutation({ mutationFn: ({ write }: Change) => write() })} />
+}
 
 let container: HTMLDivElement
 let root: Root
@@ -28,7 +36,7 @@ afterEach(() => {
 })
 
 function render(detail: WorkspaceDetail) {
-  act(() => root.render(<FrameStatusesCard ws={detail} admin onChange={() => {}} onToast={() => {}} />))
+  act(() => root.render(withQueries(<Card ws={detail} />)))
 }
 
 const names = () => [...container.querySelectorAll('input')].map((input) => input.value)

@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { MutationCache, QueryClient, queryOptions, useQueryClient } from '@tanstack/react-query'
+import { MutationCache, QueryClient, queryOptions, useQueryClient, type UseMutationResult } from '@tanstack/react-query'
 import type { ApiRouteKey } from '../../shared/api'
 import { call, type CallArgs } from './api'
 
@@ -10,6 +10,15 @@ type ReadKey = Extract<ApiRouteKey, `GET ${string}`>
 /** A GET route of shared/api as `useQuery` takes it, kept under its key and what it is asked with. */
 export const routeQuery = <Key extends ReadKey>(key: Key, ...input: CallArgs<Key>) =>
   queryOptions({ queryKey: [key, ...input], queryFn: () => call(key, ...input) })
+
+/** One of several writes that share a `useMutation`, and so its busy flag and error. */
+export interface Change {
+  /** answers what to tell the person once the change shows, if anything */
+  write: () => Promise<string | void>
+  /** what to tell them when it fails and the server gave no reason */
+  failed: string
+}
+export type Changes = UseMutationResult<string | void, Error, Change>
 
 /** The app has one, for as long as the page is open (src/main.tsx). */
 export function createQueryClient(): QueryClient {

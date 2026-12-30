@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useMutation } from '@tanstack/react-query'
 import type { WorkspaceDetail, WorkspaceSummary } from '../../shared/types'
 import { billedSeats, formatUsd, seatPerMonth, TEAM_SEAT_PRICE } from '../../shared/billing'
 import type { BillingInterval } from '../../shared/billing'
@@ -105,23 +106,18 @@ export function NameWorkspaceModal({
   onClose: () => void
 }) {
   const [name, setName] = useState(workspace.name)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const t = useT()
   const clean = name.trim()
+  const rename = useMutation({
+    mutationFn: () => api.updateWorkspace(workspace.id, { name: clean }),
+    onSuccess: onClose,
+  })
+  const busy = rename.isPending
 
-  async function save() {
+  function save() {
     if (!clean || busy) return
-    if (clean === workspace.name) return onClose()
-    setBusy(true)
-    setError(null)
-    try {
-      await api.updateWorkspace(workspace.id, { name: clean })
-      onClose()
-    } catch (caught) {
-      setError(errorMessage(caught, t('workspace.renameFailed')))
-      setBusy(false)
-    }
+    if (clean === workspace.name) onClose()
+    else rename.mutate()
   }
 
   return (
@@ -140,7 +136,9 @@ export function NameWorkspaceModal({
           onKeyDown={(event) => event.key === 'Enter' && save()}
           aria-label={t('plans.workspaceName')}
         />
-        {error && <p className="mt-2 text-label text-accent-ink">{error}</p>}
+        {rename.error && (
+          <p className="mt-2 text-label text-accent-ink">{errorMessage(rename.error, t('workspace.renameFailed'))}</p>
+        )}
         <ModalActions>
           <Button onClick={onClose} disabled={busy}>
             {t('plans.nameSkip')}

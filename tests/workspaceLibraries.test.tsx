@@ -11,7 +11,8 @@ const mocks = vi.hoisted(() => ({
   toasts: [] as string[],
 }))
 vi.mock('../src/lib/api', () => ({
-  api: { workspaceLibraries: mocks.list, updateLibraryEverywhere: mocks.update },
+  call: mocks.list,
+  api: { updateLibraryEverywhere: mocks.update },
   errorMessage: (_error: unknown, fallback: string) => fallback,
 }))
 vi.mock('../src/lib/store', () => ({
@@ -20,6 +21,7 @@ vi.mock('../src/lib/store', () => ({
 vi.mock('../src/lib/desktop', () => ({ openCanvasTab: () => false }))
 vi.mock('../src/lib/navigate', () => ({ navigate: mocks.navigate }))
 import { WorkspaceLibraries } from '../src/components/WorkspaceLibraries'
+import { withQueries } from './support/queries'
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 /* The Workspace page's Libraries pane. */
@@ -47,9 +49,9 @@ it('lists each library with what it offers, and opens its canvas', async () => {
     { id: 'lib1', name: 'Design system', components: 12, publishedAt: Date.now() - 60_000, usedBy: 1 },
   ])
   await act(async () =>
-    root.render(<WorkspaceLibraries workspaceId="ws1" onToast={(text) => mocks.toasts.push(text)} />),
+    root.render(withQueries(<WorkspaceLibraries workspaceId="ws1" onToast={(text) => mocks.toasts.push(text)} />)),
   )
-  expect(mocks.list).toHaveBeenCalledWith('ws1')
+  expect(mocks.list).toHaveBeenCalledWith('GET /api/workspaces/:id/libraries', { id: 'ws1' })
   expect(container.textContent).toContain('Design system')
   expect(container.textContent).toContain('12 components · used on 1 canvas · published')
   /* nobody is behind, so there is nothing to update everywhere */
@@ -69,7 +71,7 @@ it('updates every canvas on an older version from a library row, after a confirm
     skipped: [],
   })
   await act(async () =>
-    root.render(<WorkspaceLibraries workspaceId="ws1" onToast={(text) => mocks.toasts.push(text)} />),
+    root.render(withQueries(<WorkspaceLibraries workspaceId="ws1" onToast={(text) => mocks.toasts.push(text)} />)),
   )
   expect(container.textContent).toContain('used on 3 canvases · 2 on an older version · published')
 
@@ -95,13 +97,13 @@ it('updates every canvas on an older version from a library row, after a confirm
 it('says how to make the first library, and when the list could not be read', async () => {
   mocks.list.mockResolvedValue([])
   await act(async () =>
-    root.render(<WorkspaceLibraries workspaceId="ws1" onToast={(text) => mocks.toasts.push(text)} />),
+    root.render(withQueries(<WorkspaceLibraries workspaceId="ws1" onToast={(text) => mocks.toasts.push(text)} />)),
   )
   expect(container.textContent).toContain('No libraries yet')
 
   mocks.list.mockRejectedValue(new Error('offline'))
   await act(async () =>
-    root.render(<WorkspaceLibraries workspaceId="ws2" onToast={(text) => mocks.toasts.push(text)} />),
+    root.render(withQueries(<WorkspaceLibraries workspaceId="ws2" onToast={(text) => mocks.toasts.push(text)} />)),
   )
   expect(container.textContent).toContain('Couldn’t load the libraries')
 })
