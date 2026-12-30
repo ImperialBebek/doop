@@ -443,7 +443,7 @@ describe.skipIf(!findBrowserPath())('prototype player', { timeout: 30_000 }, () 
       '<button id="trigger" style="margin-top:1200px" data-doop-on="click" data-doop-action="overlay:menu" data-doop-overlay-position="anchor" data-doop-overlay-offset="0,60">Menu</button>'
     const canvas = {
       ...CANVAS,
-      frames: [{ ...frame('long', trigger), width: 1250, height: 4000 }, frame('menu', '<button>Item</button>', 1500)],
+      frames: [{ ...frame('long', trigger), width: 1250, height: 2500 }, frame('menu', '<button>Item</button>', 1500)],
     }
     await page.evaluate((canvas) => {
       const fixture = window as unknown as Fixture
@@ -451,7 +451,11 @@ describe.skipIf(!findBrowserPath())('prototype player', { timeout: 30_000 }, () 
       fixture.play('long')
     }, canvas)
     const long = await screen('long')
-    await page.$eval('[data-proto-screen="long"]', (el) => el.scrollTo(0, 850))
+    const scrollTop = await page.$eval('[data-proto-screen="long"]', (el) => {
+      el.scrollTo(0, 850)
+      return el.scrollTop
+    })
+    expect(scrollTop).toBe(850)
     const base = (await (await page.$('iframe[data-doop-proto-frame="long"]'))!.boundingBox())!
     const scale = base.width / 1250
     expect(scale).toBeLessThan(1)

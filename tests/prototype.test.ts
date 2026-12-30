@@ -472,10 +472,23 @@ describe('player helpers', () => {
     })
   })
 
+  it('scrolls portrait desktop frames in Auto without enlarging them', () => {
+    const stage = { w: 1568, h: 772 }
+    for (const frame of [
+      { width: 1024, height: 1025 },
+      { width: 1440, height: 1800 },
+      { width: 1440, height: 3180 },
+    ]) {
+      expect(screenLayout(frame, stage, 'auto')).toEqual({ ...frame, scale: 1, scrolls: true })
+    }
+  })
+
   it('keeps ordinary screens whole in Auto even when the viewport gets shorter', () => {
     for (const frame of [
       { width: 390, height: 844 },
       { width: 360, height: 800 },
+      { width: 1023, height: 1800 },
+      { width: 1024, height: 1024 },
       { width: 1440, height: 1024 },
     ]) {
       for (const h of [512, 632, 633, 800]) {
