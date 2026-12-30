@@ -273,7 +273,7 @@ there is no return address for anyone to tamper with.
    the note is for this workspace, `confirmLibraryResume` marks it `paid` and the page navigates
    to `/c/<canvas>` (the id is checked for shape and the path goes through `safeRelativeTarget`).
    `checkout=canceled` deletes the note.
-3. `CanvasPage` opens the Components tab when a note names its canvas. `useLibraryResume` in
+3. `useCanvasVisit` opens the Components tab when a note names its canvas. `useLibraryResume` in
    `ComponentsPanel` decides with `resumeStep` once the library status is known: open
    `PublishLibraryDialog` (with `only`) when the canvas is in that workspace, entitled and the
    viewer may publish; move the canvas into the workspace first when it is in none and the note

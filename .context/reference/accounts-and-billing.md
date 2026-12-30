@@ -198,7 +198,7 @@ Who may open a canvas, share links, workspace membership, folders and approvers 
 - Onboarding questionnaire (`shared/onboarding.ts`, `server/accounts/routes/onboarding.ts`,
   `src/components/OnboardingSurvey.tsx`, `src/hooks/use-onboarding.ts`): two skippable questions
   an account is asked once, in a modal over whichever page it lands on first (sign-up opens the
-  first canvas, so `CanvasPage` mounts the hook as well as `Home`): who they are (`ONBOARDING_ROLES`: designer, engineer, vibe coder,
+  first canvas, so `CanvasPanels` mounts the hook as well as `Home`): who they are (`ONBOARDING_ROLES`: designer, engineer, vibe coder,
   founder or PM, marketer, exploring) and what they came to make first (`ONBOARDING_INTENTS`). Answers live in `onboarding_profiles` (one row per account, a skipped
   question null, migration `0045`) behind `GET` / `PUT /api/me/onboarding`; no row means Home
   asks, and closing the modal saves what is answered so nobody is asked twice. The server

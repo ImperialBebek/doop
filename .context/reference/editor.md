@@ -106,7 +106,7 @@ page: [INDEX.md](INDEX.md).
   comment, `editorOpeningSearch` supplies the last page viewed on this canvas to both the room
   join and the store's `setCanvas`, so the first paint is already on that page. A rejoin
   keeps the page the person is on. `followPageInUrl` (`src/lib/pageUrl.ts`, mounted by
-  `CanvasPage`) then keeps the address bar on the open page with `history.replaceState`,
+  `useCanvasVisit`) then keeps the address bar on the open page with `history.replaceState`,
   so Back leaves the canvas rather than walking page
   switches: `pageSearch` drops `page` on the default page, leaves a frame link on the open page
   alone, drops a frame, element or comment link to another page, and keeps every other parameter.
@@ -272,7 +272,7 @@ page: [INDEX.md](INDEX.md).
   element panel and Agents flush columns (`Panel surface="docked"`), the bar a solid strip
   (`TopBar variant="docked"`), and the stage itself the gap between them (`Stage bounds`), so its
   rulers sit on its own edges and fits need no insets. Phones and ⌘. ignore it. `chromeLayout` in
-  `CanvasPage.tsx` holds both geometries; docked panels keep the stage at least 320px wide as far as their minimums allow, and ⌘V / image drops centre on the stage (`stageViewportSize`), not the window. Tests: `panelLayout.test.ts`, the docked case in
+  `src/components/canvas/` holds both geometries; docked panels keep the stage at least 320px wide as far as their minimums allow, and ⌘V / image drops centre on the stage (`stageViewportSize`), not the window. Tests: `panelLayout.test.ts`, the docked case in
   `fitSelection.browser.test.ts`.
 - The properties slot (the frame Inspector or the element panel) opens on a click on a frame's
   name or a pick of an element. An open Inspector follows frame titles and frame rows in Layers
@@ -327,7 +327,7 @@ page: [INDEX.md](INDEX.md).
   not got opens the frame's Inspector and says so. A chunk of a stream that was sent before the server had a change made
   here (the copy ⌘D made) does not take the pick away. Tests: `changedMeanwhile.browser.test.ts`,
   `frameHover.browser.test.ts`, `drawingMove.browser.test.ts`, `elementContextMenu.browser.test.ts`.
-- Each canvas visit owns an editor session (`src/lib/editorSession.ts`). `CanvasPage` opens it
+- Each canvas visit owns an editor session (`src/lib/editorSession.ts`). `useCanvasVisit` (`src/components/canvas/`) opens it
   before connecting and disposes it on exit, including when returning to the same canvas.
   Start an async command with `beginMutation` in `src/lib/editorMutation.ts`. Its `submit`
   guards callbacks by visit, reconciles rejected items and reports one failure per command.
@@ -407,7 +407,7 @@ page: [INDEX.md](INDEX.md).
   back (`drawingMove.browser.test.ts`, `canvasClipboard.browser.test.ts`, `elementContextMenu.browser.test.ts`).
   Frames and standalone shapes get Move to
   page (`MoveToPageMenu`). ⌘L copies a link and ⇧⌘C a PNG of the selection.
-  `CanvasPage` lends the registry its modals and panels as the `ActionHost`. Chords (`chords.ts`)
+  `useCanvasCommands` (`src/components/canvas/`) lends the registry the page's dialogs and panels as the `ActionHost`. Chords (`chords.ts`)
   are `mod` (⌘ on a Mac, Ctrl elsewhere), ⌥ chords by `code`, `macOnly` / `notMac` per platform (⌘Y
   is outlines on a Mac, redo elsewhere), `global` for the two that act from fields (⌘K palette, ⌘/
   agent; a bare `/` opens the agent outside fields). A chord whose command is disabled or finds

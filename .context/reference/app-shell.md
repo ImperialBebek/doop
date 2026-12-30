@@ -95,7 +95,7 @@ page: [INDEX.md](INDEX.md).
   The hero's top-right close button asks to "Hide Prompt Box" before hiding the whole prompt area.
   `src/lib/homePreferences.ts` remembers the choice in this browser under `doop.home.prompt-box-hidden`;
   Settings → General → Show Prompt Box restores it. The preference also updates other open tabs.
-  Import makes a canvas and opens it with `?import=1`, which `CanvasPage` turns into the import
+  Import makes a canvas and opens it with `?import=1`, which `useCanvasDialogs` turns into the import
   picker. `GET /api/canvases` lists the canvases a person has for good, newest change first, from Postgres
   (`listedCanvasesFor`; how in [access.md](access.md#where-access-is-read)), its name, last change, frame
   count and preview from the server's copy, and adds `people` (owner, then members) for the tiles' avatar stacks

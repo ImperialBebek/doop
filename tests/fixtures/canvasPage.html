@@ -35,6 +35,8 @@
         setTasks: (tasks) => useStore.getState().setTasks(tasks),
         /* the comments as the room's init would carry them */
         setComments: (comments) => useStore.setState({ comments }),
+        /* Design memory as the room would send it after a change */
+        remember: (memory) => useStore.setState(memory),
         join: (presence) => useStore.getState().upsertPresence(presence),
         leave: (clientId) => useStore.getState().removePresence(clientId),
         /* a frame changed as a peer's drag step or an agent's streamed chunk changes it */

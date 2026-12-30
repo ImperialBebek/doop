@@ -11,7 +11,7 @@ import { GearIcon, LayersIcon, MoreHorizontalIcon, PrototypeModeIcon, type IconP
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from './ui/sheet'
 import { Tooltip } from './ui/tooltip'
 
-/** One of the canvas bar's actions. CanvasPage lists the ones the person has,
+/** One of the canvas bar's actions. CanvasTopBar lists the ones the person has,
  *  once, and each layout draws that list its own way: the pills in a wide
  *  window, the ••• menu in a narrow one, the sheet on a phone. */
 export interface CanvasAction {

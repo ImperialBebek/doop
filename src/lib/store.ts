@@ -458,8 +458,8 @@ function layersOpenAtRest(): boolean {
 const LAYERS_CLOSED = { layersOpen: false, find: null } satisfies Partial<State>
 
 /** What opening a side panel closes: a narrow window has room for one. The
- *  properties are not closed but wait behind Layers and Agents (CanvasPage's
- *  `propertiesFit`), so a pick made in Layers leaves Layers open. */
+ *  properties are not closed but wait behind Layers and Agents (`fits` in
+ *  CanvasPage), so a pick made in Layers leaves Layers open. */
 function roomForPanel(): Partial<State> {
   return readCanvasLayout() === 'narrow' ? { ...LAYERS_CLOSED, agentsOpen: false } : {}
 }
