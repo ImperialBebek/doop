@@ -26,14 +26,6 @@ import type { RouteAnswer } from '../../shared/api'
 import { call } from '../lib/api'
 import { authorizeResumePath, SIGN_IN_PATH, withoutSignInError } from '../../shared/signInPath'
 
-/* If login interrupted an MCP OAuth authorize redirect, send the browser
-   back into the flow so the agent connection completes. */
-/* better-auth deliberately returns the same "invalid email or password" for
-   unknown emails and wrong passwords; this tells the two apart so the login
-   page can route would-be signups to the right form. */
-/* A request that never reached the server (offline, a blocked request, a
-   dropped connection) rejects instead of returning `res.error`; without a
-   catch the form just stops spinning and says nothing. */
 const NETWORK_ERROR = 'auth.networkError' satisfies PlainMessageKey
 
 async function accountExists(email: string): Promise<boolean> {
@@ -61,10 +53,7 @@ function interruptedTarget(): string | null {
   return null
 }
 
-/* Where the verification link lands a signup that had to confirm its email
-   first (SMTP on): the interrupted flow if there was one, else the shared
-   link the person opened, else the first canvas — the same landing an
-   instantly signed-in signup gets below. */
+/* Email verification must resume the same destination as immediate sign-in. */
 function verifiedLanding(): string {
   return interruptedTarget() ?? signupLanding(location.pathname, location.search)
 }
@@ -77,7 +66,6 @@ function resumeOAuthFlow(): boolean {
 
 type AuthMode = 'signin' | 'signup' | 'forgot' | 'reset'
 
-/** the card's title for each mode */
 const TITLES: Record<AuthMode, PlainMessageKey> = {
   signin: 'auth.titleSignin',
   signup: 'auth.titleSignup',
@@ -85,12 +73,10 @@ const TITLES: Record<AuthMode, PlainMessageKey> = {
   reset: 'auth.titleReset',
 }
 
-/** The redirect knobs of better-auth's provider sign-ins. */
 interface ProviderStart extends ProviderRedirects {
   errorCallbackURL: string
 }
 
-/* The providers' marks at the 18px their sign-in guidelines draw them, from the registry. */
 function MicrosoftMark() {
   return <BrandMark brand="microsoft" size={18} className="shrink-0" />
 }
@@ -107,57 +93,29 @@ function GoogleMark() {
   return <BrandMark brand="google" size={18} className="shrink-0" />
 }
 
-/* Human copy for the OAuth error codes better-auth's callback can redirect
-   back with (see redirectOnError in its oauth2 package) — everything else
-   falls back to a generic message. account_not_linked is the one an
-   operator is most likely to actually hit: an existing local account whose
-   email the IdP claims, but that better-auth's own gate refused to link
-   (see linkVerifiedProviderEmail in server/accounts/auth.ts for why that should now be
-   rare, not why it can still happen — a provider that never sends
-   email_verified, for instance). */
 const SSO_ERROR_MESSAGES: Record<string, PlainMessageKey> = {
   account_not_linked: 'auth.ssoAccountNotLinked',
   "email_doesn't_match": 'auth.ssoEmailMismatch',
   email_is_missing: 'auth.ssoEmailMissing',
   email_not_found: 'auth.ssoEmailMissing',
-  /* the desktop shell's browser handoff (src/lib/desktopAuth.ts) came back with a spent or expired token */
   desktop_handoff: 'auth.ssoDesktopHandoff',
 }
 
-/* A failure inside the IdP round trip (the browser has already left and
-   come back) redirects here with ?error=<code> rather than throwing where
-   ssoSignIn's own res.error check could see it — that check only ever
-   catches failures of the *initiating* request (e.g. unknown providerId). */
-/* better-auth's OAuth callback relays an error thrown by our own user-create
-   hook (SIGNUP_EMAIL_DOMAINS, see assertSignupDomainAllowed in
-   server/accounts/auth.ts) as ?error=<its code>&error_description=<its message>, and
-   the message is what is shown. */
+/* Provider failures after the browser leaves return in the callback URL. */
 
-/** What to show for a provider failure: the server's own words when it sent
- *  any (`text`), else the message key for the code (`key`). */
 type SsoError = { text: string } | { key: PlainMessageKey }
 
 function ssoErrorFromUrl(): SsoError | null {
   const params = new URLSearchParams(location.search)
   const code = params.get('error')
-  /* an email-change link's error is its own, and stays for Settings to show
-     after sign-in (emailChangeLine) */
+  /* Leave email-change errors for Settings after sign-in. */
   if (!code || readEmailChangeLanding(location.search)) return null
   const description = params.get('error_description')
   if (description) return { text: description }
   return { key: (Object.hasOwn(SSO_ERROR_MESSAGES, code) && SSO_ERROR_MESSAGES[code]) || 'auth.ssoFailed' }
 }
 
-/* Where a provider sign-in should land, mirroring what the email form does
-   after submit — but handed to the server as redirect URLs rather than
-   navigated to directly. The browser leaves for the IdP and returns already
-   carrying a session, so this component's own resumeOAuthFlow() never gets
-   to run for this path; the equivalent logic has to travel with the
-   request instead. An interrupted flow wins for everyone; otherwise a
-   returning user comes back to this page and a new account lands on the
-   shared link it opened or else its first canvas, the same place the email
-   signup goes, tagged with the provider so the app can report the signup
-   once it lands (App.tsx). */
+/* Send the resume target before leaving for the provider. The form will unmount during the redirect. */
 function ssoRedirects(provider: DesktopSignInProvider): ProviderRedirects {
   const target = interruptedTarget()
   if (target) return { callbackURL: target, newUserCallbackURL: target }
@@ -180,9 +138,7 @@ const UNCONFIGURED: OidcClientConfig = {
   ssoAutoRedirect: false,
 }
 
-/* The client bundle is static and shared across self-hosted deploys — it
-   can't know at build time whether the operator configured SSO, so it asks
-   the server. See server/accounts/auth.ts loginProvidersConfig. */
+/* Self-hosted installations share a build but configure their providers at runtime. */
 function useOidcConfig(): OidcClientConfig {
   const [config, setConfig] = useState<OidcClientConfig>(UNCONFIGURED)
   useEffect(() => {
@@ -193,18 +149,12 @@ function useOidcConfig(): OidcClientConfig {
   return config
 }
 
-/* Admin → Sign-in can send every signed-out visitor straight to the OIDC
-   provider. Not after the provider sent them back with an error (that would
-   loop), not when they asked for the card (?manual=1), and not in the
-   desktop shell, whose sign-in goes through the system browser and should
-   not open one unasked. Read once, at mount: the error code is taken off
-   the address bar right after it is shown, and the policy arrives later. */
+/* Capture errors before clearing the URL so a late policy response cannot start a redirect loop. */
 function cardWantedByUrl(): boolean {
   return (
     ssoErrorFromUrl() !== null ||
     new URLSearchParams(location.search).has('manual') ||
-    /* an email-change link: its line must be read, and only a password
-       account changes its email, so the provider is not the way in */
+    /* A pending email change needs the sign-in form. */
     readEmailChangeLanding(location.search) !== null ||
     emailChangeAwaitsSignIn(location.search)
   )
@@ -214,15 +164,9 @@ function shouldAutoRedirect(config: OidcClientConfig, cardWanted: boolean): bool
   return config.ssoAutoRedirect && config.enabled && !cardWanted && !isDesktopShell()
 }
 
-/* Set once the desktop shell has sent a provider sign-in to the system
-   browser. Lives outside the component because the sign-in request makes
-   the auth client re-check the session, App swaps in its pending screen for
-   a moment, and this form remounts with fresh state — the notice would be
-   gone before anyone read it. A page load (the sign-in landing) resets it. */
+/* Keep the notice across remounts while the system browser handles sign-in. */
 let browserSignInNotice: string | null = null
 
-/* An email-change link opened signed out (server/accounts/emailChange.ts): the link
-   held until this sign-in, or, when it did not work, why. */
 function emailChangeLine(t: Translate): { text: string; failed: boolean } | null {
   const landing = readEmailChangeLanding(location.search)
   if (landing) {
@@ -233,8 +177,6 @@ function emailChangeLine(t: Translate): { text: string; failed: boolean } | null
   return null
 }
 
-/** `initialMode` opens the form on sign-up or sign-in, for a guest on a
- *  shared canvas who pressed one of the two (src/components/AccessBanner.tsx). */
 export function AuthPage({
   initialMode,
   inSheet = false,
@@ -242,7 +184,6 @@ export function AuthPage({
   const Screen = inSheet ? Fragment : AuthScreen
   const t = useT()
   const oidc = useOidcConfig()
-  /* better-auth lands password-reset links on /auth/reset?token=… */
   const resetToken = location.pathname === '/auth/reset' ? new URLSearchParams(location.search).get('token') : null
   const [mode, setMode] = useState<AuthMode>(resetToken ? 'reset' : (initialMode ?? 'signin'))
   const [name, setNameField] = useState('')
@@ -255,14 +196,10 @@ export function AuthPage({
     if (!sso) return null
     return 'key' in sso ? t(sso.key) : sso.text
   })
-  /* informational state (not an error): "check your email" and friends */
   const [notice, setNotice] = useState<string | null>(
     () => browserSignInNotice ?? (emailChange && !emailChange.failed ? emailChange.text : null),
   )
-  /* signin failed on an unverified email — offer a resend */
   const [unverified, setUnverified] = useState(false)
-  /* set when the error's real fix is the other mode: signin with an unknown
-     email, or signup with an existing one */
   const [suggestMode, setSuggestMode] = useState<'signin' | 'signup' | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -274,13 +211,10 @@ export function AuthPage({
     setUnverified(false)
   }
 
-  /* the SSO error code has been shown; keep it out of the address bar */
   useEffect(() => {
     if (ssoErrorFromUrl()) history.replaceState(null, '', location.pathname + withoutSignInError(location.search))
   }, [])
 
-  /* the provider round trip starts the moment the policy says so: once,
-     and only while the card is still in its sign-in state */
   const [cardWanted] = useState(cardWantedByUrl)
   const autoRedirect = shouldAutoRedirect(oidc, cardWanted) && mode === 'signin'
   const [redirecting, setRedirecting] = useState(false)
@@ -292,10 +226,7 @@ export function AuthPage({
     // oxlint-disable-next-line react/exhaustive-deps -- the start is a one-off per page load, not a reaction to ssoSignIn changing
   }, [autoRedirect, redirecting])
 
-  /* Both providers leave for the IdP and come back with a session (or an
-     ?error= — see ssoErrorFromUrl); success redirects the browser away
-     immediately, so only the failure to *start* leaves us here to show
-     something. */
+  /* Only failures to start the redirect can be handled here. */
   async function providerSignIn(
     provider: DesktopSignInProvider,
     start: (opts: ProviderStart) => Promise<{ error?: { message?: string } | null }>,
@@ -306,10 +237,7 @@ export function AuthPage({
     const startFailed = t('auth.startFailed')
     try {
       if (isDesktopShell() && supportsBrowserSignIn()) {
-        /* Identity providers refuse embedded webviews, so the desktop shell
-           signs in through the system browser and gets the session handed
-           back over a doop:// link (src/lib/desktopAuth.ts). The browser
-           starts the provider round trip itself, from a doop page. */
+        /* The desktop app uses the system browser because providers can reject embedded sign-in. */
         if (!(await beginBrowserSignIn(provider, ssoRedirects(provider)))) {
           setError(startFailed)
           return
@@ -388,9 +316,7 @@ export function AuthPage({
             })
           : await authClient.signIn.email({ email, password })
       if (res.error) {
-        /* authErrorCode, not res.error.code: only our own API sends a string
-           code, and matching whatever the platform sent instead must not
-           throw in here — see src/lib/authError.ts */
+        /* Platform errors may lack a string code. */
         const code = authErrorCode(res.error)
         if (mode === 'signin' && code === 'EMAIL_NOT_VERIFIED') {
           setError(t('auth.emailNotVerified'))
@@ -409,8 +335,6 @@ export function AuthPage({
           setError(authErrorMessage(res.error, t('auth.somethingWentWrong'), t('auth.unreachable')))
         }
       } else if (res.data?.user) {
-        /* signup with verification required: the account exists but there is
-           no session yet — better-auth returns a null token in that case */
         if (mode === 'signup' && !res.data.token) {
           posthog.capture('account_signed_up', { method: 'email' })
           setNotice(t('auth.verifyEmailSent', { email }))
@@ -419,9 +343,6 @@ export function AuthPage({
         if (mode === 'signup') posthog.capture('account_signed_up', { method: 'email' })
         else posthog.capture('account_signed_in')
         setName(res.data.user.name) // keep cursor/feed identity in sync with the account
-        /* land new users on the shared link they opened, else on their
-           auto-created first canvas, where the demo agent is waiting to
-           perform */
         if (!resumeOAuthFlow() && mode === 'signup') location.href = verifiedLanding()
       }
     } catch {
@@ -445,8 +366,7 @@ export function AuthPage({
             size="sm"
             className="p-1.5 text-body font-normal text-ink-faint hover:text-ink"
             onClick={() => {
-              /* keep the rest of the query: an interrupted MCP connect or a
-                 redirect_to must survive the switch to the card */
+              /* Keep the interrupted sign-in destination when switching to the form. */
               const params = new URLSearchParams(location.search)
               params.set('manual', '1')
               location.assign(`${location.pathname}?${params}`)

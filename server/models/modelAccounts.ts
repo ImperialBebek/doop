@@ -37,46 +37,13 @@ import {
 } from '../../shared/customProvider.ts'
 import { ModelConfigurationError, effortFor, modelFor } from './openaiAgent.ts'
 
-/**
- * "Bring your own model": a user connects their ChatGPT subscription (or an
- * OpenAI API key) so the Doop Agent keeps working once their free tasks are
- * spent. One row per user and provider kind, so several can be connected at
- * once; each can be switched off without losing its credential, and
- * `agentDefaults.ts` says which one runs work nobody picked a connection for.
- * The tokens live only here and are never sent to a browser.
- *
- * The ChatGPT path uses the same OAuth clients the Codex CLI does, against
- * auth.openai.com, with inference through ChatGPT's Codex backend. OpenAI
- * registers no redirect URI for a hosted app, so the browser flow can only
- * redirect to a loopback URL — which gives three ways in, cheapest first:
- *
- *  - Doop and the browser on the same machine (local dev, self-host, desktop):
- *    we listen on 127.0.0.1:1455 ourselves and catch the redirect. Nothing to
- *    copy, and no account setting to turn on.
- *  - Doop hosted elsewhere: the device flow (`codex login --device-auth`),
- *    which has no redirect at all — the user types a short code at
- *    auth.openai.com and this process polls until they approve. Needs "device
- *    code authorization" enabled on their ChatGPT account.
- *  - Fallback when device codes are disallowed: the browser flow anyway, with
- *    the user pasting the dead loopback page's URL back to us.
- *
- * All three end at the same PKCE code exchange, server-side: we never see the
- * user's OpenAI password, and disconnecting deletes the row.
- *
- * Worth knowing before you ship this: driving a ChatGPT subscription from a
- * third-party server is not something OpenAI's terms sanction, and heavy use
- * can get an account rate-limited or suspended. The API-key path is the
- * boring, fully supported alternative and shares everything downstream.
- */
+/** Keep credentials server-side. The browser receives account status and model choices only. */
 
 const ISSUER = env.CHATGPT_OAUTH_ISSUER
-/* the Codex CLI's public client; overridable if OpenAI ever issues our own */
 const CLIENT_ID = env.CHATGPT_OAUTH_CLIENT_ID
-/* fixed by the client registration above — the browser will fail to load it,
-   which is fine: the authorization code is in the URL by then */
+/* The registered callback is local to the browser. A remote user can paste the redirect URL. */
 const REDIRECT_URI = env.CHATGPT_OAUTH_REDIRECT_URI
-/* auth.openai.com sits behind a bot filter that challenges a default Node
-   fetch — an ordinary product User-Agent passes where no header at all does */
+/* The sign-in endpoint may challenge requests with the default Node user agent. */
 const AUTH_USER_AGENT = env.CHATGPT_AUTH_USER_AGENT
 
 export interface ModelAccount {
@@ -89,16 +56,14 @@ export interface ModelAccount {
   refreshToken?: string
   expiresAt?: number
   apiKey?: string
-  /** model tier the user picked; unset = the server default */
+  /** Defaults to the server's model. */
   model?: string
-  /** Provider reasoning effort the user picked; unset = the server default */
+  /** Defaults to the server's reasoning effort. */
   effort?: string
-  /** off keeps the credential but takes the account out of use */
+  /** Disabling an account preserves its credentials. */
   enabled: boolean
   connectedAt: number
-  /** a custom provider's description; set exactly when the kind is custom */
   custom?: CustomProviderConfig
-  /** a custom provider's extra request headers */
   headers?: Record<string, string>
 }
 
@@ -110,8 +75,6 @@ export function isAccountKind(value: unknown): value is ModelAccountKind {
   return isBuiltinAccountKind(value) || isCustomProviderKind(value)
 }
 
-/* Le Chat takes the effort too: it rides the request as Mistral's
-   `reasoning_effort` wire value (low/medium/high/xhigh/… map straight over) */
 const EFFORT_KINDS: readonly string[] = ['chatgpt', 'openai-key', 'mistral-sub']
 
 function isAccountEffort(kind: ModelAccountKind, value: unknown): value is string {
@@ -128,18 +91,12 @@ export function chatgptConnectEnabled(): boolean {
   return !env.CHATGPT_CONNECT_DISABLED
 }
 
-/** Le Chat subscriptions need an OIDC client id; empty switches the
- *  connection off on this server. */
+/** An empty client ID disables Le Chat connections. */
 export function mistralSubConnectEnabled(): boolean {
   return Boolean(env.MISTRAL_OAUTH_CLIENT_ID)
 }
 
-/* ---------------------------------------------------------------- */
-/* storage                                                          */
-/* ---------------------------------------------------------------- */
-
-/** A stored custom provider's description and headers, re-checked on the
- *  way out so a row written by another build can never run half-valid. */
+/** Revalidate stored configuration and headers together because another build may have written them. */
 function customOf(row: typeof modelAccounts.$inferSelect): Pick<ModelAccount, 'custom' | 'headers'> | null {
   if (!customProvidersEnabled()) return null
   const config = parseCustomProviderConfig(row.custom, { stored: true })
@@ -163,14 +120,12 @@ function customOf(row: typeof modelAccounts.$inferSelect): Pick<ModelAccount, 'c
 
 function toAccount(row: typeof modelAccounts.$inferSelect): ModelAccount | null {
   if (isCustomProviderKind(row.kind)) {
-    /* switched off by the operator, or unreadable: as if not connected */
     const custom = customOf(row)
     if (!custom) return null
     return { ...baseAccount(row, row.kind), ...custom }
   }
   if (!isBuiltinAccountKind(row.kind)) {
-    /* a kind this build doesn't know (a rollback after an upgrade, say) —
-       treating it as disconnected beats running it as the wrong provider */
+    /* Ignore unknown providers after a rollback to avoid routing credentials to the wrong service. */
     console.warn(`[doop-agent] ignoring model account with unknown kind "${row.kind}" for user ${row.userId}`)
     return null
   }
@@ -195,7 +150,7 @@ function baseAccount(row: typeof modelAccounts.$inferSelect, kind: ModelAccountK
   }
 }
 
-/** Every account this person connected, switched on or off, oldest first. */
+/** Includes disabled accounts, oldest first. */
 export async function getAccounts(userId: string): Promise<ModelAccount[]> {
   const rows = await db
     .select()
@@ -205,7 +160,7 @@ export async function getAccounts(userId: string): Promise<ModelAccount[]> {
   return rows.map(toAccount).filter((account): account is ModelAccount => account !== null)
 }
 
-/** One provider's account, switched on or off, or null when not connected. */
+/** A disabled account is still connected. */
 export async function getAccount(userId: string, kind: ModelAccountKind): Promise<ModelAccount | null> {
   const [row] = await db
     .select()
@@ -214,8 +169,7 @@ export async function getAccount(userId: string, kind: ModelAccountKind): Promis
   return row ? toAccount(row) : null
 }
 
-/** A subscription connection whose sign-in was refused: its dead tokens were
- *  dropped, and only connecting again brings it back. */
+/** Missing subscription tokens require reconnection. */
 export function isSignedOut(account: ModelAccount): boolean {
   return (account.kind === 'chatgpt' || account.kind === 'mistral-sub') && !account.refreshToken
 }
@@ -226,7 +180,6 @@ export function statusOf(account: ModelAccount): ModelAccountStatus {
     enabled: account.enabled,
     ...(account.email ? { email: account.email } : {}),
     ...(account.plan ? { plan: account.plan } : {}),
-    /* resolved, so the UI shows what will actually run rather than "default" */
     model: accountModelFor(account),
     ...(takesReasoningEffort(account.kind)
       ? { effort: account.kind === 'mistral-sub' ? lechatEffortFor(account) : effortFor(account) }
@@ -252,8 +205,7 @@ const DEFAULT_KIMI = env.DOOP_AGENT_KIMI_MODEL
 const DEFAULT_KIMI_CODE = env.DOOP_AGENT_KIMI_CODE_MODEL
 const DEFAULT_MISTRAL = env.DOOP_AGENT_MISTRAL_MODEL
 
-/* the kinds whose menu is a hand-checked roster and nothing else: the roster's
-   vision flags are all the run-time check knows about their models */
+/* Restrict these providers to models with known vision support. Catalogs can include non-chat models. */
 const ROSTERS: Partial<Record<AccountKindName, ModelOption[]>> = {
   'openrouter-key': OPENROUTER_MODELS,
   'deepseek-key': DEEPSEEK_MODELS,
@@ -274,41 +226,28 @@ interface ModelPolicy {
   isKnown(model: string): boolean
 }
 
-/* per-kind model policy: how a stored (possibly unset or stale) model id
-   resolves to the one that will run, and which ids the picker may set */
 const MODEL_POLICY: Record<AccountKindName, ModelPolicy> = {
-  /* the catalog-backed kinds take any id shaped like their provider's: the
-     picker offers what the provider's catalog lists (server/models/modelCatalog.ts)
-     and the run is the final check, as it always was */
+  /* A catalog may lag a valid model ID. The provider makes the final check. */
   chatgpt: { resolve: (model) => modelFor({ model }), isKnown: (model) => OPENAI_API_MODEL.test(model) },
   'openai-key': { resolve: (model) => modelFor({ model }), isKnown: (model) => OPENAI_API_MODEL.test(model) },
-  /* any Claude id the catalog offered (or the user typed) runs as is; an
-     unset model, or a Claude Code alias saved by an older build, falls back
-     to the curated default — the Messages API takes full ids only */
+  /* Older builds stored aliases that the Messages API cannot use. */
   'anthropic-key': {
     resolve: (model) => (model && CLAUDE_API_MODEL.test(model) ? model : DEFAULT_ANTHROPIC_MODEL),
     isKnown: (model) => CLAUDE_API_MODEL.test(model),
   },
-  /* OpenRouter keeps its curated roster: the roster's vision flags are what
-     the run-time check knows, and its catalog mixes in text-only models */
   'openrouter-key': rosterPolicy(OPENROUTER_MODELS, DEFAULT_OPENROUTER),
   'gemini-key': {
     resolve: (model) => model || DEFAULT_GEMINI,
     isKnown: (model) => GEMINI_API_MODEL.test(model),
   },
-  /* DeepSeek and Kimi too: their catalogs list ids without saying which see images */
   'deepseek-key': rosterPolicy(DEEPSEEK_MODELS, DEFAULT_DEEPSEEK),
   'kimi-key': rosterPolicy(KIMI_MODELS, DEFAULT_KIMI),
   'kimi-code': rosterPolicy(KIMI_CODE_MODELS, DEFAULT_KIMI_CODE),
-  /* Mistral too: its catalog lists embeddings, audio and OCR models alongside
-     the chat ones, so the curated roster stays the whole menu */
   'mistral-key': rosterPolicy(MISTRAL_MODELS, DEFAULT_MISTRAL),
-  /* The subscription uses its account-specific catalog in policyFor. */
   'mistral-sub': rosterPolicy(LECHAT_MODELS, DEFAULT_LECHAT_MODEL),
 }
 
-/* a custom provider runs the models its person listed, and only those: an
-   unset or delisted pick runs on the first of them */
+/* Fall back to the first configured model if the saved choice was removed. */
 function customPolicy(config: CustomProviderConfig): ModelPolicy {
   const isKnown = (model: string) => config.models.some((option) => option.id === model)
   return {
@@ -321,8 +260,6 @@ type PolicySubject = Pick<ModelAccount, 'kind' | 'custom' | 'userId'> &
   Partial<Pick<ModelAccount, 'accountId' | 'plan' | 'connectedAt'>>
 
 function policyFor(account: PolicySubject): ModelPolicy {
-  /* a Le Chat subscription's roster is whatever the account's /model-catalog
-     currently serves (cached below); the curated lineup is the fallback */
   if (account.kind === 'mistral-sub') return mistralSubPolicy(account)
   if (isBuiltinAccountKind(account.kind)) return MODEL_POLICY[account.kind]
   if (!account.custom) throw new Error(`${account.kind} has no provider description`)
@@ -344,26 +281,20 @@ export function accountModelFor(account: PolicySubject & Pick<ModelAccount, 'mod
   return policyFor(account).resolve(account.model)
 }
 
-/** Whether the picker may set this id on this account. */
 function isKnownAccountModel(account: PolicySubject, model: string): boolean {
   return policyFor(account).isKnown(model)
 }
 
-/** Whether this account can run the agent: every one but a custom provider
- *  that only draws images. */
 export function runsAgent(account: Pick<ModelAccount, 'custom'>): boolean {
   return !account.custom || !drawsOnly(account.custom)
 }
 
-/** The custom provider model this account resolves to, with its flags. */
 export function customModelFor(account: ModelAccount): CustomModel | undefined {
   const model = accountModelFor(account)
   return account.custom?.models.find((option) => option.id === model)
 }
 
-/** The account as one card asked to run it: the pick's model where the kind
- *  knows it, its effort where the kind has the dial, the account's own
- *  otherwise. The row is untouched; this is for one run. */
+/** Apply the card's choices to this run only. */
 export function accountWithPick(account: ModelAccount, pick: RunnerPick | undefined): ModelAccount {
   if (!pick || pick.provider !== account.kind) return account
   return {
@@ -377,15 +308,10 @@ export function accountWithPick(account: ModelAccount, pick: RunnerPick | undefi
   }
 }
 
-/** Whether the model this account resolves to can see images. An id off the
- *  curated menu (a server env override) is trusted to have vision except on
- *  the roster kinds, whose rosters mix text-only models — there the
- *  conservative answer is a degraded run rather than a 400 on the first
- *  screenshot. */
+/** For roster-based providers, assume unknown models cannot accept screenshots. */
 export function accountVisionFor(account: PolicySubject & Pick<ModelAccount, 'model'>): boolean {
   const model = accountModelFor(account)
   if (account.kind === 'mistral-sub') return lechatModelFor(account)?.vision ?? false
-  /* a custom provider's models say for themselves, as their person set them */
   if (account.custom) return account.custom.models.find((option) => option.id === model)?.vision ?? false
   if (!isBuiltinAccountKind(account.kind)) return false
   const roster = ROSTERS[account.kind]
@@ -396,7 +322,6 @@ export function accountVisionFor(account: PolicySubject & Pick<ModelAccount, 'mo
   return !roster
 }
 
-/** Change which model tier one account runs on. */
 export async function setAccountModel(userId: string, kind: ModelAccountKind, model: string): Promise<void> {
   const account = await getAccount(userId, kind)
   if (!account) throw new Error('that account is not connected')
@@ -405,7 +330,6 @@ export async function setAccountModel(userId: string, kind: ModelAccountKind, mo
   await savePick(account, { model })
 }
 
-/** Change how hard a connected OpenAI model thinks per turn. */
 export async function setAccountEffort(userId: string, kind: ModelAccountKind, effort: string): Promise<void> {
   const account = await getAccount(userId, kind)
   if (!account) throw new Error('that account is not connected')
@@ -418,19 +342,13 @@ export async function setAccountEffort(userId: string, kind: ModelAccountKind, e
   await savePick(account, { reasoningEffort: effort })
 }
 
-/** Switch one account on or off, keeping its credential. */
 export async function setAccountEnabled(userId: string, kind: ModelAccountKind, enabled: boolean): Promise<void> {
   const account = await getAccount(userId, kind)
   if (!account) throw new Error('that account is not connected')
   await savePick(account, { enabled })
 }
 
-/** Write ONLY the picked column, and only onto the account the pick was
- *  checked against. A whole-row upsert here would carry the tokens read
- *  moments ago back over a refresh that landed in between (the refresh token
- *  is single-use, so that forces a reconnect), and two picks made at once
- *  would undo each other; matching the kind keeps a pick validated for one
- *  provider off an account that switched to another meanwhile. */
+/** A reconnect can change the organization or workspace while a model choice is being validated. */
 function mistralConnectionWhere(account: Pick<ModelAccount, 'connectedAt' | 'accountId' | 'plan'>) {
   return and(
     eq(modelAccounts.connectedAt, account.connectedAt),
@@ -439,6 +357,7 @@ function mistralConnectionWhere(account: Pick<ModelAccount, 'connectedAt' | 'acc
   )
 }
 
+/** A whole-row update could overwrite a concurrent token refresh or another preference change. */
 async function savePick(
   account: Pick<ModelAccount, 'userId' | 'kind' | 'connectedAt' | 'accountId' | 'plan'>,
   pick: { model: string } | { reasoningEffort: string } | { enabled: boolean },
@@ -471,7 +390,6 @@ async function save(account: Omit<ModelAccount, 'connectedAt' | 'enabled'>): Pro
     apiKey: account.apiKey ?? null,
     model: account.model ?? null,
     reasoningEffort: account.effort ?? null,
-    /* a connection, or a reconnection, is meant to be used */
     enabled: true,
     connectedAt: now,
     updatedAt: now,
@@ -483,7 +401,7 @@ async function save(account: Omit<ModelAccount, 'connectedAt' | 'enabled'>): Pro
       target: [modelAccounts.userId, modelAccounts.kind],
       set: {
         enabled: true,
-        /* Le Chat snapshots and caches are tied to this sign-in generation. */
+        /* Each sign-in needs its own catalog and token snapshots. */
         ...(account.kind === 'mistral-sub' ? { connectedAt: now } : {}),
         accountId: row.accountId,
         email: row.email,
@@ -506,7 +424,6 @@ export async function disconnect(userId: string, kind: ModelAccountKind): Promis
   if (kind === 'mistral-sub') clearLechatCatalog(userId)
 }
 
-/** What a ChatGPT token refresh changes on the account. */
 interface RefreshedTokens {
   accessToken: string
   refreshToken: string
@@ -515,12 +432,7 @@ interface RefreshedTokens {
   plan?: string
 }
 
-/**
- * Write ONLY the refreshed token columns, and only if the row still exists.
- * A full upsert here would race the user: disconnecting mid-refresh would see
- * the row re-created, and changing the model mid-refresh would see it reverted
- * to whatever this refresh started with.
- */
+/** Update only token columns on an existing row. An upsert could undo a disconnect or a concurrent model change. */
 async function saveRefreshedTokens(
   userId: string,
   kind: ModelAccountKind,
@@ -555,10 +467,6 @@ async function saveRefreshedTokens(
   }
 }
 
-/* ---------------------------------------------------------------- */
-/* ChatGPT OAuth (PKCE)                                             */
-/* ---------------------------------------------------------------- */
-
 interface PendingAuth {
   provider: 'chatgpt' | 'mistral-sub'
   userId: string
@@ -578,7 +486,6 @@ function base64url(buf: Buffer): string {
   return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
-/** Begin the flow: returns the OpenAI authorize URL to open in a new tab. */
 export function beginChatgptAuth(userId: string): { url: string; state: string } {
   sweepPending()
   const verifier = base64url(randomBytes(48))
@@ -598,8 +505,7 @@ export function beginChatgptAuth(userId: string): { url: string; state: string }
   return { url: url.toString(), state }
 }
 
-/** Accepts either the bare `code` or the whole failed-redirect URL pasted
- *  out of the browser's address bar. */
+/** Remote users can paste the full redirect URL or just the code. */
 export function parseAuthCode(input: string, provider = 'OpenAI'): { code: string; state?: string } {
   const raw = input.trim()
   if (!raw) throw new Error('Paste the URL you were redirected to (or the code from it)')
@@ -631,13 +537,10 @@ interface TokenResponse {
   refresh_token?: string
   id_token?: string
   expires_in?: number
-  /* a string most of the time, an object some of the time */
   error?: unknown
   error_description?: string
 }
 
-/** OpenAI's token endpoint refused a request: its status, and OpenAI's own
- *  name for why (`invalid_grant`, `invalid_client`, …) when it gave one. */
 class TokenRequestError extends Error {
   readonly status: number
   readonly code: string | undefined
@@ -666,8 +569,7 @@ async function tokenRequest(form: Record<string, string>): Promise<TokenResponse
     throw new Error(`OpenAI returned an unreadable token response (${res.status})`)
   }
   if (!res.ok || body.error) {
-    /* OpenAI returns error/error_description as a string most of the time and
-       as an object some of the time; either way the user needs words */
+    /* The provider can return an error string or an object. */
     throw new TokenRequestError(
       describe(body.error_description) || describe(body.error) || `OpenAI rejected this (${res.status})`,
       res.status,
@@ -677,7 +579,6 @@ async function tokenRequest(form: Record<string, string>): Promise<TokenResponse
   return body
 }
 
-/** The string itself, or an error object's `code` (else its `type`). */
 function errorCode(value: unknown): string | undefined {
   if (typeof value === 'string') return value
   if (!value || typeof value !== 'object') return undefined
@@ -706,9 +607,10 @@ interface IdTokenClaims {
   }
 }
 
-/** Read the id_token's payload. It arrived over TLS straight from the token
- *  endpoint, so this is a field read, not a trust decision — we never accept
- *  an id_token from anywhere else. */
+/**
+ * Decode only tokens received directly from the token endpoint. Reading claims here does not authenticate a
+ * caller.
+ */
 function readIdToken(idToken: string | undefined): IdTokenClaims {
   if (!idToken) return {}
   const payload = idToken.split('.')[1]
@@ -720,12 +622,10 @@ function readIdToken(idToken: string | undefined): IdTokenClaims {
   }
 }
 
-/** Finish the flow: exchange the pasted code and store the account. */
 export async function completeChatgptAuth(userId: string, pastedInput: string): Promise<void> {
   sweepPending()
   const { code, state } = parseAuthCode(pastedInput)
-  /* the verifier is looked up by the state we minted; without a state we fall
-     back to this user's most recent pending attempt */
+  /* A bare code has no state. Use only this user's latest pending attempt. */
   let entry: PendingAuth | undefined
   let entryState: string | undefined
   if (state) {
@@ -751,9 +651,6 @@ export async function completeChatgptAuth(userId: string, pastedInput: string): 
   return exchangeAndSave(userId, code, entry.verifier)
 }
 
-/** Trade a PKCE authorization code for tokens and store the account. Shared by
- *  the browser flow and the device flow — only the way the code is obtained
- *  differs between them. */
 async function exchangeAndSave(
   userId: string,
   code: string,
@@ -785,25 +682,8 @@ async function exchangeAndSave(
   })
 }
 
-/* ---------------------------------------------------------------- */
-/* Device code: the flow that works when Doop is hosted elsewhere   */
-/* ---------------------------------------------------------------- */
-
-/**
- * OAuth device authorization, the same one `codex login --device-auth` uses.
- * No redirect URI is involved, so it works identically whether Doop runs on
- * the user's machine or on a server: we get a short code, they type it at
- * auth.openai.com, and this process polls until they approve.
- *
- * Requires "device code authorization" to be on in the user's ChatGPT
- * security settings (workspace members need an admin to allow it) — the one
- * bit of setup the loopback flow avoids, which is why that stays the default
- * when Doop and the browser share a machine.
- */
-
 const DEVICE_VERIFICATION_URL = env.CHATGPT_DEVICE_URL ?? `${ISSUER}/codex/device`
-/* the device endpoints sit under /api/accounts, and the code they hand back was
-   minted against this redirect — not the loopback one the browser flow uses */
+/* Device codes are issued for a different redirect URI than the browser flow. */
 const DEVICE_API = '/api/accounts'
 const DEVICE_REDIRECT_URI = `${ISSUER}/deviceauth/callback`
 const DEVICE_TTL_MS = 15 * 60_000
@@ -828,15 +708,13 @@ async function deviceRequest(path: string, body: Record<string, string>): Promis
   })
 }
 
-/** Ask OpenAI for a one-time code and start polling for approval. */
 export async function beginDeviceAuth(userId: string): Promise<DeviceFlow> {
   sweepDeviceFlows()
   cancelDeviceAuth(userId)
   const res = await deviceRequest('/deviceauth/usercode', { client_id: CLIENT_ID })
   const text = await res.text()
   if (!res.ok) {
-    /* auth.openai.com answers a blocked request with a Cloudflare interstitial;
-       saying "enable the setting" there would send people to the wrong place */
+    /* A blocked request can look like a disabled device flow. Report it separately. */
     if (text.includes('Just a moment') || text.includes('challenges.cloudflare.com')) {
       throw new Error('OpenAI blocked this server from starting a device sign-in. Use the browser sign-in instead.')
     }
@@ -863,8 +741,6 @@ export async function beginDeviceAuth(userId: string): Promise<DeviceFlow> {
     at: Date.now(),
   }
   deviceFlows.set(userId, flow)
-  /* the poller is handed the flow object it owns, so a restart's poller can
-     never write its outcome into the replacement flow */
   void pollDeviceAuth(userId, flow, deviceAuthId, userCode, Math.max(1, Number(parsed.interval) || 5) * 1000)
   return { userCode: flow.userCode, verificationUrl: flow.verificationUrl, status: 'pending' }
 }
@@ -877,8 +753,7 @@ async function pollDeviceAuth(
   intervalMs: number,
 ) {
   const deadline = Date.now() + DEVICE_TTL_MS
-  /* this poller only ever owns the flow it was started for — if the user
-     restarted, `own` is no longer the live entry and its result is stale */
+  /* A restarted sign-in replaces the flow. Ignore results from the earlier poller. */
   const live = () => (!own.cancelled && deviceFlows.get(userId) === own ? own : null)
   const fail = (message: string) => {
     const flow = live()
@@ -893,7 +768,7 @@ async function pollDeviceAuth(
     } catch {
       continue // transient network trouble: keep waiting rather than giving up
     }
-    /* not approved yet — OpenAI answers 403/404 until the user types the code */
+    /* Both statuses can mean approval is still pending. */
     if (res.status === 403 || res.status === 404) continue
     if (!res.ok) {
       fail(`OpenAI rejected the device sign-in (${res.status})`)
@@ -911,8 +786,6 @@ async function pollDeviceAuth(
       return
     }
     try {
-      /* the device flow hands back a normal PKCE pair; the exchange and the
-         account write are exactly the browser flow's */
       await exchangeAndSave(userId, granted.authorization_code, granted.code_verifier, DEVICE_REDIRECT_URI)
       const done = live()
       if (done) done.status = 'connected'
@@ -924,7 +797,6 @@ async function pollDeviceAuth(
   fail('That code expired before it was approved — start again.')
 }
 
-/** Where a device sign-in has got to; the browser polls this. */
 export function deviceAuthStatus(userId: string): DeviceFlow | null {
   sweepDeviceFlows()
   const flow = deviceFlows.get(userId)
@@ -943,24 +815,9 @@ export function cancelDeviceAuth(userId: string) {
   deviceFlows.delete(userId)
 }
 
-/* ---------------------------------------------------------------- */
-/* Le Chat subscription: Mistral OIDC, the id token as the bearer    */
-/* ---------------------------------------------------------------- */
-
 /**
- * A Le Chat subscription connects by signing in with a Mistral account —
- * the same OIDC browser flow the Mistral Vibe CLI's "Launch browser" runs:
- * PKCE against Mistral's Hydra issuer with the CLI's public client, audience
- * `https://api.mistral.ai`. api.mistral.ai's Chat Completions then
- * authenticates the resulting ID TOKEN (not the access token), with the
- * caller's organization and workspace in `x-external-*` headers; the tenant
- * is discovered once, here, at sign-in. Model ids are the plain ones the Vibe
- * CLI sends (mistral-large-4-0, mistral-vibe-cli-latest).
- * No API key is involved, and the workspace's Le Chat plan is what pays.
- *
- * As with the ChatGPT path, driving a subscription from a third-party server
- * is not something Mistral's terms address; the key path (mistral-key) is
- * the fully supported alternative and shares everything downstream.
+ * Le Chat uses the ID token as the inference bearer and requires the organization and workspace in the request
+ * headers.
  */
 
 const MISTRAL_ISSUER = env.MISTRAL_OAUTH_ISSUER
@@ -975,7 +832,6 @@ interface OidcDiscovery {
 
 let mistralDiscovery: OidcDiscovery | null | undefined
 
-/** The issuer's endpoint metadata, once; Hydra's standard paths as fallback. */
 async function mistralOidc(): Promise<OidcDiscovery> {
   if (mistralDiscovery) return mistralDiscovery
   try {
@@ -999,7 +855,6 @@ async function mistralOidc(): Promise<OidcDiscovery> {
   return mistralDiscovery
 }
 
-/** Begin the flow: the Mistral authorize URL to open in a new tab. */
 export async function beginMistralSubAuth(userId: string): Promise<{ url: string; state: string }> {
   if (!mistralSubConnectEnabled()) throw new Error('Le Chat connections need MISTRAL_OAUTH_CLIENT_ID on this server')
   sweepPending()
@@ -1048,8 +903,6 @@ async function mistralTokenRequest(form: Record<string, string>): Promise<Mistra
   return body
 }
 
-/** An issuer error with enough context to distinguish a rejected grant
- *  from a rate limit, outage, or client configuration problem. */
 class MistralTokenError extends Error {
   readonly status: number
   readonly code: string
@@ -1078,11 +931,7 @@ function readMistralIdToken(idToken: string | undefined): IdTokenClaims {
   }
 }
 
-/** The caller's organization and workspace, discovered once at sign-in: the
- *  chat endpoint wants them in x-external-* headers. This is the endpoint the
- *  Vibe CLI itself reads — GET /v1/users/me/workspaces with the id token and
- *  no tenant headers — first workspace wins unless MISTRAL_OAUTH_WORKSPACE_ID
- *  names one. */
+/** Resolve the tenant at sign-in for subsequent inference requests. */
 async function discoverMistralTenant(idToken: string): Promise<{ organizationId: string; workspaceId: string }> {
   const wanted = env.MISTRAL_OAUTH_WORKSPACE_ID
   const res = await fetch(`${MISTRAL_API}/users/me/workspaces?limit=100`, {
@@ -1101,10 +950,6 @@ async function discoverMistralTenant(idToken: string): Promise<{ organizationId:
   return { organizationId: picked.organization_id, workspaceId: picked.id }
 }
 
-/* ---------------------------------------------------------------- */
-/* Le Chat model catalog                                            */
-/* ---------------------------------------------------------------- */
-
 interface CatalogEntry {
   id?: string
   label?: string
@@ -1118,7 +963,6 @@ interface CatalogEntry {
 const lechatCatalogCache = new Map<string, { userId: string; at: number; menu: ModelOption[] }>()
 const LECHAT_CATALOG_TTL_MS = 30 * 60_000
 
-/** The lineup fetched most recently for this user, while still fresh. */
 function lechatAccountKey(account: PolicySubject): string {
   return JSON.stringify([account.userId, account.accountId, account.plan, account.connectedAt])
 }
@@ -1132,11 +976,7 @@ function cachedLechatMenu(account: PolicySubject): ModelOption[] | undefined {
   return hit && Date.now() - hit.at < LECHAT_CATALOG_TTL_MS ? hit.menu : undefined
 }
 
-/** A subscription's model lineup: the same /model-catalog the Mistral Vibe
- *  CLI reads, which is what carries the hosted third-party models (GLM,
- *  DeepSeek, …) alongside Mistral's own. Only chat models with tool calling
- *  can run the agent. Cached per account; the curated roster is the fallback
- *  when the fetch fails or lists nothing usable. */
+/** Catalogs are account-specific. Only chat models with tool support can run the agent. */
 export async function lechatMenu(account: ModelAccount): Promise<ModelOption[]> {
   if (isSignedOut(account)) return LECHAT_MODELS
   const cached = cachedLechatMenu(account)
@@ -1179,14 +1019,12 @@ export async function lechatMenu(account: ModelAccount): Promise<ModelOption[]> 
   }
 }
 
-/** Capabilities of the selected model in this sign-in's catalog. */
 export function lechatModelFor(account: PolicySubject & Pick<ModelAccount, 'model'>): ModelOption | undefined {
   const menu = cachedLechatMenu(account) ?? LECHAT_MODELS
   return menu.find((option) => option.id === accountModelFor(account))
 }
 
-/** Use the selected model's supported effort, or omit the parameter when
- *  it has none. Older saved preferences are clamped to this model's choices. */
+/** A saved effort may be unavailable on the newly selected model. */
 export function lechatEffortFor(account: ModelAccount): string | undefined {
   const supported = lechatModelFor(account)?.efforts
   if (!supported?.length) return undefined
@@ -1195,10 +1033,7 @@ export function lechatEffortFor(account: ModelAccount): string | undefined {
   return supported.includes('high') ? 'high' : supported.at(-1)
 }
 
-/** Finish the flow: exchange the pasted code and store the account. The
- *  id token is stored as the access token because it is the bearer the chat
- *  endpoint authenticates; the organization and workspace ride along in
- *  accountId/plan, which is where opaque ids already live. */
+/** Store the organization and workspace in accountId and plan for subsequent requests. */
 export async function completeMistralSubAuth(userId: string, pastedInput: string): Promise<void> {
   if (!mistralSubConnectEnabled()) throw new Error('Le Chat connections need MISTRAL_OAUTH_CLIENT_ID on this server')
   sweepPending()
@@ -1242,16 +1077,11 @@ export async function completeMistralSubAuth(userId: string, pastedInput: string
     accountId: tenant.organizationId,
     plan: tenant.workspaceId,
     ...(claims.email ? { email: claims.email } : {}),
-    /* the id token is the inference bearer; its exp is the session's life */
     accessToken: tokens.id_token,
     refreshToken: tokens.refresh_token,
     expiresAt: claims.exp ? claims.exp * 1000 : Date.now() + (tokens.expires_in ?? 3600) * 1000,
   })
 }
-
-/* ---------------------------------------------------------------- */
-/* Loopback catcher: same-machine flows need no copying             */
-/* ---------------------------------------------------------------- */
 
 const CALLBACK_PORT = env.CHATGPT_OAUTH_CALLBACK_PORT
 const CATCHER_TTL_MS = PENDING_TTL_MS
@@ -1259,7 +1089,7 @@ const CATCHER_TTL_MS = PENDING_TTL_MS
 let catcher: http.Server | null = null
 let catcherTimer: NodeJS.Timeout | null = null
 
-/* the message can carry text OpenAI chose, so it is escaped, not trusted */
+/* Provider errors can contain untrusted text. */
 function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 }
@@ -1275,23 +1105,13 @@ function stopCatcher() {
   catcher = null
 }
 
-/** Which user a pending state belongs to. */
 function userIdForState(state: string, provider: PendingAuth['provider']): string | undefined {
   for (const [candidate, value] of pending)
     if (value.provider === provider && equalState(candidate, state)) return value.userId
   return undefined
 }
 
-/**
- * Listen on the loopback callback port for the duration of one connect flow,
- * so the browser's redirect completes the exchange by itself.
- *
- * Only ever bound to 127.0.0.1: the port is meaningful exactly when the
- * browser is on this machine, and binding it publicly would be an unauthenticated
- * endpoint that hands tokens to whoever reaches it first. Returns false when
- * the port is taken (a Codex login in flight, say) — the caller then falls back
- * to the paste flow rather than fighting over it.
- */
+/** Bind only to loopback. If another sign-in owns the port, fall back to pasting the redirect URL. */
 export function startCallbackCatcher(): Promise<boolean> {
   if (catcher) return Promise.resolve(true)
   return new Promise((resolve) => {
@@ -1317,7 +1137,6 @@ export function startCallbackCatcher(): Promise<boolean> {
       completeChatgptAuth(userId, url.toString()).then(
         () => {
           finish(200, 'ChatGPT connected', 'You can close this tab — Doop already knows. Back to designing.')
-          /* one flow per listener: the code is spent and the port goes back */
           stopCatcher()
         },
         (err: unknown) => {
@@ -1335,10 +1154,6 @@ export function startCallbackCatcher(): Promise<boolean> {
   })
 }
 
-/* ---------------------------------------------------------------- */
-/* Loopback catcher for the Le Chat sign-in (its own registered port) */
-/* ---------------------------------------------------------------- */
-
 const MISTRAL_CATCHER_PORT = env.MISTRAL_OAUTH_CALLBACK_PORT
 let mistralCatcher: http.Server | null = null
 let mistralCatcherTimer: NodeJS.Timeout | null = null
@@ -1350,8 +1165,7 @@ function stopMistralCatcher() {
   mistralCatcher = null
 }
 
-/** Same loopback catch as the ChatGPT flow's, on the port the Mistral client
- *  has registered; bound to 127.0.0.1 only, for the same reason. */
+/** Le Chat has its own registered loopback port. */
 export function startMistralCallbackCatcher(): Promise<boolean> {
   if (mistralCatcher) return Promise.resolve(true)
   return new Promise((resolve) => {
@@ -1394,8 +1208,7 @@ export function startMistralCallbackCatcher(): Promise<boolean> {
   })
 }
 
-/* what a plausible key looks like, per provider — a shape check only, never a
-   live call; the first run surfaces a bad key as ModelAuthError anyway */
+/* Check only the key's shape here. The first request establishes whether the provider accepts it. */
 const KEY_SHAPES: Partial<Record<AccountKindName, { test(key: string): boolean; hint: string }>> = {
   'openai-key': {
     test: (key) => key.startsWith('sk-'),
@@ -1410,8 +1223,7 @@ const KEY_SHAPES: Partial<Record<AccountKindName, { test(key: string): boolean; 
     hint: 'That does not look like an OpenRouter API key (they start with "sk-or-")',
   },
   'gemini-key': {
-    /* Google issues "AIza…" keys today, but the prefix is not contractual —
-       accept any single long token rather than rejecting a future format */
+    /* Avoid requiring a provider-specific prefix that may change. */
     test: (key) => key.length >= 30 && !/\s/.test(key),
     hint: 'That does not look like a Gemini API key (a long single token, usually starting with "AIza")',
   },
@@ -1424,12 +1236,10 @@ const KEY_SHAPES: Partial<Record<AccountKindName, { test(key: string): boolean; 
     hint: 'That does not look like a Kimi API key (they start with "sk-")',
   },
   'kimi-code': {
-    /* the Kimi Code console's format is not documented: one long token */
     test: (key) => key.length >= 20 && !/\s/.test(key),
     hint: 'That does not look like a Kimi Code key (copy it from the Kimi Code console)',
   },
   'mistral-key': {
-    /* La Plateforme issues keys with no documented prefix: one long token */
     test: (key) => key.length >= 20 && !/\s/.test(key),
     hint: 'That does not look like a Mistral API key (copy it from the Mistral console, La Plateforme)',
   },
@@ -1445,7 +1255,7 @@ async function connectKey(userId: string, kind: AccountKindName, apiKey: string)
     userId,
     kind,
     apiKey: key,
-    /* a rotation keeps the chosen model and effort */
+    /* Preserve the model and effort when rotating a key. */
     ...(previous ? { model: previous.model, effort: previous.effort } : {}),
   })
 }
@@ -1482,12 +1292,7 @@ export function connectMistralKey(userId: string, apiKey: string): Promise<void>
   return connectKey(userId, 'mistral-key', apiKey)
 }
 
-/* ---------------------------------------------------------------- */
-/* custom providers                                                 */
-/* ---------------------------------------------------------------- */
-
-/** What a custom provider's key or headers become on an edit: a new value,
- *  or (undefined) the stored one kept. */
+/** Undefined keeps the stored value. */
 export interface CustomProviderSecrets {
   apiKey?: string
   headers?: Record<string, string>
@@ -1497,8 +1302,7 @@ function newCustomKind(): CustomProviderKind {
   return `${CUSTOM_PROVIDER_PREFIX}${randomBytes(9).toString('hex')}`
 }
 
-/** Connect a custom provider beside everything else; its kind is minted
- *  here, never taken from the request. */
+/** Generate the provider ID here so the caller cannot choose which account to replace. */
 export async function connectCustomProvider(
   userId: string,
   config: CustomProviderConfig,
@@ -1506,8 +1310,7 @@ export async function connectCustomProvider(
 ): Promise<CustomProviderKind> {
   const kind = newCustomKind()
   const now = Date.now()
-  /* count and insert under a per-person lock, so two adds racing at nine
-     cannot both see room for a tenth */
+  /* Serialize the count and insert so concurrent connections cannot exceed the per-user limit. */
   await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`custom-providers:${userId}`}))`)
     const existing = await tx
@@ -1532,9 +1335,6 @@ export async function connectCustomProvider(
   return kind
 }
 
-/** Change a custom provider's description, and its key or headers where
- *  new ones are given. Its on/off state, default mark and picked model stay
- *  (a model no longer listed runs on the first one listed). */
 export async function updateCustomProvider(
   userId: string,
   kind: CustomProviderKind,
@@ -1556,23 +1356,18 @@ export async function updateCustomProvider(
   if (!written.length) throw new Error('that provider is not connected')
 }
 
-/* refreshes are per-account serialized: two runs starting together must not both
-   spend the single-use refresh token */
+/* Concurrent runs must share one refresh because the token can be single-use. */
 const refreshing = new Map<string, Promise<RefreshedTokens>>()
 const REFRESH_MARGIN_MS = 120_000
 const DAY_MS = 86_400_000
 
-/** What the card says once OpenAI will not refresh the sign-in any more. */
 const CHATGPT_SIGNED_OUT = 'Your ChatGPT sign-in has expired. Reconnect ChatGPT in Settings → Doop Agent, then retry.'
 const LECHAT_SIGNED_OUT =
   'Your Le Chat sign-in has expired. Reconnect your Le Chat account in Settings → Doop Agent, then retry.'
 
-/* token errors about our client, not the person's sign-in: fixed on our side,
-   they must not have signed anyone out meanwhile */
+/* A client configuration error must never sign the user out. */
 const CLIENT_ERRORS = new Set(['invalid_client', 'unauthorized_client', 'unsupported_grant_type', 'invalid_scope'])
 
-/** A subscription account with a live access token, refreshing it if it is
- *  close to expiry. A refused sign-in requires reconnecting the account. */
 export async function withFreshToken(account: ModelAccount): Promise<ModelAccount> {
   if (account.kind === 'mistral-sub') {
     if (!account.refreshToken) {
@@ -1583,8 +1378,7 @@ export async function withFreshToken(account: ModelAccount): Promise<ModelAccoun
   if (account.kind !== 'chatgpt') return account
   if (!account.refreshToken) throw new ModelConfigurationError(CHATGPT_SIGNED_OUT)
   if (isLive(account)) return account
-  /* callers racing one refresh share only the new credentials: each keeps its
-     own model and effort, since two tasks may run different picks */
+  /* Share only credentials across runs. Each run keeps its model and effort. */
   return { ...account, ...(await refreshedTokens(account.userId)) }
 }
 
@@ -1592,15 +1386,11 @@ function isLive(account: ModelAccount): account is ModelAccount & { accessToken:
   return !!account.accessToken && (account.expiresAt ?? 0) - REFRESH_MARGIN_MS > Date.now()
 }
 
-/** One refresh per user at a time; its credentials, nothing else. */
 function refreshedTokens(userId: string): Promise<RefreshedTokens> {
   const inFlight = refreshing.get(userId)
   if (inFlight) return inFlight
   const task = (async (): Promise<RefreshedTokens> => {
-    /* the caller's account is a snapshot, often read when its run started: a
-       refresh since (an earlier turn of the run) has spent its refresh token,
-       and OpenAI refuses a spent one a few minutes on. The row has the
-       current pair, often with an access token still live. */
+    /* A previous turn may already have spent the refresh token in the caller's snapshot. */
     const stored = await getAccount(userId, 'chatgpt')
     if (!stored?.refreshToken) throw new ModelConfigurationError(CHATGPT_SIGNED_OUT)
     if (isLive(stored)) {
@@ -1621,8 +1411,7 @@ function refreshedTokens(userId: string): Promise<RefreshedTokens> {
         scope: 'openid profile email',
       })
     } catch (err) {
-      /* OpenAI refusing the grant (expired, revoked, spent) is final; its own
-         trouble, the network and our client's config may pass on a retry */
+      /* Sign out only on a rejected grant. Network, provider and client failures may be temporary. */
       const refused =
         err instanceof TokenRequestError &&
         (err.status === 400 || err.status === 401) &&
@@ -1641,7 +1430,7 @@ function refreshedTokens(userId: string): Promise<RefreshedTokens> {
     const auth = claims['https://api.openai.com/auth'] ?? {}
     const fresh: RefreshedTokens = {
       accessToken: tokens.access_token,
-      /* rotation is optional — keep the current token when none comes back */
+      /* Keep the current refresh token when the provider omits a replacement. */
       refreshToken: tokens.refresh_token || stored.refreshToken,
       expiresAt: Date.now() + (tokens.expires_in ?? 3600) * 1000,
       ...(auth.chatgpt_account_id ? { accountId: auth.chatgpt_account_id } : {}),
@@ -1654,15 +1443,12 @@ function refreshedTokens(userId: string): Promise<RefreshedTokens> {
   return task
 }
 
-/** One Le Chat refresh per account at a time; ChatGPT keeps its own lock. */
 function refreshedMistralTokens(account: ModelAccount): Promise<RefreshedTokens> {
   const key = `mistral:${lechatAccountKey(account)}`
   const inFlight = refreshing.get(key)
   if (inFlight) return inFlight
   const task = (async (): Promise<RefreshedTokens> => {
-    /* Re-read under the lock so a stale caller cannot reuse a rotated token. */
-    /* Read the decrypted token and its stored ciphertext together, so a
-       conditional write can match the exact credential we are spending. */
+    /* Read both forms together so the conditional write matches the exact credential being refreshed. */
     const [row] = await db
       .select({
         ...getTableColumns(modelAccounts),
@@ -1715,9 +1501,7 @@ function refreshedMistralTokens(account: ModelAccount): Promise<RefreshedTokens>
   return task
 }
 
-/** Drop the dead tokens of a refused subscription sign-in: a row without
- *  them is what signed out means (isSignedOut). Only while the row still
- *  holds the refused pair, so a reconnect in between keeps its new one. */
+/** Clear only the rejected credentials. A concurrent reconnect must keep its new tokens. */
 async function signOut(refused: ModelAccount, sealedRefreshToken?: string | null): Promise<void> {
   await db
     .update(modelAccounts)

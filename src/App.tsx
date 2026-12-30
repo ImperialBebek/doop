@@ -45,10 +45,7 @@ import { isDesktopShell } from './lib/shell'
 import { SIGNUP_PARAM, parseSignupMethod } from '../shared/firstCanvas'
 import { useT } from './lib/i18n'
 
-/* A provider sign-in that created the account lands here carrying
-   ?signup=<method> (shared/firstCanvas.ts); the email form reports its own
-   signups at submit. Report it once the person is identified, then take the
-   marker off the URL so a reload or a shared link cannot count it twice. */
+/* Remove the signup marker so reloads cannot count the same signup twice. */
 function reportProviderSignup() {
   const url = new URL(location.href)
   const method = parseSignupMethod(url.searchParams.get(SIGNUP_PARAM))
@@ -66,7 +63,6 @@ export function App() {
   // lookup needs a loading screen; later checks must preserve the open form.
   const [sessionChecked, setSessionChecked] = useState(!isPending)
   if (!sessionChecked && !isPending) setSessionChecked(true)
-  /* a signed-out guest on a share link asked for the sign-in form */
   const [guestAuth, setGuestAuth] = useState<'signin' | 'signup' | null>(null)
   const signInRequired = useStore((s) => s.signInRequired)
   const me = useMe(session?.user.id)
@@ -78,16 +74,9 @@ export function App() {
     return () => window.removeEventListener('popstate', onPop)
   }, [])
 
-  /* Reaching /admin mid "view as" — usually the Back button, since /admin
-     stays in history when impersonation starts — can only mean "return to
-     being the admin": the borrowed session has no admin access, so rendering
-     the page would show its not-found screen. End the impersonation and
-     arrive as the admin instead. */
+  /* Keep the admin route out of an impersonated session, including on Back. */
   const canvasId = path.match(/^\/c\/([^/]+)/)?.[1]
-  /* /c/<id>/proto: the prototype player, full page */
   const prototypeOf = path.match(/^\/c\/([^/]+)\/proto\/?$/)?.[1]
-  /* the support chat bubble stays off the editor, where it would cover the
-     zoom bar; every other page keeps it */
   useEffect(() => setSupportWidgetVisible(!canvasId), [canvasId])
 
   const returningToAdmin = !!me?.impersonating && path.startsWith('/admin')
@@ -99,8 +88,6 @@ export function App() {
       .catch(() => location.assign('/'))
   }, [returningToAdmin])
 
-  /* The session is the auth boundary: this covers both successful login and
-     restoring an existing session after a page refresh. */
   useEffect(() => {
     const user = session?.user
     if (!user) {
@@ -129,13 +116,11 @@ export function App() {
     reportProviderSignup()
   }, [session?.user, me])
 
-  /* the account name is the identity shown on cursors and in the feed */
   useEffect(() => {
     if (session?.user?.name) setName(session.user.name)
   }, [session?.user?.name])
 
-  /* the desktop tab strip is per-account state: restore this user's tabs,
-     and clear the strip the moment the session goes away */
+  /* Restore desktop tabs per account so switching users cannot expose the previous user's canvases. */
   useEffect(() => {
     if (!isPending) setTabsUser(session?.user?.id ?? null)
   }, [isPending, session?.user?.id])
@@ -152,9 +137,6 @@ export function App() {
         <AuthScreen />
       </>
     )
-  /* the desktop app sent this browser here to begin a provider sign-in on
-     its behalf (src/lib/desktopAuth.ts) — signed in or not, the page itself
-     decides where to go next */
   if (path === DESKTOP_SIGNIN_PATH)
     return (
       <>
@@ -163,9 +145,6 @@ export function App() {
       </>
     )
 
-  /* a provider sent the system browser back for a connection the desktop
-     app started (shared/desktopConnect.ts) — the app finishes it under its
-     own account, so this browser's session does not matter */
   if (path === DESKTOP_CONNECT_PATH)
     return (
       <>
@@ -174,10 +153,7 @@ export function App() {
       </>
     )
 
-  /* signed out on a canvas link: the canvas itself, read-only, as long as
-     the owner shared it by link (server: guestCanvasRole); a private one
-     refuses the join and lands on the sign-in form below. Its prototype
-     link plays the same way, as a shared Figma prototype does. */
+  /* Shared links can open a read-only guest canvas before sign-in. */
   if (!session && canvasId && !signInRequired && !guestAuth)
     return (
       <ShellDragBar>
@@ -195,10 +171,7 @@ export function App() {
       </ShellDragBar>
     )
 
-  /* signed out: every path lands on the sign-in form. The marketing site is
-     a separate service (see server/marketing.ts) that owns `/` for
-     visitors; share links (/c/…) and interrupted MCP OAuth redirects keep
-     their URL so the deep link / resume logic survives the sign-in. */
+  /* Preserve the URL through sign-in so shared links and interrupted authorization flows can resume. */
   if (!session)
     return (
       <>
@@ -207,10 +180,7 @@ export function App() {
       </>
     )
 
-  /* /admin waits for /api/me: before it answers we can't tell an admin from
-     a borrowed "view as" session, and rendering Admin in the latter flashes
-     its not-found screen. Also blank while the effect above swaps the
-     session back and reloads. */
+  /* Wait for the impersonation check before rendering admin content, even briefly. */
   if (path.startsWith('/admin') && (!me || returningToAdmin)) return <div className="auth-page" />
 
   const screen = prototypeOf ? (
@@ -256,9 +226,7 @@ export function App() {
     </>
   )
 
-  /* The banner is not decoration: an impersonated session looks exactly like
-     being signed in as that person, and forgetting you are in one is how
-     support tools cause incidents. */
+  /* Every impersonated view must keep the exit control visible. */
   return me?.impersonating ? (
     <>
       <ImpersonationBanner name={session.user.name} />
@@ -268,8 +236,6 @@ export function App() {
       <div className="h-dvh overflow-auto pt-14 [--app-inset:56px] sm:pt-10 sm:[--app-inset:40px]">{page}</div>
     </>
   ) : isDesktopShell() ? (
-    /* the desktop shell's tab strip uses the same --app-inset contract as
-       the banner: fixed screens (the canvas workspace) offset themselves */
     <>
       <DesktopTabs path={path} />
       <div className="h-dvh overflow-auto pt-10 [--app-inset:40px]">{page}</div>
@@ -283,10 +249,7 @@ function ImpersonationBanner({ name }: { name: string }) {
   const t = useT()
   const [leaving, setLeaving] = useState(false)
   const customFrame = useWindowFrame((s) => s.custom)
-  /* the banner is the top of the window while it shows, so on Windows it is
-     also the drag handle and carries the caption buttons (windowFrame.ts).
-     Both sides reserve the buttons' width, so the centred content never
-     slides under them and a long name truncates instead. */
+  /* The banner replaces the window's drag region while visible. */
   return (
     <div
       data-tauri-drag-region
@@ -305,8 +268,7 @@ function ImpersonationBanner({ name }: { name: string }) {
         disabled={leaving}
         onClick={() => {
           setLeaving(true)
-          /* the cookie swaps back to the admin's own session; reload rather
-             than reconcile every piece of per-user state in memory */
+          /* Reload after the cookie changes to discard the impersonated account's state. */
           adminApi
             .stopImpersonating()
             .then(() => location.assign('/admin'))

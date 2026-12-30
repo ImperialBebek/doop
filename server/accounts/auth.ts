@@ -32,50 +32,18 @@ import {
   withLanding,
 } from './emailChange.ts'
 
-/** canvas-actors: canvases an account being deleted could reach, kept from before
- *  its data is purged until the delete hook revokes their actor sockets */
 const deletingReach = new Map<string, string[]>()
 
-/**
- * better-auth on our own database: email/password + cookie sessions now;
- * the MCP OAuth plugin (agent identity) lands on top of this instance later.
- */
-
-/**
- * Who gets the admin role, by email. Ids can't do this job: on a fresh
- * deploy nobody has an id until they sign up, which would mean a redeploy
- * to name the first admin. Emails are known in advance, so this reconciles
- * into user.role at signup and at boot, and everything downstream — this
- * plugin's own ban/impersonate endpoints included — reads only the role.
- *
- * Deliberately one-way: dropping an email here does not demote anyone.
- * Demotion is an explicit setRole, so there's an actor behind it.
- */
+/** Bootstrap admins by email before user IDs exist. Removing an address never demotes an existing admin. */
 const ADMIN_EMAILS = env.ADMIN_EMAILS.map((s) => s.toLowerCase())
 
-/** Empty means public signup; otherwise only exact email domains may register. */
+/** An empty list allows signup from any domain. */
 const SIGNUP_EMAIL_DOMAINS = env.SIGNUP_EMAIL_DOMAINS.map((s) => s.toLowerCase().replace(/^@/, '')).filter(Boolean)
 
-/**
- * Whether an unverified account may sign in. Set REQUIRE_EMAIL_VERIFICATION
- * to "false" to let people use doop the moment they sign up — fewer people
- * fall out of the funnel at a "check your inbox" screen, at the cost of
- * letting anyone hold an address they don't own.
- *
- * The verification email still goes out either way: it becomes optional
- * rather than absent, which keeps the ADMIN_EMAILS path below intact. An
- * admin-to-be clicks the link once; nobody else has to.
- */
+/** Even when verification is optional for sign-in, send the link so admins can prove ownership. */
 const REQUIRE_VERIFICATION = mailerConfigured && env.REQUIRE_EMAIL_VERIFICATION
 
-/**
- * An email address only identifies someone once they have PROVEN they own it.
- * Without SMTP nothing can ever be verified and signup is open (see
- * requireEmailVerification below), so an unguarded ADMIN_EMAILS would hand
- * the admin role to whoever signs up with the address first — a stranger can
- * type your email as easily as you can. Outside development we therefore
- * refuse to promote at all rather than promote an unproven claim.
- */
+/** An unverified signup can claim anyone's email. Trust it only in development without a mailer. */
 function mayPromote(user: { email: string; emailVerified: boolean }): boolean {
   if (!ADMIN_EMAILS.includes(user.email.toLowerCase())) return false
   if (user.emailVerified) return true
@@ -88,7 +56,6 @@ async function promote(userId: string, email: string): Promise<void> {
   console.log(`⟡ admin             ${email}`)
 }
 
-/** Promote listed users who already exist. Idempotent; runs at boot. */
 export async function syncAdmins(): Promise<void> {
   if (!ADMIN_EMAILS.length) return
   if (!mailerConfigured && env.isProduction) {
@@ -97,26 +64,18 @@ export async function syncAdmins(): Promise<void> {
     )
     return
   }
-  /* lower() on both sides: the signup path compares case-insensitively, and
-     an admin who silently isn't one because their address was capitalised is
-     the kind of bug nobody thinks to look for */
   const candidates = await db
     .select({ id: authSchema.user.id, email: authSchema.user.email, emailVerified: authSchema.user.emailVerified })
     .from(authSchema.user)
     .where(
       and(
         inArray(sql`lower(${authSchema.user.email})`, ADMIN_EMAILS),
-        /* role is NULL on accounts created before the admin plugin landed,
-           and `NULL != 'admin'` is NULL — not true — so isNull is required
-           or exactly the pre-existing accounts this exists for are skipped */
+        /* Legacy users can have a null role, which the inequality alone would exclude. */
         or(isNull(authSchema.user.role), ne(authSchema.user.role, 'admin')),
       ),
     )
   for (const u of candidates) {
     if (mayPromote(u)) await promote(u.id, u.email)
-    /* Say why, rather than leaving an operator staring at a missing Admin
-       button. Common once verification is optional: the account is fine,
-       it just never clicked the link. */
     else console.warn(`⚠ ${u.email} is in ADMIN_EMAILS but its email is unverified — not promoted`)
   }
 }
@@ -129,13 +88,6 @@ interface OidcConfig {
   providerName: string
 }
 
-/**
- * Env-gated SSO against an external OIDC provider (Zitadel, Okta, Authentik,
- * Keycloak, ...). All three of OIDC_ISSUER/OIDC_CLIENT_ID/OIDC_CLIENT_SECRET
- * must be set together to enable it — a partial set is almost certainly a
- * misconfiguration, not a valid state, so it throws rather than silently
- * running with SSO half-on.
- */
 export function loadOidcConfig(): OidcConfig | null {
   const { OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, OIDC_SCOPES, OIDC_PROVIDER_NAME } = env
   const setCount = [OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET].filter(Boolean).length
@@ -152,7 +104,6 @@ export function loadOidcConfig(): OidcConfig | null {
   }
 }
 
-/** What the login page is allowed to know: whether SSO exists and what to call it. Never the secret. */
 export function oidcPublicConfig(): { enabled: boolean; displayName?: string } {
   const config = loadOidcConfig()
   return config ? { enabled: true, displayName: config.providerName } : { enabled: false }
@@ -163,12 +114,7 @@ interface OAuthClient {
   clientSecret: string
 }
 
-/**
- * The <PREFIX>_CLIENT_ID / <PREFIX>_CLIENT_SECRET pair behind each social
- * provider. Same all-or-nothing rule as loadOidcConfig: both set enables
- * the provider, neither leaves it off, and a half-set pair refuses to boot
- * rather than showing a button that can never complete.
- */
+/** Reject partial credentials so a misconfigured sign-in option cannot silently disappear. */
 function loadOAuthClient(prefix: 'GOOGLE' | 'MICROSOFT' | 'APPLE' | 'GITHUB', label: string): OAuthClient | null {
   const clientId = env[`${prefix}_CLIENT_ID`]
   const clientSecret = env[`${prefix}_CLIENT_SECRET`]
@@ -180,31 +126,20 @@ function loadOAuthClient(prefix: 'GOOGLE' | 'MICROSOFT' | 'APPLE' | 'GITHUB', la
   return { clientId: clientId!, clientSecret: clientSecret! }
 }
 
-/** Env-gated "Sign in with Google", alongside email/password and OIDC SSO. */
 export function loadGoogleConfig(): OAuthClient | null {
   return loadOAuthClient('GOOGLE', 'Google')
 }
 
 interface MicrosoftConfig extends OAuthClient {
-  /** Entra tenant: `common` (any Microsoft account, the default), `organizations`, `consumers`, or a tenant id. */
   tenantId: string
 }
 
-/**
- * Env-gated "Sign in with Microsoft" (Entra ID / personal Microsoft
- * accounts). MICROSOFT_TENANT_ID narrows who may sign in: leave it at
- * `common` for a public instance, set your tenant id to make the button an
- * org-only door.
- */
 export function loadMicrosoftConfig(): MicrosoftConfig | null {
   const client = loadOAuthClient('MICROSOFT', 'Microsoft')
   return client && { ...client, tenantId: env.MICROSOFT_TENANT_ID }
 }
 
-/**
- * Env-gated "Sign in with GitHub": an OAuth app's client pair. Unrelated to
- * the GITHUB_APP_* set, which is the GitHub App that imports repositories.
- */
+/** GitHub sign-in credentials are independent of the GitHub App used for imports. */
 export function loadGithubConfig(): OAuthClient | null {
   return loadOAuthClient('GITHUB', 'GitHub')
 }
@@ -215,7 +150,6 @@ interface GithubIdentity {
   email: string | null
   emailVerified: boolean
   image: string | undefined
-  /** GitHub's own `/user` answer, as better-auth stores nothing of it but hands it to hooks */
   profile: Record<string, unknown>
 }
 
@@ -225,11 +159,7 @@ interface GithubEmail {
   verified: boolean
 }
 
-/* Where a GitHub sign-in reads the profile: github.com's own API, whatever
-   GITHUB_API_URL says. better-auth takes the token from github.com (its
-   authorize and token endpoints are fixed), and a github.com token must not
-   travel to the host an operator pointed the repository importer at. Only the
-   test suite passes another. */
+/* Never send a github.com sign-in token to the configurable repository import API. */
 const GITHUB_SIGN_IN_API = 'https://api.github.com'
 const GITHUB_SIGN_IN_TIMEOUT_MS = 10_000
 
@@ -248,17 +178,8 @@ async function githubJson(url: string, accessToken: string): Promise<unknown> {
 }
 
 /**
- * Who a GitHub access token belongs to. `/user` only carries the address a
- * person chose to show on their profile (often none), and never says whether
- * it is verified, so the address comes from `/user/emails` (the `user:email`
- * scope): the primary one, which is where GitHub itself sends their mail,
- * with its `verified` flag, or failing that a verified one. The public
- * profile address is never used: an account made under it would keep it for
- * good, since later sign-ins match on the GitHub account id.
- *
- * Null when either read fails (a refused token, a rate limit, an outage, a
- * stalled connection), which better-auth turns into a redirect back to the
- * sign-in page; half an identity is not signed in.
+ * GitHub's public profile omits verification. Read the address and its verification flag together from
+ * /user/emails. If either request fails, return no identity.
  */
 export async function fetchGithubIdentity(
   accessToken: string,
@@ -293,20 +214,12 @@ export async function fetchGithubIdentity(
 }
 
 export interface AppleConfig {
-  /** Services ID + client-secret JWT: the browser "Sign in with Apple" button. Null on a native-only setup. */
+  /** Null on native-only installations. */
   web: OAuthClient | null
-  /** The iOS app's bundle id: identity tokens it obtains natively carry it as their audience. */
+  /** Native identity tokens use the bundle ID as their audience. */
   appBundleIdentifier: string | null
 }
 
-/**
- * Env-gated "Sign in with Apple". Two halves, each optional on its own:
- * APPLE_CLIENT_ID / APPLE_CLIENT_SECRET (all-or-nothing, like the other
- * pairs) put the button on the web login page; APPLE_APP_BUNDLE_IDENTIFIER
- * lets the iOS app sign in with the identity token it gets from the native
- * Sign in with Apple sheet (POST /api/auth/sign-in/social with idToken),
- * which Apple issues for the bundle id rather than the Services ID.
- */
 export function loadAppleConfig(): AppleConfig | null {
   const web = loadOAuthClient('APPLE', 'Apple')
   const appBundleIdentifier = env.APPLE_APP_BUNDLE_IDENTIFIER ?? null
@@ -316,19 +229,7 @@ export function loadAppleConfig(): AppleConfig | null {
 
 const APPLE_ISSUER = 'https://appleid.apple.com'
 
-/**
- * Verifies an identity token from the iOS app's native Sign in with Apple
- * sheet: Apple's signature (keys from APPLE_JWKS_URL, cached by jose),
- * Apple as issuer, the app's bundle id as audience, at most an hour old,
- * and the nonce the app says it used — Apple stores its SHA-256 in the
- * token, so either the hash or (should Apple ever pass it through) the raw
- * value matches. A token carrying a nonce the app did not claim is refused
- * too: that is a token minted for some other sign-in.
- *
- * Owned here rather than left to better-auth's built-in check (which does
- * the same, against a hardcoded key URL) so the suite can stand up its own
- * keys and drive the real endpoint; see tests/appleSignIn.server.test.ts.
- */
+/** Accept the raw or hashed nonce. If either side supplies a nonce, require a match. */
 function appleIdentityTokenVerifier(
   audience: string,
   jwksUrl = env.APPLE_JWKS_URL,
@@ -347,7 +248,6 @@ function appleIdentityTokenVerifier(
   }
 }
 
-/** Everything the login page needs to render its provider buttons. Never a secret. */
 export function loginProvidersConfig(): LoginProviders {
   const apple = loadAppleConfig()
   return {
@@ -361,41 +261,9 @@ export function loginProvidersConfig(): LoginProviders {
 }
 
 /**
- * Shared by every external identity provider doop signs people in through
- * (the OIDC SSO plugin and the social providers — each hands this its raw
- * profile: `email` + `email_verified`, or for Microsoft, which only sends
- * email_verified when the app registration asks for it, the
- * `verified_primary_email` optional claim listing addresses the account has
- * proven; better-auth reads exactly the same two signals. GitHub has no such
- * claims, so its sign-in passes what `/user/emails` says of the primary
- * address: see fetchGithubIdentity).
- *
- * better-auth's account-linking gate requires the LOCAL user row to already
- * be emailVerified before it will link an incoming OAuth sign-in to it —
- * the IdP's own emailVerified claim alone is not enough (see
- * link-account.mjs's requireLocalEmailVerified, which defaults true and, per
- * its own deprecation note, is headed toward becoming unconditional). On an
- * instance with no SMTP configured, no local account can ever verify on its
- * own (see mailerConfigured in mailer.ts), so without this, an existing
- * password user could never link their account to SSO — exactly the
- * migration this feature exists to support.
- *
- * Used as each provider's mapProfileToUser, which runs before that gate:
- * if the IdP marks this email verified and a local, still-unverified account
- * already holds it, the IdP has already proven ownership — mark the local
- * account verified too, so the gate's own default (matching, verified email)
- * decides the outcome.
- *
- * Deliberately does NOT run the ADMIN_EMAILS promotion check here, unlike
- * syncAdmins and afterEmailVerification: any configured IdP would otherwise
- * become a trust root for the admin role, which is exactly what mayPromote
- * exists to prevent (a public/open-registration IdP can assert
- * email_verified for an address it never confirmed ownership of just as
- * cheaply as a stranger typing it into a password signup). It also runs
- * before better-auth's own linking gate, so a grant here would persist even
- * if the sign-in then fails to link. Promotion for an SSO-linked ADMIN_EMAILS
- * account still happens — once, safely — the next time syncAdmins runs at
- * boot, since this handler leaves emailVerified true.
+ * Better Auth checks local verification before linking. An identity provider can prove ownership for a local
+ * account that could never receive verification mail. Linking can still fail after this hook, so never grant
+ * admin here.
  */
 async function linkVerifiedProviderEmail(profile: {
   email?: unknown
@@ -404,8 +272,7 @@ async function linkVerifiedProviderEmail(profile: {
 }): Promise<Record<string, never>> {
   const email = typeof profile.email === 'string' ? profile.email.toLowerCase() : undefined
   const verifiedPrimary = Array.isArray(profile.verified_primary_email) ? profile.verified_primary_email : []
-  /* Apple's identity token carries email_verified as the string "true" as
-     often as the boolean (its docs allow both) */
+  /* Apple can send a string or a boolean. */
   const verified =
     profile.email_verified === true ||
     profile.email_verified === 'true' ||
@@ -416,18 +283,10 @@ async function linkVerifiedProviderEmail(profile: {
       .from(authSchema.user)
       .where(and(eq(sql`lower(${authSchema.user.email})`, email), eq(authSchema.user.emailVerified, false)))
     if (existing) {
-      /* The IdP proved the person signing in owns the ADDRESS. It proved
-         nothing about who set the local account's password: with
-         verification required, anyone could have typed this email into the
-         signup form first and parked a password on it, waiting for the real
-         owner's Google sign-in to flip the flag below and make that password
-         live (a pre-account takeover). That password was never usable by
-         anyone, so dropping it costs a genuine owner nothing — they sign in
-         through the IdP now, and a password reset sets a fresh one. Without
-         required verification every password account is unverified and in
-         use, so there the password is left alone: it was already a working
-         login for whoever set it, and nothing here can tell owner from
-         squatter. */
+      /*
+       * Someone else may have registered a password for this address. Remove it before verification could
+       * activate it. Where verification is optional, the password can already be in use by the owner.
+       */
       if (REQUIRE_VERIFICATION) {
         await db
           .delete(authSchema.account)
@@ -440,15 +299,8 @@ async function linkVerifiedProviderEmail(profile: {
 }
 
 /**
- * SIGNUP_EMAIL_DOMAINS, enforced where every sign-up path converges — the
- * user row's creation — rather than on the email/password endpoint alone,
- * so an OAuth provider (Google, SSO) can't walk around the allowlist with
- * an address it would have rejected typed in. The email endpoint returns
- * the thrown error as a plain 400; the OAuth callback (one for social and
- * generic providers alike, as of better-auth 1.7.29) redirects back to /auth
- * with ?error=<code>&error_description=<message>, and only for an error that
- * carries a code: one without is answered as a bare 400 in the middle of the
- * provider round trip. AuthPage.tsx shows the description.
+ * Check at user creation so provider signups follow the same policy. OAuth callbacks need the error code to
+ * relay the message to the sign-in page.
  */
 function assertSignupDomainAllowed(email: string): void {
   if (!SIGNUP_EMAIL_DOMAINS.length) return
@@ -461,10 +313,7 @@ function assertSignupDomainAllowed(email: string): void {
   })
 }
 
-/* Which request header holds the client IP, for Better Auth's per-client rate limits.
-   Unset, it reads only a single-hop X-Forwarded-For; behind a proxy that adds hops
-   (Fly, Cloudflare, Railway) it finds no IP and every visitor shares one bucket.
-   Lowercased: getIP also takes a plain headers object, whose lookup is case-sensitive. */
+/* Header lookup on plain objects is case-sensitive. Use the same keys as the rate limiter. */
 export function loadIpAddressConfig() {
   const ipAddressHeaders = env.AUTH_IP_HEADERS.map((h) => h.toLowerCase())
   const trustedProxies = env.AUTH_TRUSTED_PROXIES
@@ -482,23 +331,14 @@ function buildAuth() {
   const github = loadGithubConfig()
   const apple = loadAppleConfig()
   const ipAddressConfig = loadIpAddressConfig()
-  /* BETTER_AUTH_SECRET and BETTER_AUTH_URL are required in production; a
-     missing one fails at boot in server/env.ts */
   const prod = env.isProduction
   return betterAuth({
-    /* the public origin — OAuth discovery/authorize/token URLs are built on
-       it, so in dev it must be the web port that proxies /api and /mcp */
+    /* Discovery URLs use the public origin, including the web proxy port in development. */
     baseURL: env.BETTER_AUTH_URL,
     secret: env.BETTER_AUTH_SECRET,
-    /* the provider tokens a social or SSO sign-in leaves on its account row,
-       sealed with the auth secret; doop never reads them back */
     account: { encryptOAuthTokens: true },
     ...(ipAddressConfig && { advanced: { ipAddress: ipAddressConfig } }),
-    /* prod: the public origin, plus any extras from env, plus Apple when its
-       web flow is on: Apple returns the authorization code by POSTing a form
-       from appleid.apple.com to /api/auth/callback/apple, and better-auth's
-       CSRF check wants that origin trusted. dev: trust whichever origin the
-       request came from (localhost, 127.0.0.1, LAN IP — all fine). */
+    /* Apple's web callback posts a form from its own origin. */
     trustedOrigins: prod
       ? [env.BETTER_AUTH_URL, ...env.TRUSTED_ORIGINS, ...(apple?.web ? ['https://appleid.apple.com'] : [])]
       : (request) => {
@@ -506,12 +346,6 @@ function buildAuth() {
           return origin ? [origin] : []
         },
     database: drizzleAdapter(db, { provider: 'pg', schema: authSchema }),
-    /* Social providers, each absent unless its <PREFIX>_* pair is set.
-       Google always sends email_verified; Microsoft sends it (or
-       verified_primary_email) only if the app registration's optional
-       claims include it, otherwise a Microsoft sign-in can only link to an
-       already-verified local account. Either way linking goes through
-       linkVerifiedProviderEmail exactly as it does for OIDC SSO. */
     socialProviders: {
       ...(google && {
         google: {
@@ -528,10 +362,6 @@ function buildAuth() {
           mapProfileToUser: linkVerifiedProviderEmail,
         },
       }),
-      /* GitHub: better-auth's own profile read hands mapProfileToUser the
-         `/user` body, which says nothing of verification, so the read is ours
-         (fetchGithubIdentity) and the primary address's verified flag goes to
-         linkVerifiedProviderEmail under the name the other providers use. */
       ...(github && {
         github: {
           clientId: github.clientId,
@@ -542,27 +372,19 @@ function buildAuth() {
             if (!identity) return null
             const { profile, id, ...user } = identity
             await linkVerifiedProviderEmail({ email: user.email, email_verified: user.emailVerified })
-            /* better-auth 1.7 keys the account by the raw profile's `id` (as a string, the
-               account id every earlier sign-in stored), no longer by an id on `user`; the rest
-               is GitHub's `/user` answer as it came */
+            /*
+             * Preserve the GitHub account ID as a string on the raw profile so returning users match existing
+             * accounts.
+             */
             return { user, data: { ...profile, id } as unknown as GithubProfile }
           },
         },
       }),
-      /* Apple: the Services ID pair drives the browser flow; the bundle id is
-         the audience better-auth verifies native identity tokens against
-         (POST /api/auth/sign-in/social { provider: 'apple', idToken }). A
-         native-only setup has no Services ID, so the bundle id stands in as
-         the client id (better-auth insists on one) and the secret stays
-         empty — nothing but createAuthorizationURL reads it, and that path
-         is unreachable without the web button. */
       ...(apple && {
         apple: {
           clientId: apple.web?.clientId ?? apple.appBundleIdentifier!,
           clientSecret: apple.web?.clientSecret ?? '',
-          /* native tokens only make sense for a configured bundle id: without
-             one, the id-token sign-in is off outright rather than verified
-             against the Services ID (which Apple never puts in an app token) */
+          /* Never accept a native token without a configured bundle ID to check its audience. */
           disableIdTokenSignIn: !apple.appBundleIdentifier,
           ...(apple.appBundleIdentifier && {
             appBundleIdentifier: apple.appBundleIdentifier,
@@ -572,10 +394,6 @@ function buildAuth() {
         },
       }),
     },
-    /* Verification is enforced only when an SMTP mailer is configured —
-       without one (dev, tiny self-hosts) signup stays open and every email
-       is printed to the server log instead, links included — and only when
-       REQUIRE_EMAIL_VERIFICATION hasn't been turned off (see above). */
     emailAndPassword: {
       enabled: true,
       requireEmailVerification: REQUIRE_VERIFICATION,
@@ -590,24 +408,14 @@ function buildAuth() {
     emailVerification: {
       sendOnSignUp: mailerConfigured,
       autoSignInAfterVerification: true,
-      /* the moment ownership is proven is the moment ADMIN_EMAILS may act on
-         it — without this, a listed admin would stay unprivileged until the
-         next restart picked them up in syncAdmins */
       afterEmailVerification: async (user, request) => {
-        /* the same moment ends a change of sign-in email (server/accounts/emailChange.ts),
-           which better-auth has already written: the old address hears of it
-           first, whatever the role and invite work below does, and the new
-           address, proven now, takes that role and those invites */
         const changed = await completedEmailChange(request)
         if (changed) announceEmailChange(user, changed.from)
         if (mayPromote({ email: user.email, emailVerified: true })) await promote(user.id, user.email)
-        /* a verified address is the moment a workspace invite may be honoured */
         await acceptInvites(user.id, user.email)
         await joinDefaultWorkspace(user.id)
       },
       sendVerificationEmail: async ({ user, url, token }) => {
-        /* the new address's link of an email change, where `user` already
-           carries that address */
         const change = await readEmailChange(token, env.BETTER_AUTH_SECRET)
         if (change) return sendMail(verificationMail(user, change, withLanding(url, 'done')))
         await sendMail({
@@ -618,23 +426,17 @@ function buildAuth() {
       },
     },
     user: {
-      /* the sign-in email of a verified account with a password: the current
-         address approves, the new one verifies, guarded by emailChangeGuard
-         below (server/accounts/emailChange.ts). Never updateEmailWithoutVerification. */
+      /* The current address must approve the change and the new address must verify it. */
       changeEmail: {
         enabled: true,
         sendChangeEmailConfirmation: async ({ user, newEmail, url }) => {
           await sendMail(confirmationMail(user, newEmail, withLanding(url, 'confirmed')))
         },
       },
-      /* self-service account deletion (POST /api/auth/delete-user with the
-         password; the iOS app needs it for App Store rule 5.1.1(v)). The user's
-         own data goes first so nothing is left pointing at a vanished account. */
       deleteUser: {
         enabled: true,
         beforeDelete: async (user) => {
-          /* canvas-actors: what the account can reach, read while it still can, for the
-             delete hook below (a shared canvas it owns outlives it, and owners are not members) */
+          /* Capture reachable canvases before purging memberships so the delete hook can revoke open sockets. */
           deletingReach.set(
             user.id,
             (await canvasesFor(user.id)).map((canvas) => canvas.id),
@@ -643,12 +445,9 @@ function buildAuth() {
         },
       },
     },
-    /* onboarding: every new user gets a canvas, and the demo agent performs
-       on it the first time they arrive (see server/canvas/demo.ts) */
     databaseHooks: {
       user: {
-        /* canvas-actors: actor sockets are checked only when they open, so a
-           banned or deleted account's open ones are closed here */
+        /* Actor sockets can outlive a ban or deletion. Revoke them explicitly. */
         update: {
           after: async (user) => {
             if ((user as { banned?: boolean | null }).banned)
@@ -671,26 +470,15 @@ function buildAuth() {
           after: async (user) => {
             const canvasActors = await joinCanvasActors(user.id)
             const first = (user.name || 'Your').split(/\s+/)[0]
-            /* the rest of sign-up goes on when its row could not be stored: they start with none */
+            /* Signup must survive failure to provision the first canvas. */
             const canvas = await store
               .createStoredCanvas(`${first}'s first canvas`, user.id)
               .catch((error: unknown) => console.error(`[auth] no first canvas for ${user.id}`, error))
             if (canvas) demo.markPending(canvas.id)
-            /* the other half of the ADMIN_EMAILS reconcile: syncAdmins covers
-               people who already existed at boot, this covers signups after.
-               With SMTP on, a fresh signup is never verified yet, so the
-               promotion happens in afterEmailVerification instead. */
             if (mayPromote(user)) await promote(user.id, user.email)
-            /* workspace invites are keyed by email: with a mailer they are
-               honoured on verification (afterEmailVerification); without one
-               nobody can verify, so only local development takes the
-               address at face value — production refuses such invites up
-               front (workspaces.unknownEmailInvitesAllowed), the line
-               ADMIN_EMAILS draws too */
+            /* Only development without a mailer can accept email invitations on an unverified address. */
             if (!mailerConfigured && !env.isProduction) await acceptInvites(user.id, user.email)
-            /* the default workspace is a membership like an invite, so it
-               waits for a proven address the same way; a provider sign-up
-               (SSO, Google) arrives verified and joins at once */
+            /* With a mailer configured, unverified signups join the default workspace after verification. */
             if (!mailerConfigured || user.emailVerified) await joinDefaultWorkspace(user.id)
             /* The webhook integrations import auth.ts while registering their routes. */
             const { extensions } = await import('../extensions.ts')
@@ -706,40 +494,15 @@ function buildAuth() {
         },
       },
     },
-    /* OAuth provider for MCP clients: agents connect to /mcp with a bearer
-       token their human approved in the browser (server/accounts/mcpOAuth.ts). */
-    /* admin: role/ban/impersonate. 15 minutes rather than the default hour —
-       an expired impersonation session doesn't revert to the admin, it signs
-       them out entirely, so the window should be short and re-entered. */
-    /* genericOAuth: SSO against an external OIDC provider, absent unless
-       loadOidcConfig() finds a full config. As of better-auth 1.7.29,
-       discoveryUrl is fetched when the auth context is first built (the
-       first auth request, not boot) and again at sign-in if that failed, so
-       an unreachable issuer surfaces at sign-in rather than at boot — an
-       implementation detail of this version, not a documented contract, so
-       don't rely on it.
-       pkce: true because some IdPs reject a non-PKCE authorization code flow.
-       redirectURI: better-auth 1.7 made a generic provider a social provider,
-       whose callback is /api/auth/callback/oidc; identity providers have the
-       1.6 one registered (/api/auth/oauth2/callback/oidc), so that is still
-       the one sent, and server/accounts/mcpOAuth.ts routes what comes back to it.
-       Account linking (see linkVerifiedProviderEmail above): better-auth's own
-       default linking gate requires BOTH the IdP's email_verified claim AND
-       the local user row already being emailVerified — the second half is
-       unreachable on an SMTP-less instance, where no local account ever
-       verifies on its own. mapProfileToUser flips that local flag first,
-       so the gate's own default (matching, IdP-verified email) is what
-       actually decides linking, as intended. */
     plugins: [
       ...mcpOAuthPlugins(),
-      /* password, domain and signed-in checks around changing the sign-in email */
       emailChangeGuard({ allowedDomains: SIGNUP_EMAIL_DOMAINS }),
+      /* Keep impersonation short. Expiry signs the operator out entirely. */
       admin({ impersonationSessionDuration: 15 * 60 }),
-      /* oneTimeToken: how a Google / Microsoft / SSO sign-in finished in the
-         system browser reaches the desktop app (src/lib/desktopAuth.ts). The
-         browser session mints a token, the app redeems it and gets the same
-         session's cookie. Single use, hashed at rest, two minutes to live —
-         it travels through a doop:// URL that lands in browser history. */
+      /*
+       * Desktop sign-in passes through a URL that may enter browser history. Keep the token short-lived and
+       * single-use.
+       */
       oneTimeToken({ storeToken: 'hashed', expiresIn: 2 }),
       ...(oidc
         ? [
@@ -753,10 +516,7 @@ function buildAuth() {
                   scopes: oidc.scopes,
                   pkce: true,
                   redirectURI: ssoRedirectUri('oidc'),
-                  /* the account a sign-in belongs to, as 1.6 named it: the profile's `id`
-                     (the ID token's `sub`), else its `sub`. 1.7's own choice depends on what
-                     the discovery document lists, and an account stored under one name must
-                     not be looked up under another. */
+                  /* Preserve the subject used for existing accounts even if provider discovery changes. */
                   accountSubject: ({ profile }) => String(profile.id ?? profile.sub ?? ''),
                   mapProfileToUser: linkVerifiedProviderEmail,
                 },
@@ -775,16 +535,11 @@ export function initAuth() {
   auth = buildAuth()
 }
 
-/** The client's address as Better Auth's own rate limits read it (`AUTH_IP_HEADERS`,
- *  `AUTH_TRUSTED_PROXIES`), or null when no trustworthy one resolves. Never `req.ip`: behind
- *  Railway's edge that is the edge's address, shared by everyone, so a per-address limit keyed
- *  on it would let a few strangers lock everybody out. */
+/** Use the same address as the auth rate limiter. A reverse proxy can give every visitor the same req.ip. */
 export function clientAddress(req: { headers: IncomingHttpHeaders }): string | null {
   return getIP(fromNodeHeaders(req.headers), auth.options)
 }
 
-/* userId -> display name, cached briefly: looked up on every authed MCP
-   call, and a short TTL means account renames show up within a minute */
 const userNames = new Map<string, { name: string; at: number }>()
 const NAME_TTL_MS = 60_000
 
@@ -799,9 +554,7 @@ export async function getUserName(userId: string): Promise<string | undefined> {
   return row?.name
 }
 
-/* userId -> banned, same short cache: banning revokes browser sessions via
-   better-auth, but MCP OAuth tokens stay valid until expiry — this check is
-   what actually locks a banned user's agent out, so it runs per MCP call */
+/* Bans must also stop MCP calls made with unexpired OAuth tokens. */
 const banStates = new Map<string, { banned: boolean; at: number }>()
 
 export async function isBanned(userId: string): Promise<boolean> {
@@ -811,17 +564,13 @@ export async function isBanned(userId: string): Promise<boolean> {
     .select({ banned: authSchema.user.banned })
     .from(authSchema.user)
     .where(eq(authSchema.user.id, userId))
-  /* an unknown user is treated as banned: a token whose account is gone
-     should not keep working */
+  /* Deny tokens whose owner no longer exists. */
   const banned = row ? !!row.banned : true
   banStates.set(userId, { banned, at: Date.now() })
   return banned
 }
 
-/** canvas-actors: a new account gets the flag while fewer than
- *  CANVAS_ACTORS_SIGNUP_CAP accounts have it. Never in the way of a signup:
- *  without actors configured, or when the write fails, the account is an
- *  ordinary one. */
+/** Failure to enroll an account in canvas actors must never block signup. */
 async function joinCanvasActors(userId: string): Promise<boolean> {
   if (!env.DURABLE_ACTORS_CONTROL_PLANE_URL) return false
   try {

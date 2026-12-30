@@ -9,33 +9,17 @@ import { oauthAccessToken, oauthClient, session } from '../db/authSchema.ts'
 import { MCP_REFRESH_TOKEN_TTL_S } from './mcpTokens.ts'
 import { SIGN_IN_PATH } from '../../shared/signInPath.ts'
 
-/* The OAuth provider MCP clients sign in through: agents connect to /mcp with a bearer token
-   their human approved in the browser.
-
-   Up to better-auth 1.6 this was its `mcp()` plugin, served under /api/auth/mcp/*. 1.7 moved the
-   provider to `@better-auth/oauth-provider`, served under /api/auth/oauth2/*, with other tables
-   (server/db/authSchema.ts; migration 0074 carries the old rows over). Clients hold the old
-   endpoint URLs and the old tokens for as long as they stay connected, so this file also keeps
-   what the old endpoints accepted working (`legacyOAuthRequest`).
-
-   What the provider itself now does, which server/mcpConsent.ts used to add around the old one:
-   a person approves each client once for the scopes it asks (an `oauth_client_consent` row), a
-   code is issued only after that, and a sign-in made partway through an authorize is answered
-   with where to go next. */
+/* Keep the legacy OAuth endpoints working for clients that cached discovery URLs before the provider migration. */
 
 const CONSENT_PATH = '/oauth/consent'
 
-/** The scopes a client may ask for, which the protected-resource document advertises (ChatGPT
- *  requests exactly these). `offline_access` is what gets a client a refresh token. */
+/** Clients must request offline_access to receive a refresh token. */
 export const MCP_SCOPES = ['openid', 'profile', 'email', 'offline_access']
 
-/** better-auth plugins, in the order they must be listed. */
+/** Register JWT signing before the OAuth provider. */
 export function mcpOAuthPlugins() {
   return [
-    /* signs id tokens (the old plugin signed them with a key it threw away). The issuer stays
-       the public origin, as discovery always named it, not better-auth's /api/auth base. The
-       plugin's own session-token header and endpoint are not Doop's: the header is off here and
-       GET /api/auth/token is refused in server/accounts/routes/auth.ts. */
+    /* Discovery uses the public origin as issuer. Keep the session token out of response headers. */
     jwt({ jwt: { issuer: env.BETTER_AUTH_URL }, disableSettingJwtHeader: true }),
     oauthProvider({
       loginPage: SIGN_IN_PATH,
@@ -43,40 +27,30 @@ export function mcpOAuthPlugins() {
       scopes: MCP_SCOPES,
       grantTypes: ['authorization_code', 'refresh_token'],
       refreshTokenExpiresIn: MCP_REFRESH_TOKEN_TTL_S,
-      /* A refresh now retires the refresh token it used. A client that asks twice at once (two
-         processes of one agent sharing a token file), or that lost the answer, gets the same
-         answer again within this window instead of having every token of the grant revoked. */
+      /* Concurrent refreshes or a lost response must not revoke the entire grant. */
       refreshTokenReuseInterval: 30,
-      /* MCP clients register themselves, signed out, as they did */
       allowDynamicClientRegistration: true,
       allowUnauthenticatedClientRegistration: true,
-      /* a client naming a loopback or private-scheme redirect is a native app, whatever it says */
+      /* A loopback or custom scheme redirect identifies a native app even if the client says otherwise. */
       clientRegistrationDefaultApplicationType: 'infer',
-      /* The provider wants https for a redirect that is not to the client's own machine. On an
-         instance that is itself served over plain http (a self-host on a LAN) its clients are
-         too, and were accepted; on an https one the rule stands. */
+      /* Allow non-loopback HTTP callbacks on HTTP installations for compatibility with local networks. */
       allowInsecureRedirectUri: () => env.BETTER_AUTH_URL.startsWith('http://'),
     }),
   ]
 }
 
-/** How the provider stores a token or a client secret: unpadded base64url of its SHA-256.
- *  Migration 0074 computes the same in SQL. */
+/** Keep the digest format in sync with migration 0074. */
 export function storedToken(token: string): string {
   return createHash('sha256').update(token).digest('base64url')
 }
 
 export interface McpGrant {
-  /** the access token's row */
   id: string
   userId: string
   clientId: string
 }
 
-/** The grant behind a bearer token presented at /mcp, or null when it is unknown, expired,
- *  revoked, its client disabled, or the browser session it is bound to has ended. Tokens are
- *  opaque (no `resource` is ever bound, see `legacyOAuthRequest`), so each call reads the row
- *  and a disconnect takes effect at once. */
+/** Look up opaque tokens on each call so disconnecting a client takes effect immediately. */
 export async function mcpGrant(bearer: string, now = new Date()): Promise<McpGrant | null> {
   if (!bearer) return null
   const [row] = await db
@@ -103,11 +77,10 @@ export async function mcpGrant(bearer: string, now = new Date()): Promise<McpGra
   return { id: row.id, userId: row.userId, clientId: row.clientId }
 }
 
-/** The client a consent page was opened for, read from the signed authorize request in the
- *  page's own query string and never from a name or id the page supplies. `secret` is the one
- *  better-auth signs with (its context's, which is not always BETTER_AUTH_SECRET: unset in
- *  development, better-auth has its own). Null when the signature is not ours, the request
- *  has expired, or the client is gone or disabled. */
+/**
+ * Derive the client from the signed query. Verify it with the auth context's secret, which may be generated in
+ * development.
+ */
 export async function consentClient(oauthQuery: string, secret: string): Promise<{ name: string } | null> {
   const query = oauthQuery.replace(/^\?/, '')
   if (!query || !(await verifyOAuthQueryParams(query, secret))) return null
@@ -120,37 +93,27 @@ export async function consentClient(oauthQuery: string, secret: string): Promise
   return client && !client.disabled ? { name: client.name ?? 'An agent' } : null
 }
 
-/* ---- the old endpoints ---- */
-
 const AUTH = '/api/auth'
 
 const OLD_SSO_START = `${AUTH}/sign-in/oauth2`
 const SSO_START = `${AUTH}/sign-in/social`
 
-/** Where each endpoint of the old provider lives now. `/mcp/userinfo` and `/mcp/jwks` were
- *  named in the old discovery document and never served; they answer now. */
 const MOVED: Record<string, string> = {
   [`${AUTH}/mcp/authorize`]: `${AUTH}/oauth2/authorize`,
   [`${AUTH}/mcp/token`]: `${AUTH}/oauth2/token`,
   [`${AUTH}/mcp/register`]: `${AUTH}/oauth2/register`,
   [`${AUTH}/mcp/userinfo`]: `${AUTH}/oauth2/userinfo`,
   [`${AUTH}/mcp/jwks`]: `${AUTH}/jwks`,
-  /* how the sign-in page started SSO up to 1.6; a tab still open on an older bundle calls it */
   [OLD_SSO_START]: SSO_START,
 }
 
-/** The callback of a generic OAuth (SSO) provider up to better-auth 1.6, which identity
- *  providers have registered as the redirect URI. 1.7 serves every provider's callback at
- *  /api/auth/callback/<id>. */
 const OLD_SSO_CALLBACK = new RegExp(`^${AUTH}/oauth2/callback/([^/]+)$`)
 
-/** The redirect URI Doop sends an SSO provider: the old one, so no identity provider has to be
- *  reconfigured. `currentAuthPath` routes what comes back to it. */
+/** Preserve the callback URI already registered with identity providers. Rewrite it only on receipt. */
 export function ssoRedirectUri(providerId: string): string {
   return `${env.BETTER_AUTH_URL}${AUTH}/oauth2/callback/${providerId}`
 }
 
-/** The path better-auth 1.7 serves `path` at: itself, unless it is one of the old ones. */
 export function currentAuthPath(path: string): string {
   const moved = MOVED[path]
   if (moved) return moved
@@ -162,14 +125,11 @@ const TOKEN_PATH = `${AUTH}/oauth2/token`
 const AUTHORIZE_PATH = `${AUTH}/oauth2/authorize`
 const REGISTER_PATH = `${AUTH}/oauth2/register`
 const FORM = 'application/x-www-form-urlencoded'
-/** A token or registration request is a few short fields; the provider's own limit is far above this. */
 const MAX_BODY_BYTES = 64 * 1024
 
-/** A token or registration request's body cannot be read: not JSON where JSON is due, or too large. */
 export class OAuthRequestError extends Error {}
 
 interface NodeRequest extends IncomingMessage {
-  /** what the request adapter sends on once the stream has been read */
   body?: unknown
 }
 
@@ -184,8 +144,6 @@ async function rawBody(req: IncomingMessage): Promise<string> {
   return Buffer.concat(chunks).toString('utf8')
 }
 
-/** A token request's fields, from the form the provider takes or the JSON the old endpoint
- *  also took. */
 export function tokenFields(body: string, contentType: string): URLSearchParams {
   if (!contentType.toLowerCase().startsWith('application/json')) return new URLSearchParams(body)
   let parsed: unknown
@@ -220,11 +178,10 @@ function basicHeader(id: string, secret: string): string {
   return `Basic ${Buffer.from(`${encodeURIComponent(id)}:${encodeURIComponent(secret)}`).toString('base64')}`
 }
 
-/** A token request's client credentials, presented the way its client is registered for.
- *  The old endpoint took a confidential client's secret in the Basic header or in the body
- *  alike, and ignored one a public client sent; the provider refuses a method other than the
- *  registered one, and any secret from a public client. The secret itself is still checked
- *  by the provider. Returns the Authorization header to send (undefined for none). */
+/**
+ * Older clients can send credentials in either location. Normalize to the registered method and let the provider
+ * verify the secret.
+ */
 export function presentClientCredentials(
   fields: URLSearchParams,
   authorization: string | undefined,
@@ -262,12 +219,7 @@ async function registeredAuthMethod(clientId: string | null): Promise<string | n
   return client ? client.method : undefined
 }
 
-/** A registration as the provider accepts it. The old endpoint stored nothing of the `scope`
- *  or `response_types` a client registered with and so took any; the provider refuses a
- *  registration naming a scope Doop does not offer (some clients name their own, such as `mcp`)
- *  or a response type other than `code`, so those are dropped here. What a client can then do
- *  is unchanged: the code flow, for Doop's scopes. Anything that is not a JSON object goes to
- *  the provider as it came, to be refused there. */
+/** Ignore unsupported scopes and response types that legacy clients could register but never use. */
 export function registrationBody(body: string): string {
   let parsed: unknown
   try {
@@ -287,7 +239,6 @@ export function registrationBody(body: string): string {
   return JSON.stringify(registration)
 }
 
-/** The old SSO start's body (`providerId`) as the social sign-in reads it (`provider`). */
 export function ssoStartBody(body: string): string {
   let parsed: unknown
   try {
@@ -316,20 +267,8 @@ function withoutResource(search: string): string {
 }
 
 /**
- * Makes a request to an endpoint of the old provider one the new provider answers the same
- * way, in place, before better-auth's handler reads it:
- *
- * - an old path becomes the current one (`currentAuthPath`);
- * - the `resource` parameter (RFC 8707) is dropped from authorize and token requests. The old
- *   provider ignored it. The new one would refuse any value it has no record of, which is
- *   whichever origin a client reached Doop by, and would answer a known one with a signed JWT
- *   access token, which a disconnect could not take back before it expired;
- * - a token request sent as JSON becomes the form the provider reads, with its client
- *   credentials presented the way the client is registered (`presentClientCredentials`);
- * - a registration loses the scopes Doop does not offer (`registrationBody`);
- * - the old SSO start names its provider the way the social sign-in does (`ssoStartBody`).
- *
- * Throws `OAuthRequestError` for a token or registration request it cannot read.
+ * Omit resource so the provider issues opaque access tokens that can be revoked immediately. Normalize legacy
+ * requests before the provider consumes the body.
  */
 export async function legacyOAuthRequest(req: NodeRequest): Promise<void> {
   const url = req.url ?? ''

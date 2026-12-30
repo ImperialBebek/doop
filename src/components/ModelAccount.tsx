@@ -36,29 +36,13 @@ import { Badge } from './ui/badge'
 import { t as translate, useT, type PlainMessageKey } from '../lib/i18n'
 import { cn } from '@/lib/utils'
 
-/**
- * "Keep the Doop Agent running on my own subscription."
- *
- * OpenAI issues no redirect URI for a hosted app, so connecting ChatGPT takes
- * one of three shapes, cheapest first:
- *
- *  - Doop on this machine: it holds the loopback port and catches the redirect
- *    itself. Approve in the OpenAI tab, nothing to copy.
- *  - Doop hosted: device code — type a short code at auth.openai.com while the
- *    server polls. Needs "device code authorization" on in ChatGPT settings.
- *  - Fallback: paste the dead redirect page's address back here.
- *
- * The code exchange always happens on the server; no token touches this file.
- */
-
 function useModelAccounts(): {
   view: ModelAccounts | null
   refresh: () => void
   set: (next: ModelAccounts) => void
 } {
   const [view, setView] = useState<ModelAccounts | null>(null)
-  /* a connection added elsewhere on the page (an image provider from Image
-     model) bumps this, so the lists here show it */
+  /* Another settings section can change the connected accounts. */
   const version = useStore((state) => state.allowanceVersion)
   const refresh = useCallback(() => {
     api.modelAccounts().then(setView, () => {})
@@ -67,12 +51,7 @@ function useModelAccounts(): {
   return { view, refresh, set: setView }
 }
 
-/**
- * One account's live model list, asked for while `wanted` is true (the
- * composer's picker is open) and again whenever the kind changes. Null until
- * it arrives and whenever it belongs to another account, so callers fall back
- * to the curated menu.
- */
+/** Return null for an outdated catalog so the picker can fall back to its curated menu. */
 export function useAgentModels(kind: ModelAccountKind | undefined, wanted: boolean): ModelCatalog | null {
   const generation = useStore((state) => state.allowanceVersion)
   const [loaded, setLoaded] = useState<{ kind: ModelAccountKind; generation: number; catalog: ModelCatalog }>()
@@ -92,13 +71,7 @@ export function useAgentModels(kind: ModelAccountKind | undefined, wanted: boole
   return loaded && loaded.kind === kind && loaded.generation === generation ? loaded.catalog : null
 }
 
-/**
- * Every connected account's live model list, for the Settings pane, asked for
- * again whenever the set of accounts changes or `generation` is bumped: the
- * pane bumps it on every connect, rotation and disconnect, since a rotated
- * key keeps the account's kind and would otherwise keep showing the old key's
- * models. A kind missing from the result shows its curated menu.
- */
+/** Rotating a key can change the available models without changing the account kind. */
 function useAgentCatalogs(
   kinds: readonly ModelAccountKind[],
   generation: number,
@@ -133,12 +106,7 @@ function useAgentCatalogs(
   return loaded && loaded.key === key && loaded.generation === generation ? loaded.catalogs : {}
 }
 
-/**
- * `chatgpt_plan_type` arrives as OpenAI's internal slug, and some of them do
- * not survive naive capitalisation — "prolite" is the Pro Lite tier, not
- * "Prolite". Known slugs get their real product name; anything new falls back
- * to title case so an unreleased tier still reads sensibly.
- */
+/** Provider slugs can differ from the product names shown to users. */
 const PLAN_NAMES: Record<string, string> = {
   free: 'Free',
   go: 'Go',
@@ -153,7 +121,6 @@ const PLAN_NAMES: Record<string, string> = {
   edu: 'Edu',
 }
 
-/** A custom provider's line in Settings: the host it talks to. */
 function hostOf(baseUrl: string): string {
   try {
     return new URL(baseUrl).host
@@ -174,7 +141,6 @@ function planName(plan: string): string {
   )
 }
 
-/** The effort picker's labels; the ids are what the server stores. */
 const EFFORT_LABELS: Record<ReasoningEffort, { name: PlainMessageKey; blurb: PlainMessageKey }> = {
   low: { name: 'models.effortLow', blurb: 'models.effortLowBlurb' },
   medium: { name: 'models.effortMedium', blurb: 'models.effortMediumBlurb' },
@@ -185,15 +151,11 @@ const EFFORT_LABELS: Record<ReasoningEffort, { name: PlainMessageKey; blurb: Pla
 const maSteps = 'mb-3 ml-[18px] mt-[10px] text-body/5.25 text-ink-soft [&_code]:font-mono [&_code]:text-label'
 const maWaiting = 'mt-[10px] flex items-center gap-[9px] text-body text-ink-soft'
 const maActions = 'mt-3 flex items-center gap-[10px] max-md:flex-col max-md:items-stretch'
-/* the "or paste the redirect instead" style link under a flow */
 const maToggle = 'mt-4 block px-0 py-0 text-left text-body font-normal text-ink-faint hover:bg-transparent'
-/* the paste-your-redirect field: ink-bordered so it reads as the live step */
 const maInput =
   'rounded-pill border-ink px-3 py-[10px] font-mono focus:ring-0 aria-invalid:border-accent-ink desktop:text-label'
-/* buttons in the responsive action rows centre their label once stacked */
 const rowBtn = 'max-md:justify-center'
 
-/** One provider: a row of the table once connected, a card to connect before. */
 interface Entry {
   connected: boolean
   node: ReactNode
@@ -208,24 +170,19 @@ export function ModelAccountPanel({ onChange }: { onChange?: () => void }) {
   const [showKey, setShowKey] = useState<false | ModelKeyKind>(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  /* the connection a failure belongs to, so it shows under that row or
-     field; unset, it shows under the lists */
+  /* An unscoped error applies to the whole pane. */
   const [errorAt, setErrorAt] = useState<ModelAccountKind | null>(null)
-  /* bumped by `settle`, so a rotated key reloads the catalog it unlocks */
   const [catalogGeneration, setCatalogGeneration] = useState(0)
   const catalogs = useAgentCatalogs(view?.accounts.map((a) => a.kind) ?? [], catalogGeneration)
   const [authUrl, setAuthUrl] = useState('')
-  /* true while the server is listening on the loopback callback port for us —
-     the user approves in the other tab and this one just flips */
+  /* A local listener can complete the browser redirect automatically. */
   const [waiting, setWaiting] = useState(false)
   const [device, setDevice] = useState<DeviceFlow | null>(null)
   const [redirect, setRedirect] = useState('')
-  /* the Le Chat subscription's own sign-in state (separate from ChatGPT's) */
   const [mAuthUrl, setMAuthUrl] = useState('')
   const [mWaiting, setMWaiting] = useState(false)
   const [mRedirect, setMRedirect] = useState('')
   const [apiKey, setApiKey] = useState('')
-  /* the custom provider form: adding one, or editing the one named */
   const [customForm, setCustomForm] = useState<'new' | CustomProviderKind | null>(null)
 
   const settle = useCallback(
@@ -243,13 +200,11 @@ export function ModelAccountPanel({ onChange }: { onChange?: () => void }) {
       setShowKey(false)
       setError('')
       onChange?.()
-      /* every allowance meter, wall and composer picker on screen re-reads */
       useStore.getState().allowanceChanged()
     },
     [set, onChange],
   )
 
-  /* poll only while a sign-in is actually in flight */
   const pendingDevice = device?.status === 'pending'
   useEffect(() => {
     if (!waiting && !pendingDevice) return
@@ -264,8 +219,7 @@ export function ModelAccountPanel({ onChange }: { onChange?: () => void }) {
           settle(next)
         })
         .catch(() => {})
-      /* the device flow can also fail server-side (expired, refused) — that
-         status is the only place the user would ever learn why */
+      /* Poll the device flow for failures that leave the account list unchanged. */
       if (pendingDevice) {
         api.deviceAuthStatus().then(
           (flow) => {
@@ -290,8 +244,6 @@ export function ModelAccountPanel({ onChange }: { onChange?: () => void }) {
     setErrorAt(at)
   }
 
-  /* one request that answers with the whole view; a failure re-reads it and
-     shows under the connection it was about */
   const act = async (at: ModelAccountKind | null, request: () => Promise<ModelAccounts>, done?: () => void) => {
     setBusy(true)
     setError('')
@@ -312,8 +264,6 @@ export function ModelAccountPanel({ onChange }: { onChange?: () => void }) {
     try {
       const { url, catching } = await api.chatgptAuthorize()
       if (catching) {
-        /* we hold the loopback port, so the browser round trip completes by
-           itself — the cheapest flow, and it needs no account setting */
         setAuthUrl(url)
         setWaiting(true)
         window.open(url, '_blank', 'noopener')
@@ -334,8 +284,7 @@ export function ModelAccountPanel({ onChange }: { onChange?: () => void }) {
     api.cancelDeviceAuth().catch(() => {})
   }
 
-  /* the escape hatch when device codes are unavailable (workspace admin has
-     not allowed them): fall back to the browser redirect and a paste */
+  /* Pasting the redirect still works when device authorization is disabled. */
   const usePasteFlow = async () => {
     setBusy(true)
     setError('')
@@ -359,8 +308,6 @@ export function ModelAccountPanel({ onChange }: { onChange?: () => void }) {
       () => posthog.capture('chatgpt_connected'),
     )
 
-  /* Le Chat: OIDC browser sign-in against Mistral; loopback catches the
-     redirect when the browser is on this machine, else the user pastes it */
   const startMistralSub = async () => {
     setBusy(true)
     setError('')
@@ -384,7 +331,6 @@ export function ModelAccountPanel({ onChange }: { onChange?: () => void }) {
       () => posthog.capture('model_account_connected', { kind: 'mistral-sub' }),
     )
 
-  /* poll only while a Le Chat sign-in is actually in flight */
   useEffect(() => {
     if (!mWaiting) return
     let cancelled = false
@@ -446,30 +392,24 @@ export function ModelAccountPanel({ onChange }: { onChange?: () => void }) {
 
   if (!view) return null
 
-  /* the failure that belongs to this connection, if any */
   const errorFor = (kind: ModelAccountKind) => (error && errorAt === kind ? error : undefined)
   const typeKey = (value: string) => {
     setApiKey(value)
-    /* a fresh attempt: the old complaint no longer describes the field */
     setError('')
   }
 
   const accountOf = (kind: ModelAccountKind) => view.accounts.find((a) => a.kind === kind)
-  /* a connected row offers the provider's live list once it has arrived;
-     every other row advertises its curated menu */
+  /* Fall back to the curated menu until the live catalog arrives. */
   const menuFor = (kind: ModelAccountKind): ModelOption[] => {
     const catalog = catalogs[kind]
     return (accountOf(kind) && catalog?.live ? catalog.models : undefined) ?? view.menus[kind] ?? []
   }
 
-  /* the dropdown of a connected account: its models and, on the OpenAI
-     kinds, the reasoning effort */
   const modelCell = (kind: ModelAccountKind, title: string) => {
     const account = accountOf(kind)
     const models = menuFor(kind)
     if (!account) return null
-    /* the effort dial offers only the levels the selected model's catalog
-       entry supports (a Le Chat model may cap below xhigh) */
+    /* Effort choices can vary by model within the same account. */
     const supported = models.find((m) => m.id === account.model)?.efforts
     const effortOptions = reasoningEffortOptions(account.effort ?? '', supported)
     return (
@@ -483,7 +423,7 @@ export function ModelAccountPanel({ onChange }: { onChange?: () => void }) {
               effort: account.effort,
               onEffort: (effort: string) => pickEffort(kind, effort),
               efforts: effortOptions.map((e) => {
-                /* a server default outside the four keeps its raw id as its name */
+                /* Keep unknown effort IDs visible for server defaults outside the menu. */
                 const labels = isReasoningEffort(e.id) ? EFFORT_LABELS[e.id] : undefined
                 return {
                   id: e.id,
@@ -498,15 +438,12 @@ export function ModelAccountPanel({ onChange }: { onChange?: () => void }) {
     )
   }
 
-  /* the line under a name: the text-only warning when the chosen model has
-     no eyes, else what the provider is */
   const subFor = (kind: ModelAccountKind, lede: string) => {
     const account = accountOf(kind)
     const chosen = menuFor(kind).find((m) => m.id === account?.model)
     return chosen?.vision === false ? t('models.visionNote') : lede
   }
 
-  /* the key form, under a row being connected or having its key replaced */
   const keyForm = (kind: ModelAccountKind, placeholder: string) => (
     <>
       <p className="text-label/4.5">{t('models.keyStoredNote')}</p>
@@ -534,7 +471,6 @@ export function ModelAccountPanel({ onChange }: { onChange?: () => void }) {
   const keyRow = (cfg: {
     kind: ModelKeyKind
     title: string
-    /** the card's one line, before it is connected */
     short: string
     mark: ReactNode
     placeholder: string
@@ -631,7 +567,6 @@ export function ModelAccountPanel({ onChange }: { onChange?: () => void }) {
   }
 
   const chatgpt = accountOf('chatgpt')
-  /* the ChatGPT sign-in, under its row while it is under way */
   const chatgptFlow = device ? (
     <>
       <ol className={maSteps}>
@@ -722,19 +657,16 @@ export function ModelAccountPanel({ onChange }: { onChange?: () => void }) {
     setWaiting(false)
   }
 
-  /* every custom provider is a connection of its own, named by its person */
   const customEntries: Entry[] = view.accounts.flatMap((account) => {
     const kind = account.kind
     if (!isCustomProviderKind(kind) || !account.custom) return []
     const { name } = account.custom
-    /* what it draws, by the catalogue's names; an image-only provider is a
-       connection like any other, but never the agent's */
     const draws = (account.custom.imageModels ?? []).flatMap(
       (entry) => IMAGE_MODELS.find((option) => option.id === entry.catalog)?.name ?? [],
     )
     const imageOnly = drawsOnly(account.custom)
     const host = hostOf(account.custom.baseUrl)
-    /* one whose image models all left the catalogue draws nothing: its host */
+    /* The saved image model may have disappeared from the catalog. */
     const lede =
       imageOnly && draws.length
         ? t('models.customDraws', { models: draws.join(', ') })
@@ -767,13 +699,10 @@ export function ModelAccountPanel({ onChange }: { onChange?: () => void }) {
   })
   const editing = customForm && customForm !== 'new' ? accountOf(customForm) : undefined
 
-  /* the Plan is connected when this desktop may run it */
-  /* in a browser the Plan is connected once it is on: work started here runs
-     on the person's desktop whenever it is online */
+  /* Browser requests can run on a connected desktop even when this device cannot run them locally. */
   const planConnected = desktop
     ? !!localState.native?.connected && !!localState.native.enabled
     : !!localState.preference?.enabled
-  /* the Plan's own row tells the pane when it switched on or became default */
   const planRowProps = {
     isDefault: view.default === 'claude-local',
     onMakeDefault: () => void makeDefault('claude-local'),
@@ -808,7 +737,6 @@ export function ModelAccountPanel({ onChange }: { onChange?: () => void }) {
                 onMakeDefault={() => void makeDefault('chatgpt')}
                 onDisconnect={() => void remove('chatgpt')}
                 panel={
-                  /* signing in again writes new tokens onto the same row */
                   chatgpt.signedOut ? (
                     signingIn ? (
                       <>
@@ -1061,8 +989,6 @@ export function ModelAccountPanel({ onChange }: { onChange?: () => void }) {
       mark: <AppIcon brand="mistral" />,
       placeholder: t('models.mistralKeyPlaceholder'),
     }),
-    /* the Plan's row decides for itself whether it is a row or a card; the
-       pane only needs to know which part it belongs in */
     { connected: planConnected, node: <LocalClaudeRow key="claude-local" {...planRowProps} /> },
     {
       connected: openCodeConnected,
@@ -1085,8 +1011,7 @@ export function ModelAccountPanel({ onChange }: { onChange?: () => void }) {
     }),
     ...customEntries,
   )
-  /* a person can add as many custom providers as the server allows, so this
-     card stays among the ones to add */
+  /* A connected custom provider must leave room to add another. */
   if (view.customProviders !== false) {
     entries.push({
       connected: false,
