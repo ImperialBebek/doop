@@ -229,7 +229,7 @@ export function parseInteractions(attrs: InteractionAttrs): Interaction[] {
     if (single) list.push(single)
   }
   if (attrs.interactions) {
-    let parsed: unknown = null
+    let parsed: unknown
     try {
       parsed = JSON.parse(attrs.interactions)
     } catch {

@@ -65,7 +65,6 @@ export default defineConfig({
     'jsx-a11y/no-static-element-interactions': 'off',
     'jsx-a11y/prefer-tag-over-role': 'off',
     'no-promise-executor-return': 'off',
-    'no-useless-assignment': 'off',
     'object-shorthand': 'off',
     'prefer-arrow-callback': 'off',
     'prefer-object-has-own': 'off',

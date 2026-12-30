@@ -68,7 +68,7 @@ function customOf(row: typeof modelAccounts.$inferSelect): Pick<ModelAccount, 'c
     console.warn(`[doop-agent] ignoring custom provider ${row.kind} for user ${row.userId}: ${config.error}`)
     return null
   }
-  let stored: unknown = {}
+  let stored: unknown
   try {
     stored = row.customHeaders ? JSON.parse(row.customHeaders) : {}
   } catch {

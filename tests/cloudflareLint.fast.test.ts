@@ -17,6 +17,7 @@ it('runs Cloudflare and type-aware rules while keeping Doop’s null checks and 
     ['actors/cache.ts', 'const cache = JSON.parse("{}")\nexport const found = cache.has("id")'],
     ['server/body.ts', 'export const body = (text: string): string => JSON.parse(text)'],
     ['src/lib/saved.ts', 'export const saved = (text: string) => JSON.parse(text).name'],
+    ['shared/write.ts', 'export function read() { let n = 0; n = 1; return n }'],
     ['shared/reducer.ts', 'export const copy = [1, 2].reduce((all, n) => all.concat(n), [] as number[])'],
     ['src/compare.ts', 'export const equal = (n: unknown) => n == 1'],
     ['src/missing.ts', 'export const missing = (n: unknown) => n == null'],
@@ -37,6 +38,7 @@ it('runs Cloudflare and type-aware rules while keeping Doop’s null checks and 
         expect.objectContaining({ filename: 'actors/cache.ts', code: 'typescript(no-unsafe-call)' }),
         expect.objectContaining({ filename: 'server/body.ts', code: 'typescript(no-unsafe-return)' }),
         expect.objectContaining({ filename: 'src/lib/saved.ts', code: 'typescript(no-unsafe-member-access)' }),
+        expect.objectContaining({ filename: 'shared/write.ts', code: 'eslint(no-useless-assignment)' }),
         expect.objectContaining({ filename: 'shared/reducer.ts', code: 'quality(no-reduce-accumulator-copy)' }),
         expect.objectContaining({ filename: 'src/compare.ts', code: 'eslint(eqeqeq)' }),
         expect.objectContaining({

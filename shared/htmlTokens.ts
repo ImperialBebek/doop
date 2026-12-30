@@ -70,7 +70,6 @@ export function* htmlTokens(html: string): Generator<HtmlToken> {
       return
     }
     if (lt > i) yield { kind: 'text', start: i, end: lt }
-    i = lt
     const next = html.charCodeAt(lt + 1)
     const closing = next === 47 /* / */
     if (isAsciiAlpha(closing ? html.charCodeAt(lt + 2) : next)) {

@@ -165,6 +165,21 @@ describe('a wedged browser', () => {
     expect(turning.close).toHaveBeenCalled()
   })
 
+  it('reports the second browser failure without attempting a third render', async () => {
+    const first = fakeBrowser('first')
+    const second = fakeBrowser('second')
+    const { renderer, launch } = rig([first, second])
+    const result = renderer.withPage('rendering', 1_000, async (page) => {
+      const current = label(page) === 'first' ? first : second
+      current.stallContexts = true
+      throw new Error(`Target closed on ${current.label}`)
+    })
+
+    await expect(result).rejects.toThrow('Target closed on second')
+    expect(launch).toHaveBeenCalledTimes(2)
+    expect(renderer.status().active).toBe(0)
+  })
+
   it('is replaced once it disconnects', async () => {
     const first = fakeBrowser('first')
     const { renderer, launch } = rig([first, fakeBrowser('second')])

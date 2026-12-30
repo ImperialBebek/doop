@@ -544,7 +544,7 @@ export function resizeCropImage(
   const sy = handle.includes('n') ? -1 : handle.includes('s') ? 1 : 0
   const mul = fromCenter ? 2 : 1
 
-  let targetW = startImage.width
+  let targetW: number
   if (movesWidth(handle) && movesHeight(handle)) {
     const candW = startImage.width + sx * delta.dx * mul
     const candH = startImage.height + sy * delta.dy * mul

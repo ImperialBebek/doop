@@ -1099,7 +1099,7 @@ export function restoreComponentIn(store: ComponentCommandStore, ref: string): R
   }
   if (active.communityOrigin && communityCopy(store.components(), active.communityOrigin)) delete active.communityOrigin
   store.saveComponent(active)
-  let main: RestoreResult['main'] = 'none'
+  let main: RestoreResult['main']
   if (active.source?.library) main = 'none'
   else if (home !== undefined && homeHtml !== undefined) {
     /* Write the current frame to reconcile the surviving main with its definition. */

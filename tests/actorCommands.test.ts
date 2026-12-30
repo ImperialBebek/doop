@@ -403,7 +403,6 @@ describe.skipIf(!!sqliteUnavailable)('a frame HTML command run by the server and
 
   it('creates a frame, placed and stacked on its page', async () => {
     const html = page('<main style="padding: var(--space)"><doop-use component="Badge" label="New"></doop-use></main>')
-    let created = ''
     const run = await bothHosts(
       () => ({
         type: 'create-frame',
@@ -414,7 +413,7 @@ describe.skipIf(!!sqliteUnavailable)('a frame HTML command run by the server and
       }),
       { type: 'create-frame', input: { name: 'Created', html }, actor: human },
     )
-    created = (run.server as Frame).id
+    const created = (run.server as Frame).id
     expect(run.actor.ok).toBe(true)
     if (run.actor.ok) run.actor.frame.id = created
     expectSameFrame(run, created)
