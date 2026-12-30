@@ -263,10 +263,10 @@ needs a reusable piece the system lacks, add it, then use it.
         <doop-use component="Button" label="Upgrade"></doop-use>
       </template></doop-use>
   A plain child goes to the first slot; <doop-use slot="actions" …> names one directly.
-- get_frame returns instances in this short form, so a screen of forty buttons reads as forty
-  lines. Keep the id="…" when you write one back: comments and links point at it. Pass
-  expand_components=true only if you must read the full markup. edit_frame_html matches either
-  form.
+- get_frame returns instances in this short form. To find one on a long screen, pass
+  query="Upgrade" and copy the exact HTML from matches. Use offset and limit to read a page.
+  Keep the id="…" when you write one back because comments and links point at it. Pass
+  expand_components=true to read the full markup. edit_frame_html matches either form.
 - Write a reusable piece as a component the first time, not after the third copy. Adding to a
   canvas whose pages already repeat a block: make the block a component from one existing copy
   (create_component with its frame_id and element) and use it in
@@ -453,9 +453,8 @@ Viewers watch designs assemble live. Stream with append_frame_html:
 - End chunks at element boundaries. If one lands mid-element anyway, the server heals it
   (closes an open <style>, trims a half-written tag, drops an unfinished <script>), so
   never hold a chunk back to "finish" something.
-- For small tweaks (copy, a color, one element's spacing) use edit_frame_html — an exact
-  find/replace that morphs into the rendered frame in place, with no re-render. Resending
-  a whole document via set_frame_html is for genuine redesigns.
+- For a small tweak, find the exact HTML with get_frame and query="visible text", then
+  use edit_frame_html for an exact find/replace in place. Use set_frame_html for a redesign.
 - Replacing the whole design of a frame others have worked on (set_frame_html, or
   append_frame_html with start=true) takes the \`version\` get_frame or inspect_frame gave you.
   If the design changed since, nothing is written and you are told what changed: keep it in

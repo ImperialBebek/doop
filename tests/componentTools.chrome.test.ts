@@ -318,6 +318,31 @@ describe('an agent working with components', () => {
     expect(html).toContain(/data-doop-id="[a-z0-9]{6}"/.exec(full)![0])
   })
 
+  it('finds an editable instance by label without sending the entire screen or its instance list', async () => {
+    const canvas = newCanvas()
+    await button(canvas.id)
+    const screen = '<doop-use component="Button" label="Another"></doop-use>'.repeat(100)
+    const frame_id = await framed(
+      canvas.id,
+      `${screen}<doop-use component="Button" tone="ghost" label="Continue"></doop-use>${screen}`,
+    )
+    const { data: full } = await call('get_frame', { frame_id })
+    expect(full.instances).toHaveLength(201)
+    const { data: read } = await call('get_frame', { frame_id, query: 'Continue' })
+    expect(Object.keys(read).sort()).toEqual(['matches', 'next_offset', 'total_chars', 'version'])
+    expect(read.version).toBe(full.version)
+    const [match] = read.matches as { html: string; offset: number }[]
+    expect(match!.html).toHaveLength(1000)
+    expect(match!.html).toBe((full.html as string).slice(match!.offset, match!.offset + 1000))
+    const tag = /<doop-use component="Button" id="[a-z0-9]+" label="Continue" tone="ghost"><\/doop-use>/.exec(
+      match!.html,
+    )![0]
+    const change = await call('edit_frame_html', { frame_id, old_str: tag, new_str: tag.replace('Continue', 'Next') })
+    expect(change.isError).toBe(false)
+    const rendered = await call('get_frame', { frame_id, expand_components: true, query: '>Next<' })
+    expect(rendered.data.matches[0].html).toContain('>Next</span>')
+  })
+
   it('edits text copied from the full form, also where it runs into what Doop supplied', async () => {
     const canvas = newCanvas()
     await button(canvas.id)

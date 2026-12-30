@@ -74,6 +74,62 @@ describe('over MCP', () => {
   const rewrite = (frame: Frame, version?: string, more: Record<string, unknown> = {}) =>
     call('set_frame_html', { frame_id: frame.id, html: doc('<h1>Redesigned</h1>'), version, ...more })
 
+  it('pages through the same HTML and version as a full read, without the frame summary', async () => {
+    const frame = adasFrame(doc('<p>Some text</p>'.repeat(2500)))
+    const frame_id = frame.id
+    const { html, version } = await read(frame)
+    const page = async (offset: number, limit: number) => {
+      const { text } = await call('get_frame', { frame_id, offset, limit })
+      return JSON.parse(text) as { html: string; next_offset: number | null }
+    }
+    expect(await page(0, 100_000)).toEqual({
+      version,
+      total_chars: html.length,
+      offset: 0,
+      html: html.slice(0, 30_000),
+      next_offset: 30_000,
+    })
+    expect(await page(30_000, 32)).toMatchObject({ html: html.slice(30_000, 30_032), next_offset: 30_032 })
+    expect(await page(html.length + 1, 200)).toMatchObject({ offset: html.length, html: '', next_offset: null })
+  })
+
+  it('finds literal text with original offsets and pages through matches within a single HTML budget', async () => {
+    const frame = adasFrame(doc('İstanbul' + '<p>Sale [2+1]</p>'.repeat(7)))
+    const frame_id = frame.id
+    const { html, version } = await read(frame)
+    const query = 'sale [2+1]'
+    const search = async (offset: number, limit: number) => {
+      const { text } = await call('get_frame', { frame_id, query, offset, limit })
+      return JSON.parse(text) as {
+        matches: { index: number; offset: number; html: string }[]
+        next_offset: number | null
+      }
+    }
+    const hits = [...html.matchAll(/Sale/g)].map((hit) => hit.index)
+    const first = await search(0, 80)
+    expect(first).toMatchObject({ version, total_chars: html.length, next_offset: hits[5] })
+    expect(first.matches.map((m) => m.index)).toEqual(hits.slice(0, 5))
+    expect(first.matches.map((m) => m.html).join('')).toHaveLength(80)
+    for (const match of first.matches) {
+      expect(match.html).toBe(html.slice(match.offset, match.offset + 16))
+      expect(match.html).toContain('Sale [2+1]')
+    }
+    expect(await search(first.next_offset!, query.length)).toMatchObject({
+      matches: [{ html: 'Sale [2+1]', index: hits[5] }],
+      next_offset: hits[6],
+    })
+    expect(await search(hits[6]!, 100)).toMatchObject({ matches: [{ index: hits[6] }], next_offset: null })
+    expect(await search(html.length, 100)).toEqual({
+      version,
+      total_chars: html.length,
+      matches: [],
+      next_offset: null,
+    })
+    for (const options of [{ limit: 1 }, { inspect_instances: {} }, { offset: -1 }, { query: '  ' }]) {
+      expect((await call('get_frame', { frame_id, query, ...options })).refused).toBe(true)
+    }
+  })
+
   it('replaces a design with the version it was read at', async () => {
     const frame = adasFrame()
     const { version, html } = await read(frame)
@@ -426,6 +482,19 @@ describe('by the Doop Agent', () => {
     }
   }
   const versionIn = (text: string) => /Version: (\d+)/.exec(text)?.[1]
+
+  it('uses the same bounded search and continuation as MCP', async () => {
+    const frame = adasFrame(doc('<h1>Launch</h1><h2>Launch</h2>'))
+    const { run } = agent()
+    const frame_id = frame.id
+    const first = await run('get_frame_html', { frame_id, query: 'launch', limit: 6 })
+    const second = frame.html.lastIndexOf('Launch')
+    expect(first.text).toContain(`offset=${second}`)
+    expect(first.text.endsWith('\nLaunch')).toBe(true)
+    const next = await run('get_frame_html', { frame_id, query: 'launch', offset: second, limit: 6 })
+    expect(next.text).toContain(`match 1 at ${second}`)
+    expect(next.text).not.toContain('Repeat the query')
+  })
 
   it('replaces a design with the version it was read at, in every part of a long read', async () => {
     const frame = adasFrame(doc(`<h1>Launch</h1>${'<p>Text</p>'.repeat(300)}`))

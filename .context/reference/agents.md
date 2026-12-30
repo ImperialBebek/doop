@@ -185,6 +185,11 @@ page: [INDEX.md](INDEX.md).
   With the returned ID or an existing frame's ID, `begin_frame_rewrite` starts a draft, `append_frame_rewrite`
   adds up to 12,000 characters per call (100,000 total), and only `commit_frame_rewrite` replaces the live design.
   External MCP agents can stream with `append_frame_html`. Tests: `agentToolParity.test.ts`, `residentPageTools.chrome.test.ts`.
+- MCP `get_frame` returns the full frame by default. With `query`, `offset` or `limit` it shares the Doop Agent's
+  `get_frame_html` search and paging logic in `server/agents/frameHtmlRead.ts`. A page returns `html`. A literal,
+  case-insensitive search returns up to five `matches`, each with the match index, snippet offset and exact HTML.
+  Both include the version, total character count and `next_offset` for continuing the same read. The HTML limit
+  applies across all matches. Instance inspection has its own offset inside `inspect_instances`.
 - A rewrite lands only on the design the agent has read (`server/canvas/frames/frameRewrite.ts`). A call that replaces a frame's whole
   design (`set_frame_html`, the first chunk of `append_frame_html`, the resident's `set_frame_html` and
   `commit_frame_rewrite`) takes the `version` that came with that design (from `get_frame` or `get_frame_html`,
