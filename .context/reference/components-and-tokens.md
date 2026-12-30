@@ -168,6 +168,10 @@ page: [INDEX.md](INDEX.md).
   of live publication. Unrelated references keep their exact bytes and need no template checks.
   Test each new slot shape beside a standalone instance and a directly placed child, including
   save, reopen and undo. See `componentPropertyCommand.fast.test.ts` and `components.browser.test.ts`.
+- Detaching an instance or resetting its slots (`readOuter`, `shared/outerInstance.ts`) needs a reference that comes
+  back the same from its rendered markup. An override that only repeats the main may be missing from it, as when the
+  main was given the same value later; undo restores the reference as it was stored. The mark a text edit leaves
+  (`DOOP_ATTR.text`) never stands in the way of a style edit or a reset (`isStoredPart`, `shared/propertyTemplate.ts`).
 - A linked image fill
   writes its background longhands together and leaves the template shorthand in place. Competing
   local shorthands and axis overrides still prevent a write. See

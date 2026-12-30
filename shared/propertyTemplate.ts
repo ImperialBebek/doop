@@ -106,15 +106,18 @@ export function isLocalPart(value: unknown): value is LocalPart {
   return isStoredPart(value) && !value.attrs
 }
 
-// Older editors also recorded layer names and descriptive attributes
-// here. Preserve them on a field edit. Never accept them as a part reset.
+// Older editors also recorded layer names and descriptive attributes here,
+// and editing a text on the canvas marks its element (DOOP_ATTR.text).
+// Preserve them on a field edit. Never accept them as a part reset.
+const STORED_ATTRS: readonly string[] = [DOOP_ATTR.name, DOOP_ATTR.text, 'title', 'alt', 'aria-label']
+
 export function isStoredPart(value: unknown): value is StoredPart {
   if (!record(value) || !Object.keys(value).length) return false
   for (const [key, field] of Object.entries(value)) {
     if (key === 'text' && typeof field === 'string') continue
     if ((key !== 'style' && key !== 'attrs') || !record(field) || !Object.keys(field).length) return false
     for (const [name, value] of Object.entries(field)) {
-      if (key === 'attrs' && ![DOOP_ATTR.name, 'title', 'alt', 'aria-label'].includes(name)) return false
+      if (key === 'attrs' && !STORED_ATTRS.includes(name)) return false
       if (!name || name in Object.prototype || (value !== null && typeof value !== 'string')) return false
     }
   }
@@ -226,6 +229,9 @@ export function propertyTemplate<
       if (value.attrs) {
         const bindings = parseBindings(attr(el, DOOP_ATTR.prop) ?? '', el.tagName)
         for (const [name, text] of Object.entries(value.attrs)) {
+          // The main gets the text mark too once its own text is edited.
+          // It sets nothing a person chose, so it may disappear.
+          if (name === DOOP_ATTR.text) continue
           if ((attr(el, name) ?? null) === text || bindings.some(({ target }) => target === name)) return false
         }
       }
