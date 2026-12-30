@@ -358,7 +358,7 @@ page: [INDEX.md](INDEX.md).
   frame in from, by the mark it leaves in the head (`server/canvas/frames/importMarker.ts`): `''` for a frame not imported, null until
   its next save for one last saved before the column. `frameImportedFrom` answers from it, else from the stored text, and never
   reads `html`, which would write out every large frame of components on a canvas; `loadImportedFrom` has it at hand. Tests: `componentRefs.test.ts`, `lazyFrameHtml.test.ts`, `canvasActors.server.test.ts`, `importMarkers.test.ts`.
-- Canvases in memory (`server/canvas/store.ts`, `server/db/persist.ts` `readCanvas`): `store.open(canvasId)` is how an
+- Canvases in memory (`server/canvas/store.ts`, `server/db/persist/readCanvas.ts`): `store.open(canvasId)` is how an
   entry point reaches a canvas: it answers the canvas with its metadata, frames (without HTML), members, components,
   tokens and guidelines in memory, reading them from the database when they are not there (one read
   however many ask; undefined when there is no row), and every load (`loadPages`, `load`, `loadForFrames`,

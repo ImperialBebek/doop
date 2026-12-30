@@ -88,7 +88,7 @@ page: [INDEX.md](INDEX.md).
   (`persist.answerProposal`), and it stays open when its rule does not fit into the guide. Tests: `designMemory.test.ts`,
   `roomJoin.test.ts`, `decisions.browser.test.ts`.
 
-- Agent tasks (`tasks` in `server/db/persist.ts`): status rows and cards, the work agents are given. They are never in memory. Whoever
+- Agent tasks (`server/db/persist/tasks.ts`): status rows and cards, the work agents are given. They are never in memory. Whoever
   looks at them reads Postgres, which opens no canvas (a job that goes on to use the canvas opens it itself): a joining room, an agent's run and Live Activities take a
   canvas's newest 100 and every card not finished however old (`persist.readTasks`), Slack, Linear and an answer to a
   task the one they name (`readTask`, `taskCanvasId`), Home each canvas's agents and open tasks (`readAgentWork`, through
@@ -113,7 +113,7 @@ page: [INDEX.md](INDEX.md).
   `taskFrames.test.ts`, `cardPrompt.test.ts`, `repoCards.test.ts`, `tasksOnDemand.server.test.ts`,
   `liveActivityDelivery.test.ts`.
 
-- Feedback on a task (`server/canvas/actions/feedback.ts`, `feedback` in `server/db/persist.ts`): a person's reply to a
+- Feedback on a task (`server/canvas/actions/feedback.ts`, `server/db/persist/feedback.ts`): a person's reply to a
   task or card. It is never in memory: a joining room reads the newest 100 (`persist.readFeedback`), and an agent's write
   or run what waits for it (`readWaitingFeedback`). A change is stored before it is answered or told (`storeNow` in
   `effects.ts`, as for comments), and a claim is one `UPDATE … WHERE`, so one agent gets it. A tool call whose write is

@@ -22,7 +22,7 @@ page: [INDEX.md](INDEX.md).
   blocked its author is refused (403, over REST and MCP `reply_to_comment`), and the author's comments are left out
   of that person's email. How a block is made: Community safety in [accounts-and-billing.md](accounts-and-billing.md).
 - Comments are kept only in Postgres: every read asks for them (`readComments`, the newest 100 of a canvas, `readComment`,
-  `readThread` and `readWaitingComments` in `server/db/persist.ts`), and every change
+  `readThread` and `readWaitingComments` in `server/db/persist/comments.ts`), and every change
   (`server/canvas/actions/comments.ts`) is one guarded statement or transaction that answers the comments it changed,
   stored before the room hears of them. So a request is claimed by one run only, an edit needs the `editedAt` its author
   saw, a reply goes where its thread is when it is stored, and nothing is posted to a thread that was resolved or a canvas

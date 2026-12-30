@@ -91,7 +91,7 @@ someone else's work. So the server keeps the designs a frame had, and people and
   restart files what it replaces under the frame's own `updatedBy` and `updatedAt`, with no `saved_by_kind` (person or
   agent). An empty design, as of a frame created to be streamed into, is not filed.
 - Storage (`frame_versions`, on actor canvases too): HTML, size, author and time, the newest 50 per frame
-  (`MAX_FRAME_VERSIONS` in `server/db/persist.ts`). Nothing is stored when the newest version already has that HTML at
+  (`MAX_FRAME_VERSIONS` in `server/db/persist/frameVersions.ts`). Nothing is stored when the newest version already has that HTML at
   that size, as after a burst that ended where it began. Deleting a frame or canvas deletes its versions; a duplicate
   starts with none.
 - Versions are written behind the answer, in a queue per frame (`server/db/writes/versionQueue.ts`), except a direct
