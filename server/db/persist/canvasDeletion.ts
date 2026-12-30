@@ -5,9 +5,9 @@ import * as t from '../schema.ts'
 import { forgetOwed, inCanvasOrder } from '../writes/commitQueue.ts'
 import { pendingComponentWrites } from '../writes/componentQueue.ts'
 import { forgetRevisionsFiled } from '../writes/componentRows.ts'
+import { pendingFrameWrites } from '../writes/frameWrites.ts'
 import { swallow } from '../writes/lifecycle.ts'
 import type { RowBatch } from '../writes/rowBatch.ts'
-import { pendingVersionWrites } from '../writes/versionQueue.ts'
 import { frameQueue } from './frames.ts'
 
 /** Deleting a canvas with every row it has, and what deleting an account asks of the canvases. */
@@ -113,7 +113,7 @@ export function deleteCanvas(canvasId: string, onActor?: boolean) {
 }
 
 async function sweepCanvas(canvasId: string) {
-  await Promise.all([pendingComponentWrites(canvasId), pendingVersionWrites((_, of) => of === canvasId)])
+  await Promise.all([pendingComponentWrites(canvasId), pendingFrameWrites((_, of) => of === canvasId)])
   await inCanvasOrder([canvasId], () => {
     forgetOwed(canvasId)
     return db.transaction((tx) => deleteRowsOf(tx, canvasId))

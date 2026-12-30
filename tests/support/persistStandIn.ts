@@ -301,8 +301,8 @@ const standIn: Persist = {
   /* boot, shutdown and what is still on its way */
   hydrate: async () => ({ legacyComments: [] }),
   importLegacyJson: async () => null,
-  pendingWrites: () => ({ background: 0, awaited: 0, frames: 0, versions: 0, components: 0 }),
-  flush: async () => ({ background: 0, awaited: 0, frames: 0, versions: 0, components: 0 }),
+  pendingWrites: () => ({ background: 0, awaited: 0, frames: 0, framesBeingWritten: 0, components: 0 }),
+  flush: async () => ({ background: 0, awaited: 0, frames: 0, framesBeingWritten: 0, components: 0 }),
   settleWrites: written,
   writeFailureCounts: () => ({}),
 }

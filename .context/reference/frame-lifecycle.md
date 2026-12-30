@@ -94,7 +94,7 @@ someone else's work. So the server keeps the designs a frame had, and people and
   (`MAX_FRAME_VERSIONS` in `server/db/persist/frameVersions.ts`). Nothing is stored when the newest version already has that HTML at
   that size, as after a burst that ended where it began. Deleting a frame or canvas deletes its versions; a duplicate
   starts with none.
-- Versions are written behind the answer, in a queue per frame (`server/db/writes/versionQueue.ts`), except a direct
+- Versions are written behind the answer, in the frame's queue (`server/db/writes/frameWrites.ts`), except a direct
   property edit (`server/canvas/frames/serverPropertyEdit.ts`), which stores its version with the edit; on an actor
   canvas the actor keeps that version until Postgres has it. A deletion waits its turn in that queue, or a late write
   would put history back. Listing waits for the frame's queued writes, and shutdown for all of them.

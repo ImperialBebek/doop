@@ -44,7 +44,7 @@ export function installShutdown() {
       check()
     })
   const describeWrites = (w: ReturnType<typeof persist.pendingWrites>) =>
-    `${w.frames} frames, ${w.versions} versions, ${w.components} components, ${w.background} background writes, ${w.awaited} awaited writes`
+    `${w.frames} unsaved frames, ${w.framesBeingWritten} frames being written, ${w.components} components, ${w.background} background writes, ${w.awaited} awaited writes`
   function shutDown(): void {
     if (shuttingDown) return
     shuttingDown = true

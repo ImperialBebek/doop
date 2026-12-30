@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { propertyRequest } from '../../../shared/componentPropertyCommand.ts'
 import { appendFrameVersion, getFrameVersion } from '../../db/persist.ts'
-import { queueVersionWrite } from '../../db/writes/versionQueue.ts'
+import { queueFrameWrite } from '../../db/writes/frameWrites.ts'
 import { actors } from './actorClient.ts'
 import { ACTOR_EDIT_FIELDS, onlyFields } from '../../../shared/actorEdits.ts'
 import type { Actor, Frame } from '../../../shared/types.ts'
@@ -156,7 +156,7 @@ async function filePropertyVersion(frame: Frame, timeout = throughLimits.ms) {
   const { id: frameId, canvasId } = frame
   const actor = actors.CanvasActor.get(canvasId)
   let filed = false
-  await queueVersionWrite(frameId, canvasId, async () => {
+  await queueFrameWrite(frameId, canvasId, async () => {
     if (store.getFrame(frameId) !== frame || !isActorCanvas(canvasId)) return
     const deadline = Date.now() + timeout
     const pending = await within(deadline, canvasId, () => actor.pendingPropertyVersion(frameId))

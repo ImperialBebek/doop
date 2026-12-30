@@ -1,20 +1,20 @@
 import type { Canvas, Frame } from '../../../shared/types.ts'
 import { committing } from '../writes/commitQueue.ts'
 import { componentCount, componentWritePending, pendingComponentWrites } from '../writes/componentQueue.ts'
+import { framesBeingWritten, hasFrameWrites, pendingFrameWrites } from '../writes/frameWrites.ts'
 import { stopRetryDelays, waitForWrites, writeCounts } from '../writes/lifecycle.ts'
-import { hasVersionWrites, pendingVersionWrites, versionCount } from '../writes/versionQueue.ts'
 import { frameDeletes, frameQueue, frameWritePending } from './frames.ts'
 
 /** What is still on its way to the database, and waiting for it to land. */
 
 /** What this module has waiting for the database, counted: frames not yet stored (on their
- *  debounce, in flight or failed), queued version and component writes, the background writes in
+ *  debounce, in flight or failed), frames and components with writes queued, the background writes in
  *  flight (`swallow`), and the ones callers await (`awaited`: every operation's commit, canvas and
  *  page copies). */
 export function pendingWrites() {
   return {
     frames: frameQueue.dirtyCount(),
-    versions: versionCount(),
+    framesBeingWritten: framesBeingWritten(),
     components: componentCount(),
     ...writeCounts(),
   }
@@ -45,11 +45,11 @@ export async function flush(getFrame: (id: string) => Frame | undefined): Promis
 export async function settleWrites(getFrame: (id: string) => Frame | undefined): Promise<void> {
   const idle = () => {
     const { background, awaited } = writeCounts()
-    return !frameQueue.scheduled() && !versionCount() && !componentCount() && !background && !awaited
+    return !frameQueue.scheduled() && !framesBeingWritten() && !componentCount() && !background && !awaited
   }
   for (let round = 0; round < 20; round++) {
     await frameQueue.drain(getFrame, false)
-    await pendingVersionWrites(() => true)
+    await pendingFrameWrites(() => true)
     await pendingComponentWrites()
     await waitForWrites()
     if (idle()) return
@@ -61,7 +61,7 @@ export async function settleWrites(getFrame: (id: string) => Frame | undefined):
  *  component), or a frame's or component's given up? Then memory holds what the tables do not, and
  *  the canvas stays in memory (`store.evictIdle`). */
 export function canvasWritesPending(canvas: Canvas): boolean {
-  if (committing(canvas.id) || hasVersionWrites(canvas.id)) return true
+  if (committing(canvas.id) || hasFrameWrites(canvas.id)) return true
   for (const of of frameDeletes.values()) if (of === canvas.id) return true
   return componentWritePending(canvas.id) || canvas.frames.some((frame) => frameWritePending(frame.id))
 }

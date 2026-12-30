@@ -6,8 +6,8 @@ import { db } from '../index.ts'
 import * as t from '../schema.ts'
 import { createFrameQueue } from '../writes/frameQueue.ts'
 import { syncAssetRefs } from '../writes/frameRow.ts'
+import { queueFrameWrite } from '../writes/frameWrites.ts'
 import { awaited, swallow } from '../writes/lifecycle.ts'
-import { queueVersionWrite, versionCanvas } from '../writes/versionQueue.ts'
 
 /** Frame rows, saved in the background through the frame queue, and the assets each frame names. */
 
@@ -60,10 +60,10 @@ export async function writeAssetRefs(frame: Frame, html: string): Promise<void> 
 export function refreshAssetRefs(frame: Frame) {
   /* not retried: a late retry could put back older ones than the frame's saves wrote since. The
      frame's next save puts a failed one right. */
-  swallow(syncAssetRefs(frame, frame.html))
+  void queueFrameWrite(frame.id, frame.canvasId, () => syncAssetRefs(frame, frame.html))
 }
 
-/** Saves of these frames still waiting their turn are not made: their canvas is deleted, and a
+/** Saves of these frames still on their debounce are not made: their canvas is deleted, and a
  *  row written after that would be of no canvas. */
 export function dropFrameSaves(frames: readonly Pick<Frame, 'id'>[]) {
   for (const { id } of frames) frameQueue.cancel(id)
@@ -77,18 +77,14 @@ export function deleteFrame(frameId: string, canvasId: string) {
   frameQueue.cancel(frameId)
   /* not retried: a late retry could delete the row of a frame brought back since */
   frameDeletes.set(frameId, canvasId)
-  swallow(
-    db
-      .delete(t.frames)
-      .where(eq(t.frames.id, frameId))
-      .then(() => {
-        if (frameDeletes.get(frameId) === canvasId) frameDeletes.delete(frameId)
-      }),
-  )
-  swallow(db.delete(t.assetRefs).where(eq(t.assetRefs.frameId, frameId)))
-  void queueVersionWrite(frameId, versionCanvas(frameId) ?? '', () =>
-    db.delete(t.frameVersions).where(eq(t.frameVersions.frameId, frameId)),
-  )
+  void queueFrameWrite(frameId, canvasId, async () => {
+    await db.transaction(async (tx) => {
+      await tx.delete(t.frames).where(eq(t.frames.id, frameId))
+      await tx.delete(t.assetRefs).where(eq(t.assetRefs.frameId, frameId))
+      await tx.delete(t.frameVersions).where(eq(t.frameVersions.frameId, frameId))
+    })
+    if (frameDeletes.get(frameId) === canvasId) frameDeletes.delete(frameId)
+  })
 }
 
 /** The canvas a frame is on, from its row: for a route or tool that names a frame of a canvas

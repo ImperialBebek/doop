@@ -79,5 +79,5 @@ it('waits at shutdown for the commits still on their way, and counts them', asyn
   const waiting = await persist.flush(() => undefined)
 
   expect(await landed()).toEqual(['canvas-1', 'line-1', 'line-2'])
-  expect(waiting).toEqual({ frames: 0, versions: 0, components: 0, background: 0, awaited: 3 })
+  expect(waiting).toEqual({ frames: 0, framesBeingWritten: 0, components: 0, background: 0, awaited: 3 })
 })

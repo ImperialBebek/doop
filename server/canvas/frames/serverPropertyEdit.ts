@@ -12,7 +12,6 @@ import { frames } from '../../db/schema.ts'
 import { commitServerPropertyEdit } from '../../db/writes/componentTransaction.ts'
 import { outlineColumns, writeOutlined } from '../../db/writes/frameOutline.ts'
 import { syncAssetRefs } from '../../db/writes/frameRow.ts'
-import { versionCanvas } from '../../db/writes/versionQueue.ts'
 import { editedByMap, editedView } from './frameChange/editProperty.ts'
 import { jobOutput, laneOf, type Lane } from './frameChange/run.ts'
 import { htmlLoaded } from './frameHtml.ts'
@@ -58,11 +57,7 @@ export async function writeServerProperty(frame: Frame, input: unknown, actor: A
   const lane = laneOf(actor)
   const source = (await loadFrameHtml([frameId])).get(frameId) as SourceHtml | undefined
   if (source === undefined) return { kind: 'pending' } as const
-  const busy = () =>
-    frameWriteBusy(frameId) ||
-    !!versionCanvas(frameId) ||
-    isFrameStreaming(frameId) ||
-    !!pendingPropertyCommit(canvasId)
+  const busy = () => frameWriteBusy(frameId) || isFrameStreaming(frameId) || !!pendingPropertyCommit(canvasId)
   const isCurrent = () =>
     !busy() &&
     store.getFrame(frameId) === frame &&

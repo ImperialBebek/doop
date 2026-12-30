@@ -4,7 +4,7 @@ import type { ActorKind, FrameVersion, FrameVersionInfo } from '../../../shared/
 import { backendOf } from '../../canvas/canvasBackend.ts'
 import { db, type Db } from '../index.ts'
 import * as t from '../schema.ts'
-import { pendingVersionWrites, queueVersionWrite } from '../writes/versionQueue.ts'
+import { pendingFrameWrites, queueFrameWrite } from '../writes/frameWrites.ts'
 
 /* Frame design history: one row per burst boundary (see server/canvas/actions/versions.ts), newest
    kept to MAX_FRAME_VERSIONS per frame. Appends are fire-and-forget; reads happen only when
@@ -17,7 +17,7 @@ const MAX_FRAME_VERSIONS = 50
  *  they are then. `map` is the frame's when it was replaced, `standing` when it was of that
  *  HTML and not of an earlier one. */
 export function saveFrameVersion(version: FrameVersion, map?: FrameMap, standing = false) {
-  void queueVersionWrite(version.frameId, version.canvasId, async () => {
+  void queueFrameWrite(version.frameId, version.canvasId, async () => {
     const html = await backendOf(version.canvasId).versionAtRest(version, map, standing)
     await appendFrameVersion({ ...version, html })
   })
@@ -71,7 +71,7 @@ function frameVersionKind(kind: string | null): ActorKind | undefined {
 export async function listFrameVersions(frameId: string): Promise<FrameVersionInfo[]> {
   /* a replace files its version behind the response; the list that follows
      it must show it */
-  await pendingVersionWrites((id) => id === frameId)
+  await pendingFrameWrites((id) => id === frameId)
   const rows = await db
     .select({
       id: t.frameVersions.id,

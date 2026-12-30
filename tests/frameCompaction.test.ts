@@ -43,6 +43,7 @@ vi.mock('../server/db/index.ts', async () => {
     select: () => ({ from: () => ({ where: () => rows }) }),
     delete: () => ({ where: async () => {} }),
     execute: async () => {},
+    transaction: (work: (tx: unknown) => Promise<unknown>) => work(db),
   }
   return { db }
 })
