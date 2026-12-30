@@ -86,8 +86,8 @@ export function withGuidelinesNudge<T extends { content: { type: 'text' | 'image
  *  the frames a tool touched, as `structuredContent`. Only for a client that
  *  embeds the card: the card's data is not the tool's answer, and a client
  *  that reads `structuredContent` in place of `content` (Claude Code,
- *  opencode, Codex) would see nothing else, no pages, positions, notes or
- *  HUMAN FEEDBACK (#526). */
+ *  opencode, Codex) would see nothing else, no pages, positions or
+ *  notes (#526). */
 export function attachPreview<T extends { content: unknown[] }>(
   result: T,
   canvasId: string,

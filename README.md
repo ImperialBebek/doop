@@ -52,8 +52,7 @@ Doop Agent runs on **GPT, Claude, Gemini, DeepSeek, Kimi, Mistral or Qwen** mode
 - **True multiplayer** — live cursors, presence, follow mode, per-frame editing indicators,
   undo/redo, threaded comments on elements or the canvas, and an activity feed, all over one
   WebSocket room.
-- **Design memory** — capture decisions and let the distiller propose durable
-  style rules that every agent follows.
+- **Design memory** — style guides and the decisions people settle, which every agent follows.
 - **Private by default** — invite collaborators by email or share a link that can view, comment
   or edit; agents inherit exactly their human's access.
 - **Self-host in one command** — `docker compose up`, or `bun run dev` with zero configuration
@@ -384,7 +383,7 @@ needs a key.
 ## The Doop Agent
 
 Doop ships a built-in design team that lives in the server and picks work up on its own: send it
-a prompt, `@mention` a role in a comment, or post task feedback over the API, and it runs
+a prompt or `@mention` a role in a comment, and it runs
 without a human in the loop. Roles (Doop builds; specialists own one pass each — UX, copy, brand,
 accessibility) are defined in [`shared/agents.ts`](shared/agents.ts), and a card can be routed
 through several in order.
@@ -395,9 +394,6 @@ can also pay for a free tier, on Anthropic by default, once `RESIDENT_TASK_LIMIT
 ```bash
 ANTHROPIC_API_KEY=sk-ant-...   # in .env, or the environment of your deployment
 ```
-
-Same key gates the **guideline distiller** ([`server/canvas/distill.ts`](server/canvas/distill.ts)), which proposes
-durable style rules from your canvas.
 
 The free tier can run on **Azure OpenAI** instead — useful when your organisation's credits or
 compliance rules live there:
@@ -419,8 +415,6 @@ MISTRAL_API_KEY=...
 #DOOP_AGENT_MISTRAL_MODEL=mistral-small-4
 ```
 
-The distiller stays on `ANTHROPIC_API_KEY` either way and quietly turns off without it.
-
 ### Past the free tasks: connect your own ChatGPT
 
 When a user's `RESIDENT_TASK_LIMIT` free tasks are gone, they don't lose the agent — they connect a
@@ -429,8 +423,7 @@ from the very next task: the free tier is a trial that gets people here, not a b
 first, and connecting stops costing the server anything from that moment. The connection is
 account-level, so it lives at **/settings** (Home → Settings); the free-tier wall links there rather
 than carrying its own copy, and "Connect an AI agent" on a canvas stays about MCP clients only. A
-user can connect ten kinds of account; the Gemini cloud pilot and Claude Plan appear only where
-the operator or the desktop app provides them:
+user can connect ten kinds of account; Claude Plan appears only where the desktop app provides it:
 
 - **ChatGPT subscription** — OAuth against `auth.openai.com`, then inference through the Codex
   backend that Plus/Pro/Business plans include. Tokens live in `model_accounts` and never reach a
@@ -468,9 +461,6 @@ the operator or the desktop app provides them:
   if it cannot be resolved, the task fails explicitly instead of running a different model.
   Setting `MISTRAL_OAUTH_WORKSPACE_ID` requires that exact workspace to be found at sign-in.
   No API key involved.
-- **Gemini cloud pilot** — an operator-managed prototype running the official Gemini CLI in an
-  isolated worker using Google sign-in. Disabled by default; see the
-  [pilot setup and verification guide](docs/gemini-cloud-pilot.md).
 - **Claude API key** — pay-as-you-go on the user's own Anthropic account.
 - **Claude Plan (desktop app)** — the Doop desktop app runs the Doop Agent through the user's own
   local Claude Code login (`claude -p`), with a per-run scoped MCP token. Once switched on it takes
@@ -539,7 +529,7 @@ own agent over MCP.
 | Variable                        | Default                                | What it does                                                                         |
 | ------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------ |
 | `DOOP_AGENT_PROVIDER`           | `anthropic`                            | What the free tier runs on: `anthropic` \| `azure` \| `mistral`                      |
-| `ANTHROPIC_API_KEY`             | _unset_                                | Pays for the free Doop Agent tier (default provider) and the distiller               |
+| `ANTHROPIC_API_KEY`             | _unset_                                | Pays for the free Doop Agent tier (default provider)                                 |
 | `MISTRAL_API_KEY`               | _unset_                                | Pays for the free tier when `DOOP_AGENT_PROVIDER=mistral` (La Plateforme key)        |
 | `DOOP_AGENT_MISTRAL_MODEL`      | `mistral-large-4`                      | The free tier's Mistral model, and the default for connected Mistral keys            |
 | `MISTRAL_OAUTH_ISSUER`          | `https://auth.mistral.ai`              | OIDC issuer for Le Chat subscription sign-in                                         |
@@ -562,14 +552,13 @@ own agent over MCP.
 | `DOOP_AGENT_KIMI_MODEL`         | `kimi-k3.1-pro`                        | Default model on a connected Kimi key                                                |
 | `DOOP_AGENT_KIMI_CODE_MODEL`    | `k3.1-pro`                             | Default model on a connected Kimi Code plan                                          |
 | `CHATGPT_CONNECT_DISABLED`      | _unset_                                | `1` hides the ChatGPT flow, leaving the API-key path                                 |
-| `DOOP_DISTILL_MODEL`            | `claude-haiku-5-5`                     | Model for the guideline distiller                                                    |
 
 `RESIDENT_TASK_LIMIT` is the free-tier meter. By default it is `0`: the Doop Agent only runs once
 the user connects a model account (any of the kinds above) — a connected
 account is never metered. Connecting your own MCP agent does not lift the meter: it runs on your
 model when _it_ designs, but resident tasks still bill a credential. Set the limit above 0 to
 grant that many free tasks on the server's key; everything that triggers resident work counts,
-including feedback and retries. There is no "unlimited" value: self-hosting with your own key, set
+including retries. There is no "unlimited" value: self-hosting with your own key, set
 it to a large number, since you're paying Anthropic directly either way.
 
 ## Accounts
@@ -794,7 +783,6 @@ This is the short list a self-hoster usually touches:
 | Webhooks           | `WEBHOOK_ALLOW_PRIVATE_URLS` ([webhooks](docs/webhooks.md))                                                                                                          | Webhook URLs on private networks are refused                                       |
 | Analytics          | `VITE_POSTHOG_KEY` (build time: a Docker build `ARG`), `POSTHOG_KEY`, `POSTHOG_*_HOST`                                                                               | No analytics; when set, the browser reports through the same-origin `/relay` proxy |
 | iOS push           | `DOOP_APNS_TEAM_ID`, `DOOP_APNS_KEY_ID`, `DOOP_APNS_PRIVATE_KEY`, `DOOP_APNS_BUNDLE_ID`                                                                              | No Live Activity pushes; the app polls                                             |
-| Gemini cloud pilot | `DOOP_GEMINI_CLOUD_WORKERS` ([pilot guide](docs/gemini-cloud-pilot.md))                                                                                              | Off                                                                                |
 
 ### Optional canvas actors
 
@@ -1027,7 +1015,6 @@ read-only / destructive / idempotent annotations; the server registers no MCP pr
 | `get_prototype`          | Each page's flow start and every interaction (trigger, action, target), flagging links to missing frames            |
 | `set_prototype_start`    | Choose the frame a page's clickable prototype starts on                                                             |
 | **Collaboration**        |                                                                                                                     |
-| `get_feedback`           | Fetch & claim open human feedback requests — for agents whose job is to poll the canvas periodically                |
 | `get_comments`           | Read element and canvas comments with their replies, optionally filtered by frame or resolution state, no claiming  |
 | `reply_to_comment`       | Reply inside an element-comment thread; `@mention` of a resident role is metered like a browser comment             |
 | `resolve_comment`        | Resolve an element-comment thread; resolving an `@mention` thread records the exchange in canvas Memory             |
@@ -1037,7 +1024,7 @@ read-only / destructive / idempotent annotations; the server registers no MCP pr
 | `list_guidelines`        | List a canvas's style guides (brand rules, style recipes) with one-line summaries                                   |
 | `get_guidelines`         | Read one style guide in full — the rules every frame on the canvas must follow                                      |
 | `set_guidelines`         | Write or revise a style guide (versioned, with history)                                                             |
-| `save_decision`          | Record a design decision so later agents don't re-litigate it; feeds the distiller                                  |
+| `save_decision`          | Record a design decision and its reason, for people to look up in Memory                                            |
 | **Assets & inspiration** |                                                                                                                     |
 | `search_images`          | Stock photo search (Pexels) — returns thumbnails the agent picks from                                               |
 | `search_icons`           | 200,000+ open-source icons (Iconify) as hotlinkable SVGs                                                            |
@@ -1081,25 +1068,12 @@ ones checked off with how long they took, failed cards with **Retry**), Cursor-a
 above the composer that queues new cards (with a model and effort picker and image attachments);
 **Activity** is the raw event feed. Task history survives agents leaving and is sent to late joiners.
 
-### Steering agents: feedback on tasks
+### Steering agents
 
-In the app, people steer agents with [comments](#comments-imports-and-exports): `@mention` a role
-on the element in question. For scripts and integrations, `POST /api/tasks/:id/feedback` with
-`{ text }` leaves a note on a task (the signed-in user is the author; it counts as one Doop Agent
-task, so it can return `403 resident_limit`).
-
-Each note becomes an **open request on the canvas** — a work item, not mail for the agent whose
-task it was. MCP is pull-based, so delivery rides the result-nudge layer: the **next identified
-agent call** on the canvas that supports feedback delivery (carrying an `agent_name`, whoever it is) returns a
-`HUMAN FEEDBACK` block quoting the note, saying whose work it concerns, and instructing the agent
-to address it before continuing — including editing another agent's frame (a human request
-overrides the don't-touch etiquette). Each note is claimed exactly once.
-
-Agents don't linger waiting for replies — sessions end when their work ends. Open requests simply
-wait for the next agent to show up: the original agent in a later session, a different agent
-already on the canvas, or a fresh one you spawn (_"check in on canvas ⟨id⟩"_). For a dedicated
-caretaker, point an agent at `get_feedback` — a non-blocking fetch-and-claim designed for a
-"check the canvas every few minutes, address whatever humans requested" loop.
+People steer agents with [comments](#comments-imports-and-exports): `@mention` a role on the element in question
+and the Doop Agent picks it up. MCP is pull-based, so an agent of your own reads comments when it calls
+`get_comments`. For a dedicated caretaker, ask one to check the canvas every few minutes, or run `doop wait`
+([docs/cli.md](docs/cli.md)), which returns when a person leaves a comment.
 
 ### Element comments through MCP
 
@@ -1112,14 +1086,14 @@ Pass `frame_id` to read only comments on a frame belonging to that canvas, or
 `include_resolved: false` to exclude resolved entries. Resolved entries are included by default
 so conversation context remains available. An empty result is `[]`. The tool enforces the same
 canvas access permissions as other MCP reads; optional `agent_name` announces presence.
-It does not claim task feedback or comments, or mark anything resolved.
+It does not claim comments or mark anything resolved.
 
 `reply_to_comment({ canvas_id, comment_id, text, agent_name })` adds a reply to a thread,
 inheriting the root's element anchor. `resolve_comment({ canvas_id, comment_id, agent_name })`
 closes it, and resolving an `@mention` thread also records the exchange in canvas Memory. Both
 require the same canvas access as every other MCP tool. A reply whose text `@mentions` a resident
 role spends one resident task from the account's allowance — the same free-tier meter that a
-prompt, an `@mention` comment, or task feedback consumes (`server/workspaces/allowance.ts`); plain replies are
+prompt or an `@mention` comment consumes (`server/workspaces/allowance.ts`); plain replies are
 free. `resolve_comment` also costs nothing.
 
 ## Automations
@@ -1185,7 +1159,7 @@ applies the same canvas access rules. Route handlers live in
 | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | `/api/canvases`                                             | Canvases and their members, pages, flow start, guides, guidelines, cards, comments, imports, sync keys, assets, `export.pdf` |
 | `/api/frames`                                               | Frames: edit, stream (`/append`), versions and restore, approval, comments, `screenshot.png`                                 |
-| `/api/comments`, `/api/tasks`, `/api/feedback`              | Replies, resolve and retry; task feedback                                                                                    |
+| `/api/comments`                                             | Replies, resolve and retry                                                                                                   |
 | `/api/workspaces`, `/api/billing`                           | Workspaces, people, roles, Stripe checkout                                                                                   |
 | `/api/automations`, `/api/integrations`, `/api/webhooks`    | Automations, connected tools, outbound webhooks                                                                              |
 | `/api/model-account`, `/api/image-model`, `/api/agent-keys` | Model accounts and their catalogs, the image model, agent keys                                                               |

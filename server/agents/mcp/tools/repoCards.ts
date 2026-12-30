@@ -6,7 +6,7 @@ import { text, textWithNudge, REVIEW_NUDGE, err } from '../responses.ts'
 import { agentName, type ToolContext } from '../context.ts'
 
 export function registerRepoCardTools(server: McpServer, ctx: ToolContext): void {
-  const { ownerId, actorFrom, canvasFor, noCanvas, withFeedback, arrive } = ctx
+  const { ownerId, actorFrom, canvasFor, noCanvas, arrive } = ctx
 
   /* GitHub import cards queued for this account's own agent: the person has
      no Doop Agent plan, so the server reads the repo and the agent designs */
@@ -120,7 +120,7 @@ export function registerRepoCardTools(server: McpServer, ctx: ToolContext): void
       if (!card) return err(`you hold no open repo import card ${card_id} on this canvas — call take_repo_cards first`)
       if (failed_reason) {
         await actions.failCard(canvas_id, card.id, failed_reason)
-        return await withFeedback(text({ ok: true, card_id, failed: true }), canvas_id, actor)
+        return text({ ok: true, card_id, failed: true })
       }
       try {
         const landed = await deliverRepoCard(
@@ -131,16 +131,11 @@ export function registerRepoCardTools(server: McpServer, ctx: ToolContext): void
           'mcp',
         )
         const left = (await actions.takeOutsideRepoCards(canvas_id, actor, ownerId, 0)).length
-        if ('guideline' in landed)
-          return await withFeedback(text({ ok: true, card_id, guideline: landed.guideline, left }), canvas_id, actor)
+        if ('guideline' in landed) return text({ ok: true, card_id, guideline: landed.guideline, left })
         const { frame } = landed
-        return await withFeedback(
-          textWithNudge(
-            { ok: true, card_id, frame_id: frame.id, width: frame.width, height: frame.height, left },
-            REVIEW_NUDGE,
-          ),
-          canvas_id,
-          actor,
+        return textWithNudge(
+          { ok: true, card_id, frame_id: frame.id, width: frame.width, height: frame.height, left },
+          REVIEW_NUDGE,
         )
       } catch (e) {
         return err(e instanceof Error ? e.message : String(e))

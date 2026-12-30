@@ -47,8 +47,6 @@ export const canvas = {
   pasteImageFailed: 'Couldn’t paste image — {error}',
   dropImageFailed: 'Couldn’t add the dropped image — {error}',
   uiHidden: 'UI hidden · {key}. to show',
-  memorySuggestionReview: 'Memory suggestion — review',
-  hideForNow: 'Hide for now',
   openMemory: 'Open Memory',
   savedToMemory: 'Saved to Memory',
   linkCopied: 'Canvas link copied',
@@ -102,7 +100,6 @@ export const canvas = {
   commentsOpen: 'Comments · {open} open',
   activity: 'Activity',
   memory: 'Memory',
-  memorySuggestion: 'Memory · suggestion to review',
 
   /* desktop tab strip */
   openCanvases: 'Open canvases',
@@ -140,8 +137,7 @@ export const canvas = {
   copiedLower: 'copied',
   copyStarterPrompt: 'copy a starter prompt',
   stepTaskHint: "Paste it into your agent's chat and watch the frame stream in.",
-  loopDone:
-    "That's the loop. One more trick: hover a task in the panel and reply to it — your note becomes an open request any agent picks up mid-flight.",
+  loopDone: "That's the loop. One more trick: comment on any element and @mention Doop to ask for a change.",
   gotIt: 'Got it',
   dismiss: 'Dismiss',
   dismissChecklist: 'Dismiss checklist',

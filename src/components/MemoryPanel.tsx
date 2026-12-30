@@ -13,7 +13,6 @@ import { PanelBody } from './ui/panel'
 import { ListHint, ListItem, ListMeta, ListRow, ListSection, ListSummary, ListTitle } from './ui/list'
 import { MarkdownBlock, Modal, ModalActions, ModalLede, ModalSpacer, ModalTitle } from './ui/modal'
 import { ConfirmDialog } from './ui/alert-dialog'
-import { DoopMark } from './Logo'
 import { getLocale, t as translate, useT } from '@/lib/i18n'
 
 const MAX_GUIDELINE_CHARS = 24_000
@@ -47,7 +46,7 @@ function slugify(title: string): string {
 /* stable empty list, so a canvas without memory does not re-render the tab on every store update */
 const NO_DOCS: readonly GuidelineDoc[] = []
 
-/** Style guides, captured decisions and suggested rules for the canvas. */
+/** Style guides and captured decisions for the canvas. */
 export function MemoryPanel() {
   const canvasId = useStore((s) => s.canvas?.id)
   const docs = useStore((s) => s.canvas?.guidelines ?? NO_DOCS)
@@ -56,7 +55,6 @@ export function MemoryPanel() {
   const [savingCapture, setSavingCapture] = useState(false)
   const [deleteId, setDeleteId] = useState<string | null>(null)
   const deleting = decisions.find((d) => d.id === deleteId)
-  const proposals = useStore((s) => s.proposals)
   /* view and comment links read Memory; they do not curate it */
   const readOnly = useStore((s) => !canEditOpenCanvas(s))
   /** slug of the open guide, '' = create a new one, null = closed */
@@ -65,8 +63,7 @@ export function MemoryPanel() {
 
   if (!canvasId) return null
 
-  const pending = readOnly ? [] : proposals.filter((p) => p.status === 'pending')
-  const empty = docs.length === 0 && decisions.length === 0 && pending.length === 0
+  const empty = docs.length === 0 && decisions.length === 0
 
   return (
     <PanelBody className="flex flex-col py-2">
@@ -83,41 +80,6 @@ export function MemoryPanel() {
           </ul>
         </div>
       )}
-
-      {pending.map((p) => (
-        <div key={p.id} className="mx-4 mt-3 rounded-card border border-brand bg-surface px-3.5 py-3 shadow-card">
-          <div className="text-micro font-semibold uppercase tracking-wider text-accent-ink">
-            <DoopMark size={11} /> {t('panels.memorySuggestion')}
-          </div>
-          <div className="mt-1.5 text-body font-semibold text-ink">{p.rule.replace(/^-\s*/, '')}</div>
-          <div className="mt-1.5 text-caption text-ink-faint">
-            {p.rationale} · {t('panels.memoryFromDecisions', { count: p.basedOn.length })} → “
-            {p.guideTitle ?? guideTitle({ name: p.guideName })}”
-          </div>
-          <div className="mt-2.5 flex justify-end gap-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-caption"
-              onClick={() =>
-                api.resolveProposal(canvasId, p.id, false).catch(noticeFailure(t('panels.memoryProposalFailed')))
-              }
-            >
-              {t('panels.memoryDismiss')}
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              className="text-caption"
-              onClick={() =>
-                api.resolveProposal(canvasId, p.id, true).catch(noticeFailure(t('panels.memoryProposalFailed')))
-              }
-            >
-              {t('panels.memoryAddToRules')}
-            </Button>
-          </div>
-        </div>
-      ))}
 
       <ListSection>
         <span>{t('panels.memoryRules')}</span>
@@ -188,7 +150,6 @@ export function MemoryPanel() {
               <ListMeta>
                 {d.from}
                 {d.agentName ? ` → ${d.agentName}` : ''} · {timeAgo(d.at)}
-                {d.distilledAt ? ` · ${t('panels.memoryDistilled')}` : ''}
               </ListMeta>
             </ListItem>
           ))}

@@ -24,14 +24,7 @@ export {
   markGuidelinesSeen,
   hasSeenGuidelines,
 } from './actions/guidelines.ts'
-export {
-  deleteDecision,
-  setDecisionCapture,
-  setDecisionSummary,
-  recordChatDecision,
-  addProposal,
-  resolveProposal,
-} from './actions/memory.ts'
+export { deleteDecision, setDecisionCapture, recordChatDecision } from './actions/memory.ts'
 export { pipelineOf, canvasRoster } from './actions/routing.ts'
 export {
   narrateAgent,
@@ -43,16 +36,6 @@ export {
   hasAnnouncedTask,
   endAgentTasks,
 } from './actions/tasks.ts'
-export {
-  OWNER_FIRST_MS,
-  addTaskFeedback,
-  openFeedbackFor,
-  takeFeedbackFor,
-  takeResidentFeedbackFor,
-  failTaskFeedback,
-  completeTaskFeedback,
-  retryTaskFeedback,
-} from './actions/feedback.ts'
 export {
   MAX_CARD_CHARS,
   type RepoImportInput,

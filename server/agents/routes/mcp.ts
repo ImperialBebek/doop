@@ -1,6 +1,5 @@
 import { env } from '../../env.ts'
 import { handleLocalAgentMcp } from '../../models/routes/localAgent.ts'
-import { handleGeminiCloudMcp } from '../../models/routes/geminiCloudMcp.ts'
 import type express from 'express'
 import { fromNodeHeaders } from 'better-auth/node'
 import { oauthProviderAuthServerMetadata, oauthProviderOpenIdConfigMetadata } from '@better-auth/oauth-provider'
@@ -10,9 +9,6 @@ import { consentClient, MCP_SCOPES } from '../../accounts/mcpOAuth.ts'
 import { handleMcpRequest } from '../mcp.ts'
 
 export function mountAgentMcpRoutes(app: express.Express): void {
-  app.all('/gemini-cloud/mcp/:id', (req, res, next) => {
-    handleGeminiCloudMcp(req, res).catch(next)
-  })
   app.all('/local-agent/mcp/:id', (req, res, next) => {
     handleLocalAgentMcp(req, res).catch(next)
   })

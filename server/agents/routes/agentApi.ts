@@ -12,7 +12,7 @@ import { createDocument, saveDocument, type DocumentSaved } from '../agentDocume
 import { FrameVersionConflict } from '../../canvas/canvasWrites.ts'
 import { RetryLaterError } from '../../lib/retryLater.ts'
 import { readFrame } from '../../canvas/frames/frameRead.ts'
-import { claimAfterWrite, describeFeedback, mcpAgentKey } from '../mcp.ts'
+import { mcpAgentKey } from '../mcp.ts'
 import { store } from '../../canvas/store.ts'
 import { withArgsCanvases } from '../toolLoads.ts'
 import { WriteRefusedError } from '../../lib/writeRefusal.ts'
@@ -91,7 +91,7 @@ function bodyOf(req: express.Request): string | undefined {
 
 const COMPONENT_ISSUE = 'COMPONENT: '
 
-async function written({ frame, review }: DocumentSaved, actor: Actor) {
+async function written({ frame, review }: DocumentSaved) {
   const summary = summaryOf(frame)
   const { notes, asSent } = await review
   return {
@@ -101,8 +101,8 @@ async function written({ frame, review }: DocumentSaved, actor: Actor) {
       .filter((note) => note.startsWith(COMPONENT_ISSUE))
       .map((note) => note.slice(COMPONENT_ISSUE.length)),
     notes: notes.filter((note) => !note.startsWith(COMPONENT_ISSUE)),
-    /* claimed with the write, as the MCP tools claim it */
-    feedback: await describeFeedback(frame.canvasId, await claimAfterWrite(frame.canvasId, actor), actor),
+    /* always empty: the doop CLI 0.16 and older loops over it after every push */
+    feedback: [],
   }
 }
 
@@ -220,7 +220,7 @@ export function mountAgentApi(app: express.Express): void {
           return fail(res, 404, 'not_found', 'no frame with that id accessible to this account')
         }
         const headers = headersOf(saved.frame)
-        const answer = await written(saved, actor)
+        const answer = await written(saved)
         return (): void => void res.set(headers).json(answer)
       },
     ),
@@ -259,7 +259,7 @@ export function mountAgentApi(app: express.Express): void {
           return fail(res, 404, 'not_found', 'no canvas with that id accessible to this account')
         }
         const headers = headersOf(created.frame)
-        const answer = await written(created, actor)
+        const answer = await written(created)
         return (): void => void res.status(201).set(headers).json(answer)
       },
     ),

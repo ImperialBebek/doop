@@ -22,17 +22,15 @@ import { type Conn, openRooms, room } from './rooms.ts'
 import { send } from './delivery.ts'
 
 /* What a signed-out guest is not sent: the team's conversation (comments,
-   agent tasks and their feedback, the activity feed) and its memory. A guest
+   agent tasks, the activity feed) and its memory. A guest
    sees the frames; the rest is for people with an account. */
 const GUEST_HIDDEN: ReadonlySet<ServerMessage['type']> = new Set([
   'task',
-  'feedback',
   'comment',
   'activity',
   'decision',
   'decision:deleted',
   'decision:capture',
-  'proposal',
   'guidelines',
   /* an agent's status line is its task's summary (setAgentStatus) */
   'status',
@@ -53,11 +51,9 @@ function forGuest(msg: ServerMessage): ServerMessage | null {
 /** What `init` brings that a join reads from Postgres. */
 const READ_AT_JOIN: ReadonlySet<ServerMessage['type']> = new Set([
   'task',
-  'feedback',
   'comment',
   'decision',
   'decision:deleted',
-  'proposal',
   'team',
 ])
 /** the joins reading it now, and what their rooms heard of it since they began */

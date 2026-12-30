@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { WebSocket } from 'ws'
-import type { AgentTask, TaskFeedback } from '../shared/types'
+import type { AgentTask } from '../shared/types'
 import { Client, startServer, type Server } from './harness'
 
-/* A canvas's agent tasks and feedback are read from the table when somebody asks for them, after boot has settled the work
-   the last process left half done. */
+/* A canvas's agent tasks are read from the table when somebody asks for them, after boot has settled the work the last
+   process left half done. */
 
 const OLD = 1_000_000
 
@@ -15,12 +15,12 @@ async function signIn(server: Server, email: string) {
 }
 
 function join(server: Server, client: Client, canvasId: string) {
-  return new Promise<{ ws: WebSocket; tasks: AgentTask[]; feedback: TaskFeedback[] }>((resolve, reject) => {
+  return new Promise<{ ws: WebSocket; tasks: AgentTask[] }>((resolve, reject) => {
     const ws = new WebSocket(`ws://localhost:${server.port}/ws`, { headers: { Cookie: client.header() } })
     ws.on('open', () => ws.send(JSON.stringify({ type: 'join', canvasId, clientId: 'tasks', name: 'o', kind: 'user' })))
     ws.on('message', (data) => {
-      const message = JSON.parse(String(data)) as { type: string; tasks: AgentTask[]; feedback: TaskFeedback[] }
-      if (message.type === 'init') resolve({ ws, tasks: message.tasks, feedback: message.feedback })
+      const message = JSON.parse(String(data)) as { type: string; tasks: AgentTask[] }
+      if (message.type === 'init') resolve({ ws, tasks: message.tasks })
     })
     ws.on('error', reject)
   })
@@ -35,8 +35,8 @@ describe('agent tasks, read from the table', () => {
     const first = await startServer()
     owner = await new Client(first).signUp('owner@tasks.test', 'Owner')
     canvasId = ((await (await owner.post('/api/canvases', { name: 'Board' })).json()) as { id: string }).id
-    /* a long history, a card an agent had claimed long ago, a status an agent left open, and
-       feedback a resident run had taken: all in the table when the process stops */
+    /* a long history, a card an agent had claimed long ago and a status an agent left open: all in the
+       table when the process stops */
     for (const statement of [
       `insert into tasks (id, canvas_id, agent_name, owner, color, status, started_at, ended_at)
         select 'done-' || g, '${canvasId}', 'Claude', 'Owner', '#000', 'Step ' || g, ${OLD} + g * 1000, ${OLD} + g * 1000 + 500
@@ -45,12 +45,10 @@ describe('agent tasks, read from the table', () => {
         values ('old-card', '${canvasId}', 'Claude', '#000', 'Redo the hero', 1, 'Owner', 2)`,
       `insert into tasks (id, canvas_id, agent_name, color, status, started_at)
         values ('open-status', '${canvasId}', 'Claude', '#000', 'Drawing', ${OLD * 2})`,
-      `insert into feedback (id, task_id, canvas_id, agent_name, from_name, text, at, delivered_at, claimed_by, claimed_by_resident)
-        values ('taken', 'open-status', '${canvasId}', 'Doop', 'Owner', 'Bluer', ${OLD * 2}, ${OLD * 2}, 'Doop', true)`,
     ])
       await first.sql(statement)
     await first.stop({ keepData: true })
-    server = await startServer({ RESIDENT_TASK_LIMIT: '100' }, first.dataDir)
+    server = await startServer({}, first.dataDir)
     owner = await signIn(server, 'owner@tasks.test')
   }, 120_000)
 
@@ -77,16 +75,5 @@ describe('agent tasks, read from the table', () => {
     expect(room.tasks[0]!.id).toBe('live')
     expect(room.tasks.find((task) => task.id === 'open-status')?.endedAt).toBeDefined()
     expect(room.tasks.at(-1)).toMatchObject({ id: 'old-card', failedAt: expect.any(Number) })
-    expect(room.feedback).toEqual([
-      expect.objectContaining({ id: 'taken', failureReason: expect.stringContaining('stopped before finishing') }),
-    ])
-  })
-
-  it('takes a reply to an old card', async () => {
-    const reply = await owner.post('/api/tasks/old-card/feedback', { text: 'Try again, calmer' })
-    expect(reply.status).toBe(200)
-    const room = await join(server, owner, canvasId)
-    room.ws.close()
-    expect(room.feedback.map((feedback) => feedback.text)).toEqual(['Try again, calmer', 'Bluer'])
   })
 })

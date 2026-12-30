@@ -8,7 +8,6 @@ import { finishCard, retryCard } from './support/cards.ts'
    been told, and that one bad listener never reaches the mutation. */
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 vi.mock('../server/agents/resident.ts', () => ({ onFeedback: () => {} }))
-vi.mock('../server/canvas/distill.ts', () => ({ onDecision: () => {} }))
 
 const actions = await import('../server/canvas/actions.ts')
 const events = await import('../server/canvas/events.ts')

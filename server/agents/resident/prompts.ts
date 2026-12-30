@@ -80,12 +80,6 @@ export function systemFor(role: AgentRole, roster: Roster = AGENT_ROLES): string
     .join('; ')}) — leave it to them rather than fixing it yourself.`
 }
 
-export interface FeedbackItem {
-  from: string
-  text: string
-  about: string
-}
-
 /** What came before a comment in its thread, oldest first: a reply reads against it. */
 export async function earlierInThread(comment: ElementComment): Promise<ElementComment[]> {
   const thread = await readThread(comment)
@@ -96,20 +90,19 @@ export async function earlierInThread(comment: ElementComment): Promise<ElementC
 }
 
 /** The system block for the skills a run's requests name with `/handle`
- *  (shared/skills.ts), from the canvas's scope. A follow-up keeps the skill
- *  its task named and a reply the one named earlier in its thread, so "make it
+ *  (shared/skills.ts), from the canvas's scope. A reply keeps the
+ *  skill named earlier in its thread, so "make it
  *  bigger" after /brand-check still gets it. Instructions a team wrote for the
  *  running agent name skills too: a reviewer told to apply /brand-check gets it
  *  on every run; the shipped briefs are never scanned. `work.comments` are the
  *  requests with what came before them (`earlierInThread`). */
 export async function requestedSkillsPrompt(
   canvas: { workspaceId?: string | null; ownerId?: string | null },
-  work: { items: FeedbackItem[]; cards: AgentTask[]; comments: ElementComment[] },
+  work: { cards: AgentTask[]; comments: ElementComment[] },
   role?: AgentRole,
 ): Promise<string | undefined> {
   const text = [
     role?.custom || role?.briefByTeam ? role.brief : '',
-    ...work.items.flatMap((item) => [item.text, item.about]),
     ...work.cards.map((card) => card.status),
     ...work.comments.map((comment) => comment.text),
   ].join('\n')

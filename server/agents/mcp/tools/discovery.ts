@@ -22,7 +22,7 @@ function extensionGuideLines(): string[] {
 }
 
 export function registerDiscoveryTools(server: McpServer, ctx: ToolContext): void {
-  const { ownerId, actorFrom, roleOn, withFeedbackNotice } = ctx
+  const { ownerId, roleOn, withRepoCardsNotice } = ctx
 
   server.registerTool(
     'get_guide',
@@ -57,7 +57,10 @@ export function registerDiscoveryTools(server: McpServer, ctx: ToolContext): voi
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
       inputSchema: {
         ...TOOL_SHAPES.search_inspiration,
-        canvas_id: z.string().optional().describe('The canvas you are designing on (lets human feedback reach you)'),
+        canvas_id: z
+          .string()
+          .optional()
+          .describe('The canvas you are designing on (tells you when it has repo import cards for your agent)'),
         agent_name: agentName,
       },
     },
@@ -85,7 +88,7 @@ export function registerDiscoveryTools(server: McpServer, ctx: ToolContext): voi
         const result = { content }
         /* no gate read this canvas's role: its notices go by one read here */
         if (canvas_id) await roleOn(canvas_id)
-        return canvas_id ? await withFeedbackNotice(result, canvas_id, actorFrom(agent_name)) : result
+        return canvas_id ? await withRepoCardsNotice(result, canvas_id) : result
       } catch (e) {
         return err(e instanceof Error ? e.message : 'inspiration search failed')
       }

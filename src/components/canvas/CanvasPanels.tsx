@@ -17,7 +17,7 @@ import { WorkingNow } from '../WorkingNow'
 import { ErrorBoundary } from '../ui/error-boundary'
 import { Sheet, SheetContent, SheetTitle } from '../ui/sheet'
 import { EDGE } from './chromeLayout'
-import { MemoryToasts } from './MemoryToasts'
+import { MemoryToast } from './MemoryToast'
 import { SelectedFrame } from './SelectedFrame'
 import type { CanvasChrome } from './useCanvasChrome'
 import type { Properties } from './usePropertiesSlot'
@@ -74,7 +74,7 @@ export function CanvasPanels({
       {/* a panel or card that fails outside its own Panel boundary takes
           the floating chrome down, not the board under it */}
       <ErrorBoundary>
-        <MemoryToasts isPhone={isPhone} agentsOpen={agentsOpen} />
+        <MemoryToast isPhone={isPhone} />
         {/* the presence pill in the bar already carries each agent's status
             line; this per-agent stack is only for windows too narrow for it */}
         <WorkingNow style={{ left: offsets.left }} className="min-[1180px]:hidden" />

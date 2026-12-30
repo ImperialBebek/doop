@@ -1,4 +1,4 @@
-import type { AgentTask, TaskFeedback } from '../../shared/types'
+import type { AgentTask } from '../../shared/types'
 
 /** One exchange in the chat: what a person asked and how the agent answered. */
 export interface ChatTurn {
@@ -22,15 +22,13 @@ export function isChatCard(task: AgentTask): boolean {
   return !!task.queuedBy && !task.kind
 }
 
-/** Composer cards and the feedback left on them, as chat turns oldest first.
+/** Composer cards as chat turns, oldest first.
  *  Structured cards (a repo import's sketches) are jobs, not conversation, and
  *  status tasks have no prompt, so neither is here. */
-export function chatTurns(tasks: AgentTask[], feedback: TaskFeedback[], userId: string | undefined): ChatTurn[] {
+export function chatTurns(tasks: AgentTask[], userId: string | undefined): ChatTurn[] {
   const turns: ChatTurn[] = []
-  const cards = new Set<string>()
   for (const task of tasks) {
     if (!isChatCard(task)) continue
-    cards.add(task.id)
     turns.push({
       id: task.id,
       at: task.startedAt,
@@ -42,21 +40,6 @@ export function chatTurns(tasks: AgentTask[], feedback: TaskFeedback[], userId: 
       ...(task.ranOn ? { ranOn: task.ranOn } : {}),
       state: task.failedAt ? 'failed' : task.endedAt ? 'done' : task.agentName ? 'working' : 'queued',
       ...(task.failureReason ? { failureReason: task.failureReason } : {}),
-    })
-  }
-  for (const fb of feedback) {
-    if (!cards.has(fb.taskId)) continue
-    turns.push({
-      id: fb.id,
-      at: fb.at,
-      from: fb.from,
-      mine: !!userId && fb.fromUserId === userId,
-      text: fb.text,
-      agentName: fb.claimedBy ?? '',
-      ...(fb.reply ? { reply: fb.reply } : {}),
-      ...(fb.ranOn ? { ranOn: fb.ranOn } : {}),
-      state: fb.failedAt ? 'failed' : fb.completedAt ? 'done' : fb.claimedBy ? 'working' : 'queued',
-      ...(fb.failureReason ? { failureReason: fb.failureReason } : {}),
     })
   }
   return turns.sort((a, b) => a.at - b.at)

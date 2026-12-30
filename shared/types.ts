@@ -262,31 +262,14 @@ export interface WorkspaceDetail extends WorkspaceSummary {
 export interface DesignDecision {
   id: string
   text: string
+  /** A model's short form of the text, which only older decisions have. */
   summary?: string
+  /** Only older decisions came from feedback on a task. */
   source: 'feedback' | 'comment' | 'chat'
   frameId?: string
   from: string
   agentName?: string
   at: number
-  /** A decision can be processed without yielding a proposal. */
-  distilledAt?: number
-}
-
-/** A proposal changes a guide only after human approval. */
-export interface MemoryProposal {
-  id: string
-  guideName: string
-  /** Used when creating a guide. */
-  guideTitle?: string
-  /** Markdown to append. */
-  rule: string
-  rationale: string
-  /** Source decision IDs. */
-  basedOn: string[]
-  at: number
-  status: 'pending' | 'accepted' | 'dismissed'
-  resolvedBy?: string
-  resolvedAt?: number
 }
 
 export interface GuidelineDoc {
@@ -419,36 +402,6 @@ export type GithubImportRunner =
   | { kind: 'plan'; online: boolean }
   | { kind: 'agent'; client?: string }
 
-export interface TaskFeedback {
-  id: string
-  taskId: string
-  canvasId: string
-  /** Names the agent whose work received feedback. Another agent may handle it. */
-  agentName: string
-  /** Gives the original outside agent first chance to claim untargeted feedback. */
-  agentKey?: string
-  /** Routes feedback to a specific resident agent when set. */
-  targetAgent?: string
-  from: string
-  /** Select model credentials for the person who left feedback. */
-  fromUserId?: string
-  /** Preserve the original runner even after the task leaves history. */
-  runner?: RunnerPick
-  text: string
-  at: number
-  /** Set when an agent claims the feedback. */
-  deliveredAt?: number
-  claimedBy?: string
-  /** Restart recovery treats resident claims as interrupted. Names alone cannot distinguish outside agents. */
-  claimedByResident?: boolean
-  completedAt?: number
-  /** A failed resident run requires an explicit retry. */
-  failedAt?: number
-  failureReason?: string
-  reply?: string
-  ranOn?: string
-}
-
 /** Legacy pins can lack both an element ID and coordinates. Use the anchor checks in shared/comments.ts. */
 export interface ElementComment {
   id: string
@@ -574,10 +527,11 @@ export type ServerMessage =
       presences: Presence[]
       activity: ActivityItem[]
       tasks: AgentTask[]
-      feedback: TaskFeedback[]
+      /** Always empty, and so is `proposals`. A tab opened before both were removed reads them when it reconnects. */
+      feedback: []
       comments: ElementComment[]
       decisions: DesignDecision[]
-      proposals: MemoryProposal[]
+      proposals: []
       selfColor: string
       serverBuild: string
     }
@@ -589,7 +543,6 @@ export type ServerMessage =
   | { type: 'editing'; clientId: string; frameId: string | null }
   | { type: 'status'; clientId: string; status: string | null }
   | { type: 'task'; task: AgentTask }
-  | { type: 'feedback'; feedback: TaskFeedback }
   | { type: 'comment'; comment: ElementComment }
   | {
       type: 'frame:drag'
@@ -634,7 +587,6 @@ export type ServerMessage =
   | { type: 'decision'; decision: DesignDecision }
   | { type: 'decision:deleted'; id: string }
   | { type: 'decision:capture'; enabled: boolean }
-  | { type: 'proposal'; proposal: MemoryProposal }
   | { type: 'asset:described'; assetId: string; description: string }
   | { type: 'canvas:deleted' }
   | { type: 'activity'; item: ActivityItem }

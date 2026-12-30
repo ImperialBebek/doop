@@ -28,14 +28,11 @@ init({
  *  away exactly what the agent did is a reaction whenever it happens. */
 export const AGENT_WORK_FRESH_MS = 30 * 60_000
 
-/** What a person wrote is the point of a signal, but a pasted brief is not:
- *  long enough for any real note, short of a whole document. */
+/** Long enough for any real note, short of a whole pasted document. */
 const MAX_MESSAGE_CHARS = 2000
 
-/** The well-known kinds this server sends; each one carries its own sentiment.
- *  A `correction` says the agent's work was wrong. Asking for something more
- *  ("now add a footer") is no reaction to the work, and is not sent. */
-type UserReactionKind = 'deleted_agent_work' | 'revert' | 'correction'
+/** The well-known kinds this server sends; each one carries its own sentiment. */
+type UserReactionKind = 'deleted_agent_work' | 'revert'
 
 /** A person reacting to work an agent did on a canvas. Call it server-side,
  *  after the change has gone through. */
@@ -44,22 +41,16 @@ export function userReaction(
   input: {
     canvasId: string
     userId: string
-    /** the person's own words, when the action carries any */
-    message?: string
     /** how many things one action covered, when it covered more than one */
     value?: number
-    /** names the reaction, so one sent twice (a reply whose run is retried) is stored once */
-    id?: string
     context?: Record<string, unknown>
   },
 ): void {
   signal({
-    ...(input.id ? { id: input.id } : {}),
     source: 'user',
     kind,
     work_item: { type: 'canvas', id: input.canvasId },
     refs: { user: input.userId },
-    ...(input.message ? { message: input.message.slice(0, MAX_MESSAGE_CHARS) } : {}),
     ...(input.value !== undefined ? { value: input.value } : {}),
     ...(input.context ? { context: input.context } : {}),
   })

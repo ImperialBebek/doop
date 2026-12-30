@@ -684,14 +684,6 @@ export async function runResidentTool(
         runState.arrangeWrites += 1
         return ok(`moved to ${result.status.name} for ${name}`)
       }
-      case 'mark_correction': {
-        if (!runState.signals) return fail('Correction reporting is disabled')
-        const n = (block.input as { feedback?: unknown } | null)?.feedback
-        if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > runState.signals.feedbackCount)
-          return fail('feedback must be the number of a feedback in the kickoff list')
-        runState.signals.corrections.add(n)
-        return ok('noted — carry on with the task')
-      }
       case 'report_issue':
       case 'share_feedback': {
         const issue = block.name === 'report_issue'

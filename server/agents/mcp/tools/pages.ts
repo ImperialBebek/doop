@@ -9,7 +9,7 @@ import { text, err } from '../responses.ts'
 import { agentName, type ToolContext } from '../context.ts'
 
 export function registerPageTools(server: McpServer, ctx: ToolContext): void {
-  const { ownerId, actorFrom, canvasFor, noCanvas, withFeedback, sharedHandler } = ctx
+  const { ownerId, actorFrom, canvasFor, noCanvas, sharedHandler } = ctx
 
   server.registerTool(
     'set_canvas_pages',
@@ -67,7 +67,7 @@ export function registerPageTools(server: McpServer, ctx: ToolContext): void {
       const saved = actions.setPageBackground(canvas_id, pageId, background, actorFrom(agent_name))
       if (!saved) return noCanvas(canvas_id)
       captureFeature(ownerId, 'page_background_changed', 'mcp', { canvas_id, cleared: !background })
-      return await withFeedback(text({ ok: true, pages: saved }), canvas_id, actorFrom(agent_name))
+      return text({ ok: true, pages: saved })
     },
   )
 

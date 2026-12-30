@@ -48,8 +48,6 @@ export const canvas: Catalog['canvas'] = {
   pasteImageFailed: '无法粘贴图片——{error}',
   dropImageFailed: '无法添加拖入的图片——{error}',
   uiHidden: '界面已隐藏 · 按 {key}. 显示',
-  memorySuggestionReview: '设计记忆建议——待审阅',
-  hideForNow: '暂时隐藏',
   openMemory: '打开记忆',
   savedToMemory: '已保存到记忆',
   linkCopied: '画布链接已复制',
@@ -103,7 +101,6 @@ export const canvas: Catalog['canvas'] = {
   commentsOpen: '评论 · {open} 条未解决',
   activity: '动态',
   memory: '记忆',
-  memorySuggestion: '记忆 · 有待审阅的建议',
 
   /* desktop tab strip */
   openCanvases: '已打开的画布',
@@ -141,8 +138,7 @@ export const canvas: Catalog['canvas'] = {
   copiedLower: '已复制',
   copyStarterPrompt: '复制入门提示词',
   stepTaskHint: '粘贴到你的 Agent 对话框中，实时观看画框生成。',
-  loopDone:
-    '流程就这么简单。再分享一个小技巧：悬停在面板中的任务上并回复，你的留言会成为开放需求，任意 Agent 都能随时接手。',
+  loopDone: '流程就这么简单。再分享一个小技巧：在任意元素上添加评论并 @Doop，即可请它修改。',
   gotIt: '知道了',
   dismiss: '关闭',
   dismissChecklist: '关闭引导清单',

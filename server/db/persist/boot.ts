@@ -1,7 +1,7 @@
-import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
+import { eq, inArray, isNull } from 'drizzle-orm'
 import fs from 'node:fs'
 import path from 'node:path'
-import { AGENT_ROLES, isJobWorker, roleByAgentName } from '../../../shared/agents.ts'
+import { isJobWorker } from '../../../shared/agents.ts'
 import type { Canvas } from '../../../shared/types.ts'
 import { db } from '../index.ts'
 import * as t from '../schema.ts'
@@ -36,27 +36,20 @@ export async function anyCanvas(): Promise<boolean> {
  * At boot, before anything reads a canvas's tasks: work the last process left half done ends
  * the way a person can see. A status task still open closes (no agent of that process will
  * post again); a server-side job (an import) it was running fails, its last word saying so; a
- * card an agent had claimed pauses as failed for a person to retry. Feedback an agent had
- * taken and not finished fails too, retryable.
+ * card an agent had claimed pauses as failed for a person to retry.
  */
 export async function settleInterruptedWork(now = Date.now()): Promise<void> {
   const stopped = 'The agent stopped before finishing. Retry when you are ready.'
-  const [openTasks, takenFeedback] = await Promise.all([
-    db
-      .select({
-        id: t.tasks.id,
-        agentName: t.tasks.agentName,
-        queuedBy: t.tasks.queuedBy,
-        failedAt: t.tasks.failedAt,
-        failureReason: t.tasks.failureReason,
-      })
-      .from(t.tasks)
-      .where(isNull(t.tasks.endedAt)),
-    db
-      .select({ id: t.feedback.id, claimedBy: t.feedback.claimedBy, claimedByResident: t.feedback.claimedByResident })
-      .from(t.feedback)
-      .where(and(isNotNull(t.feedback.deliveredAt), isNull(t.feedback.completedAt), isNull(t.feedback.failedAt))),
-  ])
+  const openTasks = await db
+    .select({
+      id: t.tasks.id,
+      agentName: t.tasks.agentName,
+      queuedBy: t.tasks.queuedBy,
+      failedAt: t.tasks.failedAt,
+      failureReason: t.tasks.failureReason,
+    })
+    .from(t.tasks)
+    .where(isNull(t.tasks.endedAt))
   const closed: string[] = []
   const claimedCards: string[] = []
   const writes: Promise<unknown>[] = []
@@ -78,19 +71,6 @@ export async function settleInterruptedWork(now = Date.now()): Promise<void> {
     writes.push(
       db.update(t.tasks).set({ failedAt: now, failureReason: stopped }).where(inArray(t.tasks.id, claimedCards)),
     )
-  /* a resident run's claim (or, from before claims recorded it, a built-in agent's) is this
-     process's own run; any other claim was an outside agent's, cut off from this server */
-  const resident = takenFeedback.filter(
-    (row) => row.claimedByResident ?? roleByAgentName(row.claimedBy ?? undefined, AGENT_ROLES) != null,
-  )
-  const outside = takenFeedback.filter((row) => !resident.includes(row))
-  const failFeedback = (rows: { id: string }[], failureReason: string) => {
-    const ids = rows.map((row) => row.id)
-    if (ids.length)
-      writes.push(db.update(t.feedback).set({ failedAt: now, failureReason }).where(inArray(t.feedback.id, ids)))
-  }
-  failFeedback(resident, stopped)
-  failFeedback(outside, 'Interrupted by a server restart. Retry when you are ready.')
   await Promise.all(writes)
 }
 

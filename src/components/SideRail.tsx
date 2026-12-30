@@ -150,7 +150,6 @@ function PanelTabButtons({
 }) {
   const t = useT()
   const working = useStore((s) => s.tasks.filter((t) => t.agentName && !t.endedAt && !t.failedAt).length)
-  const proposalPending = useStore((s) => s.proposals.some((p) => p.status === 'pending'))
   const openThreads = useOpenThreadCount()
   const canEdit = useStore(canEditOpenCanvas)
   const comments = (
@@ -178,13 +177,8 @@ function PanelTabButtons({
       <ToolbarControl side={tooltipSide} label={t('canvas.activity')} onClick={() => onOpen('activity')}>
         <PulseIcon />
       </ToolbarControl>
-      <ToolbarControl
-        side={tooltipSide}
-        label={proposalPending ? t('canvas.memorySuggestion') : t('canvas.memory')}
-        onClick={() => onOpen('memory')}
-      >
+      <ToolbarControl side={tooltipSide} label={t('canvas.memory')} onClick={() => onOpen('memory')}>
         <BookOpenIcon />
-        {proposalPending && <ToolbarDot className="bg-brand" />}
       </ToolbarControl>
     </>
   )

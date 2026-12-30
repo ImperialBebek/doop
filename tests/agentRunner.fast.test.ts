@@ -80,8 +80,8 @@ describe('resolveRunnerPick', () => {
       effort: 'medium',
     })
   })
-  it('takes the first connection when the default is the operator pilot', () => {
-    expect(resolveRunnerPick({ ...runners, default: 'gemini-cloud' }, null)?.runner.provider).toBe('claude-local')
+  it('takes the first connection when none is the default', () => {
+    expect(resolveRunnerPick({ runners: runners.runners }, null)?.runner.provider).toBe('claude-local')
   })
   it('is nothing with no connection to pick from', () => {
     expect(resolveRunnerPick(null, null)).toBeUndefined()

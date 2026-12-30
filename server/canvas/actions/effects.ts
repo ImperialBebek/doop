@@ -104,7 +104,7 @@ export const emitEvent: typeof emitCanvasEvent = (canvasId, event) =>
     return () => emitCanvasEvent(canvasId, said)
   })
 
-/** Work for the resident agents (a card, feedback, an @mention) is in: they hear once it is
+/** Work for the resident agents (a card, an @mention) is in: they hear once it is
  *  committed, and start from nothing, never inside the request that queued it. Dynamic
  *  import: resident depends on this module. No-op without an API key. */
 export function kickResident(canvasId: string) {

@@ -360,14 +360,13 @@ describe('an MCP agent and the Doop Agent get the same answer from a shared tool
     expect(again.run).toEqual(again.mcp)
   })
 
-  it('skips capture across both agent surfaces and automatic feedback sources', async () => {
+  it('skips capture across both agent surfaces and resolved comments', async () => {
     actions.setDecisionCapture(canvasId, false)
     const saved = await both('save_decision', { decision: 'Keep corners round' })
     expect(saved.mcp.body).toMatchObject({ saved: false })
     expect(saved.run).toEqual(saved.mcp)
     const { captureDecision } = await import('../server/canvas/actions/memory.ts')
-    for (const source of ['feedback', 'comment'] as const)
-      captureDecision(canvasId, { source, from: 'Designer', text: 'Use orange' })
+    captureDecision(canvasId, { source: 'comment', from: 'Designer', text: 'Use orange' })
     expect(decisionsOf(canvasId)).toEqual([])
   })
 

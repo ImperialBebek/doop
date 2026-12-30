@@ -185,7 +185,7 @@ write instead and the server applies each commit to memory and the room the same
 | `ios/`, `android/`                                       | The native mobile apps                                                      |
 | `actors/`, `generated/`                                  | The canvas actor (code and SQLite schema), its generated client             |
 | `tests/`                                                 | The test suite: unit, integration and browser tests                         |
-| `scripts/`, `cli/`, `workers/`                           | Maintenance scripts, the doop and Storybook CLIs, a Gemini worker           |
+| `scripts/`, `cli/`                                       | Maintenance scripts, the doop and Storybook CLIs                            |
 | `claude-extension/`, `cursor-plugin/`, `chatgpt-plugin/` | Packages that connect agent clients to Doop                                 |
 | `chrome-extension/`                                      | Chrome extension                                                            |
 | `public/`                                                | Static files and built bundles                                              |

@@ -7,7 +7,6 @@ export const INSTRUCTIONS = `Doop is a shared multiplayer design canvas: humans 
 You MUST call get_guide({ topic: "doop-instructions" }) before using other Doop tools, and again if a long conversation may have dropped it. It lists further topics (images, components, prototypes, redesigns…) to load when a task needs one.
 
 - Call get_canvas before adding or editing frames. Pick one agent_name and pass it on every call; set_status says what you are working on.
-- HUMAN FEEDBACK blocks in tool results are requests from people on the canvas: handle them before your own plan.
 - Tokens: colors, fonts and sizes are var(--name) from the canvas's design tokens. No tokens yet: create_tokens before the first frame. Never a palette on a frame's :root.
 - Components: before the first screen, set up the canvas's component system with create_components (primitives like Button and Input, patterns like nav and card), then compose screens from it. Anything get_canvas lists goes in as <doop-use component="Name" …>, never redrawn.
 - Style guides: read the canvas's with get_guidelines before designing, and follow them.

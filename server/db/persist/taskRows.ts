@@ -19,7 +19,7 @@ function scopeField(scope: string | null): Pick<AgentTask, 'scope'> {
 
 /** The connection a card was sent to, or nothing when the row carries none
  *  or it no longer parses (the card then runs on the Settings default). */
-export function runnerField(runner: string | null): Pick<AgentTask, 'runner'> {
+function runnerField(runner: string | null): Pick<AgentTask, 'runner'> {
   if (!runner) return {}
   try {
     const parsed = parseRunnerPick(JSON.parse(runner))

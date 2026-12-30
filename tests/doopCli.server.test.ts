@@ -546,7 +546,7 @@ describe('the doop CLI', () => {
     expect(quiet.code).toBe(6)
 
     const { canvas } = await json<{ canvas: { id: string; pages: { id: string }[] } }>(['frames'])
-    const waiting = doop(['wait', '--comments', '--timeout', '30s', '--interval', '1s', '--json'])
+    const waiting = doop(['wait', '--timeout', '30s', '--interval', '1s', '--json'])
     await new Promise((resolve) => setTimeout(resolve, 1500))
     const posted = await owner.post(`/api/canvases/${canvas.id}/comments`, {
       pageId: canvas.pages[0]!.id,
@@ -567,7 +567,8 @@ describe('the doop CLI', () => {
       y: 20,
       text: 'And the button too',
     })
-    const next = await doop(['wait', '--comments', '--timeout', '10s', '--interval', '1s'])
+    /* the flags older instructions name still run */
+    const next = await doop(['wait', '--feedback', '--comments', '--timeout', '10s', '--interval', '1s'])
     expect(next.code).toBe(0)
     expect(next.stdout).toContain('And the button too')
     expect(next.stdout).not.toContain('Make the headline bigger')
@@ -575,7 +576,7 @@ describe('the doop CLI', () => {
 
   it('keeps what a push tracked while a wait runs beside it', async () => {
     const { canvas } = await json<{ canvas: { id: string; pages: { id: string }[] } }>(['frames'])
-    const waiting = doop(['wait', '--comments', '--timeout', '30s', '--interval', '1s'])
+    const waiting = doop(['wait', '--timeout', '30s', '--interval', '1s'])
     await new Promise((resolve) => setTimeout(resolve, 1500))
     writeFileSync(join(work, 'designs/sidebar.html'), '<aside>Pushed while waiting</aside>')
     expect((await doop(['push', 'designs/sidebar.html'])).stdout).toMatch(/created\s+designs\/sidebar\.html/)
@@ -601,7 +602,7 @@ describe('the doop CLI', () => {
       const canvasId = (JSON.parse(readFileSync(join(work, '.doop/config.json'), 'utf8')) as { canvas: string }).canvas
       expect(await doop(['link', canvasId], other)).toMatchObject({ code: 0 })
       /* the first canvas has comments: a quiet wait marks the newest of them */
-      expect((await doop(['wait', '--comments', '--timeout', '1s', '--interval', '1s'], other)).code).toBe(6)
+      expect((await doop(['wait', '--timeout', '1s', '--interval', '1s'], other)).code).toBe(6)
 
       expect((await doop(['link', '--create', 'Relinked'], other)).code).toBe(0)
       const { canvas } = await json<{ canvas: { id: string; pages: { id: string }[] } }>(['frames'], other)
@@ -611,7 +612,7 @@ describe('the doop CLI', () => {
         y: 10,
         text: 'Here before the wait',
       })
-      const quiet = await doop(['wait', '--comments', '--timeout', '2s', '--interval', '1s'], other)
+      const quiet = await doop(['wait', '--timeout', '2s', '--interval', '1s'], other)
       expect(quiet.code).toBe(6)
       expect(quiet.stdout).not.toContain('Here before the wait')
     } finally {

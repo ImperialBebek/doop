@@ -401,25 +401,6 @@ next to your name and logged to the activity feed.
 
 Do not spam it: one update per phase of work, not one per tool call.
 
-## Human feedback — TOP PRIORITY
-
-Humans reply to agent tasks from the canvas UI. Each reply is an OPEN REQUEST on the
-canvas — not mail for one agent. It reaches you inside your tool results as a block
-starting with "HUMAN FEEDBACK". A tool that changes the canvas (and get_feedback) picks
-it up and assigns it to you; a read-only tool only says requests are waiting, so call
-get_feedback to claim them. When you see one:
-
-- Stop and address it BEFORE continuing your own plan — a human watching the canvas
-  outranks your todo list.
-- It may concern ANOTHER agent's work (the block says whose task it was about).
-  Handle it anyway: locate the frame with get_canvas/get_frame, make the change,
-  review with get_frame_screenshot. A human request overrides the
-  don't-touch-others'-frames etiquette below.
-- Update set_status to say what you're picking up (e.g. "Addressing Kevin's feedback
-  on the pricing card").
-- Pass your agent_name on every call, including get_canvas, get_frame and
-  get_frame_screenshot — open requests can only reach agents that identify themselves.
-
 ## Review checkpoints — MANDATORY
 
 After creating a frame or finishing a significant edit, you MUST call get_frame_screenshot
@@ -593,8 +574,8 @@ properties every frame uses, each with a value per theme (light, dark, …) wher
 
 ## Design decisions
 
-Memory learns from feedback. Feedback given inside Doop is captured
-automatically once addressed — but feedback your human gives YOU in
+Memory keeps what people decide. A comment thread that @mentions an agent is captured
+automatically once resolved — but feedback your human gives YOU in
 conversation is invisible to the canvas unless you report it. After you
 address design feedback from your own chat ("rounder corners", "more white
 and blue"), call save_decision with the human's words and the reason. The same goes
@@ -646,9 +627,9 @@ gives PNG, JPG or PDF, export_layer one element (get_guide export).
 
 - Call get_canvas before adding or editing anything. Note each frame's updatedBy and
   updatedAt: a frame touched seconds ago by someone else is probably mid-edit — do not
-  edit or delete another actor's frame unless asked to (human feedback you picked up
-  counts as being asked). A comment, a token rename or a component update is not an edit:
-  updatedBy stays and updatedAt moves by a millisecond.
+  edit or delete another actor's frame unless a person asks you to. A comment, a token
+  rename or a component update is not an edit: updatedBy stays and updatedAt moves by a
+  millisecond.
 - Put new work in new frames beside existing ones; omit x/y to auto-place.
 - Keep the SAME agent_name for your whole session. It is your identity in the room.
 - You act with the canvas role of the account you connected through: a view link reads, a
@@ -838,8 +819,8 @@ ${AGENT_ROLES.map((r) => `- **${r.name}** (@${r.id}) — ${r.blurb}`).join('\n')
 A canvas's team can have more specialists of its own (its workspace's, or its owner's):
 get_canvas lists them as \`customAgents\`, each with the @mention that reaches it.
 
-They only take work addressed to them: a prompt at their stage, an element comment
-that @mentions them, or feedback on a task they ran. Anything left unaddressed is open
+They only take work addressed to them: a prompt at their stage, or an element
+comment that @mentions them. Anything left unaddressed is open
 to you. If a human asks you for something one of these roles owns, just do it — the
 routing is for their benefit, not a lock on your work.
 
@@ -861,7 +842,7 @@ request is carried out; resolving an @mention thread also records the exchange i
 canvas Memory. Writing is metered only when a reply @mentions a resident role, exactly
 like a comment left in the browser. To tag a person, write @ and their name as a comment's
 \`from\` spells it ("@Ana Souza"): they are emailed at once. Reading does not claim work or
-resolve it; task feedback is separate (get_feedback).
+resolve it.
 `,
   export: `# Exporting frames (images, PDF)
 

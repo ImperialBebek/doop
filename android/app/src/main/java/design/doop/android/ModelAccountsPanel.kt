@@ -40,8 +40,6 @@ internal fun ModelAccountsPanel(app: AppModel, onDismiss: () -> Unit) {
             when {
                 result == null && error == null ->
                     CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally).padding(24.dp))
-                current == "gemini-cloud" ->
-                    EmptyMessage("Managed by your server", "This server chooses the default model.", DoopIcons.Key)
                 result != null && accounts.isEmpty() ->
                     EmptyMessage("No enabled accounts", "Doop will choose a model automatically.", DoopIcons.Key)
                 accounts.isNotEmpty() -> {

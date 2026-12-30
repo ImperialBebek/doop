@@ -36,8 +36,7 @@ export function registerFrameTools(server: McpServer, ctx: ToolContext): void {
     frameFor,
     noCanvas,
     noFrame,
-    withFeedback,
-    withFeedbackNotice,
+    withRepoCardsNotice,
     withStatusNudge,
     arrive,
     previewMeta,
@@ -91,11 +90,7 @@ export function registerFrameTools(server: McpServer, ctx: ToolContext): void {
         fit,
       )
       return withGuidelinesNudge(
-        await withStatusNudge(
-          await withFeedback(result, canvas_id, actorFrom(agent_name)),
-          canvas_id,
-          actorFrom(agent_name),
-        ),
+        await withStatusNudge(result, canvas_id, actorFrom(agent_name)),
         canvas_id,
         actorFrom(agent_name),
       )
@@ -126,14 +121,14 @@ export function registerFrameTools(server: McpServer, ctx: ToolContext): void {
       if (inspect_instances) {
         const read = await inspectFrameInstances(f, inspect_instances)
         if (read.error) return err(read.error)
-        return withFeedbackNotice(text(read), f.canvasId, agent_name ? actorFrom(agent_name) : undefined)
+        return withRepoCardsNotice(text(read), f.canvasId)
       }
       const images = (await imagesForFrames([f.id])).get(f.id)
       const summary = frameSummary(f, images)
       /* the full form is the document as rendered: the canvas's component stylesheets
          and token values composed in (server/canvas/frames/frameCompose.ts) */
       const { version, html, instances } = await readDesign(f, { rendered: expand_components, instances: true })
-      return await withFeedbackNotice(
+      return await withRepoCardsNotice(
         text({
           ...summary,
           version,
@@ -141,7 +136,6 @@ export function registerFrameTools(server: McpServer, ctx: ToolContext): void {
           ...(instances?.length ? { instances } : {}),
         }),
         f.canvasId,
-        agent_name ? actorFrom(agent_name) : undefined,
       )
     },
   )
@@ -176,16 +170,12 @@ export function registerFrameTools(server: McpServer, ctx: ToolContext): void {
       return withPreview(
         withGuidelinesNudge(
           await withStatusNudge(
-            await withFeedback(
-              withFitNote(
-                withNotesFirst(
-                  withEscapeNote(textWithNudge({ ok: true, frame: summary }, REVIEW_NUDGE), html),
-                  (await review).notes,
-                ),
-                fit,
+            withFitNote(
+              withNotesFirst(
+                withEscapeNote(textWithNudge({ ok: true, frame: summary }, REVIEW_NUDGE), html),
+                (await review).notes,
               ),
-              frame.canvasId,
-              actor,
+              fit,
             ),
             frame.canvasId,
             actor,
@@ -201,7 +191,7 @@ export function registerFrameTools(server: McpServer, ctx: ToolContext): void {
 }
 
 export function registerFrameEditTools(server: McpServer, ctx: ToolContext): void {
-  const { actorFrom, frameFor, noFrame, withFeedback, withStatusNudge, previewMeta, withPreview } = ctx
+  const { actorFrom, frameFor, noFrame, withStatusNudge, previewMeta, withPreview } = ctx
 
   server.registerTool(
     'append_frame_html',
@@ -258,7 +248,7 @@ export function registerFrameEditTools(server: McpServer, ctx: ToolContext): voi
       /* nudge only on the first chunk — mid-stream results should stay lean.
          The escape check rides along: the opening chunk decides the stream. */
       const nudged = start ? withGuidelinesNudge(withEscapeNote(result, html_chunk), frame.canvasId, actor) : result
-      return await withStatusNudge(await withFeedback(nudged, frame.canvasId, actor), frame.canvasId, actor)
+      return await withStatusNudge(nudged, frame.canvasId, actor)
     },
   )
 
@@ -297,11 +287,7 @@ export function registerFrameEditTools(server: McpServer, ctx: ToolContext): voi
       const frame = edited.frame
       return withPreview(
         await withStatusNudge(
-          await withFeedback(
-            withComponentNotes(textWithNudge({ ok: true, frame: frameSummary(frame) }, REVIEW_NUDGE), frame),
-            frame.canvasId,
-            actorFrom(agent_name),
-          ),
+          withComponentNotes(textWithNudge({ ok: true, frame: frameSummary(frame) }, REVIEW_NUDGE), frame),
           frame.canvasId,
           actorFrom(agent_name),
         ),
@@ -332,7 +318,7 @@ export function registerFrameEditTools(server: McpServer, ctx: ToolContext): voi
       if (!updated.ok) return err(updated.error)
       const { frame } = updated.value
       const result = withFitNote(text({ ok: true, frame: frameSummary(frame) }), updated.value)
-      return withPreview(await withFeedback(result, frame.canvasId, actorFrom(agent_name)), frame.canvasId, [frame])
+      return withPreview(result, frame.canvasId, [frame])
     },
   )
 }

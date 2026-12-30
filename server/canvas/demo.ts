@@ -117,7 +117,7 @@ const WELCOME_HTML = `<!doctype html>
     <div class="step"><span class="n">3</span><p>Ask it to design something. Watch this canvas while it works.</p></div>
   </div>
   <div class="foot">
-    <span>Reply to any task with ↩ — agents pick your feedback up mid-flight.</span>
+    <span>Comment on any element and @mention Doop to ask for a change.</span>
     <span class="sig">— Doop</span>
   </div>
 </body>

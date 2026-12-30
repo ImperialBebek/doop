@@ -116,8 +116,8 @@ const COMMANDS: Record<string, Command> = {
   },
   wait: {
     run: wait,
-    summary: 'block until a person leaves feedback or a comment',
-    usage: ['doop wait [--feedback] [--comments] [--frame <frame>] [--timeout 30m] [--interval 5s]'],
+    summary: 'block until a person leaves a comment',
+    usage: ['doop wait [--frame <frame>] [--timeout 30m] [--interval 5s]'],
   },
   status: { run: status, summary: 'show people what you are working on', usage: ['doop status "<one line>"'] },
   tokens: {
@@ -170,7 +170,6 @@ function parse(argv: string[]): { flags: Flags; positionals: string[] } {
 
 function print(outcome: Outcome, context: Context): void {
   const notes = [...new Set([...(outcome.notes ?? []), ...context.notes])]
-  const feedback = [...new Set([...(outcome.feedback ?? []), ...context.feedback])]
   if (context.flags.json) {
     console.log(
       JSON.stringify({
@@ -178,7 +177,6 @@ function print(outcome: Outcome, context: Context): void {
         data: outcome.data ?? null,
         ...(context.warnings.length ? { warnings: context.warnings } : {}),
         ...(notes.length ? { notes } : {}),
-        ...(feedback.length ? { feedback } : {}),
       }),
     )
     return
@@ -186,7 +184,6 @@ function print(outcome: Outcome, context: Context): void {
   /* what did not land as written comes first: it is the line an agent must not miss */
   for (const warning of context.warnings) console.log(`warning: ${warning}`)
   console.log(outcome.text)
-  for (const item of feedback) console.log(`\n${item}`)
   for (const note of notes) console.log(`\nnote: ${note}`)
 }
 
@@ -220,11 +217,10 @@ async function main(): Promise<number> {
     const failure =
       error instanceof CliError ? error : new CliError(error instanceof Error ? error.message : String(error))
     /* an earlier step of the command may have landed, and with it the server handed over
-       warnings and feedback it now counts as delivered: they are printed with the failure */
+       warnings and notes it does not repeat: they are printed with the failure */
     const heard = {
       ...(context?.warnings.length ? { warnings: context.warnings } : {}),
       ...(context?.notes.length ? { notes: context.notes } : {}),
-      ...(context?.feedback.length ? { feedback: context.feedback } : {}),
     }
     if (json)
       console.log(
@@ -237,7 +233,6 @@ async function main(): Promise<number> {
       )
     else {
       for (const warning of heard.warnings ?? []) console.log(`warning: ${warning}`)
-      for (const item of heard.feedback ?? []) console.log(`${item}\n`)
       console.error(`doop: ${failure.message}${failure.hint ? `\n  ${failure.hint}` : ''}`)
     }
     return failure.exitCode

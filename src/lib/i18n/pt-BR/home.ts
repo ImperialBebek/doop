@@ -111,7 +111,6 @@ export const home: Catalog['home'] = {
   connectDesigns: 'Conecte seus designs existentes para resultados melhores',
 
   /* agent allowance */
-  meterGeminiCloud: 'Doop Agent na sua conexão do Gemini na nuvem',
   meterClaudeLocal: 'Doop Agent no seu Claude CLI local',
   meterCliAgent: 'Doop Agent no seu {agent} local',
   meterChatgpt: 'Doop Agent no seu ChatGPT',

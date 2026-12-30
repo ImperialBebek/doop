@@ -29,7 +29,6 @@ async function pullTokens(context: Context): Promise<Outcome> {
   const format = context.flags.format ?? 'json'
   if (!FORMATS.includes(format)) throw usage(`--format is one of ${FORMATS.join(', ')}`)
   const result = await callTool(context.connection, 'get_tokens', { canvas_id: context.canvasId(), format })
-  context.feedback.push(...result.feedback)
   if (!context.flags.out) return { text: result.text, data: format === 'json' ? JSON.parse(result.text) : result.text }
   const path = resolve(context.cwd, context.flags.out)
   mkdirSync(dirname(path), { recursive: true })

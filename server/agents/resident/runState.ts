@@ -137,15 +137,10 @@ export function createFrameInput(
 }
 
 interface RunSignals {
-  /** Only the numbered feedback list in this run's kickoff can be marked. */
-  feedbackCount: number
   /** tool calls that failed: one signal per distinct failure, not one a call */
   failures: ToolFailures
   /** tool calls that answered "not there" to a search: an answer, not a failure */
   searchMisses: Set<string>
-  /** the replies in this run's kickoff, by their number there, that the agent
-   *  marked as saying its earlier work was wrong (mark_correction) */
-  corrections: Set<number>
 }
 
 export function deliverableFrameIds(runState: RunState): string[] {

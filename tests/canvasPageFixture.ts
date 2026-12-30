@@ -9,7 +9,6 @@ import type {
   DesignDecision,
   ElementComment,
   Frame,
-  MemoryProposal,
   Presence,
 } from '../shared/types'
 import type { EditFailure } from '../src/lib/editFailures'
@@ -30,7 +29,7 @@ declare global {
       /** the comments as the room's init would carry them */
       setComments: (comments: ElementComment[]) => void
       /** Design memory as the room would send it after a change */
-      remember: (memory: { decisions?: DesignDecision[]; proposals?: MemoryProposal[] }) => void
+      remember: (memory: { decisions: DesignDecision[] }) => void
       join: (presence: Presence) => void
       leave: (clientId: string) => void
       /** a frame changed as a peer's drag step or an agent's streamed chunk changes it */

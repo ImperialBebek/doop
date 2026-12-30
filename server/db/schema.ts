@@ -565,33 +565,6 @@ export const tasks = pgTable(
   ],
 )
 
-export const feedback = pgTable(
-  'feedback',
-  {
-    id: text('id').primaryKey(),
-    taskId: text('task_id').notNull(),
-    canvasId: text('canvas_id').notNull(),
-    agentName: text('agent_name').notNull(),
-    targetAgent: text('target_agent'),
-    fromName: text('from_name').notNull(),
-    fromUserId: text('from_user_id'),
-    text: text('text').notNull(),
-    at: bigint('at', { mode: 'number' }).notNull(),
-    deliveredAt: bigint('delivered_at', { mode: 'number' }),
-    claimedBy: text('claimed_by'),
-    /** A name cannot distinguish a resident from an outside agent. Legacy claims may have no flag. */
-    claimedByResident: boolean('claimed_by_resident'),
-    completedAt: bigint('completed_at', { mode: 'number' }),
-    failedAt: bigint('failed_at', { mode: 'number' }),
-    failureReason: text('failure_reason'),
-    /** Preserve the task's runner selection at the time of feedback. */
-    runner: text('runner'),
-    reply: text('reply'),
-    ranOn: text('ran_on'),
-  },
-  (t) => [index('feedback_canvas_idx').on(t.canvasId, t.at)],
-)
-
 export const comments = pgTable(
   'comments',
   {
@@ -907,28 +880,8 @@ export const decisions = pgTable(
     fromName: text('from_name').notNull(),
     agentName: text('agent_name'),
     at: bigint('at', { mode: 'number' }).notNull(),
-    distilledAt: bigint('distilled_at', { mode: 'number' }),
   },
   (t) => [index('decisions_canvas_idx').on(t.canvasId)],
-)
-
-export const memoryProposals = pgTable(
-  'memory_proposals',
-  {
-    id: text('id').primaryKey(),
-    canvasId: text('canvas_id').notNull(),
-    guideName: text('guide_name').notNull(),
-    guideTitle: text('guide_title'),
-    rule: text('rule').notNull(),
-    rationale: text('rationale').notNull(),
-    /** comma-joined decision ids */
-    basedOn: text('based_on').notNull(),
-    at: bigint('at', { mode: 'number' }).notNull(),
-    status: text('status').notNull(),
-    resolvedBy: text('resolved_by'),
-    resolvedAt: bigint('resolved_at', { mode: 'number' }),
-  },
-  (t) => [index('memory_proposals_canvas_idx').on(t.canvasId)],
 )
 
 export const activity = pgTable(

@@ -89,6 +89,7 @@ export interface McpToolHelpers {
   err(message: string): McpToolResult
   text(data: unknown): McpToolResult
   textWithNudge(data: unknown, nudge: string): McpToolResult
+  /** Answers the result as it is: feedback on tasks is gone. Remove it once no add-on calls it. */
   withFeedback<T extends McpToolResult>(result: T, canvasId: string, actor?: Actor): Promise<T>
   withStatusNudge<T extends McpToolResult>(result: T, canvasId: string, actor?: Actor): Promise<T>
   frameSummary(frame: Frame): Record<string, unknown>

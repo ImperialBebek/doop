@@ -445,10 +445,8 @@ function handle(msg: ServerMessage) {
       /* the Activity tab reads the lines when it is shown; the room sends the ones that follow */
       s.resetActivity()
       s.setTasks(msg.tasks)
-      s.setFeedback(msg.feedback)
       s.setComments(msg.comments)
       s.setDecisions(msg.decisions)
-      s.setProposals(msg.proposals)
       joined = true
       requestWantedPages()
       break
@@ -492,9 +490,6 @@ function handle(msg: ServerMessage) {
       break
     case 'task':
       s.upsertTask(msg.task)
-      break
-    case 'feedback':
-      s.upsertFeedback(msg.feedback)
       break
     case 'comment':
       s.upsertComment(msg.comment)
@@ -584,9 +579,6 @@ function handle(msg: ServerMessage) {
       break
     case 'decision':
       s.pushDecision(msg.decision)
-      break
-    case 'proposal':
-      s.upsertProposal(msg.proposal)
       break
     case 'canvas:deleted':
       /* the room only receives this for the canvas it's viewing */

@@ -42,7 +42,7 @@ page: [INDEX.md](INDEX.md).
   refused write leaves the canvas's rows as they were, one that lands survives a reboot).
 - Commits (`server/db/writes/commitQueue.ts`): the rows an operation changed are in Postgres before its caller is answered and
   before the room hears of it. Those are the canvas's own row, activity, tasks, guidelines and
-  their versions, tokens, library components, decisions and proposals. The commit puts each as it is by then into one
+  their versions, tokens, library components and decisions. The commit puts each as it is by then into one
   `RowBatch` (`server/db/writes/rowBatch.ts`), a single statement: all of them land or none, and no transaction is
   held open (PGlite has one connection). The HTTP middleware holds the response back meanwhile
   (`startWhenStored` in `server/http/middleware/operation.ts`); a `transaction` of async work resolves after it.

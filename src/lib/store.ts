@@ -19,10 +19,8 @@ import type {
   ElementComment,
   Frame,
   GuidelineDoc,
-  MemoryProposal,
   PeerViewport,
   Presence,
-  TaskFeedback,
   WireCanvas,
   WireFrame,
 } from '../../shared/types'
@@ -85,15 +83,11 @@ export interface State {
   activityJoin: number
   /** agent task history (newest first) — every set_status becomes a task */
   tasks: AgentTask[]
-  /** human feedback on tasks (newest first) */
-  feedback: TaskFeedback[]
   /** element-anchored comments (newest first) */
   comments: ElementComment[]
   commentReplyDrafts: Record<string, CommentReplyDraft>
   /** design decisions captured into Memory (newest first) */
   decisions: DesignDecision[]
-  /** distiller rule proposals (newest first) */
-  proposals: MemoryProposal[]
   panelTab: PanelTab
   /** Selection order matters. The last frame is primary. */
   selectedIds: string[]
@@ -207,8 +201,6 @@ export interface State {
   pushActivity(item: ActivityItem): void
   setTasks(tasks: AgentTask[]): void
   upsertTask(task: AgentTask): void
-  setFeedback(feedback: TaskFeedback[]): void
-  upsertFeedback(fb: TaskFeedback): void
   setComments(comments: ElementComment[]): void
   upsertComment(c: ElementComment): void
   updateCommentReplyDraft(
@@ -248,8 +240,6 @@ export interface State {
   setDecisionCaptureLocal(enabled: boolean): void
   setDecisions(decisions: DesignDecision[]): void
   pushDecision(decision: DesignDecision): void
-  setProposals(proposals: MemoryProposal[]): void
-  upsertProposal(proposal: MemoryProposal): void
   setPanelTab(tab: PanelTab): void
   /** show `text` as a toast for a few seconds — or, with `busy`, with a
    *  spinner until the next notice replaces it */
@@ -400,11 +390,9 @@ export const useStore = create<State>((set, get) => ({
   activityRead: false,
   activityJoin: 0,
   tasks: [],
-  feedback: [],
   comments: [],
   commentReplyDrafts: {},
   decisions: [],
-  proposals: [],
   panelTab: 'tasks',
   notice: null,
   limitWall: false,
@@ -670,7 +658,6 @@ export const useStore = create<State>((set, get) => ({
         : [task, ...s.tasks].slice(0, 100)
       return { tasks }
     }),
-  setFeedback: (feedback) => set({ feedback }),
   setComments: (comments) => set((s) => withComments(s, comments)),
   updateCommentReplyDraft: (canvasId, threadId, update) =>
     set((s) => {
@@ -689,13 +676,6 @@ export const useStore = create<State>((set, get) => ({
         ? s.comments.map((x) => (x.id === c.id ? c : x))
         : [c, ...s.comments].slice(0, 100)
       return withComments(s, comments)
-    }),
-  upsertFeedback: (fb) =>
-    set((s) => {
-      const feedback = s.feedback.some((f) => f.id === fb.id)
-        ? s.feedback.map((f) => (f.id === fb.id ? fb : f))
-        : [fb, ...s.feedback].slice(0, 100)
-      return { feedback }
     }),
   upsertFrame: (wire) =>
     set((s) => {
@@ -861,20 +841,11 @@ export const useStore = create<State>((set, get) => ({
   setDecisions: (decisions) => set({ decisions }),
   pushDecision: (decision) =>
     set((s) => {
-      /* upsert by id — the summarizer re-broadcasts the same decision with
-         its generalized summary attached a moment after capture */
+      /* upsert by id: a join can hear of a decision that `init` already brought */
       const decisions = s.decisions.some((d) => d.id === decision.id)
         ? s.decisions.map((d) => (d.id === decision.id ? decision : d))
         : [decision, ...s.decisions].slice(0, 100)
       return { decisions }
-    }),
-  setProposals: (proposals) => set({ proposals }),
-  upsertProposal: (proposal) =>
-    set((s) => {
-      const proposals = s.proposals.some((p) => p.id === proposal.id)
-        ? s.proposals.map((p) => (p.id === proposal.id ? proposal : p))
-        : [proposal, ...s.proposals].slice(0, 100)
-      return { proposals }
     }),
   setPanelTab: (panelTab) => set({ panelTab }),
   pushNotice: (text, options) => {

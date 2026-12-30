@@ -6,7 +6,6 @@ import { NotSaved } from '../../db/writes/notSaved.ts'
 import * as persist from '../../db/persist.ts'
 import type { Actor, AgentTask, Frame } from '../../../shared/types.ts'
 import { agentTouch, broadcast, logActivity, resolveActor, storeNow } from './effects.ts'
-import { answerFeedback } from './feedback.ts'
 
 /* What an agent says it works on is a task: a new status completes the one before, so the Agents panel shows a history
    of its work. A server-side job (an import) has one too, with a bar that fills, and so is each card
@@ -195,27 +194,20 @@ export const finishProgressTask = (canvasId: string, taskId: string, outcome: { 
     logActivity(canvasId, resolveActor({ ...progressAgent(task), kind: 'agent' }), status)
   })
 
-/** Longest reply a card or feedback keeps; a run's closing words are a few
- *  sentences, so this only bounds a runaway answer. */
+/** Longest reply a card keeps; a run's closing words are a few sentences, so
+ *  this only bounds a runaway answer. */
 const MAX_REPLY_CHARS = 4000
 
-/** Keep a run's closing words on the cards and feedback it worked on, with the
- *  label of the model it ran on: the agent's answer in the Agents tab's chat.
+/** Keep a run's closing words on the cards it worked on, with the label of the
+ *  model it ran on: the agent's answer in the Agents tab's chat.
  *  A later stage of a pipeline card replaces its earlier stage's answer. */
-export async function recordWorkReply(
-  canvasId: string,
-  work: { cardIds: string[]; feedbackIds: string[] },
-  text: string,
-  ranOn: string,
-) {
+export async function recordWorkReply(canvasId: string, cardIds: string[], text: string, ranOn: string) {
   const clean = text.trim()
   if (!clean) return
   const reply = clean.length > MAX_REPLY_CHARS ? `${clean.slice(0, MAX_REPLY_CHARS - 1)}…` : clean
   await unattended(async () => {
-    for (const id of work.cardIds)
-      await changeWork(canvasId, { id }, (cards) => cards.map((c) => ({ ...c, reply, ranOn })))
+    for (const id of cardIds) await changeWork(canvasId, { id }, (cards) => cards.map((c) => ({ ...c, reply, ranOn })))
   })
-  if (work.feedbackIds.length) await answerFeedback(work.feedbackIds, { reply, ranOn })
 }
 
 /** True if the agent has an explicitly announced (non-auto) task open, or a card it took. A status that this very

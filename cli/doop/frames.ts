@@ -40,11 +40,6 @@ async function readFrame(context: Context, id: string): Promise<FrameDoc> {
 function hear(context: Context, written: Written): void {
   for (const warning of written.warnings) if (!context.warnings.includes(warning)) context.warnings.push(warning)
   for (const note of written.notes) if (!context.notes.includes(note)) context.notes.push(note)
-  for (const item of written.feedback)
-    context.feedback.push(
-      `HUMAN FEEDBACK from ${item.from}${item.about ? ` (about ${item.about})` : ''}: ${item.text}\n` +
-        'This request is now assigned to you: address it before continuing your plan.',
-    )
 }
 
 function sizeOf(frame: { width: number; height: number }): string {

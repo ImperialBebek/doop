@@ -302,7 +302,7 @@ const HANDLERS: { [Name in SharedToolName]?: SharedToolHandler<Name> } = {
         return {
           ok: true,
           data: saved
-            ? { ok: true, note: 'Saved to the canvas Memory. Recurring preferences become suggested style rules.' }
+            ? { ok: true, note: 'Saved to the canvas Memory.' }
             : { ok: true, note: 'Already in Memory — this exact decision was recorded before.' },
         }
       } catch (e) {

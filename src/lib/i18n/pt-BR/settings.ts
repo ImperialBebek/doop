@@ -29,7 +29,6 @@ export const settings: Catalog['settings'] = {
     'Como o Doop aparece neste navegador: claro ou escuro e como o editor do canvas organiza seus painéis.',
 
   freeTasksLeftLabel: 'Tarefas gratuitas restantes do Doop Agent',
-  meterGeminiCloud: 'Piloto do Gemini na nuvem selecionado — conexão gerenciada pelo seu operador.',
   meterNoFreeTasks: 'Este servidor não oferece tarefas gratuitas — conecte uma conta para usar o Doop Agent.',
   meterUsedUp: 'Suas tarefas gratuitas acabaram.',
   meterLeft: {

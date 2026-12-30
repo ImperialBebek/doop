@@ -227,9 +227,9 @@
     },
     {
       // Every environment variable is declared once in server/env.ts, typed and validated at boot; the rest of the
-      // server reads `env.X` from there. The Gemini cloud worker is its own process with its own three variables.
+      // server reads `env.X` from there.
       "files": ["server/**/*.ts"],
-      "excludeFiles": ["server/env.ts", "server/models/geminiCloudWorker.ts", "server/models/geminiCloudWorkerMain.ts"],
+      "excludeFiles": ["server/env.ts"],
       "jsPlugins": [{ "name": "eslint-js", "specifier": "oxlint-plugin-eslint" }],
       "rules": {
         "eslint-js/no-restricted-syntax": [

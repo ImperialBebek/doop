@@ -42,7 +42,6 @@ export function isResidentLimit(err: unknown): boolean {
  *  the picked connection's name, which a custom provider's line needs. */
 function byoText(allowance: Allowance, t: Translate, provider: RunnerProvider | undefined, name?: string): string {
   const kind = provider ?? allowance.byoKind
-  if (kind === 'gemini-cloud') return t('home.meterGeminiCloud')
   if (kind === 'claude-local') return t('home.meterClaudeLocal')
   if (isLocalProvider(kind)) return t('home.meterCliAgent', { agent: RUNNER_NAMES[kind] })
   if (kind === 'chatgpt' || !kind) return t('home.meterChatgpt')

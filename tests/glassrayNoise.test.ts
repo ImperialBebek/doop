@@ -84,17 +84,3 @@ it('a tool that fails in a retry loop is one signal for the run', () => {
   failures.send({ canvasId: 'c1' })
   expect(sent).toHaveLength(3)
 })
-
-it('a reply sent twice carries the same id, so it is stored once', () => {
-  for (let n = 0; n < 2; n++)
-    glassray.userReaction('correction', {
-      id: 'doop-reply-r1',
-      canvasId: 'c1',
-      userId: 'u1',
-      message: 'no, rounder corners',
-    })
-  expect(sent.map((s) => [s.id, s.kind])).toEqual([
-    ['doop-reply-r1', 'correction'],
-    ['doop-reply-r1', 'correction'],
-  ])
-})

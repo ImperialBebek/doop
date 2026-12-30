@@ -19,7 +19,7 @@ doop pull                           # frames -> designs/*.html, components -> de
 # edit the files
 doop push                           # changed files -> the canvas, live for everyone watching
 doop screenshot designs/hero.html   # prints the path to the frame JPEG
-doop wait                           # blocks until a person leaves feedback or a comment
+doop wait                           # blocks until a person leaves a comment
 ```
 
 `doop init` tells the coding agents that work in a repository about Doop, and `doop guide` explains the loop and

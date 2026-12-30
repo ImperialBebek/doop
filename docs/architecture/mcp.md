@@ -56,7 +56,7 @@ sequenceDiagram
   C-->>M: committed, or undone on error
   C->>P: broadcast frames, tokens, status
   C->>D: save the change, a moment later
-  M-->>A: result, notes, human feedback
+  M-->>A: result, notes
 ```
 
 Most tool calls run in one transaction. If a call exceeds its work budget, the transaction rolls back.
@@ -92,11 +92,12 @@ face and starts a task in its history.
 
 MCP is pull-only: the server cannot interrupt an agent, so results carry notes that steer the next call:
 
-- **Human feedback first.** Open feedback from people on the canvas is handed to the agent on its next write
-  (and announced, without claiming it, on reads). This is how people steer an agent mid-task.
+- **Waiting repo cards.** A read says when GitHub import cards are queued for the account's own agent.
 - **Reuse and token hints** after a frame write: a block written out several times that should be a component,
   colours the canvas already has as tokens, a product screen built without the component system.
 - **Nudges**: check a screenshot after a frame write, read the canvas's style guides, set a status.
+
+People steer an agent with comments, which it reads with `get_comments`.
 
 Screenshots come back only when asked for (`get_frame_screenshot`, `get_component_preview`). Errors are readable
 text, never protocol errors, so the model can correct itself.
@@ -109,15 +110,14 @@ file with `upload_asset`, connect Linear first.
 
 ### The built-in Doop Agent
 
-Doop also runs its own agent on a canvas, started by an @mention in a comment, a card in the composer, feedback on
-its earlier work, or an automation step. It is not an MCP client, but it has nearly 60 tools, mostly the same ones
-under the same names and descriptions. It needs no `get_guide`, guideline reads, `get_comments`, `get_feedback` or
-canvas listing, since a run is scoped to one canvas and its prompt already carries the guide, comments and
-feedback. It writes only to its own canvas, but its reads (`get_canvas`, `get_tokens`, the frame
+Doop also runs its own agent on a canvas, started by an @mention in a comment, a card in the composer
+or an automation step. It is not an MCP client, but it has nearly 60 tools, mostly the same ones
+under the same names and descriptions. It needs no `get_guide`, guideline reads, `get_comments` or
+canvas listing, since a run is scoped to one canvas and its prompt already carries the guide and comments. It writes only to its own canvas, but its reads (`get_canvas`, `get_tokens`, the frame
 screenshot, inspection and HTML reads) can look at any other canvas the person it works for can view. It lacks
 `delete_frame`, `set_page_background`, `export_frame`, `upload_asset` and the
 Linear and Storybook tools. It has a few of its own: frame rewrites as an
-invisible draft shown on commit, a paged HTML read, and marking a person's reply as a correction.
+invisible draft shown on commit and a paged HTML read.
 
 ## The tool catalogue
 
@@ -216,14 +216,14 @@ components as a library that other canvases of the workspace use.
 | `set_guidelines`  | Writes or deletes a style guide               | W    |
 | `save_decision`   | Records a design decision and why it was made | W    |
 
-### Comments and human feedback (4)
+### Comments (4)
 
-| Tool               | What it does                                 | Kind |
-| ------------------ | -------------------------------------------- | ---- |
-| `get_comments`     | Comment threads with their anchors           | R    |
-| `reply_to_comment` | Replies in a thread as the agent             | W    |
-| `resolve_comment`  | Resolves a thread                            | W    |
-| `get_feedback`     | Claims the open human feedback on the canvas | W    |
+| Tool               | What it does                          | Kind |
+| ------------------ | ------------------------------------- | ---- |
+| `get_comments`     | Comment threads with their anchors    | R    |
+| `reply_to_comment` | Replies in a thread as the agent      | W    |
+| `resolve_comment`  | Resolves a thread                     | W    |
+| `get_feedback`     | Retired: always answers an empty list | R    |
 
 ### GitHub imports (3)
 

@@ -7,7 +7,6 @@ import {
 } from '../../shared/modelMenu.ts'
 import { localProviderOn, readConnections, usableAccount, type Connections } from './agentDefaults.ts'
 import { NO_CLI_AGENTS } from './cliAgentPreferences.ts'
-import { geminiCloudRuns, geminiCloudWorkerFor } from './geminiCloudRuns.ts'
 import { localAgentRuns, type LocalHarnessRequest } from './localAgentRuns.ts'
 import {
   CLI_AGENT_NAMES,
@@ -58,7 +57,7 @@ import {
 } from './chatCompletionsAgent.ts'
 
 export type ServerProvider = 'anthropic' | 'azure' | 'mistral'
-type Provider = ServerProvider | ModelAccountKind | 'claude-local' | CliAgentProvider | 'gemini-cloud'
+type Provider = ServerProvider | ModelAccountKind | 'claude-local' | CliAgentProvider
 
 export interface AgentTurnRequest {
   /** ordered system blocks; `cache` marks an Anthropic cache breakpoint */
@@ -476,19 +475,6 @@ function byoModel(account: ModelAccount): AgentModel {
  */
 export async function pickModel(payerId?: string, pick?: RunnerPick): Promise<AgentModel | null> {
   if (!payerId) return serverTiers[serverProvider()]()
-  const worker = geminiCloudWorkerFor(payerId)
-  if (worker) {
-    return {
-      provider: 'gemini-cloud',
-      label: 'Gemini CLI (cloud pilot)',
-      userId: payerId,
-      runHarness: (req) => geminiCloudRuns.start(payerId, worker, req),
-      run: () =>
-        Promise.reject(
-          new Error('Gemini cloud pilot supports canvas tasks only. Repository imports require a server provider.'),
-        ),
-    }
-  }
   const connections = await readConnections(payerId).catch((err): Connections => {
     console.error('[doop-agent] could not read the connected model accounts', err)
     return { plan: { enabled: false, model: 'default' }, accounts: [], default: undefined }

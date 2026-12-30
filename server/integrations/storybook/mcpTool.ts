@@ -98,10 +98,10 @@ const NEXT_STEPS =
   'Each component is on the canvas’s Components page with its variants as enum props, its code path in `code`, and the theme as tokens. Check a few with get_component_preview beside the story; a note under a component says what did not come across. Use them in frames as <doop-use component="…">.'
 
 export function registerStorybookMcpTools(server: McpServer, helpers: McpToolHelpers): void {
-  const { ownerId, actorFrom, canvasFor, noCanvas, err, text, textWithNudge, withFeedback } = helpers
+  const { ownerId, actorFrom, canvasFor, noCanvas, err, text, textWithNudge } = helpers
 
   /** Wait for the job a while, then say where it stands. */
-  async function answer(job: StorybookJob, canvasId: string, agent?: string) {
+  async function answer(job: StorybookJob) {
     const finished = await waitForJob(job, WAIT_MS)
     const view = jobView(job)
     if (!finished)
@@ -110,7 +110,7 @@ export function registerStorybookMcpTools(server: McpServer, helpers: McpToolHel
         note: `Still importing. Call import_storybook with canvas_id and job_id "${job.id}" to wait for it again; the canvas shows it as the Storybook Import task.`,
       })
     if (job.state === 'failed') return err(`Storybook import failed: ${job.error}`)
-    return withFeedback(textWithNudge(view, NEXT_STEPS), canvasId, actorFrom(agent))
+    return textWithNudge(view, NEXT_STEPS)
   }
 
   server.registerTool(
@@ -184,7 +184,7 @@ export function registerStorybookMcpTools(server: McpServer, helpers: McpToolHel
       if (job_id) {
         const job = jobById(canvas_id, job_id)
         if (!job) return err(`no Storybook import ${job_id} on this canvas (finished imports are kept 30 minutes)`)
-        return answer(job, canvas_id, agent_name)
+        return answer(job)
       }
       if (!ownerId) return err('importing needs a signed-in account')
       if (!url) return err('pass the Storybook url')
@@ -217,7 +217,7 @@ export function registerStorybookMcpTools(server: McpServer, helpers: McpToolHel
           },
           `Importing ${count} ${count === 1 ? 'component' : 'components'} from Storybook`,
         )
-        return answer(job, canvas_id, agent_name)
+        return answer(job)
       } catch (error) {
         return err(error instanceof Error ? error.message : 'the Storybook import failed')
       }
@@ -272,7 +272,7 @@ export function registerStorybookMcpTools(server: McpServer, helpers: McpToolHel
           },
           `Syncing ${source.components.length} ${source.components.length === 1 ? 'component' : 'components'} from Storybook`,
         )
-        return answer(job, canvas_id, agent_name)
+        return answer(job)
       } catch (error) {
         return err(error instanceof Error ? error.message : 'the Storybook sync failed')
       }

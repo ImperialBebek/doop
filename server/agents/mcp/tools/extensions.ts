@@ -7,7 +7,7 @@ import { text, textWithNudge, err } from '../responses.ts'
 
 /** Expose the subset of request helpers shared by all integrations. */
 export function registerExtensionTools(server: McpServer, ctx: ToolContext): void {
-  const { ownerId, actorFrom, canvasFor, noCanvas, withFeedback, withStatusNudge } = ctx
+  const { ownerId, actorFrom, canvasFor, noCanvas, withStatusNudge } = ctx
   const extensionHelpers: McpToolHelpers = {
     ownerId,
     agentName,
@@ -19,7 +19,7 @@ export function registerExtensionTools(server: McpServer, ctx: ToolContext): voi
     err,
     text,
     textWithNudge,
-    withFeedback,
+    withFeedback: (result) => Promise.resolve(result),
     withStatusNudge,
     frameSummary,
     takeImportSlot: (key) => imports.take(key),

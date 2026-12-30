@@ -28,6 +28,7 @@ export const OPTIONS = {
   quality: { type: 'string' },
   selector: { type: 'string', multiple: true },
   'fail-on-problems': { type: 'boolean' },
+  /* `wait --feedback` and `wait --comments` still run: both wait for comments, as `wait` alone does */
   feedback: { type: 'boolean' },
   comments: { type: 'boolean' },
   frame: { type: 'string' },
@@ -67,8 +68,6 @@ export interface Flags {
   quality?: string
   selector?: string[]
   'fail-on-problems'?: boolean
-  feedback?: boolean
-  comments?: boolean
   frame?: string
   timeout?: string
   interval?: string
@@ -85,9 +84,8 @@ export interface Flags {
 export interface Outcome {
   text: string
   data?: unknown
-  /** steering notes and human feedback the server sent with the results */
+  /** steering notes the server sent with the results */
   notes?: string[]
-  feedback?: string[]
   exitCode?: number
 }
 
@@ -134,7 +132,6 @@ export interface Context {
   /** what the server could not do as written */
   warnings: string[]
   notes: string[]
-  feedback: string[]
 }
 
 export function createContext(flags: Flags, args: string[], env: NodeJS.ProcessEnv, cwd: string): Context {
@@ -149,7 +146,6 @@ export function createContext(flags: Flags, args: string[], env: NodeJS.ProcessE
     project,
     warnings: [],
     notes: [],
-    feedback: [],
     get connection() {
       if (!connection) {
         connection = resolveConnection(env, flags, resolveServer(env, flags, project))
@@ -167,12 +163,9 @@ export function createContext(flags: Flags, args: string[], env: NodeJS.ProcessE
       return id
     },
     canvas() {
+      /* get_canvas's own note is a briefing for a designing agent; `doop guide` carries it */
       canvas ??= callJson<CanvasInfo>(context.connection, 'get_canvas', { canvas_id: context.canvasId() }).then(
-        ({ value, result }) => {
-          /* get_canvas's own note is a briefing for a designing agent; `doop guide` carries it */
-          context.feedback.push(...result.feedback)
-          return value
-        },
+        ({ value }) => value,
       )
       return canvas
     },
@@ -205,7 +198,6 @@ export function createContext(flags: Flags, args: string[], env: NodeJS.ProcessE
     },
     heard(result) {
       for (const note of result.notes) if (!context.notes.includes(note)) context.notes.push(note)
-      for (const item of result.feedback) if (!context.feedback.includes(item)) context.feedback.push(item)
     },
   }
   return context

@@ -485,7 +485,6 @@ async function landTokens(context: Context, tokens: Token[], current: Map<string
     'create_tokens',
     { canvas_id: context.canvasId(), tokens: wanted },
   )
-  context.feedback.push(...written.result.feedback)
   /* the call succeeds as a whole while refusing single tokens: each says how it went */
   const results = written.value.results ?? []
   for (const entry of results)

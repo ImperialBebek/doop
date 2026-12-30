@@ -377,8 +377,6 @@ export const api = {
     call('PUT /api/canvases/:id/decision-capture', { id: canvasId, body: { enabled } }),
   deleteDecision: (canvasId: string, decisionId: string) =>
     call('DELETE /api/canvases/:id/decisions/:decisionId', { id: canvasId, decisionId }),
-  resolveProposal: (canvasId: string, pid: string, accept: boolean) =>
-    call('POST /api/canvases/:id/proposals/:pid', { id: canvasId, pid, body: { accept } }),
   /* raw image bytes -> permanent /a/ URL (plan limit and type checked server-side) */
   uploadAsset: (canvasId: string, file: Blob) =>
     call('POST /api/canvases/:id/assets', { id: canvasId, file }).catch((error: unknown) => {

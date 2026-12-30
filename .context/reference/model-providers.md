@@ -48,8 +48,7 @@ page: [INDEX.md](INDEX.md).
   model the provider does not know runs on the connection's configured one, and anything else
   runs on the default. One resident run claims work that agrees on the pick (`actions.nextWork`,
   the `runner` filter on the take functions): comments and automations carry none and run on
-  the default, feedback runs on what its task ran on (kept on the feedback, `feedback.runner`,
-  migration 0047, so a trimmed task history cannot move it). Tests: `agentRunner.fast.test.ts`,
+  the default. Tests: `agentRunner.fast.test.ts`,
   `runnerQueue.test.ts`, `modelPickerRunners.test.tsx`, the pick cases in
   `localAgentRouting.test.ts`.
 - Model menus (`server/models/modelCatalog.ts`, `GET /api/model-account/models`): the connected
@@ -223,8 +222,3 @@ page: [INDEX.md](INDEX.md).
   `acp.rs` and `cli_agents.rs` (an ignored one drives a real OpenCode), `localAgentRuns.fast.test.ts`,
   `localAgentRouting.test.ts`, `localAgentPreferences.test.ts`, `agentRunners.test.ts`,
   `cliAgentPreferences.fast.test.ts`, `cliAgents.test.ts`, `cliAgentRow.test.tsx`.
-- Experimental Gemini cloud pilot: `server/models/geminiCloudRuns.ts` dispatches resident harness tasks
-  to per-user workers; `server/models/routes/geminiCloudMcp.ts` exposes run-scoped canvas tools. The standalone
-  worker runs official Gemini CLI headlessly, with Google credentials retained in its own volume.
-  `workers/gemini/Dockerfile` builds the worker. Setup and limitations: `docs/gemini-cloud-pilot.md`.
-  `DOOP_GEMINI_CLOUD_WORKERS` enables operator-managed routing and BYO metering; unset by default.

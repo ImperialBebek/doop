@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { storeTasks, storedComments, storedFeedback } from './support/persistStandIn.ts'
-import type { AgentTask, ElementComment, TaskFeedback } from '../shared/types.ts'
+import { storeTasks, storedComments } from './support/persistStandIn.ts'
+import type { AgentTask, ElementComment } from '../shared/types.ts'
 
 /* The queue functions mirror every claim into Postgres and broadcast it; a
    unit test only cares about which items get claimed, so both are stubbed. */
@@ -32,20 +32,6 @@ function card(id: string, userId: string | undefined, at: number): AgentTask {
   }
 }
 
-function feedback(id: string, userId: string, at: number): TaskFeedback {
-  return {
-    id,
-    taskId: `t-${id}`,
-    canvasId: CANVAS,
-    agentName: AGENT,
-    targetAgent: AGENT,
-    from: userId,
-    fromUserId: userId,
-    text: id,
-    at,
-  }
-}
-
 function comment(id: string, userId: string, at: number): ElementComment {
   return {
     id,
@@ -62,9 +48,8 @@ function comment(id: string, userId: string, at: number): ElementComment {
   }
 }
 
-function seed(opts: { tasks?: AgentTask[]; feedback?: TaskFeedback[]; comments?: ElementComment[] }) {
+function seed(opts: { tasks?: AgentTask[]; comments?: ElementComment[] }) {
   storeTasks(CANVAS, opts.tasks ?? [])
-  storedFeedback.splice(0, Infinity, ...(opts.feedback ?? []))
   storedComments.splice(0, Infinity, ...(opts.comments ?? []))
 }
 
@@ -82,11 +67,10 @@ describe('who pays for the next run', () => {
     expect((await actions.nextWork(CANVAS, AGENT))?.payer).toBe('alice')
   })
 
-  it('compares ages across cards, comments and feedback, not within each kind', async () => {
+  it('compares ages across cards and comments, not within each kind', async () => {
     seed({
       tasks: [card('c1', 'bob', 3000)],
       comments: [comment('m1', 'alice', 1000)],
-      feedback: [feedback('f1', 'carol', 2000)],
     })
     expect((await actions.nextWork(CANVAS, AGENT))?.payer).toBe('alice')
   })
@@ -119,13 +103,11 @@ describe('a run claims only its payer', () => {
     expect((await actions.nextWork(CANVAS, AGENT))?.payer).toBe('bob')
   })
 
-  it('isolates comments and feedback by requester too', async () => {
+  it('isolates comments by requester too', async () => {
     seed({
       comments: [comment('m-alice', 'alice', 1000), comment('m-bob', 'bob', 1100)],
-      feedback: [feedback('f-alice', 'alice', 1200), feedback('f-bob', 'bob', 1300)],
     })
     expect((await actions.takeAgentCommentsFor(CANVAS, AGENT, 'alice')).map((c) => c.id)).toEqual(['m-alice'])
-    expect((await actions.takeResidentFeedbackFor(CANVAS, AGENT, 'alice')).map((f) => f.id)).toEqual(['f-alice'])
     expect((await actions.nextWork(CANVAS, AGENT))?.payer).toBe('bob')
   })
 

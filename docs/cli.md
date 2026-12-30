@@ -72,7 +72,7 @@ doop pull                           # frames -> designs/*.html, components -> de
 # edit the files
 doop push                           # changed files -> the canvas, live for everyone watching
 doop screenshot designs/hero.html   # prints the path to the frame JPEG
-doop wait                           # blocks until a person leaves feedback or a comment
+doop wait                           # blocks until a person leaves a comment
 ```
 
 A new design is a new file:
@@ -149,14 +149,14 @@ form.
 | `screenshot`, `inspect`         | Frame JPEGs, component PNGs and layout diagnostics                  |
 | `expand`                        | A frame as it renders, in a file a browser opens                    |
 | `export`                        | Frames as PNG, JPG or one PDF                                       |
-| `wait`                          | Block until a person leaves feedback or a comment                   |
+| `wait`                          | Block until a person leaves a comment                               |
 | `status "<one line>"`           | Show people what the agent is working on                            |
 | `tokens pull`, `tokens push`    | Design tokens as JSON, CSS, Tailwind or markdown; push only changes |
 | `asset upload <file or URL>…`   | Upload images and print their URLs                                  |
 | `tools [name]`, `call <tool> …` | List the MCP tools; run any of them                                 |
 
 `doop <command> --help` shows a command's options. Every command takes `--json` for one JSON document on
-stdout (`ok`, `data`, and `warnings`, `notes` and `feedback` when there are any).
+stdout (`ok`, `data`, and `warnings` and `notes` when there are any).
 
 `doop call` reaches everything without a command of its own. Arguments are `key=text` (always a string),
 `key:=json` for a number, boolean or list, `key@=file` for a file's contents, or one JSON object; the canvas
@@ -218,7 +218,7 @@ curl -X POST -H "Authorization: Bearer $DOOP_API_KEY" -H 'Content-Type: text/htm
 
 A write answers JSON: the `frame` (with its new `version`), `html_changed` when the canvas stored the markup
 differently than it was sent, `warnings` for what could not be done as written (an instance of a component that
-does not exist), `notes`, and the `feedback` people left for the agent.
+does not exist), and `notes`. `feedback` is always empty and stays only for older versions of the CLI.
 
 | Status | `error.code`   | When                                                              |
 | ------ | -------------- | ----------------------------------------------------------------- |

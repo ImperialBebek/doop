@@ -18,7 +18,7 @@ your own tools, and images land on disk instead of in your context.
   doop push                   changed files -> the canvas, live for everyone watching
   doop screenshot <file>      prints the path of an image: open it and look. Do this after every push.
   doop inspect <file>         overflow, clipped text and overlaps, as data
-  doop wait                   blocks until a person leaves feedback or a comment (run it in the background)
+  doop wait                   blocks until a person leaves a comment (run it in the background)
 
 ## Rules
 
@@ -44,7 +44,6 @@ your own tools, and images land on disk instead of in your context.
 - Colors, fonts and sizes are design tokens, written var(--name). \`doop tokens pull\` lists them;
   \`doop tokens push tokens.json\` adds or changes them. Never a palette on a frame's :root.
 - Images: \`doop asset upload ./logo.svg\` prints a URL to reference. Never a base64 data: URI.
-- A line starting HUMAN FEEDBACK is a request from a person on the canvas: handle it before your plan.
 - \`doop status "Designing the pricing page"\` shows people what you are working on; "" clears it.
 - Only a person marks a frame ready for dev.
 
@@ -54,7 +53,7 @@ The guide names MCP tools. Each one is \`doop call <tool> key=text ...\` (key:=j
 number, boolean or list, key@=file for a file's contents; canvas_id and agent_name are filled in for you); \`doop tools\` lists them and \`doop tools <name>\` shows one's arguments.
 Where the guide says get_canvas use \`doop frames\`; get_frame / set_frame_html / append_frame_html /
 edit_frame_html are pull, edit the file, push; get_frame_screenshot is \`doop screenshot\`;
-inspect_frame is \`doop inspect\`; export_frame is \`doop export\`; get_feedback is \`doop wait\`;
+inspect_frame is \`doop inspect\`; export_frame is \`doop export\`; get_comments is \`doop wait\`;
 upload_asset is \`doop asset upload\`; get_component / create_component / update_component are the
 files in designs/components/ and get_component_preview is \`doop screenshot\` on one of them.
 Designs made in Paper, or static JSX files, become frames by rule with \`doop import\` (\`doop import --help\`; \`doop import paper list --file <file>\` shows a file's artboards, and each one imported is one of the few calls Paper allows a week, so import with --id, not --all).
@@ -86,5 +85,5 @@ export const AGENTS_BLOCK = `${AGENTS_BLOCK_START}
 Designs for this project live on a Doop canvas (\`.doop/config.json\`). Work on them with the
 \`doop\` CLI: run \`doop guide\` once and follow it, then \`doop pull\`, edit the HTML files,
 \`doop push\`, and check with \`doop screenshot <file>\`. \`doop wait\` blocks until a person leaves
-feedback. \`doop help\` lists every command.
+a comment. \`doop help\` lists every command.
 ${AGENTS_BLOCK_END}`

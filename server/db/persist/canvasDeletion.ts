@@ -30,11 +30,9 @@ const CANVAS_TABLES = [
   t.guidelines,
   t.guidelineVersions,
   t.tasks,
-  t.feedback,
   t.comments,
   t.activity,
   t.decisions,
-  t.memoryProposals,
   // Legacy pin snapshots stay private until their canvas is deleted.
   t.memoryReferences,
   t.canvasMembers,

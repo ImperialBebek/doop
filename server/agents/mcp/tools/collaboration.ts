@@ -8,11 +8,10 @@ import { mentionedRole } from '../../../../shared/agents.ts'
 import { checkCommentRecipients } from '../../../canvas/canvasPeople.ts'
 import * as allowance from '../../../workspaces/allowance.ts'
 import { text, err } from '../responses.ts'
-import { describeFeedback } from '../feedback.ts'
 import { agentName, type ToolContext } from '../context.ts'
 
 export function registerCollaborationTools(server: McpServer, ctx: ToolContext): void {
-  const { ownerId, actorFrom, canvasFor, frameFor, noCanvas, noFrame, withFeedback, arrive, sharedHandler } = ctx
+  const { ownerId, actorFrom, canvasFor, frameFor, noCanvas, noFrame, arrive, sharedHandler } = ctx
 
   const noComment = (id: string) => err(`no comment with id ${id} on this canvas`)
 
@@ -37,7 +36,7 @@ export function registerCollaborationTools(server: McpServer, ctx: ToolContext):
     {
       title: 'Read comments',
       description:
-        'Read comments and replies on a canvas, newest first, including author, text, parentId thread links, and claim/failure/resolution metadata. An element comment carries its frameId, its elementId (the data-doop-id attribute of the element in the frame HTML) and an HTML snippet from when it was left; a comment on a frame as a whole has no elementId and x, y (design px from the frame top-left) where it was left; a canvas comment is pinned to a point on the canvas instead and carries pageId, x and y (world coordinates) with no frame. Includes resolved comments by default so complete conversations remain readable; set include_resolved to false for unresolved comments only. Returns the retained comment history (up to 100 entries per canvas), not an archive. Reading does not claim feedback or comments, or mark them resolved.',
+        'Read comments and replies on a canvas, newest first, including author, text, parentId thread links, and claim/failure/resolution metadata. An element comment carries its frameId, its elementId (the data-doop-id attribute of the element in the frame HTML) and an HTML snippet from when it was left; a comment on a frame as a whole has no elementId and x, y (design px from the frame top-left) where it was left; a canvas comment is pinned to a point on the canvas instead and carries pageId, x and y (world coordinates) with no frame. Includes resolved comments by default so complete conversations remain readable; set include_resolved to false for unresolved comments only. Returns the retained comment history (up to 100 entries per canvas), not an archive. Reading does not claim comments or mark them resolved.',
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       inputSchema: {
         canvas_id: z.string(),
@@ -61,7 +60,6 @@ export function registerCollaborationTools(server: McpServer, ctx: ToolContext):
       const comments = (await persist.readComments(canvas_id))
         .filter((comment) => frame_id === undefined || comment.frameId === frame_id)
         .filter((comment) => include_resolved || comment.resolvedAt === undefined)
-      // Deliberately omit withFeedback: inspecting comments must not claim work.
       return text(comments)
     },
   )
@@ -120,7 +118,7 @@ export function registerCollaborationTools(server: McpServer, ctx: ToolContext):
         }
         return err('thread resolved meanwhile')
       }
-      return await withFeedback(text(reply), canvas_id, actor)
+      return text(reply)
     },
   )
 
@@ -129,7 +127,7 @@ export function registerCollaborationTools(server: McpServer, ctx: ToolContext):
     {
       title: 'Resolve a comment',
       description:
-        'Resolve an element-comment thread on a canvas, marking the request addressed. Resolving a root comment closes its whole thread; resolving a reply closes only that reply. When the thread was an @mention of a resident agent, resolving it also records the exchange as a design decision in the canvas Memory (plain human-to-human notes are not). Like every mutating tool, the result also carries any pending task feedback addressed to you; get_feedback is for polling it on its own.',
+        'Resolve an element-comment thread on a canvas, marking the request addressed. Resolving a root comment closes its whole thread; resolving a reply closes only that reply. When the thread was an @mention of a resident agent, resolving it also records the exchange as a design decision in the canvas Memory (plain human-to-human notes are not).',
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       inputSchema: {
         canvas_id: z.string(),
@@ -140,24 +138,19 @@ export function registerCollaborationTools(server: McpServer, ctx: ToolContext):
     sharedHandler('resolve_comment'),
   )
 
+  /* Feedback on tasks is gone, but `doop wait` in CLI 0.16 and older fails without this tool. Remove it once those
+     versions are no longer in use. */
   server.registerTool(
     'get_feedback',
     {
-      title: 'Claim open human feedback',
-      description:
-        'Fetch and claim any open human feedback requests on a canvas. Tools that change the canvas deliver feedback automatically and read-only tools announce waiting requests, so call this when a result says feedback is waiting, or when you are specifically checking for feedback, e.g. an agent whose job is to poll the canvas every few minutes and address whatever humans have requested. Claiming assigns the requests to you: address each one, then review with get_frame_screenshot.',
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+      title: 'Claim human feedback (retired)',
+      description: 'Retired: always answers an empty list. People ask for changes in comments; call get_comments.',
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       inputSchema: { canvas_id: z.string(), agent_name: agentName },
     },
-    async ({ canvas_id, agent_name }) => {
-      if (!(await canvasFor(canvas_id, 'edit'))) return noCanvas(canvas_id)
-      const actor = actorFrom(agent_name)
-      const fbs = await actions.takeFeedbackFor(canvas_id, actor)
-      if (fbs.length === 0) return text({ feedback: [], note: 'No open feedback requests right now.' })
-      return text({
-        feedback: await describeFeedback(canvas_id, fbs, actor),
-        note: "These requests are now assigned to you. Address each one (a human request overrides the don't-touch-others'-frames etiquette), review with get_frame_screenshot, and update your set_status.",
-      })
+    async ({ canvas_id }) => {
+      if (!(await canvasFor(canvas_id, 'view'))) return noCanvas(canvas_id)
+      return text({ feedback: [], note: 'Retired. Read what people ask for with get_comments.' })
     },
   )
 }

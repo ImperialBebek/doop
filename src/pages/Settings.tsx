@@ -84,18 +84,15 @@ export function Settings() {
   const back = from && /^\/c\/[A-Za-z0-9_-]+$/.test(from) ? from : '/'
 
   /* with a connection of their own the table below says what runs; the
-     line only counts free tasks, or names the operator's pilot */
-  const meter = allowance
-    ? allowance.byoModel
-      ? allowance.byoKind === 'gemini-cloud'
-        ? t('settings.meterGeminiCloud')
-        : null
-      : allowance.limit <= 0
+     line only counts free tasks */
+  const meter =
+    allowance && !allowance.byoModel
+      ? allowance.limit <= 0
         ? t('settings.meterNoFreeTasks')
         : left === 0
           ? t('settings.meterUsedUp')
           : t('settings.meterLeft', { left: left ?? 0, count: allowance.limit })
-    : null
+      : null
 
   return (
     <DashLayout className={railLayout}>

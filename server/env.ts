@@ -200,7 +200,6 @@ const schema = {
      The platform's stop grace must be above this. */
   SHUTDOWN_LIMIT_MS: positiveInt({ default: 15_000 }),
   DOOP_AGENT_MODEL: str({ default: 'claude-opus-5-5' }),
-  DOOP_DISTILL_MODEL: str({ default: 'claude-haiku-5-5' }),
   DOOP_AGENT_OPENAI_MODEL: str({ default: 'gpt-6.2-sol' }),
   DOOP_AGENT_OPENAI_EFFORT: str({ default: 'medium' }),
   DOOP_AGENT_OPENROUTER_MODEL: str({ default: DEFAULT_OPENROUTER_MODEL }),
@@ -209,9 +208,6 @@ const schema = {
   DOOP_AGENT_KIMI_MODEL: str({ default: DEFAULT_KIMI_MODEL }),
   DOOP_AGENT_KIMI_CODE_MODEL: str({ default: DEFAULT_KIMI_CODE_MODEL }),
   DOOP_AGENT_MISTRAL_MODEL: str({ default: DEFAULT_MISTRAL_MODEL }),
-  /* JSON; parsed and shape-checked where it is used so a parse error never
-     echoes the worker secrets it contains */
-  DOOP_GEMINI_CLOUD_WORKERS: str({ default: undefined }),
   CHATGPT_CONNECT_DISABLED: bool({ default: false }),
   CHATGPT_OAUTH_ISSUER: origin({ default: 'https://auth.openai.com' }),
   CHATGPT_OAUTH_CLIENT_ID: str({ default: 'app_EMoamEEZ73f0CkXaXp7hrann' }),

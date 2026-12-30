@@ -110,7 +110,6 @@ export const home = {
   connectDesigns: 'Connect your existing designs for better results',
 
   /* agent allowance */
-  meterGeminiCloud: 'Doop Agent on your Gemini cloud connection',
   meterClaudeLocal: 'Doop Agent on your local Claude CLI',
   meterCliAgent: 'Doop Agent on your local {agent}',
   meterChatgpt: 'Doop Agent on your ChatGPT',

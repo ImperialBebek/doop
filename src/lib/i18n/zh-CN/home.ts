@@ -110,7 +110,6 @@ export const home: Catalog['home'] = {
   connectDesigns: '连接你现有的设计以获得更佳效果',
 
   /* agent allowance */
-  meterGeminiCloud: 'Doop Agent 正在使用你的 Gemini 云端连接',
   meterClaudeLocal: 'Doop Agent 正在使用本机 Claude CLI',
   meterCliAgent: 'Doop Agent 正在使用本机 {agent}',
   meterChatgpt: 'Doop Agent 正在使用你的 ChatGPT',

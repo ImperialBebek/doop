@@ -1,4 +1,3 @@
-import { signalsEnabled } from '../glassray.ts'
 import { inspectInstances } from '../../canvas/components/instanceInspection.ts'
 import { MAX_DECISION_CHARS } from '../../../shared/designDecisions.ts'
 import type Anthropic from '@anthropic-ai/sdk'
@@ -328,7 +327,7 @@ const TOOLS: Anthropic.Tool[] = [
   },
   {
     name: 'save_decision',
-    description: `Record a design decision and why it was made, in the canvas Memory, so humans and later agents know what was committed to and the reason: a direction you chose (the exemplar you followed, the mood, the accent) or a change you made at someone's request (colors changed, corners rounded). A decision is the why, not a store for values: the palette, fonts and scale live in tokens (create_tokens, set_tokens). Save one decision and its rationale per call, at most ${MAX_DECISION_CHARS} characters, split by topic. Design taste only, never one-off content edits.`,
+    description: `Record a design decision and why it was made, in the canvas Memory, so people can look up what was committed to and the reason: a direction you chose (the exemplar you followed, the mood, the accent) or a change you made at someone's request (colors changed, corners rounded). A decision is the why, not a store for values: the palette, fonts and scale live in tokens (create_tokens, set_tokens). Save one decision and its rationale per call, at most ${MAX_DECISION_CHARS} characters, split by topic. Design taste only, never one-off content edits.`,
     input_schema: jsonSchemaOf(SHARED_PARAMETERS.save_decision),
   },
   {
@@ -505,20 +504,6 @@ TOOLS.push({
   description: previewDescription,
   input_schema: jsonSchemaOf(SCREENSHOT_COMPONENT_PARAMETERS),
 })
-
-if (signalsEnabled())
-  TOOLS.push({
-    name: 'mark_correction',
-    description:
-      'Say that a piece of the human feedback in your kickoff is a correction: the person says the earlier work is wrong, misses something they had asked for, or is not what they wanted. Pass its number from the list. Do not call it for a request for something new or more ("now add a footer"), and call it before you start on the feedback.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        feedback: { type: 'number', description: 'The number of the feedback in the kickoff list, starting at 1' },
-      },
-      required: ['feedback'],
-    },
-  })
 
 const POSTHOG_TOOLS = new Set(['list_posthog_pages', 'get_page_insights'])
 

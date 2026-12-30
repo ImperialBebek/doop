@@ -11,7 +11,7 @@ import { text, textWithNudge, REVIEW_NUDGE, err } from '../responses.ts'
 import { agentName, type ToolContext } from '../context.ts'
 
 export function registerFrameLifecycleTools(server: McpServer, ctx: ToolContext): void {
-  const { owner, ownerId, actorFrom, frameFor, noFrame, withFeedback, arrive } = ctx
+  const { owner, ownerId, actorFrom, frameFor, noFrame, arrive } = ctx
 
   server.registerTool(
     'set_frame_approval',
@@ -44,11 +44,7 @@ export function registerFrameLifecycleTools(server: McpServer, ctx: ToolContext)
         actor,
       })
       if (!result.ok) return err(result.error)
-      return await withFeedback(
-        text({ ok: true, status: result.status.name, frame: frameSummary(result.frame) }),
-        result.frame.canvasId,
-        actor,
-      )
+      return text({ ok: true, status: result.status.name, frame: frameSummary(result.frame) })
     },
   )
 
@@ -90,11 +86,7 @@ export function registerFrameLifecycleTools(server: McpServer, ctx: ToolContext)
       if (restored === null) return err(`no version ${version_id} on frame ${frame_id} — call list_frame_versions`)
       if (!restored) return noFrame(frame_id)
       captureFeature(ownerId, 'frame_version_restored', 'mcp', { canvas_id: restored.frame.canvasId })
-      return await withFeedback(
-        textWithNudge({ ok: true, frame: frameSummary(restored.frame) }, REVIEW_NUDGE),
-        restored.frame.canvasId,
-        actorFrom(agent_name),
-      )
+      return textWithNudge({ ok: true, frame: frameSummary(restored.frame) }, REVIEW_NUDGE)
     },
   )
 

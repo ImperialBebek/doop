@@ -14,7 +14,7 @@ vi.mock('@glassray/signals', () => ({
 
 const actions = await import('../server/canvas/actions.ts')
 const { store } = await import('../server/canvas/store.ts')
-const { execTool, newRunState, RESIDENT_TOOL_NAMES } = await import('../server/agents/resident.ts')
+const { execTool, newRunState } = await import('../server/agents/resident.ts')
 const { ToolFailures } = await import('../server/agents/glassray.ts')
 const { DEFAULT_ROLE_ID, roleName } = await import('../shared/agents.ts')
 
@@ -22,10 +22,8 @@ const actor = () => actions.resolveActor({ name: roleName(DEFAULT_ROLE_ID), kind
 const run = () => ({
   ...newRunState(),
   signals: {
-    feedbackCount: 2,
     failures: new ToolFailures(),
     searchMisses: new Set<string>(),
-    corrections: new Set<number>(),
   },
 })
 let calls = 0
@@ -104,24 +102,4 @@ it('a search that finds nothing answers the model with an error, and is not a fa
   expect(hit.is_error).toBeUndefined()
   runState.signals.failures.send({ canvasId })
   expect(sent).toHaveLength(0)
-})
-
-it('mark_correction notes which replies say the work was wrong', async () => {
-  const runState = run()
-  runState.noChange = {}
-  const noted = await execTool(call('mark_correction', { feedback: 2 }), canvasId, actor(), runState)
-  expect(noted.is_error).toBeUndefined()
-  expect(runState.noChange).toEqual({})
-  expect([...runState.signals.corrections]).toEqual([2])
-  for (const feedback of ['the second', 0, 1.5, 3]) {
-    const bad = await execTool(call('mark_correction', { feedback }), canvasId, actor(), runState)
-    expect(bad.is_error).toBe(true)
-  }
-  expect([...runState.signals.corrections]).toEqual([2])
-})
-
-it('does not offer or accept corrections when signals are disabled', async () => {
-  expect(RESIDENT_TOOL_NAMES).not.toContain('mark_correction')
-  const result = await execTool(call('mark_correction', { feedback: 1 }), canvasId, actor(), newRunState())
-  expect(result.is_error).toBe(true)
 })

@@ -100,7 +100,7 @@ export interface AgentRunners {
   runners: AgentRunner[]
   /** what work without a pick runs on: the Settings default. Absent when the
    *  person has no connection of their own (the server tier runs it). */
-  default?: RunnerProvider | 'gemini-cloud'
+  default?: RunnerProvider
 }
 
 /** Model-specific choices take precedence over a connection's default dial. */

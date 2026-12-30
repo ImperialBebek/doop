@@ -1,9 +1,9 @@
 import { z } from 'zod'
-import type { GuidelineDoc, MemoryProposal } from '../types.ts'
-import { flag, orIgnored } from './fields.ts'
+import type { GuidelineDoc } from '../types.ts'
+import { orIgnored } from './fields.ts'
 import { json, sent, type RouteTable } from './route.ts'
 
-/** The canvas's design guides, and the memory that suggests rules for them. */
+/** The canvas's design guides and its memory of decisions. */
 export const guidelineRoutes = {
   /** `markdown` empty deletes the guide; left out, only its display name or its place on the canvas change */
   'PUT /api/canvases/:id/guidelines/:name': {
@@ -30,6 +30,4 @@ export const guidelineRoutes = {
     answer: json<{ enabled: boolean }>(),
   },
   'DELETE /api/canvases/:id/decisions/:decisionId': { answer: json<{ ok: true }>() },
-  /** accept a suggested rule into its guide, or turn it down */
-  'POST /api/canvases/:id/proposals/:pid': { body: z.object({ accept: flag }), answer: json<MemoryProposal>() },
 } satisfies RouteTable

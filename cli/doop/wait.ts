@@ -4,10 +4,9 @@ import { CliError, EXIT, usage } from './errors.ts'
 import { saveCommentsSeen } from './project.ts'
 
 /**
- * `doop wait`: block until a person asks for something on the canvas, print it, exit. An agent
- * runs it as a background command and is woken by its exit, which is the wake-on-feedback MCP
- * cannot give (it is pull-only). It polls the same tools an MCP agent would call: `get_feedback`
- * (which claims the requests for this agent) and `get_comments`.
+ * `doop wait`: block until a person leaves a comment on the canvas, print it, exit. An agent
+ * runs it as a background command and is woken by its exit, which MCP cannot give (it is
+ * pull-only). It polls `get_comments`, the tool an MCP agent would call.
  */
 
 const DEFAULT_TIMEOUT_MS = 30 * 60_000
@@ -15,13 +14,6 @@ const DEFAULT_INTERVAL_MS = 5_000
 const MIN_INTERVAL_MS = 1_000
 /** a server restart or a dropped connection is waited out; this many in a row is an outage */
 const MAX_FAILED_POLLS = 5
-
-interface Feedback {
-  from: string
-  text: string
-  about?: string
-  at: string
-}
 
 interface Comment {
   id: string
@@ -47,10 +39,6 @@ function sleep(ms: number): Promise<void> {
 
 export async function wait(context: Context): Promise<Outcome> {
   const canvasId = context.canvasId()
-  /* neither flag means both */
-  const both = !context.flags.feedback && !context.flags.comments
-  const wantFeedback = both || context.flags.feedback === true
-  const wantComments = both || context.flags.comments === true
   const timeout = context.flags.timeout ? parseDuration(context.flags.timeout, 'timeout') : DEFAULT_TIMEOUT_MS
   const interval = Math.max(
     MIN_INTERVAL_MS,
@@ -72,7 +60,7 @@ export async function wait(context: Context): Promise<Outcome> {
      working is reported by the next wait; with no mark yet, this run starts from what is there. */
   const newest = (comments: Comment[]) => comments.reduce((latest, comment) => Math.max(latest, comment.at), 0)
   const project = context.project?.config.canvas === canvasId && !frame ? context.project : null
-  let since = wantComments ? (project?.commentsSeenAt ?? newest(await readComments())) : 0
+  let since = project?.commentsSeenAt ?? newest(await readComments())
   const remember = (comments: Comment[]) => {
     since = Math.max(since, newest(comments))
     if (!project || project.commentsSeenAt === since) return
@@ -84,35 +72,19 @@ export async function wait(context: Context): Promise<Outcome> {
   let failures = 0
   for (;;) {
     try {
-      /* comments first: reading them claims nothing, so a failure there loses nothing.
-         get_feedback assigns what it returns to this agent, and nothing may fail after it */
-      const comments = wantComments
-        ? (await readComments()).filter((comment) => comment.at > since && comment.from !== me)
-        : []
-      const feedback = wantFeedback
-        ? (await callJson<{ feedback: Feedback[] }>(context.connection, 'get_feedback', { canvas_id: canvasId })).value
-            .feedback
-        : []
+      const comments = (await readComments()).filter((comment) => comment.at > since && comment.from !== me)
       failures = 0
       remember(comments)
-      if (feedback.length || comments.length)
+      if (comments.length)
         return {
           text: [
-            ...feedback.map(
-              (item) => `feedback from ${item.from}${item.about ? ` (about ${item.about})` : ''}: ${item.text}`,
-            ),
             ...comments.map(
               (comment) =>
                 `comment ${comment.id} from ${comment.from}${comment.frameId ? ` on frame ${comment.frameId}` : ''}${comment.elementId ? ` element ${comment.elementId}` : ''}: ${comment.text}`,
             ),
-            ...(feedback.length
-              ? ['The feedback is now assigned to you: address it, then check with `doop screenshot`.']
-              : []),
-            ...(comments.length
-              ? ['Answer a comment with `doop call reply_to_comment comment_id=<id> text="…"`.']
-              : []),
+            'Answer a comment with `doop call reply_to_comment comment_id=<id> text="…"`.',
           ].join('\n'),
-          data: { feedback, comments },
+          data: { comments },
         }
     } catch (error) {
       /* a wrong key or a missing canvas will not fix itself */
@@ -123,7 +95,7 @@ export async function wait(context: Context): Promise<Outcome> {
     if (Date.now() + interval > deadline)
       return {
         text: `nothing from people on the canvas within ${context.flags.timeout ?? '30m'}; run \`doop wait\` again to keep waiting`,
-        data: { feedback: [], comments: [], timedOut: true },
+        data: { comments: [], timedOut: true },
         exitCode: EXIT.timeout,
       }
     await sleep(interval)

@@ -62,7 +62,6 @@ server/            - Express backend, WebSocket room, MCP server, better-auth; a
 server/db/         - drizzle-orm schema (schema.ts, authSchema.ts) and migrations
 shared/            - types/utilities shared between server and client
 actors/            - optional Durable Actors runtime for canvases (code and SQLite schema)
-workers/           - container images for work run outside the server (gemini/)
 desktop/           - Tauri desktop app wrapper
 desktop/src-tauri/ - Rust side of the desktop app (system webview: Windows)
 desktop/src-tauri-chromium/ - the same Rust sources on Chromium (CEF): the macOS and Linux apps

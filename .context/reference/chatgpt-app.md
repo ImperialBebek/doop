@@ -53,9 +53,9 @@ the issuer (`iss`) in authorization responses. Doop does not pin ChatGPT's egres
 ### Annotation policy
 
 - `readOnlyHint: true` only for tools that change nothing anywhere: reads, searches,
-  screenshots, export URLs (`export_frame` returns a link). A read-only tool never claims human
-  feedback: `withFeedbackNotice` only says requests are waiting and points to `get_feedback`,
-  which claims them (a stored write, so not read-only), as do the tools that change the canvas.
+  screenshots, export URLs (`export_frame` returns a link). A read-only tool only says that repo cards are
+  waiting (`withRepoCardsNotice`) and points to `take_repo_cards`, which claims them (a stored write, so not
+  read-only).
 - `destructiveHint: true` for anything that can remove or overwrite content: `delete_frame`,
   `set_canvas_pages` (can delete pages), `set_frame_html`, `set_guidelines` and
   `restore_frame_version` (replace), `append_frame_html` (`start: true` clears the frame) and

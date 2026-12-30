@@ -202,7 +202,7 @@ it('queues a prompt once, and starts the card again when it failed', async () =>
 it('hands a card to each agent of its pipeline in turn, and keeps the last answer', async () => {
   const { id } = await queue('A calmer hero', ['ux', 'copy'])
   const [ux, copy] = ['ux', 'copy'].map((role) => actions.resolveActor({ name: roleName(role), kind: 'agent' }))
-  const answer = (text: string) => actions.recordWorkReply(canvasId, { cardIds: [id], feedbackIds: [] }, text, 'Test')
+  const answer = (text: string) => actions.recordWorkReply(canvasId, [id], text, 'Test')
   expect(await actions.takeQueuedCardsFor(canvasId, copy!.name)).toEqual([])
   expect(await actions.takeQueuedCardsFor(canvasId, ux!.name)).toMatchObject([{ id, stage: 0 }])
   await answer('Drew it.')
@@ -358,14 +358,12 @@ it('reads a task on its own canvas only', async () => {
   expect(await persist.readTask(await newCanvas(), card.id)).toBeUndefined()
 })
 
-it('takes a reply to a task that is no longer among the newest', async () => {
+it('reads the newest 100 tasks', async () => {
   const row = { canvasId, agentName: 'Claude', agentKey: 'mcp:claude', color: '#000', status: 'Drawing', endedAt: 200 }
   await db.insert(table).values(Array.from({ length: 101 }, (_, n) => ({ ...row, id: `step-${n}`, startedAt: n })))
   const newest = await persist.readTasks(canvasId)
   expect(newest).toHaveLength(100)
   expect(newest.map(({ id }) => id)).not.toContain('step-0')
-  const reply = await actions.addTaskFeedback(canvasId, 'step-0', 'Ada', 'Darker', 'ada')
-  expect(await persist.readWaitingFeedback(canvasId)).toMatchObject([{ id: reply!.id, agentKey: 'mcp:claude' }])
 })
 
 it('lists each agent once, under the owner it last worked for, and the unfinished tasks', async () => {

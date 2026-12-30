@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { exceedsCardTargetLimit, MAX_CARD_TARGETS } from '../cardScope.ts'
-import type { AgentTask, TaskFeedback } from '../types.ts'
+import type { AgentTask } from '../types.ts'
 import { checkedByWrite, filled, orIgnored } from './fields.ts'
 import { json, type RouteTable } from './route.ts'
 
@@ -41,11 +41,4 @@ export const cardRoutes = {
     answer: json<SubmittedCard>(),
   },
   'POST /api/canvases/:canvasId/cards/:id/stop': { answer: json<AgentTask>() },
-
-  /* a reply to an agent's finished work, for it to act on */
-  'POST /api/tasks/:id/feedback': {
-    body: z.object({ text: filled('empty text') }),
-    answer: json<TaskFeedback>(),
-  },
-  'POST /api/feedback/:id/retry': { answer: json<TaskFeedback>() },
 } satisfies RouteTable

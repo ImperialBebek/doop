@@ -27,7 +27,6 @@ export interface ToolResult {
   /** what the server added to steer the next step (review nudges, reuse hints) */
   notes: string[]
   /** requests from people on the canvas, delivered with this result */
-  feedback: string[]
   /** images and embedded files (a screenshot, a PDF) */
   files: ToolFile[]
 }
@@ -51,8 +50,6 @@ interface RpcAnswer {
   result?: { content?: ContentBlock[]; isError?: boolean; tools?: ToolInfo[] }
   error?: { message: string }
 }
-
-const FEEDBACK_PREFIX = 'HUMAN FEEDBACK'
 
 async function rpc(connection: Connection, method: string, params: Record<string, unknown>): Promise<RpcAnswer> {
   let response: Response
@@ -111,8 +108,7 @@ export async function callTool(
   const [text = '', ...rest] = texts
   return {
     text,
-    notes: rest.filter((note) => !note.startsWith(FEEDBACK_PREFIX)),
-    feedback: rest.filter((note) => note.startsWith(FEEDBACK_PREFIX)),
+    notes: rest,
     files: blocks.flatMap((block): ToolFile[] => {
       if (block.type === 'image' && block.data)
         return [{ mime: block.mimeType ?? 'image/png', data: Buffer.from(block.data, 'base64') }]

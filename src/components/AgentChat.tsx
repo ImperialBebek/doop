@@ -12,15 +12,13 @@ import { chatTurns, chatTurnsKey, type ChatTurn } from '../lib/agentChat'
 /** How close to the bottom still counts as reading the latest answer. */
 const STICK_PX = 48
 
-/* The Agents tab's conversation: each prompt sent from the composer (or
-   feedback left on one) and the agent's answer under it, oldest at the top,
-   kept scrolled to the newest unless the reader has scrolled up. */
+/* The Agents tab's conversation: each prompt sent from the composer and
+   the agent's answer under it, oldest at the top, kept scrolled to the newest unless the reader has scrolled up. */
 export function AgentChat({ className }: { className?: string }) {
   const tasks = useStore((s) => s.tasks)
-  const feedback = useStore((s) => s.feedback)
   const { data: session } = authClient.useSession()
   const userId = session?.user.id
-  const turns = useMemo(() => chatTurns(tasks, feedback, userId), [tasks, feedback, userId])
+  const turns = useMemo(() => chatTurns(tasks, userId), [tasks, userId])
   const key = chatTurnsKey(turns)
   const scroller = useRef<HTMLDivElement>(null)
   const stuck = useRef(true)

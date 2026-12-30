@@ -14,7 +14,6 @@ import { runResidentTool } from './toolHandlers.ts'
    so even a malformed edit counts as an attempt, on both the API and desktop paths. */
 const BEFORE_ANSWER = new Set([
   'set_status',
-  'mark_correction',
   'report_issue',
   'share_feedback',
   'list_frames',

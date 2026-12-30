@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
-import type { DesignDecision, MemoryProposal } from '../shared/types'
+import type { DesignDecision } from '../shared/types'
 import { findBrowserPath } from '../server/render/screenshot'
 import { nextFrames, pagePerTest } from './browser'
 import { canvasFrame, openCanvasPage } from './canvasPageFixture'
@@ -8,7 +8,7 @@ import { countRenders, renderCount, resetRenderCounts } from './renderCounts'
 
 const board = canvasFrame({ id: 'board', name: 'Board', x: 0, y: 0, width: 300, height: 200 })
 
-/* What the canvas page puts around the board: the dialogs its link asks for, Design memory's toasts and a phone's sheets. */
+/* What the canvas page puts around the board: the dialogs its link asks for, Design memory's toast and a phone's sheets. */
 describe.skipIf(!findBrowserPath())('the canvas page', () => {
   const pages = pagePerTest()
   const dialog = (text: string) => `[role="dialog"] ::-p-text(${text})`
@@ -39,7 +39,7 @@ describe.skipIf(!findBrowserPath())('the canvas page', () => {
     expect(await search(page)).toBe('')
   })
 
-  describe("Design memory's toasts", () => {
+  describe("Design memory's toast", () => {
     const decision = (id: string, text: string, at: number): DesignDecision => ({
       id,
       text,
@@ -47,21 +47,12 @@ describe.skipIf(!findBrowserPath())('the canvas page', () => {
       from: 'Ada',
       at,
     })
-    const proposal: MemoryProposal = {
-      id: 'p',
-      guideName: 'brand',
-      rule: '- No serif',
-      rationale: 'Said twice',
-      basedOn: ['old'],
-      at: 1,
-      status: 'pending',
-    }
     const remember = (page: Page, memory: Parameters<typeof window.canvasPageHarness.remember>[0]) =>
       page.evaluate((memory) => window.canvasPageHarness.remember(memory), memory)
     const toasts = (page: Page) =>
       page.evaluate(() => {
         const texts = [...document.querySelectorAll('button')].map((button) => button.textContent ?? '')
-        return texts.filter((text) => /Saved to Memory|Memory suggestion/.test(text))
+        return texts.filter((text) => text.includes('Saved to Memory'))
       })
 
     it('tells of a decision made while the page is open, not of those it opened with', async () => {
@@ -79,22 +70,6 @@ describe.skipIf(!findBrowserPath())('the canvas page', () => {
       /* the older one is the newest again once this one is deleted */
       await remember(page, { decisions: [decision('old', 'No serif', 1)] })
       await nextFrames(page)
-      expect(await toasts(page)).toEqual([])
-    })
-
-    it('offers a suggestion until it is hidden, or Memory shows it', async () => {
-      const page = await pages.open()
-      await page.setViewport({ width: 1400, height: 900 })
-      await openCanvasPage(page, [board])
-      await remember(page, { proposals: [proposal] })
-      await page.waitForSelector('button::-p-text(Memory suggestion)')
-      await page.click('button[aria-label="Hide for now"]')
-      await nextFrames(page)
-      expect(await toasts(page)).toEqual([])
-
-      await remember(page, { proposals: [{ ...proposal, id: 'next' }] })
-      await page.click('button::-p-text(Memory suggestion)')
-      await page.waitForSelector('::-p-text(Said twice)')
       expect(await toasts(page)).toEqual([])
     })
   })

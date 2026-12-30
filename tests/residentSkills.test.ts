@@ -26,7 +26,7 @@ function comment(id: string, text: string, at: number, parentId?: string): Eleme
 }
 
 const card = (status: string) => ({ status }) as AgentTask
-const none = { items: [], cards: [], comments: [] }
+const none = { cards: [], comments: [] }
 
 /* the skills table as three scopes have it: this workspace's, another's and a person's */
 beforeAll(async () => {
@@ -59,11 +59,6 @@ describe('the skills a run is given', () => {
     expect(await requestedSkillsPrompt({ ownerId: 'alice' }, { ...none, cards: [card('/tone please')] })).toContain(
       body('tone'),
     )
-  })
-
-  it('keeps the skill a follow-up’s task named', async () => {
-    const items = [{ from: 'alice', text: 'make it bigger', about: '/brand-check tighten the hero' }]
-    expect(await requestedSkillsPrompt(ours, { ...none, items })).toContain(body('brand-check'))
   })
 
   it('keeps the skill named earlier in a reply’s thread, but not later in it', async () => {

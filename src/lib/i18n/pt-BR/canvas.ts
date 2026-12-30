@@ -45,8 +45,6 @@ export const canvas: Catalog['canvas'] = {
   pasteImageFailed: 'Não foi possível colar a imagem — {error}',
   dropImageFailed: 'Não foi possível adicionar a imagem solta — {error}',
   uiHidden: 'Interface oculta · {key}. para mostrar',
-  memorySuggestionReview: 'Sugestão de memória — revisar',
-  hideForNow: 'Ocultar por enquanto',
   openMemory: 'Abrir Memória',
   savedToMemory: 'Salvo na Memória',
   linkCopied: 'Link do canvas copiado',
@@ -102,7 +100,6 @@ export const canvas: Catalog['canvas'] = {
   commentsOpen: 'Comentários · {open} abertos',
   activity: 'Atividade',
   memory: 'Memória',
-  memorySuggestion: 'Memória · sugestão para revisar',
 
   openCanvases: 'Canvases abertos',
   closeTab: 'Fechar aba',
@@ -137,8 +134,7 @@ export const canvas: Catalog['canvas'] = {
   copiedLower: 'copiado',
   copyStarterPrompt: 'copiar um prompt inicial',
   stepTaskHint: 'Cole no chat do seu agente e veja o frame surgir em tempo real.',
-  loopDone:
-    'Esse é o ciclo. Mais um truque: passe o mouse sobre uma tarefa no painel e responda a ela — sua nota vira um pedido aberto que qualquer agente pega no meio do caminho.',
+  loopDone: 'Esse é o ciclo. Mais um truque: comente em qualquer elemento e mencione @Doop para pedir uma mudança.',
   gotIt: 'Entendi',
   dismiss: 'Dispensar',
   dismissChecklist: 'Dispensar checklist',

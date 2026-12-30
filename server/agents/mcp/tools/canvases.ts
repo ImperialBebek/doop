@@ -14,18 +14,8 @@ import { text, err } from '../responses.ts'
 import { agentName, type ToolContext } from '../context.ts'
 
 export function registerCanvasTools(server: McpServer, ctx: ToolContext): void {
-  const {
-    owner,
-    ownerId,
-    actorFrom,
-    canvasFor,
-    noCanvas,
-    withFeedbackNotice,
-    arrive,
-    sharedHandler,
-    previewMeta,
-    withPreview,
-  } = ctx
+  const { owner, ownerId, canvasFor, noCanvas, withRepoCardsNotice, arrive, sharedHandler, previewMeta, withPreview } =
+    ctx
 
   server.registerTool(
     'list_canvases',
@@ -194,7 +184,7 @@ export function registerCanvasTools(server: McpServer, ctx: ToolContext): void {
       title: 'Get a canvas and its frames',
       _meta: previewMeta('Reading the canvas…', 'Canvas loaded'),
       description:
-        'For large canvases, use view="pages" for page IDs and counts or view="layout" for frame positions and sizes. Add query to find frames by name. The default full overview includes the design system, canvas name, pages (id, name, prototype start frame), the frame statuses its workspace uses (frameStatuses: id, name, category) and its frames with pageId, position, size, status (the status\'s name), statusCategory and who set it (not the HTML — use get_frame for that). Categories: draft, review, approved (signed off, OK to build) and done (implemented); only approved and done are sign-off. Pass page_id to see one page\'s frames only; filter status to a status name or a category (approved finds screens approved for implementation). Use this to see the current layout before adding or editing frames. Pass your agent_name so the result can tell you when human feedback is waiting (claim it with get_feedback).',
+        'For large canvases, use view="pages" for page IDs and counts or view="layout" for frame positions and sizes. Add query to find frames by name. The default full overview includes the design system, canvas name, pages (id, name, prototype start frame), the frame statuses its workspace uses (frameStatuses: id, name, category) and its frames with pageId, position, size, status (the status\'s name), statusCategory and who set it (not the HTML — use get_frame for that). Categories: draft, review, approved (signed off, OK to build) and done (implemented); only approved and done are sign-off. Pass page_id to see one page\'s frames only; filter status to a status name or a category (approved finds screens approved for implementation). Use this to see the current layout before adding or editing frames. Pass your agent_name so people on the canvas see you are there.',
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       inputSchema: {
         canvas_id: z.string(),
@@ -210,11 +200,7 @@ export function registerCanvasTools(server: McpServer, ctx: ToolContext): void {
       arrive(canvas_id, agent_name)
       // A preview duplicates the frame list and reads HTML to tell whether each frame is empty.
       const compact = isCompactCanvasView(input.view)
-      const result = await withFeedbackNotice(
-        text(compact ? JSON.stringify(overview.data) : overview.data),
-        canvas_id,
-        agent_name ? actorFrom(agent_name) : undefined,
-      )
+      const result = await withRepoCardsNotice(text(compact ? JSON.stringify(overview.data) : overview.data), canvas_id)
       return compact ? result : withPreview(result, canvas_id, overview.shown)
     },
   )

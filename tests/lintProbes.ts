@@ -229,11 +229,9 @@ const ENV_READ_REPORTS = [env(1), env(2), env(3), env(4), env(5), env(13)]
 export const PROCESS_ENV_PROBES: LintProbe[] = [
   ['server/reads.ts', ENV_READS, ENV_READ_REPORTS],
   ['server/db/nested/reads.ts', ENV_READS, ENV_READ_REPORTS],
-  /* the three files that may */
+  /* the one file that may */
   ['server/env.ts', ENV_READS, []],
-  ['server/models/geminiCloudWorker.ts', ENV_READS, []],
-  ['server/models/geminiCloudWorkerMain.ts', ENV_READS, []],
-  /* only those three, by path */
+  /* only that one, by path */
   ['server/nested/env.ts', ENV_READS, ENV_READ_REPORTS],
   /* and only the server's TypeScript */
   [

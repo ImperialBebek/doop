@@ -28,7 +28,7 @@ export interface Allowance {
   connected: boolean
   /** connected a model account the Doop Agent itself can run on */
   byoModel: boolean
-  byoKind?: ModelAccountKind | LocalProvider | 'gemini-cloud'
+  byoKind?: ModelAccountKind | LocalProvider
   /** the default account's email, so the UI can name what is connected */
   byoEmail?: string
   /** a custom provider's name, when that is the default */

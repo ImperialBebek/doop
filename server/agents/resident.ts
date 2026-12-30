@@ -25,12 +25,11 @@ import type { Actor, AgentTask } from '../../shared/types.ts'
 import { executeGuardedBatch } from './guardedBatch.ts'
 import { runRepoCards } from '../integrations/githubRecon.ts'
 import { retryModelTurn } from '../models/modelTurnRetry.ts'
-import { ToolFailures, signalsEnabled, userReaction } from './glassray.ts'
+import { ToolFailures, signalsEnabled } from './glassray.ts'
 import { getConnection as getPostHogConnection } from '../integrations/posthog/connection.ts'
 import { crashReason, failureDetail } from './runFailure.ts'
 import {
   systemFor,
-  type FeedbackItem,
   earlierInThread,
   requestedSkillsPrompt,
   REDESIGN_RE,
@@ -183,19 +182,17 @@ async function runAgent(
      shows up in presence. Each claim is stored by itself. One that Postgres does not take is
      tried again until it does (`unattended`): in an outage the run waits, since it could store
      nothing either. After any other failure that work waits, and the run goes on with the rest */
-  const claimed = await orNone(actions.takeResidentFeedbackFor(canvasId, role.name, payer, runnerFilter))
   const allCards = await orNone(actions.takeQueuedCardsFor(canvasId, role.name, payer, runnerFilter))
   const comments = await orNone(actions.takeAgentCommentsFor(canvasId, role.name, payer, runnerFilter))
   if (!model.userId && RESIDENT_TASK_LIMIT <= 0) {
     const reason =
       'The Doop Agent needs a connected account — connect your ChatGPT subscription or an OpenAI, OpenRouter, Gemini, DeepSeek, Kimi or Claude API key in Settings, then retry.'
-    for (const f of claimed) await actions.failTaskFeedback(f.id, reason)
     for (const c of comments) await actions.failComment(c.id, reason)
     for (const c of allCards) await actions.failCard(canvasId, c.id, reason)
     stalled.add(key)
     return 'no-model'
   }
-  if (claimed.length === 0 && comments.length === 0 && allCards.length === 0) {
+  if (comments.length === 0 && allCards.length === 0) {
     /* nothing actually claimable for this payer — do not re-pick them */
     stalled.add(key)
     return 'no-model'
@@ -221,7 +218,7 @@ async function runAgent(
       for (const c of repoCards)
         await actions.failCard(canvasId, c.id, 'Doop hit a snag before finishing. Retry when you are ready.')
     }
-    if (claimed.length === 0 && comments.length === 0 && cards.length === 0) {
+    if (comments.length === 0 && cards.length === 0) {
       clearInterval(heartbeat)
       await actions.setAgentStatus(canvasId, actor, '')
       return 'ran'
@@ -231,30 +228,10 @@ async function runAgent(
   /* set once the run has a state: what it tells Glassray on its way out, however it ends */
   let sendSignals = () => {}
   try {
-    const tasks = await persist.readTasks(canvasId)
-    const items: FeedbackItem[] = claimed.map((f) => ({
-      from: f.from,
-      text: f.text,
-      about: tasks.find((t) => t.id === f.taskId)?.status ?? 'a task on this canvas',
-    }))
-
-    await actions.setAgentStatus(
-      canvasId,
-      actor,
-      items.length + comments.length > 0 ? 'Reading feedback…' : 'Picking up a card…',
-    )
+    await actions.setAgentStatus(canvasId, actor, comments.length > 0 ? 'Reading feedback…' : 'Picking up a card…')
 
     const canvas = store.getCanvas(canvasId)
     const sections: string[] = []
-    if (items.length > 0) {
-      sections.push(
-        `New human feedback on this canvas:\n` +
-          items.map((i, n) => `${n + 1}. ${i.from} (about the work "${i.about}"): "${i.text}"`).join('\n') +
-          (signalsEnabled()
-            ? `\nFor each one that says the earlier work is wrong, misses something they had asked for, or is not what they wanted, call mark_correction with its number before you start. A request for something new or more needs no call.`
-            : ''),
-      )
-    }
     function describeScope(scope: AgentTask['scope']): string {
       if (!scope) return ''
       const targets: string[] = []
@@ -320,13 +297,8 @@ async function runAgent(
             .join('\n'),
       )
     }
-    const workText = [
-      ...items.map((item) => item.text),
-      ...cards.map((card) => card.status),
-      ...comments.map((comment) => comment.text),
-    ].join('\n')
+    const workText = [...cards.map((card) => card.status), ...comments.map((comment) => comment.text)].join('\n')
     const unscopedRedesign =
-      items.some((item) => REDESIGN_RE.test(item.text)) ||
       comments.some((comment) => REDESIGN_RE.test(comment.text)) ||
       cards.some((card) => !card.scope && REDESIGN_RE.test(card.status))
     const urls = referencedUrls(workText)
@@ -337,7 +309,6 @@ async function runAgent(
       requireMutation &&
       !automated &&
       cards.length === 1 &&
-      !claimed.length &&
       !comments.length &&
       actions.pipelineOf(cards[0]!).length === 1
     const kickoff =
@@ -360,7 +331,7 @@ async function runAgent(
         : '')
 
     console.log(
-      `[resident] run start canvas=${canvasId} agent=${role.name} model=${model.label}${model.userId ? ` on=${model.userId}` : ''} feedback=${claimed.length} comments=${comments.length} cards=${cards.length}`,
+      `[resident] run start canvas=${canvasId} agent=${role.name} model=${model.label}${model.userId ? ` on=${model.userId}` : ''} comments=${comments.length} cards=${cards.length}`,
     )
     const messages: Anthropic.MessageParam[] = [{ role: 'user', content: kickoff }]
     const runState = newRunState({
@@ -372,33 +343,16 @@ async function runAgent(
       ...(comments[0] ? { placement: placementFor(comments[0], canvas) } : {}),
       ...(signalsEnabled() && {
         signals: {
-          feedbackCount: items.length,
           failures: new ToolFailures(),
           searchMisses: new Set<string>(),
-          corrections: new Set<number>(),
         },
       }),
       automated,
     })
     const missingWork = () => requireMutation && !deliveredWork(runState) && !runState.noChange?.answer
-    /*
-     * Send only explicit corrections and distinct tool failures. Run cleanup must report them even after a
-     * crash.
-     */
+    /* Send only distinct tool failures. Run cleanup must report them even after a crash. */
     sendSignals = () => {
-      if (!runState.signals) return
-      runState.signals.failures.send({ canvasId, ...(runState.requesterId ? { userId: runState.requesterId } : {}) })
-      claimed.forEach((reply, n) => {
-        if (!reply.fromUserId || !runState.signals?.corrections.has(n + 1)) return
-        userReaction('correction', {
-          /* a failed or stopped run's replies are retried and would be heard twice */
-          id: `doop-reply-${reply.id}`,
-          canvasId,
-          userId: reply.fromUserId,
-          message: reply.text,
-          context: { task: reply.taskId },
-        })
-      })
+      runState.signals?.failures.send({ canvasId, ...(runState.requesterId ? { userId: runState.requesterId } : {}) })
     }
     let refused = false
     let crashed = false
@@ -422,7 +376,7 @@ async function runAgent(
         !!runState.requesterId && !!(await getPostHogConnection(runState.requesterId).catch(() => undefined))
       const runTools = toolsForRun(postHogConnected, allowNoChange)
       const said = conversations.flatMap(({ comment, earlier }) => [comment, ...earlier])
-      const skillsPrompt = canvas && (await requestedSkillsPrompt(canvas, { items, cards, comments: said }, role))
+      const skillsPrompt = canvas && (await requestedSkillsPrompt(canvas, { cards, comments: said }, role))
       const system = [{ text: systemFor(role, roster), cache: true }]
       if (skillsPrompt) system.push({ text: skillsPrompt, cache: true })
       const noVisionBlock = runState.vision
@@ -657,7 +611,7 @@ async function runAgent(
     const capped = !finished && !refused && !crashed
     const cappedDone =
       capped &&
-      cards.length + claimed.length + comments.length === 1 &&
+      cards.length + comments.length === 1 &&
       runState.rewriteDrafts.size === 0 &&
       deliveredWork(runState) &&
       !blockedWebsiteAccess &&
@@ -698,7 +652,7 @@ async function runAgent(
         /* the agent's answer in the Agents tab's chat, beside the prompt */
         await actions.recordWorkReply(
           canvasId,
-          { cardIds: cards.map((c) => c.id), feedbackIds: claimed.map((f) => f.id) },
+          cards.map((c) => c.id),
           summary,
           model.label,
         )
@@ -706,7 +660,6 @@ async function runAgent(
     }
     if (canceled()) return 'ran'
     if (finished && !blockedWebsiteAccess && !noMutation && !unverifiedMutation) {
-      for (const f of claimed) await actions.completeTaskFeedback(f.id)
       await settleComments(canvasId, comments, actor, { ok: true, summary }, runState)
       /* a card moves to the next agent in its pipeline, or finishes here */
       for (const c of cards) await actions.advanceCard(canvasId, c.id, actor)
@@ -735,7 +688,6 @@ async function runAgent(
       } else {
         reason = `${role.name} changed a frame but could not verify it. Retry when you are ready.`
       }
-      for (const f of claimed) await actions.failTaskFeedback(f.id, reason)
       await settleComments(canvasId, comments, actor, { ok: false, reason }, runState)
       for (const c of cards) {
         await actions.failCard(canvasId, c.id, reason)

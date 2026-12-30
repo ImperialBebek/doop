@@ -1,4 +1,3 @@
-import { geminiCloudWorkerFor } from '../../models/geminiCloudRuns.ts'
 import type express from 'express'
 import * as actions from '../../canvas/actions.ts'
 import * as github from '../github.ts'
@@ -181,13 +180,6 @@ export function mountGithubRoutes(app: express.Express): void {
   }
 
   on('POST /api/canvases/:id/github/:connId/import', durableCanvas, async ({ canvas, user, params, body }) => {
-    // The pilot owns this user's routing. Reject before analysis, metering or
-    // queueing instead of accepting cards that its canvas-only harness cannot run.
-    if (geminiCloudWorkerFor(user.id))
-      return refuse(
-        409,
-        'Repository imports are unavailable while the Gemini cloud pilot is selected. Ask your operator to disable the pilot, then select a provider that supports repository imports.',
-      )
     const conn = await github.getConnection(canvas.id, params.connId)
     if (!conn) return NO_CONNECTION
     if (!takeImportSlot(user.id)) return TOO_MANY_IMPORTS

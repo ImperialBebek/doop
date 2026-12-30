@@ -21,13 +21,6 @@ export interface FrameMeta {
   version: string
 }
 
-interface Feedback {
-  from: string
-  text: string
-  at: string
-  about?: string
-}
-
 export interface Written {
   frame: FrameMeta
   /** the canvas stored the markup differently than it was sent */
@@ -36,7 +29,6 @@ export interface Written {
   warnings: string[]
   /** advice on what to reuse */
   notes: string[]
-  feedback: Feedback[]
 }
 
 /** The frame moved past the version this client last saw: nothing was written. */

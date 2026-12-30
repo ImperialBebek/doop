@@ -13,7 +13,6 @@ import { isCanvasComment } from '../shared/comments.ts'
 
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 vi.mock('../server/workspaces/customAgents.ts', () => import('./support/shippedAgents.ts'))
-vi.mock('../server/canvas/distill.ts', () => ({ onDecision: () => {} }))
 
 const actions = await import('../server/canvas/actions.ts')
 const persist = await import('../server/db/persist.ts')

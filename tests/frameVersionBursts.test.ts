@@ -10,7 +10,6 @@ import { streamChunk } from './support/streamChunk.ts'
  * test can read which states were filed, in order. */
 vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
 vi.mock('../server/agents/resident.ts', () => ({ onFeedback: () => {} }))
-vi.mock('../server/canvas/distill.ts', () => ({ onDecision: () => {} }))
 
 const CANVAS: Canvas = { id: 'c1', name: 'Bursts', ownerId: 'owner-1', createdAt: 0, updatedAt: 0, frames: [] }
 

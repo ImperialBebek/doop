@@ -225,14 +225,12 @@ export async function joinRoom(
     const changes = joinMark(msg.canvasId)
     /* finished before joining, so a room broadcast cannot reach the socket ahead of init */
     reading = hearWhileReading(msg.canvasId)
-    const [{ role, approver }, team, tasks, feedback, comments, decisions, proposals] = await Promise.all([
+    const [{ role, approver }, team, tasks, comments, decisions] = await Promise.all([
       canvasAccessFor(session.user.id, canvas),
       teamOfCanvas(canvas),
       persist.readTasks(msg.canvasId),
-      persist.readFeedback(msg.canvasId),
       persist.readComments(msg.canvasId),
       persist.readDecisions(msg.canvasId),
-      persist.readProposals(msg.canvasId),
     ])
     if (ws.readyState !== WebSocket.OPEN) return
     /* an access change committed while this read was on its way, and its re-check may have
@@ -306,10 +304,10 @@ export async function joinRoom(
          from before that, which shows the lines from here on */
       activity: [],
       tasks,
-      feedback,
+      feedback: [],
       comments,
       decisions,
-      proposals,
+      proposals: [],
       selfColor: presence.color,
       serverBuild: BUILD_ID,
     })

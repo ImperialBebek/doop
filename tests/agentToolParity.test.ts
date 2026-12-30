@@ -26,8 +26,8 @@ const EQUIVALENT: Record<string, string[]> = {
 /** Already in every resident run's prompt, or meaningless for an agent that lives on one canvas. */
 const BY_CONTEXT = [
   'get_guide', // the system prompt carries the guide's sections
-  'get_feedback', // feedback, cards and comments arrive in the kickoff
-  'get_comments',
+  'get_feedback', // retired: always empty
+  'get_comments', // cards and comments arrive in the kickoff
   'list_canvases', // a resident run is scoped to its canvas
   'list_folders',
   'create_canvas',

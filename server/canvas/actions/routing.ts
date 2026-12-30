@@ -5,7 +5,7 @@ import type { AgentTask } from '../../../shared/types.ts'
 
 /* ------------------------------------------------------------------ */
 /* Agent routing: a card carries an ordered pipeline of roles and       */
-/* is only ever visible to the role at its current stage. Feedback and  */
+/* is only ever visible to the role at its current stage. Comments and  */
 /* element comments carry a target agent instead. Untargeted work stays */
 /* open to anyone — that's what outside MCP agents pick up.             */
 /* ------------------------------------------------------------------ */

@@ -14,8 +14,7 @@ const { mcpAgentKey } = await import('../server/agents/mcp.ts')
 /**
  * Two outside agents may go by one name: two people's Claude Code on a shared
  * canvas. Each is its own agent: its own presence, its own tasks, which
- * another agent's status or disconnect never ends, and first pick of the
- * feedback left on its work. shared/agentIdentity.ts
+ * another agent's status or disconnect never ends. shared/agentIdentity.ts
  */
 
 let canvasId: string
@@ -98,65 +97,5 @@ describe('isAgentsTask', () => {
 
   it('never matches an unclaimed card', () => {
     expect(isAgentsTask({ agentName: '' }, { name: '' })).toBe(false)
-  })
-})
-
-describe('feedback on an agent’s work', () => {
-  const taskOf = async (agent: ReturnType<typeof claude>, status: string) => {
-    await actions.setAgentStatus(canvasId, agent, status)
-    return (await persist.readTasks(canvasId)).find((t) => t.agentKey === agent.agentKey && !t.endedAt)!
-  }
-
-  it('waits a minute for the agent whose work it is about, then goes to whoever asks', async () => {
-    vi.useFakeTimers()
-    try {
-      const ana = claude('mcp:ana', 'Ana')
-      const ben = claude('mcp:ben', 'Ben')
-      const fb = (await actions.addTaskFeedback(
-        canvasId,
-        (await taskOf(ben, 'Building the footer')).id,
-        'Kevin',
-        'Make it darker',
-      ))!
-
-      expect(await actions.openFeedbackFor(canvasId, ana)).toEqual([])
-      expect(await actions.takeFeedbackFor(canvasId, ana)).toEqual([])
-      vi.advanceTimersByTime(actions.OWNER_FIRST_MS)
-      expect((await actions.takeFeedbackFor(canvasId, ana)).map((f) => f.id)).toEqual([fb.id])
-      expect(await actions.takeFeedbackFor(canvasId, ben)).toEqual([])
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it('makes the resident agents wait the minute too', async () => {
-    vi.useFakeTimers()
-    try {
-      const ben = claude('mcp:ben', 'Ben')
-      const fb = (await actions.addTaskFeedback(
-        canvasId,
-        (await taskOf(ben, 'Building the footer')).id,
-        'Kevin',
-        'Make it darker',
-      ))!
-      expect(await actions.pendingWorkAgents(canvasId)).toEqual([])
-      expect(await actions.takeResidentFeedbackFor(canvasId, 'Doop')).toEqual([])
-      vi.advanceTimersByTime(actions.OWNER_FIRST_MS)
-      expect(await actions.pendingWorkAgents(canvasId)).toEqual(['Doop'])
-      expect((await actions.takeResidentFeedbackFor(canvasId, 'Doop')).map((f) => f.id)).toEqual([fb.id])
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it('goes to its own agent at once', async () => {
-    const ben = claude('mcp:ben', 'Ben')
-    const fb = (await actions.addTaskFeedback(
-      canvasId,
-      (await taskOf(ben, 'Building the footer')).id,
-      'Kevin',
-      'Make it darker',
-    ))!
-    expect((await actions.takeFeedbackFor(canvasId, ben)).map((f) => f.id)).toEqual([fb.id])
   })
 })

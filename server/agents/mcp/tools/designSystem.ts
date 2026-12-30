@@ -9,7 +9,7 @@ import { text, err } from '../responses.ts'
 import { agentName, type ToolContext } from '../context.ts'
 
 export function registerDesignSystemTools(server: McpServer, ctx: ToolContext): void {
-  const { actorFrom, canvasFor, noCanvas, withFeedbackNotice, sharedHandler } = ctx
+  const { actorFrom, canvasFor, noCanvas, withRepoCardsNotice, sharedHandler } = ctx
 
   server.registerTool(
     'list_guidelines',
@@ -25,7 +25,7 @@ export function registerDesignSystemTools(server: McpServer, ctx: ToolContext): 
       if (agent_name) actions.markGuidelinesSeen(canvas_id, agentKeyOf(actorFrom(agent_name)))
       const result = listedGuidelines(canvas_id)
       if (!result.guidelines.length) return text(result)
-      return await withFeedbackNotice(text(result), canvas_id, agent_name ? actorFrom(agent_name) : undefined)
+      return await withRepoCardsNotice(text(result), canvas_id)
     },
   )
 
@@ -47,7 +47,7 @@ export function registerDesignSystemTools(server: McpServer, ctx: ToolContext): 
       const result = readGuideline(canvas_id, name)
       if (!result.ok) return err(result.error)
       if (agent_name) actions.markGuidelinesSeen(canvas_id, agentKeyOf(actorFrom(agent_name)))
-      return await withFeedbackNotice(text(result.data), canvas_id, agent_name ? actorFrom(agent_name) : undefined)
+      return await withRepoCardsNotice(text(result.data), canvas_id)
     },
   )
 
@@ -135,7 +135,7 @@ export function registerDesignSystemTools(server: McpServer, ctx: ToolContext): 
     'save_decision',
     {
       title: 'Save a design decision',
-      description: `Record a design decision and why it was made, so humans and later agents know what the canvas committed to and the reason: a change your human asked for while talking to YOU ("rounder corners", "less purple, more white and blue", "stop using italic serif"), or a direction you chose (the exemplar you followed, the mood, the accent) with the reason it won. Doop's UI feedback is captured automatically, but you are the only one who hears your own conversation, so record a requested change AFTER you have made it. It lands in the canvas's Memory; recurring preferences become suggested style rules. A decision is the why, not a store for values: the palette, fonts and scale live in tokens (create_tokens, set_tokens). Save one decision and its rationale per call, at most ${MAX_DECISION_CHARS} characters, split by topic. Design taste only — not one-off content edits like typo fixes or copy changes.`,
+      description: `Record a design decision and why it was made, so people can look up what the canvas committed to and the reason: a change your human asked for while talking to YOU ("rounder corners", "less purple, more white and blue", "stop using italic serif"), or a direction you chose (the exemplar you followed, the mood, the accent) with the reason it won. Doop's UI feedback is captured automatically, but you are the only one who hears your own conversation, so record a requested change AFTER you have made it. It lands in the canvas's Memory. A decision is the why, not a store for values: the palette, fonts and scale live in tokens (create_tokens, set_tokens). Save one decision and its rationale per call, at most ${MAX_DECISION_CHARS} characters, split by topic. Design taste only — not one-off content edits like typo fixes or copy changes.`,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       inputSchema: {
         canvas_id: z.string(),

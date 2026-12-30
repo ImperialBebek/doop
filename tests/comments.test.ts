@@ -19,7 +19,6 @@ vi.mock('../server/db/index.ts', async () => {
   return { db: drizzle(await migratedPglite(), { schema }) }
 })
 vi.mock('../server/agents/resident.ts', () => ({ onFeedback: () => {} }))
-vi.mock('../server/canvas/distill.ts', () => ({ onDecision: () => {} }))
 
 const room: ServerMessage[] = []
 const heard = () => room.flatMap((message) => (message.type === 'comment' ? [message.comment] : []))

@@ -87,7 +87,6 @@ export const home: Catalog['home'] = {
   draftsCustomAria: 'Своё число вариантов',
   send: 'Отправить',
   connectDesigns: 'Добавьте свои дизайны как образцы',
-  meterGeminiCloud: 'Doop Agent через ваш Gemini в облаке',
   meterClaudeLocal: 'Doop Agent через локальный Claude CLI',
   meterCliAgent: 'Doop Agent через локальный {agent}',
   meterChatgpt: 'Doop Agent через ваш ChatGPT',

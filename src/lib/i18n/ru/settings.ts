@@ -26,7 +26,6 @@ export const settings: Catalog['settings'] = {
   appearanceTitle: 'Оформление',
   appearanceBlurb: 'Тема Doop и расположение панелей редактора в этом браузере.',
   freeTasksLeftLabel: 'Остаток бесплатных задач Doop Agent',
-  meterGeminiCloud: 'Выбрана пробная версия Gemini в облаке. Подключением управляет оператор.',
   meterNoFreeTasks: 'На сервере нет бесплатных задач. Подключите аккаунт для Doop Agent.',
   meterUsedUp: 'Бесплатные задачи закончились.',
   meterLeft: {

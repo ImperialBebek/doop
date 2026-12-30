@@ -50,8 +50,7 @@ async function roomState(): Promise<{ agents: Presence[]; open: AgentTask[] }> {
 }
 
 beforeAll(async () => {
-  /* room for the feedback a person leaves (it counts against the resident allowance) */
-  server = await startServer({ RESIDENT_TASK_LIMIT: '100' })
+  server = await startServer()
   owner = await new Client(server).signUp('identity-owner@test.dev', 'Ana')
   visitor = await new Client(server).signUp('identity-visitor@test.dev', 'Ben')
   canvasId = (await (await owner.post('/api/canvases', { name: 'Shared' })).json()).id
@@ -111,15 +110,4 @@ it('knows one account’s connections going by one name as one agent', async () 
   const { agents: faces, open } = await roomState()
   expect(faces.filter((p) => p.name === 'Scout')).toHaveLength(1)
   expect(open.filter((t) => t.agentName === 'Scout').map((t) => t.status)).toEqual(['Checking spacing'])
-})
-
-it('tells an agent the feedback it claims is another Claude’s work', async () => {
-  const { open } = await roomState()
-  const bens = open.find((t) => t.status === 'Building the footer')!
-  expect((await owner.post(`/api/tasks/${bens.id}/feedback`, { text: 'Darker, please' })).status).toBe(200)
-  /* Ben's Claude gets first pick; Ana's would wait out OWNER_FIRST_MS */
-  const ben = await connect(visitorKey)
-  const result = await ben.callTool({ name: 'get_feedback', arguments: { canvas_id: canvasId, agent_name: 'Claude' } })
-  const body = JSON.parse((result.content as { text: string }[])[0]!.text) as { feedback: { about?: string }[] }
-  expect(body.feedback.map((f) => f.about)).toEqual(['your work: “Building the footer”'])
 })

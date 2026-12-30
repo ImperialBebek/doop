@@ -28,7 +28,6 @@ export const settings: Catalog['settings'] = {
   appearanceBlurb: 'Doop 在当前浏览器中的外观：浅色或深色主题，以及画布编辑器的面板布局。',
 
   freeTasksLeftLabel: '剩余免费 Doop Agent 任务次数',
-  meterGeminiCloud: '已选择 Gemini 云端试点——连接由管理员托管。',
   meterNoFreeTasks: '此服务器未提供免费任务额度——请连接账号以使用 Doop Agent。',
   meterUsedUp: '你的免费任务次数已用完。',
   meterLeft: { one: '剩余 {left} / {count} 次免费任务。', other: '剩余 {left} / {count} 次免费任务。' },
