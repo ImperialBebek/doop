@@ -23,13 +23,16 @@ struct AgentLiveActivity: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    BrandRow(agentName: context.state.agentName)
+                    HStack(spacing: 6) {
+                        BrandRow(agentName: context.state.agentName)
+                        AgentCount(count: context.state.activeCount)
+                    }.padding(.leading, 6)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    ElapsedTime(state: context.state, stale: context.isStale)
+                    ElapsedTime(state: context.state, stale: context.isStale).padding(.trailing, 6)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    AgentStatusBody(state: context.state, stale: context.isStale, recentSteps: 1)
+                    AgentStatusBody(state: context.state, stale: context.isStale)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             } compactLeading: {
@@ -50,24 +53,21 @@ private struct AgentStatusCard: View {
     let state: AgentActivityState
     let stale: Bool
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
                 BrandRow(agentName: state.agentName)
                 Spacer()
+                AgentCount(count: state.activeCount)
                 ElapsedTime(state: state, stale: stale)
             }
-            AgentStatusBody(state: state, stale: stale, recentSteps: 2)
+            AgentStatusBody(state: state, stale: stale)
         }.foregroundStyle(.white)
     }
 }
 
-/// Canvas name, a large phase title, then the agent's recent steps while it
-/// works, or a call to action once it is done. The Dynamic Island has room
-/// for one finished step, the lock screen for two.
 private struct AgentStatusBody: View {
     let state: AgentActivityState
     let stale: Bool
-    let recentSteps: Int
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             let canvas = Text(state.canvasName).font(.subheadline).foregroundStyle(.white.opacity(0.75))
@@ -86,17 +86,14 @@ private struct AgentStatusBody: View {
             if stale {
                 Caption(text: "Open Doop for the latest agent status.")
             } else if state.phase == "working" {
-                let steps = (state.steps ?? []).suffix(recentSteps)
-                ViewThatFits(in: .vertical) {
-                    StepLog(steps: steps, current: state.status)
-                    StepLog(steps: steps.suffix(1), current: state.status)
-                    StepLog(steps: [], current: state.status)
-                }
+                StepLog(previous: state.steps?.last, current: state.status).layoutPriority(1)
             } else if state.isActive {
                 Caption(text: state.status)
+            } else if state.phase == "failed" {
+                Caption(text: state.status).layoutPriority(1)
+                Text("Open Canvas").font(.footnote.weight(.semibold))
             } else {
-                if state.phase == "failed" { Caption(text: state.status) }
-                let action = Text(state.phase == "failed" ? "Open Canvas" : "View Canvas")
+                let action = Text("View Canvas")
                 ViewThatFits(in: .vertical) {
                     action.font(.subheadline.weight(.medium))
                         .frame(maxWidth: .infinity).padding(.vertical, 7)
@@ -126,48 +123,65 @@ private struct BrandRow: View {
     }
 }
 
+private struct AgentCount: View {
+    let count: Int
+    var body: some View {
+        if count > 1 {
+            let label = Text("\(count) agents")
+            ViewThatFits(in: .horizontal) {
+                label
+                Text("\(count)").accessibilityLabel(label)
+            }.font(.caption).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+        }
+    }
+}
+
 private struct ElapsedTime: View {
     let state: AgentActivityState
     let stale: Bool
     var body: some View {
-        HStack(spacing: 6) {
-            if state.activeCount > 1 { Text("\(state.activeCount) agents") }
-            if state.isActive && !stale {
-                Text(Date(timeIntervalSince1970: state.startedAt), style: .timer).monospacedDigit()
-                    .multilineTextAlignment(.trailing).frame(maxWidth: 64, alignment: .trailing)
-            }
-        }.font(.caption).foregroundStyle(.white.opacity(0.6))
+        if state.isActive && !stale {
+            Text(Date(timeIntervalSince1970: state.startedAt), style: .timer).monospacedDigit()
+                .font(.caption).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+                .multilineTextAlignment(.trailing).frame(maxWidth: 64, alignment: .trailing)
+        }
     }
 }
 
-/// The current step with up to two finished ones above it: a new status
-/// checks off the one before, so the list builds up as the agent works.
 private struct StepLog: View {
-    let steps: ArraySlice<String>
+    let previous: String?
     let current: String
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            ForEach(Array(steps.enumerated()), id: \.offset) { _, step in
-                HStack(spacing: 9) {
-                    Image(systemName: "checkmark").font(.system(size: 8, weight: .heavy)).foregroundStyle(brand)
-                        .frame(width: 16, height: 16).background(brand.opacity(0.18), in: Circle())
-                    Text(step).foregroundStyle(.white.opacity(0.5))
+        let status = HStack(spacing: 9) {
+            Circle().fill(.white).frame(width: 6, height: 6)
+                .frame(width: 16, height: 16).background(brand, in: Circle())
+                .background(brand.opacity(0.25), in: Circle().inset(by: -3))
+            Text(current).fontWeight(.medium).lineLimit(2)
+                .alignmentGuide(VerticalAlignment.center) { text in
+                    let wrappedHeight = text[.lastTextBaseline] - text[.firstTextBaseline]
+                    return (text.height - wrappedHeight) / 2
+                }
+        }
+        ViewThatFits {
+            if let previous {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 9) {
+                        Image(systemName: "checkmark").font(.system(size: 8, weight: .heavy)).foregroundStyle(brand)
+                            .frame(width: 16, height: 16).background(brand.opacity(0.18), in: Circle())
+                        Text(previous).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
+                    }
+                    status
                 }
             }
-            HStack(spacing: 9) {
-                Circle().fill(.white).frame(width: 6, height: 6)
-                    .frame(width: 16, height: 16).background(brand, in: Circle())
-                    .background(brand.opacity(0.25), in: Circle().inset(by: -3))
-                Text(current).fontWeight(.medium)
-            }
-        }.font(.footnote).lineLimit(1)
+            status
+        }.font(.footnote).padding(.vertical, 3)
     }
 }
 
 private struct Caption: View {
     let text: String
     var body: some View {
-        Text(text).font(.footnote).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
+        Text(text).font(.footnote).foregroundStyle(.white.opacity(0.8)).lineLimit(2)
     }
 }
 
