@@ -6,10 +6,7 @@ import type { Actor, Frame } from '../../../shared/types.ts'
 import { frameMapOf, standingMap } from '../frames/frameMaps.ts'
 import { stored, setKey, dropKey } from './effects.ts'
 
-/** canvas-actors: the version of a frame a browser's edit changed whose HTML was not in memory
- *  when the feeder read what the edit replaced, and was by the time it filed the edit (its page
- *  read in meanwhile, server/canvas/actor/actorHost.ts `replacedOf`): the frame as it was, under the edit's
- *  author. */
+/** The page may load while the server fetches the previous HTML. Use the actor's pre-edit snapshot. */
 export function fileReplacedVersion(
   frameId: string,
   replaced: { html: string; width: number; height: number; updatedAt: number; updatedBy: string },
@@ -21,24 +18,10 @@ export function fileReplacedVersion(
   noteHtmlChange({ id: frameId, canvasId: frame.canvasId, html, width, height, updatedAt, updatedBy }, actor, 'replace')
 }
 
-/** What a write replaced, for a frame whose HTML is not in memory. */
 export function priorStateWithout(f: Frame): PriorState {
   const { id, canvasId, width, height, updatedAt, updatedBy } = f
   return { id, canvasId, html: '', width, height, updatedAt, updatedBy }
 }
-
-/* ------------------------------------------------------------------ */
-/* Design history: a frame's HTML history is kept per BURST of edits,  */
-/* not per write — a stream's chunks, an agent's tweak right after its  */
-/* redesign, a human typing in the Inspector are each one burst. What  */
-/* gets snapshotted is the state a burst starts from (where the burst  */
-/* before it ended), so an agent's one-shot replace or stream can never */
-/* leave itself as the only copy of a design. A full replace always    */
-/* opens a burst; a small tweak joins the open one when the same actor */
-/* made it within BURST_IDLE_MS. An agent's tweak opens one anyway once */
-/* AGENT_VERSION_MS have passed since this frame last filed a version,  */
-/* so every edit an agent makes minutes apart can be restored away.    */
-/* ------------------------------------------------------------------ */
 
 interface Burst {
   actor: Actor
@@ -48,18 +31,12 @@ interface Burst {
   filedAt?: number
 }
 
-const bursts = new Map<string, Burst>() // frameId -> the burst open on it
+const bursts = new Map<string, Burst>()
 const BURST_IDLE_MS = 2 * 60_000
-/** An agent's tweak files the state it replaced when no version of the frame was filed this
- *  recently. Short enough that edits an agent makes a step at a time stay undoable, long
- *  enough that a run of quick fixes is one version. */
+/* Keep incremental agent edits undoable even when the agent never pauses long enough to end a burst. */
 export const AGENT_VERSION_MS = 30_000
 
-/** What an HTML write is to the design history: `replace` always opens a burst and files the
- *  state it replaced; `tweak` (a small edit) joins the same actor's open burst, except that an
- *  agent's files once AGENT_VERSION_MS have passed since the frame last filed; `continue` (a
- *  stream's later chunks and its settling, a component re-rendered into the frame) joins the
- *  open burst by the people's rule alone. */
+/** Use `continue` for later stream chunks so the agent tweak timer cannot split a long stream. */
 type HtmlChange = 'replace' | 'tweak' | 'continue'
 
 type PriorState = Pick<Frame, 'id' | 'canvasId' | 'html' | 'width' | 'height' | 'updatedAt' | 'updatedBy'> & {
@@ -77,17 +54,16 @@ export function priorState(f: Frame): PriorState {
   return { id, canvasId, html, width, height, updatedAt, updatedBy, map: frameMapOf(f), standing }
 }
 
-/** Record that `actor` has just replaced the frame's HTML (`change` says how, `HtmlChange`).
- *  A write that does not join the open burst starts a new one and files the state it
- *  replaced as a version. */
 export function noteHtmlChange(prior: PriorState, actor: Actor, change: HtmlChange) {
   const changeSet = planHtmlChange(prior, actor, change)
   changeSet.publish()
   if (changeSet.version) stored.saveFrameVersion(changeSet.version, prior.map, prior.standing)
 }
 
-/** A durable writer files the version on its own transaction. Only advance
- * the live burst once the database has acknowledged the new frame. */
+/**
+ * A new burst snapshots the previous design only when prior HTML is available and nonempty.
+ * Writers that persist the version in their own transaction must wait for commit before publishing the burst.
+ */
 export function planHtmlChange(prior: PriorState, actor: Actor, change: HtmlChange) {
   const open = bursts.get(prior.id)
   const now = Date.now()
@@ -125,11 +101,7 @@ export function planHtmlChange(prior: PriorState, actor: Actor, change: HtmlChan
   }
 }
 
-/** True when an AI agent, not a person, last wrote this frame's HTML —
- *  within `withinMs` of now when one is given. The bursts above are the only
- *  record of who wrote what and live in memory alone, so after a restart (and
- *  for a frame nothing has written since) this answers false: a reaction is
- *  left unsent rather than attributed to an agent that may not have made it. */
+/** Attribution is in memory. Until the first write after a restart, avoid crediting a reaction to the wrong agent. */
 export function agentWroteFrame(frameId: string, withinMs?: number): boolean {
   const open = bursts.get(frameId)
   if (!open || open.actor.kind !== 'agent') return false
@@ -144,7 +116,7 @@ export function forgetFrameHistory(frameId: string) {
   dropKey(bursts, frameId)
 }
 
-/** For tests only (POST /test/drop-idle): ends every burst, as BURST_IDLE_MS without an edit does. */
+/** Tests can clear attribution as well as end the current bursts. */
 export function endBursts() {
   bursts.clear()
 }

@@ -11,43 +11,22 @@ import type { Actor, Frame } from '../../../shared/types.ts'
 import { broadcast, edit, setKey, dropKey } from './effects.ts'
 import { endAutoTask } from './tasks.ts'
 
-/* ------------------------------------------------------------------ */
-/* Live rendering of agent writes.                                     */
-/*                                                                     */
-/* Streams (append_frame_html): every chunk broadcasts the moment it   */
-/* arrives — viewers track the agent's real progress with no artificial*/
-/* pacing. Stream state only carries the "designing…" badge, the       */
-/* escape latch, and a timeout for agents that never send done=true.   */
-/*                                                                     */
-/* One-shot writes (set_frame_html, agent create_frame with html) play */
-/* back as a short typewriter reveal so a paste reads as designing     */
-/* rather than blinking in — drained against a fixed deadline so       */
-/* playback time never grows with document size.                       */
-/* ------------------------------------------------------------------ */
-
-/** A stream as the server keeps it (shared/streamCommands.ts `StreamRecord`): the actor is
- *  who the room hears of. Replaced whole on every change, never edited in place. On an actor
- *  canvas it is a copy of the stream its actor keeps (the actor's row is the stream). */
+/* Replace stream records as a unit so the journal can restore the previous record on rollback. */
 type StreamState = StreamRecord<Actor>
 
-const streams = new Map<string, StreamState>() // frameId -> state
+const streams = new Map<string, StreamState>()
 
-/** The server's streams, in memory, every change undone with the operation it was made in. */
 export const memoryStreams: StreamStore<Actor> = {
   stream: (frameId) => streams.get(frameId),
   keepStream: (frameId, record) => setKey(streams, frameId, record),
   dropStream: (frameId) => dropKey(streams, frameId),
 }
 
-/** A frame's open stream as the server holds it, for a canvas actor's dry run of a stream
- *  command (shared/streamCommands.ts `StreamCommand.stream`). */
 export function streamState(frameId: string): StreamRecord | undefined {
   return streams.get(frameId)
 }
 
-/** The streams open into a canvas's frames, for a canvas actor's dry run of any command whose
- *  outcome depends on them (server/canvas/actor/actorDryRun.ts): by frame, each without its base, which
- *  only a stream's own chunks read. */
+/** Actor dry runs can check which streams are open without copying each original document. */
 export function openStreams(canvasId: string): ({ frameId: string } & Omit<StreamRecord, 'base'>)[] {
   return [...streams]
     .filter(([frameId]) => store.getFrame(frameId)?.canvasId === canvasId)
@@ -55,21 +34,18 @@ export function openStreams(canvasId: string): ({ frameId: string } & Omit<Strea
 }
 
 interface RevealState {
-  /** started by an operation that has not committed yet: viewers have not heard of this
-   *  write, so the playback does not tick until they have */
+  /** Do not reveal an uncommitted write. */
   held?: boolean
   actor: Actor
-  /** how many chars of the frame's html are currently revealed to viewers */
   shown: number
-  /** when the playback should have fully drained */
   deadline: number
 }
 
-const reveals = new Map<string, RevealState>() // frameId -> state
+const reveals = new Map<string, RevealState>()
 
 const TICK_MS = 80
-const REVEAL_MIN_MS = 2500 // even a tiny one-shot plays for a beat
-const REVEAL_MAX_MS = 5000 // even a huge one-shot lands within 5s
+const REVEAL_MIN_MS = 2500
+const REVEAL_MAX_MS = 5000
 const REVEAL_CHARS_PER_MS = 8
 
 function revealDuration(chars: number): number {
@@ -78,25 +54,18 @@ function revealDuration(chars: number): number {
 
 export { healPartialHtml }
 
-/** What viewers have of a frame mid-playback: the first `shown` chars, healed to paint. */
 function revealedHtml(frame: Frame, shown: number): string {
   return shown >= frame.html.length ? frame.html : healPartialHtml(frame.html.slice(0, shown))
 }
 
-/** The frame as viewers have it, for a broadcast that does not change its design (a
- *  rename, resize, restack or sign-off): mid-playback the part revealed so far, or the
- *  finished design would flash in before the playback goes on from where it was; mid-stream
- *  what arrived, healed like every chunk, so a script cut off mid-way never runs. */
+/** A metadata update must not flash the finished design during playback or expose a partial script mid-stream. */
 export function frameForViewers(frame: Frame): Frame {
   const playing = reveals.get(frame.id)
   if (playing) return { ...frame, html: revealedHtml(frame, playing.shown) }
   return streams.has(frame.id) ? { ...frame, html: healPartialHtml(frame.html) } : frame
 }
 
-/** Where two documents diverge, and how much they share at the start plus
- *  the end. An edit in one spot (a find/replace, typing in one element)
- *  leaves nearly everything shared however early in the document it sits;
- *  only a rewrite scores low. */
+/** Count the unchanged suffix too, so a small edit near the start still looks like a tweak. */
 export function sharedSpan(a: string, b: string): { prefix: number; shared: number } {
   const prefix = sharedStart(a, b)
   const suffix = sharedEnd(a, b, Math.min(a.length, b.length) - prefix)
@@ -158,13 +127,12 @@ function tickFrames() {
     const remaining = total - r.shown
 
     if (remaining <= 0) {
-      /* fully revealed: emit the exact html and close */
       broadcast(frame.canvasId, { type: 'frame:updated', frame, actor: r.actor })
       finishReveal(frameId)
       continue
     }
 
-    /* drain the rest evenly so the playback lands exactly at the deadline */
+    /* Recalculate the step after a late tick to keep aiming for the same deadline. */
     const ticksLeft = Math.max(1, Math.ceil((r.deadline - now) / TICK_MS))
     r.shown = Math.min(total, r.shown + Math.ceil(remaining / ticksLeft))
     broadcast(frame.canvasId, {
@@ -176,10 +144,7 @@ function tickFrames() {
   settleIdle(now)
 }
 
-/* What settles idle streams on each tick: the server's write entry installs it
-   (`wireCanvasWrites`, server/canvas/canvasWrites.ts, called at boot), so that settling runs through
-   the entry like every other write. Unwired, idle streams cannot settle, and that is said, once,
-   rather than left quiet. */
+/* Idle settlement must go through the canvas write path, wired at startup. */
 let idleSettler: ((now: number) => void) | undefined
 let unwiredSaid = false
 
@@ -190,7 +155,6 @@ function settleIdle(now: number) {
   console.error('[streams] idle streams cannot settle: wireCanvasWrites() was not called in this process')
 }
 
-/** Settle idle streams with `settle` on every tick. */
 export function settleIdleStreamsWith(settle: (now: number) => void) {
   idleSettler = settle
 }
@@ -200,16 +164,13 @@ export type IdleStream = AbandonedStream & {
   canvasId: string | undefined
 }
 
-/** The abandoned streams this server holds. It settles each through the canvas write entry
- *  (`settleIdleStreams`, server/canvas/canvasWrites.ts). */
 export function idleStreams(now = Date.now()): IdleStream[] {
   return [...streams]
     .filter(([, s]) => isAbandoned(s, now))
     .map(([frameId, s]) => ({ frameId, canvasId: store.getFrame(frameId)?.canvasId, lastActivity: s.lastActivity }))
 }
 
-/** An agent is appending to this frame right now. A one-shot reveal does not count: it is
- *  only playback of what is already stored, so background work may rewrite the frame. */
+/** A reveal plays back an existing design. Only an open stream is still receiving chunks. */
 export function isFrameMidStream(frameId: string): boolean {
   return streams.has(frameId)
 }
