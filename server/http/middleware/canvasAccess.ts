@@ -59,7 +59,7 @@ export async function requireReader(req: express.Request, res: express.Response,
 }
 
 /** The canvas opened (store.open) and kept in memory until the response is done. */
-async function openForResponse(res: express.Response, canvasId: string): Promise<Canvas | undefined> {
+export async function openForResponse(res: express.Response, canvasId: string): Promise<Canvas | undefined> {
   const canvas = await store.open(canvasId)
   if (canvas) holdForResponse(res, canvasId, NO_PAGES)
   return canvas

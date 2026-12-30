@@ -37,18 +37,17 @@ import { ACTIVITY_SHOWN, colorFor, type Canvas } from '../../../shared/types.ts'
 import { recordActorVisitor } from '../../workspaces/accessReads.ts'
 import { actorFrameGrant, isActorCanvas, noteActorTicket } from '../actor/actorFrames.ts'
 import { actorCanvasReady } from '../actor/actorLoad.ts'
-import { clientToken, ROLE_DENIED } from '../../http/middleware/canvasAccess.ts'
+import { clientToken, openForResponse, ROLE_DENIED } from '../../http/middleware/canvasAccess.ts'
 import { canvas } from '../../http/middleware/gates.ts'
 import { provided, refuse, routesOn, SENT, signedIn } from '../../http/apiRoute.ts'
 import { agentsInRoom } from '../../realtime/presence.ts'
 import { joinMark } from '../../realtime/access.ts'
-import { loadActorTicket, loadCanvas, loadCanvasContent } from '../../http/middleware/canvasLoading.ts'
+import { loadActorTicket, loadWholeCanvas } from '../../http/middleware/canvasLoading.ts'
 
 /** The canvas in the path, for anyone who names it: the handler checks what they may do. */
 const anyCanvas = {
-  load: loadCanvas,
-  admit: ({ params, user }: express.Request<{ id: string }>) => {
-    const found = store.getCanvas(params.id)
+  admit: async ({ params, user }: express.Request<{ id: string }>, res: express.Response) => {
+    const found = await openForResponse(res, params.id)
     return found ? { canvas: found, user: user! } : refuse(404, 'not found')
   },
 }
@@ -56,12 +55,12 @@ const anyCanvas = {
 export function mountCanvasResourceRoutes(app: express.Express): void {
   const on = routesOn(app)
 
-  on('GET /api/canvases/:id/agents', canvas('view', loadCanvasContent), ({ canvas }) => teamOfCanvas(canvas))
-  on('GET /api/canvases/:id/fonts', canvas('view', loadCanvasContent), ({ canvas }) => fontsForCanvas(canvas))
+  on('GET /api/canvases/:id/agents', canvas('view'), ({ canvas }) => teamOfCanvas(canvas))
+  on('GET /api/canvases/:id/fonts', canvas('view'), ({ canvas }) => fontsForCanvas(canvas))
 
   /* For the /handle menu. Only an editor can ask an agent for work (a commenter's @mention is
      turned away, routes/comments.ts), so it takes edit. */
-  on('GET /api/canvases/:id/skills', canvas('edit', loadCanvas), async ({ canvas, user }) => {
+  on('GET /api/canvases/:id/skills', canvas('edit'), async ({ canvas, user }) => {
     const { workspaceId, ownerId } = canvas
     const mine = workspaceId ? await isWorkspaceMember(workspaceId, user.id) : ownerId === user.id
     const scope: AgentScope = workspaceId ? { workspaceId } : { personal: true }
@@ -81,7 +80,7 @@ const linkSharingOff = () =>
   })
 
 /** Listing a canvas in the community gallery is its owner's call alone, like link access. */
-const publisher = provided(canvas('edit', loadCanvas), async ({ canvas, user }) => {
+const publisher = provided(canvas('edit'), async ({ canvas, user }) => {
   if (!(await ownsCanvas(user.id, canvas))) return refuse(403, 'only the owner can publish a canvas')
   if (!(await workspaces.linkSharingAllowed(canvas.workspaceId))) return linkSharingOff()
   return !publishableFrames(canvas).length && refuse(400, 'add a frame before publishing')
@@ -89,7 +88,6 @@ const publisher = provided(canvas('edit', loadCanvas), async ({ canvas, user }) 
 
 /** Anyone who edits a canvas can rename it. What its share link grants is the owner's alone to say. */
 const canvasSettings = {
-  load: loadCanvas,
   admit: async (req: express.Request<{ id: string }>, res: express.Response) => {
     const found = await canvas('edit').admit(req, res)
     if (!found || req.body?.linkAccess === undefined || (await ownsCanvas(found.user.id, found.canvas))) return found
@@ -152,7 +150,7 @@ export function mountCanvasRoutes(app: express.Express): void {
     return withWireComponents(await store.createStoredCanvas(name, user.id, workspaceId, folder?.id))
   })
 
-  on('POST /api/canvases/:id/duplicate', anyCanvas, async ({ canvas, user }) => {
+  on('POST /api/canvases/:id/duplicate', { ...anyCanvas, load: loadWholeCanvas }, async ({ canvas, user }) => {
     const place = await copyHome(user.id, canvas)
     if ('status' in place) return notThere(place)
     const copy = await duplicateCanvas(canvas.id, user.id, user.name, place)
@@ -160,7 +158,7 @@ export function mountCanvasRoutes(app: express.Express): void {
     return { ...withWireComponents(copy), frames: answeredCopies(copy.frames) }
   })
 
-  on('GET /api/canvases/:id', anyCanvas, async ({ canvas, user, res }) => {
+  on('GET /api/canvases/:id', { ...anyCanvas, load: loadWholeCanvas }, async ({ canvas, user, res }) => {
     /* the caller's own role rides along, so the editor knows to go read-only: one read for both */
     const { role, approver } = await canvasAccessFor(user.id, canvas)
     if (!role) return refuse(403, ROLE_DENIED.view)
@@ -177,7 +175,7 @@ export function mountCanvasRoutes(app: express.Express): void {
     return SENT
   })
 
-  on('GET /api/canvases/:id/frame-statuses', canvas('view', loadCanvasContent), ({ canvas }) => ({
+  on('GET /api/canvases/:id/frame-statuses', canvas('view'), ({ canvas }) => ({
     statuses: actions.frameStatusesFor(canvas.id),
   }))
 
@@ -232,7 +230,7 @@ export function mountCanvasRoutes(app: express.Express): void {
     return { publishedAt: listed.publishedAt, description: listed.description, category: listed.category }
   })
 
-  on('DELETE /api/canvases/:id/publish', canvas('edit', loadCanvas), async ({ canvas, user }) => {
+  on('DELETE /api/canvases/:id/publish', canvas('edit'), async ({ canvas, user }) => {
     if (!(await ownsCanvas(user.id, canvas))) return refuse(403, 'only the owner can unpublish a canvas')
     return (await listCanvas(canvas.id, null)) ? { ok: true } : refuse(404, 'canvas not found')
   })
@@ -241,7 +239,7 @@ export function mountCanvasRoutes(app: express.Express): void {
      may grow) or back out to its owner's personal space (the owner, or a
      workspace admin). Moving is an access change, not an edit: every member
      of the target workspace can open it from now on. */
-  on('PUT /api/canvases/:id/workspace', canvas('edit', loadCanvas), async ({ canvas, user, body }) => {
+  on('PUT /api/canvases/:id/workspace', canvas('edit'), async ({ canvas, user, body }) => {
     const moved = await moveCanvasWorkspace(user.id, canvas, body.workspaceId)
     return 'status' in moved ? notThere(moved) : { ok: true }
   })
@@ -249,7 +247,7 @@ export function mountCanvasRoutes(app: express.Express): void {
   /* File a canvas in a folder of its workspace, or (null) on its top level.
      Who sees it follows the folder, so it takes the canvas's owner or a workspace
      admin, and the right to add canvases where it goes. */
-  on('PUT /api/canvases/:id/folder', canvas('edit', loadCanvas), async ({ canvas, user, body }) => {
+  on('PUT /api/canvases/:id/folder', canvas('edit'), async ({ canvas, user, body }) => {
     const { workspaceId } = canvas
     const target = body.folderId ?? undefined
     if (!workspaceId) return refuse(400, 'only a workspace canvas goes in a folder')
@@ -263,9 +261,10 @@ export function mountCanvasRoutes(app: express.Express): void {
   })
 
   /* its new team is announced once the room is decided again (onAccessChanged) */
-  on('POST /api/canvases/:id/claim', { ...signedIn, load: loadCanvas }, async ({ params, user }) =>
-    (await claimCanvas(params.id, user.id)) ? { ok: true } : refuse(409, 'not found or already owned'),
-  )
+  on('POST /api/canvases/:id/claim', signedIn, async ({ params, user, res }) => {
+    const claimed = (await openForResponse(res, params.id)) && (await claimCanvas(params.id, user.id))
+    return claimed ? { ok: true } : refuse(409, 'not found or already owned')
+  })
 
   on('GET /api/home/activity', signedIn, async ({ user }) => {
     const names = await canvasNamesFor(user.id)
@@ -273,9 +272,7 @@ export function mountCanvasRoutes(app: express.Express): void {
     return items.map((item) => ({ ...item, canvasName: names.get(item.canvasId) ?? '' }))
   })
 
-  on('GET /api/canvases/:id/activity', canvas('view', loadCanvasContent), ({ canvas }) =>
-    persist.readActivity(canvas.id, ACTIVITY_SHOWN),
-  )
+  on('GET /api/canvases/:id/activity', canvas('view'), ({ canvas }) => persist.readActivity(canvas.id, ACTIVITY_SHOWN))
 
   /* unclaimed (legacy) canvases are reachable only by direct link and must be claimed before they
      can be destroyed */
@@ -295,7 +292,7 @@ export function mountCanvasRoutes(app: express.Express): void {
     return { ok: true }
   })
 
-  on('PUT /api/canvases/:id/thumbnail', canvas('edit', loadCanvasContent), ({ canvas, actor, body }) => {
+  on('PUT /api/canvases/:id/thumbnail', canvas('edit'), ({ canvas, actor, body }) => {
     const saved = actions.setCanvasThumbnail(canvas.id, body.frameId, actor)
     return saved ? { thumbnailFrameId: saved.thumbnailFrameId ?? null } : refuse(404, 'no such frame on this canvas')
   })

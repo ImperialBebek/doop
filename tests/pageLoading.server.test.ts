@@ -130,6 +130,43 @@ it('loads only the pages requested by a matching canvas route', async () => {
   await expect.poll(pagesInMemory, { timeout: 10_000, interval: 250 }).toBe(0)
 }, 30_000)
 
+it('reads no frame HTML for a route that needs none', async () => {
+  const quiet: Canvas = await (await owner.post('/api/canvases', { name: 'Quiet' })).json()
+  const base = `/api/canvases/${quiet.id}`
+  const [first] = quiet.pages!
+  expect((await owner.post(`${base}/frames`, { name: 'Card', html: '<p>card</p>' })).status).toBe(200)
+  const { secret } = (await (await owner.post(`${base}/sync-keys`, { name: 'App' })).json()) as { secret: string }
+  const synced = await fetch(`${server.base}/ingest/${secret}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      page: '/orders',
+      title: 'Orders',
+      url: 'https://app.example/orders',
+      html: '<p>orders</p>',
+    }),
+  })
+  expect(synced.status).toBe(200)
+  await expect.poll(pagesInMemory, { timeout: 10_000, interval: 250 }).toBe(0)
+
+  const cold = async (request: Promise<Response>) => {
+    const answer = await request
+    expect(answer.status, `${answer.url}: ${await answer.clone().text()}`).toBe(200)
+    expect(await pagesInMemory(), answer.url).toBe(0)
+    return answer
+  }
+  for (const path of ['people', 'skills', 'tokens', 'styleguide.md', 'guidelines/brand/history', 'github'])
+    await cold(owner.get(`${base}/${path}`))
+  expect(await (await cold(owner.get(`${base}/sync-keys`))).json()).toMatchObject([{ name: 'App', frames: 1 }])
+  await cold(owner.get(`${base}/sync-flow`))
+  await cold(owner.patch(base, { name: 'Renamed' }))
+  await cold(owner.put(`${base}/guidelines/brand`, { markdown: '# Brand' }))
+  await cold(owner.put(`${base}/pages`, { pages: [first, { id: 'two', name: 'Two' }], expectedPages: [first] }))
+  await cold(owner.put(`${base}/publish`, { category: 'other', description: '' }))
+  await cold(owner.delete(`${base}/publish`))
+  await cold(owner.delete(base))
+}, 30_000)
+
 it('sends the HTML of the opening page only, then reads another page on page:load', async () => {
   const room = new Room({ pageId: other.id })
   try {

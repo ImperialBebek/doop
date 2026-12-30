@@ -1,6 +1,5 @@
 import type express from 'express'
 import { requireCanvas, requireFrame, userActor } from './canvasAccess.ts'
-import { loadCanvas, loadCanvasContent } from './canvasLoading.ts'
 import { hasDurableCanvasAccess } from '../../workspaces/access.ts'
 import { provided, refuse } from '../apiRoute.ts'
 import { canUseScope } from '../../assets/fonts.ts'
@@ -20,7 +19,8 @@ export async function admitTo(req: express.Request, res: express.Response, canva
 type CanvasParams = { id: string; canvasId?: string }
 
 /** The canvas in the path, `:canvasId` where the route also names something else by `:id`.
- *  `load` says what the route reads of it (canvasLoading.ts). */
+ *  Opened with its components and tokens and no frame's HTML: a route that reads some says which
+ *  by `load` (canvasLoading.ts). */
 export const canvas = <Load extends express.RequestHandler<CanvasParams>>(need: CanvasRole, load?: Load) => ({
   load,
   admit: (req: express.Request<CanvasParams>, res: express.Response) =>
@@ -30,17 +30,12 @@ export const canvas = <Load extends express.RequestHandler<CanvasParams>>(need: 
 /** The canvas in the path, for its owner and invited members alone: what keeps working after the
  *  share link is off (a design sync key, a connected repository) is not for a visitor who came by
  *  that link, whatever it lets them do. */
-const durable = (load: typeof loadCanvas) =>
-  provided(
-    canvas('view', load),
-    async ({ canvas, user }) =>
-      !(await hasDurableCanvasAccess(user.id, canvas)) &&
-      refuse(403, 'sync keys are managed by the owner and invited members'),
-  )
-export const durableCanvas = durable(loadCanvas)
-
-/** The same for a route that reads no frame's HTML, or loads what it reads itself. */
-export const durableCanvasContent = durable(loadCanvasContent)
+export const durableCanvas = provided(
+  canvas('view'),
+  async ({ canvas, user }) =>
+    !(await hasDurableCanvasAccess(user.id, canvas)) &&
+    refuse(403, 'sync keys are managed by the owner and invited members'),
+)
 
 /** The frame in the path, and its canvas. `atVersion`: only while it is at the version the body
  *  says was edited (`expectedUpdatedAt`); once it has moved on the answer is a 409 with the frame

@@ -5,7 +5,6 @@ import * as allowance from '../../workspaces/allowance.ts'
 import { Refusal, refuse, routesOn, type SessionUser } from '../../http/apiRoute.ts'
 import { charged } from '../../workspaces/chargedWork.ts'
 import { detached, stand, transaction } from '../../db/writes/journal.ts'
-import { loadCanvas } from '../../http/middleware/canvasLoading.ts'
 import { admitTo, canvas } from '../../http/middleware/gates.ts'
 
 /** A new press gets a new id. Keep just the card ids for recent HTTP replays, including
@@ -78,15 +77,15 @@ const feedbackCanvas = canvasOf('feedback', async (id) => (await persist.readFee
 export function mountCardRoutes(app: express.Express): void {
   const on = routesOn(app)
 
-  on('POST /api/canvases/:id/cards', canvas('edit', loadCanvas), ({ canvas, user, body: { requestId, ...card } }) =>
+  on('POST /api/canvases/:id/cards', canvas('edit'), ({ canvas, user, body: { requestId, ...card } }) =>
     submit(canvas.id, user, requestId, { ...card, userId: user.id }),
   )
 
-  on('POST /api/canvases/:canvasId/cards/:id/retry', canvas('edit', loadCanvas), ({ canvas, user, params, body }) =>
+  on('POST /api/canvases/:canvasId/cards/:id/retry', canvas('edit'), ({ canvas, user, params, body }) =>
     submit(canvas.id, user, body.requestId, { retry: params.id }),
   )
 
-  on('POST /api/canvases/:canvasId/cards/:id/stop', canvas('edit', loadCanvas), async ({ canvas, params, user }) => {
+  on('POST /api/canvases/:canvasId/cards/:id/stop', canvas('edit'), async ({ canvas, params, user }) => {
     return (await actions.stopCard(canvas.id, params.id, user.name)) ?? refuse(404, 'card not found')
   })
 

@@ -9,7 +9,7 @@ import { messageOf } from '../../http/http.ts'
 import { requireCanvas } from '../../http/middleware/canvasAccess.ts'
 import { canvas } from '../../http/middleware/gates.ts'
 import { refuseImport, undoRequestWrites } from '../../http/middleware/errors.ts'
-import { loadCanvas } from '../../http/middleware/canvasLoading.ts'
+import { loadWholeCanvas } from '../../http/middleware/canvasLoading.ts'
 
 /* Import one page immediately, or discover + import a user-reviewed set of
    same-site pages. Discovery and capture are separate requests on purpose:
@@ -21,7 +21,7 @@ export const TOO_MANY_IMPORTS = refuse(429, 'too many imports — wait a minute'
 export function mountImportRoutes(app: express.Express): void {
   const on = routesOn(app)
 
-  on('POST /api/canvases/:id/import/discover', canvas('edit', loadCanvas), async ({ user, body: { url } }) => {
+  on('POST /api/canvases/:id/import/discover', canvas('edit'), async ({ user, body: { url } }) => {
     try {
       const { discoverSitePages, assertPublicHttpUrl } = await import('../importer.ts')
       assertPublicHttpUrl(url)
@@ -37,7 +37,7 @@ export function mountImportRoutes(app: express.Express): void {
     if (extension.canvasRouter) {
       app.use(
         `/api/canvases/:id/${extension.canvasPath ?? extension.id}`,
-        loadCanvas,
+        loadWholeCanvas,
         extension.canvasRouter({ canvas, requireCanvas, takeImportSlot, undoRequest: undoRequestWrites }),
       )
     }
@@ -45,7 +45,7 @@ export function mountImportRoutes(app: express.Express): void {
 
   /* Imports write through the canvas write entry. Whatever fails (a capture, a file that cannot
      be read, a refused write) goes to `refuseImport`, which undoes the request first */
-  on('POST /api/canvases/:id/import', canvas('edit', loadCanvas), async ({ canvas, user, actor, body, res }) => {
+  on('POST /api/canvases/:id/import', canvas('edit', loadWholeCanvas), async ({ canvas, user, actor, body, res }) => {
     try {
       const { importSitePages, assertPublicHttpUrl, isSameSiteUrl, MAX_SITE_PAGES } = await import('../importer.ts')
       if (!body.urls) {

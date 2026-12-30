@@ -42,7 +42,7 @@ export function holdForResponse(res: express.Response, canvasId: string, scope: 
   else res.once('close', release)
 }
 
-type RouteParams = { id: string; canvasId?: string }
+type RouteParams = { id: string }
 
 function loadFirst(
   target: (req: express.Request<RouteParams>) => LoadTarget | undefined | Promise<LoadTarget | undefined>,
@@ -55,9 +55,9 @@ function loadFirst(
   }
 }
 
-/* Card actions name the card :id and the canvas :canvasId. */
-export const loadCanvas = loadFirst((req) => wholeCanvas(req.params.canvasId ?? req.params.id))
-export const loadCanvasContent = loadFirst((req) => contentOf(req.params.id))
+/** Every frame's HTML: seconds of work on a large canvas that is not in memory. Only for a route that reads it, as
+ *  `canvas` (gates.ts) opens the canvas without. */
+export const loadWholeCanvas = loadFirst((req) => wholeCanvas(req.params.id))
 
 /** A ticket for an edit needs the frame's page. Actor reads need no HTML here.
  *  Older clients ask for neither and expect the whole canvas. */

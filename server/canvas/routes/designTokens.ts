@@ -6,12 +6,14 @@ import { Refusal, SENT, refuse, routesOn } from '../../http/apiRoute.ts'
 import { runCanvasWrite } from '../canvasWrites.ts'
 import * as persist from '../../db/persist.ts'
 import { captureFeature, captureTokenResults } from '../../ops/featureEvents.ts'
-import { loadCanvas, loadCanvasContent } from '../../http/middleware/canvasLoading.ts'
+import { loadWholeCanvas } from '../../http/middleware/canvasLoading.ts'
 import { canvas } from '../../http/middleware/gates.ts'
 import { store } from '../store.ts'
 
-const viewer = canvas('view', loadCanvas)
-const editor = canvas('edit', loadCanvas)
+const viewer = canvas('view')
+const editor = canvas('edit')
+/** A changed token can be written into any frame. */
+const tokenEditor = canvas('edit', loadWholeCanvas)
 
 /** One token changed, renamed or deleted by name: what the write left, or why it was refused. */
 async function editToken(
@@ -42,7 +44,7 @@ export function mountDesignRoutes(app: express.Express): void {
     return SENT
   })
 
-  on('PUT /api/canvases/:id/token-themes', editor, async ({ canvas, body, actor, user }) => {
+  on('PUT /api/canvases/:id/token-themes', tokenEditor, async ({ canvas, body, actor, user }) => {
     try {
       const { themes, renames } = body
       const set = await runCanvasWrite(canvas.id, { type: 'set-token-themes', themes, renames, actor })
@@ -57,18 +59,18 @@ export function mountDesignRoutes(app: express.Express): void {
     }
   })
 
-  on('POST /api/canvases/:id/tokens', editor, async ({ canvas, body, actor, user }) => {
+  on('POST /api/canvases/:id/tokens', tokenEditor, async ({ canvas, body, actor, user }) => {
     const written = await runCanvasWrite(canvas.id, { type: 'create-tokens', tokens: body.tokens, actor })
     if (!written) return refuse(404, 'not found')
     captureTokenResults(user.id, canvas.id, 'ui', written.results)
     return { results: written.results, tokens: written.tokens }
   })
 
-  on('PUT /api/canvases/:id/tokens/:name', editor, (request) =>
+  on('PUT /api/canvases/:id/tokens/:name', tokenEditor, (request) =>
     editToken(request, { ...request.body, name: request.params.name }),
   )
 
-  on('DELETE /api/canvases/:id/tokens/:name', editor, async (request) => {
+  on('DELETE /api/canvases/:id/tokens/:name', tokenEditor, async (request) => {
     const edited = await editToken(request, { name: request.params.name, delete: true })
     return edited instanceof Refusal ? edited : { ok: true, tokens: edited.tokens }
   })
@@ -103,7 +105,7 @@ export function mountDesignRoutes(app: express.Express): void {
     return doc ? { ok: true, doc } : { ok: true, deleted: true }
   })
 
-  on('PUT /api/canvases/:id/decision-capture', canvas('edit', loadCanvasContent), ({ canvas, body: { enabled } }) =>
+  on('PUT /api/canvases/:id/decision-capture', editor, ({ canvas, body: { enabled } }) =>
     actions.setDecisionCapture(canvas.id, enabled) ? { enabled } : refuse(404, 'canvas not found'),
   )
 

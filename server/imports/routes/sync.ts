@@ -7,7 +7,7 @@ import { WriteRefusedError } from '../../lib/writeRefusal.ts'
 import { refuse, routesOn } from '../../http/apiRoute.ts'
 import { canvas, durableCanvas } from '../../http/middleware/gates.ts'
 import { undoRequestWrites } from '../../http/middleware/errors.ts'
-import { loadCanvas } from '../../http/middleware/canvasLoading.ts'
+import { loadOutlines } from '../../canvas/frames/frameOutlines.ts'
 
 export function mountIngestRoutes(app: express.Express): void {
   /* ------------------------------------------------------------------ */
@@ -41,6 +41,7 @@ export function mountSyncRoutes(app: express.Express): void {
 
   on('GET /api/canvases/:id/sync-keys', durableCanvas, async ({ canvas }) => {
     const keys = await ingest.listSyncKeys(canvas.id)
+    if (keys.length) await loadOutlines(canvas.id)
     return keys.map((key) => ({ ...key, frames: ingest.syncedFrameCount(canvas, key.id) }))
   })
 
@@ -53,5 +54,8 @@ export function mountSyncRoutes(app: express.Express): void {
     (await ingest.deleteSyncKey(canvas.id, params.keyId)) ? { ok: true } : refuse(404, 'sync key not found'),
   )
 
-  on('GET /api/canvases/:id/sync-flow', canvas('view', loadCanvas), ({ canvas }) => ingest.getSyncFlow(canvas))
+  on('GET /api/canvases/:id/sync-flow', canvas('view'), async ({ canvas }) => {
+    await loadOutlines(canvas.id)
+    return ingest.getSyncFlow(canvas)
+  })
 }

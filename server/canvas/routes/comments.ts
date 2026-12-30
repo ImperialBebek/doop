@@ -14,7 +14,6 @@ import { runCanvasWrite } from '../canvasWrites.ts'
 import { charged } from '../../workspaces/chargedWork.ts'
 import * as persist from '../../db/persist.ts'
 import { keep } from '../../db/writes/journal.ts'
-import { loadCanvasContent } from '../../http/middleware/canvasLoading.ts'
 import { admitTo, canvas, frame } from '../../http/middleware/gates.ts'
 
 /** The comment in the path, for a caller whose role on its canvas allows `need`. */
@@ -79,7 +78,7 @@ export function mountCommentRoutes(app: express.Express): void {
     return { elementId: stamped.id, frameUpdatedAt: stamped.frame.updatedAt }
   })
 
-  on('POST /api/canvases/:id/comments', canvas('comment', loadCanvasContent), async ({ canvas, body, user }) => {
+  on('POST /api/canvases/:id/comments', canvas('comment'), async ({ canvas, body, user }) => {
     if (!hasPage(canvas, body.pageId)) return refuse(400, 'page not found')
     if (!body.text) return refuse(400, 'empty text')
     const posted = await post({ canvas, user }, body, (mentions) =>

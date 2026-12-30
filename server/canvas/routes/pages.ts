@@ -7,17 +7,19 @@ import { refuse, routesOn, signedIn } from '../../http/apiRoute.ts'
 import { captureFeature } from '../../ops/featureEvents.ts'
 import { answeredCopies } from '../frames/frameCopies.ts'
 import { checkpoint } from '../../db/writes/journal.ts'
-import { loadCanvas, loadCanvasContent } from '../../http/middleware/canvasLoading.ts'
+import { loadWholeCanvas } from '../../http/middleware/canvasLoading.ts'
 import { canvas } from '../../http/middleware/gates.ts'
 import { store } from '../store.ts'
 import { writtenFrames } from '../frames/writeOut.ts'
 
-const editor = canvas('edit', loadCanvasContent)
+const editor = canvas('edit')
 
 export function mountPageRoutes(app: express.Express): void {
   const on = routesOn(app)
 
-  on('PUT /api/canvases/:id/pages', canvas('edit', loadCanvas), ({ canvas, body, actor }) => {
+  on('PUT /api/canvases/:id/pages', editor, async ({ canvas, body, actor }) => {
+    /* the frames an actor canvas has now, which its rows can be behind on */
+    await store.loadPages(canvas.id, [])
     const pages = canvasPages(canvas)
     if (!samePages(body.expectedPages, pages))
       return refuse(409, { error: 'Pages changed since you opened them. Please try again.', pages })
@@ -82,7 +84,7 @@ export function mountPageRoutes(app: express.Express): void {
     printColors: actions.setPrintColors(canvas.id, body.colors, actor) ?? [],
   }))
 
-  on('GET /api/canvases/:id/print-colors', canvas('view', loadCanvas), async ({ canvas, query }) => {
+  on('GET /api/canvases/:id/print-colors', canvas('view', loadWholeCanvas), async ({ canvas, query }) => {
     const ids = query.frames?.split(',') ?? []
     const frames = canvas.frames.filter((frame) => ids.includes(frame.id))
     const { composedHtml } = await import('../frames/frameCompose.ts')

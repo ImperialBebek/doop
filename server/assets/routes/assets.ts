@@ -24,7 +24,7 @@ import {
   fullFrameRenderScale,
   parseExportScale,
 } from '../../../shared/exportScale.ts'
-import { holdForResponse, loadCanvas } from '../../http/middleware/canvasLoading.ts'
+import { holdForResponse } from '../../http/middleware/canvasLoading.ts'
 import { canvas } from '../../http/middleware/gates.ts'
 import { sendRenderFailure } from '../../http/middleware/errors.ts'
 import { messageOf } from '../../http/http.ts'
@@ -307,7 +307,7 @@ export function mountPublicAssetRoutes(app: express.Express): void {
 export function mountCanvasAssetRoutes(app: express.Express): void {
   /* Pasted images use the same type detection and plan limits as MCP uploads.
      A capture stylesheet is stored with a fixed CSS media type and a 5 MB cap. */
-  routesOn(app)('POST /api/canvases/:id/assets', canvas('edit', loadCanvas), async ({ canvas, user, file, req }) => {
+  routesOn(app)('POST /api/canvases/:id/assets', canvas('edit'), async ({ canvas, user, file, req }) => {
     try {
       const meta = { canvasId: canvas.id, ownerId: user.id, uploadedBy: user.name }
       const limit = await uploadCap({ canvasId: canvas.id, userId: user.id })
