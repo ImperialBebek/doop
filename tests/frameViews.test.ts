@@ -19,6 +19,27 @@ it('negotiates only supported views and bounds the number of frame ids', () => {
     expect(query.safeParse({ frameId }).success).toBe(false)
 })
 
+it('pages compact views by the browser worker expansion budget', () => {
+  const ids = ['a', 'b', 'c']
+  const read = (frameId: string): FrameView => ({
+    frameId,
+    kind: 'source',
+    source: '<div/>',
+    updatedAt: 1,
+    digest: 'digest',
+  })
+  const page = viewPage(ids, read, () => 4 * 1024 * 1024)
+  expect(page.views.map((frame) => frame.frameId)).toEqual(['a', 'b'])
+  expect(viewPage(ids, read, () => 9 * 1024 * 1024).views).toHaveLength(1)
+  expect(viewPage(ids, read).views).toHaveLength(3)
+  const mixed = viewPage(
+    ids,
+    (id) => (id === 'b' ? { frameId: id, kind: 'expanded', html: 'text', updatedAt: 1 } : read(id)),
+    () => 4 * 1024 * 1024,
+  )
+  expect(mixed.views.map((frame) => frame.frameId)).toEqual(['a', 'b'])
+})
+
 it('limits the serialized UTF-8 response and always advances beyond oversized frames', () => {
   const ordinary = '🦀'.repeat(260000)
   const values = [

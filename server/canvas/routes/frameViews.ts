@@ -1,5 +1,5 @@
 import type express from 'express'
-import { viewMode } from '../../../shared/frameViews.ts'
+import { type FrameView, viewMode } from '../../../shared/frameViews.ts'
 import type { Frame } from '../../../shared/types.ts'
 import * as actions from '../actions.ts'
 import { frameForViewers, healPartialHtml } from '../actions/playback.ts'
@@ -8,7 +8,7 @@ import { compactBrowserPage } from '../frames/browserSource.ts'
 import { backendNamed } from '../canvasBackend.ts'
 import { reportViewResults } from '../components/componentRenderReports.ts'
 import { resourcesOf } from '../frames/frameCompose.ts'
-import { htmlLoaded } from '../frames/frameHtml.ts'
+import { htmlLoaded, loadedHtmlLength } from '../frames/frameHtml.ts'
 import { firstPage, sentWhole, frameView, viewPage } from '../frames/frameViews.ts'
 import { requireReader } from '../../http/middleware/canvasAccess.ts'
 import { optionalSession } from '../../http/middleware/session.ts'
@@ -57,7 +57,7 @@ export function mountFrameViewRoutes(app: express.Express): void {
     if (res.closed || !(await requireReader(req, res, canvas.id))) return SENT
     if (store.getCanvas(canvas.id) !== canvas) return refuse(404, 'not found')
     const resources = resourcesOf(canvas)
-    const page = viewPage(ids, (frameId) => {
+    const readView = (frameId: string): FrameView | undefined => {
       if (durable && durable.revision !== revision()) return { frameId, kind: 'unavailable' }
       // The page ends where what was read and written out for it does, and
       // the caller goes on from there. It always answers the first frame.
@@ -76,7 +76,10 @@ export function mountFrameViewRoutes(app: express.Express): void {
         ? frameForViewers(written)
         : { ...written, html: healPartialHtml(written.html) }
       return frameView(visible, resources, mode, streaming, renderer)
-    })
+    }
+    // The worker spends one expansion budget across the entire page, even for cached sources.
+    const size = renderer === 'worker' ? (id: string) => loadedHtmlLength(read(id)!) : undefined
+    const page = viewPage(ids, readView, size)
     if (mode === 'source' && renderer === 'worker' && canvas.components?.length) {
       await compactBrowserPage(canvas.id, page.views, canvas.components)
       if (res.closed || !(await requireReader(req, res, canvas.id))) return SENT
