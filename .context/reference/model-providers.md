@@ -6,7 +6,7 @@ page: [INDEX.md](INDEX.md).
 
 ## Connections
 
-- Connections and the default (`server/models/agentDefaults.ts`, `server/models/modelAccounts.ts`): a person can
+- Connections and the default (`server/models/agentDefaults.ts`, `server/models/modelAccounts.ts` and its folder): a person can
   connect every provider at once, one `model_accounts` row per user and kind (composite key and an
   `enabled` flag, migration 0046), plus the Claude Plan on their desktop (`local_agent_preferences`,
   whose `enabled` is the Plan's on/off). Settings → Doop Agent (`ConnectionTable.tsx`) is grouped
@@ -27,7 +27,7 @@ page: [INDEX.md](INDEX.md).
   custom provider that lists the model among its image models (the row then reads "Draws through <name>"), server keys only for
   someone who connected none that runs the agent (an image-only custom provider leaves them on for the models it does not list; switching every account off does not count; Seedream's ARK key pays for anyone, after their own gateway). Tests: `anthropicAccount.server.test.ts` (end to end), `defaultRouting.test.ts`,
   `agentRunners.test.ts`, `chatgptProviderSwitch.test.tsx`, `localClaudeConnection.test.tsx`.
-- ChatGPT sign-ins (`withFreshToken` in `server/models/modelAccounts.ts`): the access token is refreshed
+- ChatGPT sign-ins (`withFreshToken` in `server/models/modelAccounts/freshTokens.ts`): the access token is refreshed
   before a model turn that finds it within two minutes of expiry, one refresh per user at a time,
   from the stored row rather than the run's own copy of the account (refresh tokens are single-use;
   a spent one is refused a few minutes on). When OpenAI refuses the refresh (400/401, except errors

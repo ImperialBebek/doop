@@ -6,7 +6,7 @@ import { accountsView, menuFor } from '../agentRunners.ts'
 import { modelCatalogFor } from '../modelCatalog.ts'
 import { CustomProviderError, discoverCustomModels, takeProbeSlot, testCustomProvider } from '../customProviders.ts'
 import { customProvidersEnabled, reachableUrl } from '../customProviderFetch.ts'
-import type { CustomProviderInput, ModelKeyKind } from '../../../shared/api/modelAccounts.ts'
+import type { CustomProviderInput } from '../../../shared/api/modelAccounts.ts'
 import {
   isCustomProviderKind,
   normalizeBaseUrl,
@@ -155,19 +155,10 @@ on('POST /api/model-account/mistral-sub', lechat, ({ user, body }) =>
 
 /* each key connects beside whatever else is connected: nothing is switched
    off, and the default changes only when the person marks another one */
-const KEY_CONNECTS: Record<ModelKeyKind, (userId: string, apiKey: string) => Promise<void>> = {
-  'openai-key': modelAccounts.connectApiKey,
-  'anthropic-key': modelAccounts.connectAnthropicKey,
-  'openrouter-key': modelAccounts.connectOpenRouterKey,
-  'gemini-key': modelAccounts.connectGeminiKey,
-  'deepseek-key': modelAccounts.connectDeepSeekKey,
-  'kimi-key': modelAccounts.connectKimiKey,
-  'kimi-code': modelAccounts.connectKimiCodeKey,
-  'mistral-key': modelAccounts.connectMistralKey,
-}
-for (const kind of Object.keys(KEY_CONNECTS) as ModelKeyKind[]) {
+for (const kind of modelAccounts.KEY_KINDS) {
   on(`POST /api/model-account/${kind}`, signedIn, ({ user, body }) =>
-    KEY_CONNECTS[kind](user.id, body.apiKey)
+    modelAccounts
+      .connectKey(user.id, kind, body.apiKey)
       .then(() => connected(user.id))
       .catch(said('could not save that API key')),
   )
