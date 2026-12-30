@@ -111,7 +111,14 @@ export async function showCanvasPage(
   await pageOpened(page)
 }
 
-/** Until the page is in sight: the stage takes no input before the designs in view are drawn. */
+/** Until the page is in sight and at rest. The stage takes no input before the designs in view are drawn, and an event
+ *  can miss what is on it while Chromium captures it to change their density (`waitForFrameZoom`). */
 export async function pageOpened(page: Page): Promise<void> {
-  await page.waitForFunction(() => !!document.querySelector('.stage') && !document.querySelector('[data-page-cover]'))
+  await page.waitForFunction(() => {
+    const stage = document.querySelector<HTMLElement>('.stage')
+    if (!stage || document.querySelector('[data-page-cover]') || stage.matches(':active-view-transition')) return false
+    const density = Math.max(1, Math.ceil(Number(stage.style.getPropertyValue('--zoom'))))
+    const inView = [...document.querySelectorAll<HTMLIFrameElement>('.world iframe[data-doop-frame]')]
+    return inView.every((el) => Number(el.style.zoom || 1) === density)
+  })
 }

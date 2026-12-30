@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/render/screenshot'
-import { fixtureUrl, pagePerTest, waitForFrameZoom } from './browser'
+import { fixtureUrl, pagePerTest } from './browser'
 import { pageOpened } from './canvasPageFixture'
 import type { Canvas, Frame } from '../shared/types'
 
@@ -85,7 +85,6 @@ describe.skipIf(!findBrowserPath())('a frame drag step', { timeout: 30_000 }, ()
       rulers.select(['a', 'b'])
     }, CAMERA)
     await pageOpened(page)
-    await waitForFrameZoom(page, FRAMES.length)
   })
 
   const twoFrames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))

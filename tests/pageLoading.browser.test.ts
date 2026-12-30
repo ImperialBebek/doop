@@ -314,16 +314,21 @@ describe.skipIf(!findBrowserPath())('pages loaded from the room', { timeout: 30_
     }
     const scripted = (file: string) =>
       `<html><head><script src="${fixtureUrl(file)}"></script></head><body><h1>Styled</h1></body></html>`
-    const opacity = async (title: string) => {
+    /** Until the design is painted, or is there but kept from it. A wait, since a question put to a document that is
+     *  just being replaced is never answered. */
+    async function shows(title: string, painted: boolean) {
       const design = await (await page.waitForSelector(`iframe[title="${title}"]`))!.contentFrame()
-      return design.evaluate(() => getComputedStyle(document.documentElement).opacity).catch(() => null)
+      const opacity = painted ? '1' : '0'
+      await design.waitForFunction((o) => getComputedStyle(document.documentElement).opacity === o, {}, opacity)
     }
     const covered = () => page.evaluate(() => !!document.querySelector('[data-page-cover]'))
     const uncovered = () => page.waitForFunction(() => !document.querySelector('[data-page-cover]'))
     const mounted = () => page.$$eval('[data-frame-home]', (homes) => homes.length)
 
-    /** Opens the page with its frames read over HTTP. `answers` says when a read is answered, by its number. */
-    async function openByReads(frames: Frame[], answers: (read: number) => Promise<void> | undefined, query = '') {
+    type Answers = (read: number, ids: string[]) => Promise<void> | undefined
+    /** Opens the page with its frames read over HTTP. `answers` says when a read is answered, by its number and
+     *  the frames it asks for. */
+    async function openByReads(frames: Frame[], answers: Answers, query = '') {
       await page.setRequestInterception(true)
       let reads = 0
       page.on('request', (request) => {
@@ -334,13 +339,14 @@ describe.skipIf(!findBrowserPath())('pages loaded from the room', { timeout: 30_
             .then(() => request.respond({ contentType: 'text/javascript', body: '' }))
             .catch(() => {})
         if (!url.pathname.endsWith('/frame-views')) return void request.continue()
-        const views = url.searchParams.getAll('frameId').map((id) => {
+        const ids = url.searchParams.getAll('frameId')
+        const views = ids.map((id) => {
           const { html, updatedAt } = frames.find((f) => f.id === id)!
           return { frameId: id, kind: 'expanded', html, updatedAt, rendered: 0 }
         })
         const body = JSON.stringify({ version: 1, views })
         const respond = () => request.respond({ status: 200, contentType: 'application/json', body }).catch(() => {})
-        void Promise.resolve(answers(++reads)).then(respond)
+        void Promise.resolve(answers(++reads, ids)).then(respond)
       })
       await joinRoom(query)
       await deliverCanvas([], frames, { mode: 'source', version: 1 })
@@ -366,18 +372,20 @@ describe.skipIf(!findBrowserPath())('pages loaded from the room', { timeout: 30_
     it('waits for a design whose head script keeps it from being painted', async () => {
       const release = hold('held.js')
       await openByReads([{ ...home, html: scripted('held.js') }], () => undefined)
-      await expect.poll(() => opacity('home')).toBe('0')
+      await shows('home', false)
       await new Promise((resolve) => setTimeout(resolve, 300))
       expect(await covered()).toBe(true)
 
       release()
       await uncovered()
-      expect(await opacity('home')).toBe('1')
+      await shows('home', true)
     })
 
     it('covers a page again on the way back from one that had not opened yet', async () => {
       const never = new Promise<void>(() => {})
-      await openByReads([{ ...home, html: scripted('held.js') }, target], (read) => (read > 1 ? never : undefined))
+      await openByReads([{ ...home, html: scripted('held.js') }, target], (_, ids) =>
+        ids.includes('target') ? never : undefined,
+      )
       await uncovered()
       await page.evaluate(() => window.openPage('second'))
       await page.waitForFunction(() => !document.querySelector('iframe[title="home"]'))
@@ -385,12 +393,12 @@ describe.skipIf(!findBrowserPath())('pages loaded from the room', { timeout: 30_
 
       const release = hold('held.js')
       await page.evaluate(() => window.openPage('first'))
-      await expect.poll(() => opacity('home')).toBe('0')
+      await shows('home', false)
       expect(await covered()).toBe(true)
 
       release()
       await uncovered()
-      expect(await opacity('home')).toBe('1')
+      await shows('home', true)
     })
 
     it('waits for the designs a zoom out brings into view meanwhile', async () => {
@@ -398,7 +406,7 @@ describe.skipIf(!findBrowserPath())('pages loaded from the room', { timeout: 30_
       const releaseBeside = hold('heldBeside.js')
       const beside = { ...frame('beside', 'first', scripted('heldBeside.js')), x: 1500 }
       await openByReads([{ ...home, html: scripted('held.js') }, beside], () => undefined, '?frame=home')
-      await expect.poll(() => opacity('home')).toBe('0')
+      await shows('home', false)
       /* by the camera: a design out of view has its iframe elsewhere */
       const inSight = async () => {
         const { x, zoom } = await page.evaluate(() => window.camera())
@@ -411,13 +419,13 @@ describe.skipIf(!findBrowserPath())('pages loaded from the room', { timeout: 30_
       expect(await inSight()).toBe(true)
 
       release()
-      await expect.poll(() => opacity('home')).toBe('1')
+      await shows('home', true)
       await new Promise((resolve) => setTimeout(resolve, 300))
       expect(await covered()).toBe(true)
 
       releaseBeside()
       await uncovered()
-      expect(await opacity('beside')).toBe('1')
+      await shows('beside', true)
     })
 
     it('shows the page while designs out of view are still on their way, and keeps it in view on a rejoin', async () => {
