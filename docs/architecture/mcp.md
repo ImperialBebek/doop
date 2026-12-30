@@ -12,8 +12,7 @@ its writes end up.
 
 Each HTTP request to `/mcp` builds a fresh server and discards it with the response. Doop remembers the
 client name by a hash of the credential and falls back to the registered OAuth application name.
-When Glassray is enabled, recent calls belong to one server instance. Each call identifies its
-own canvas directly or through a frame.
+Each call identifies its own canvas directly or through a frame.
 
 The app's Connect AI dialog walks a person through each client:
 
@@ -99,8 +98,19 @@ MCP is pull-only: the server cannot interrupt an agent, so results carry notes t
 
 People steer an agent with comments, which it reads with `get_comments`.
 
-Screenshots come back only when asked for (`get_frame_screenshot`, `get_component_preview`). Errors are readable
-text, never protocol errors, so the model can correct itself.
+Screenshots come back only when asked for (`get_frame_screenshot`, `get_component_preview`). Tools return readable
+errors so the model can correct itself. A tool failure can arrive as `isError: true` inside HTTP 200.
+
+### Diagnosing failures
+
+Look up the response's `X-Request-Id` in the server logs. Doop uses the Railway request ID when available
+and generates a UUID otherwise. [Request diagnostics](../../server/agents/mcp/diagnostics.ts) record elapsed
+time, the tool and the canvas when known. An interrupted connection leaves a disconnect warning even if
+there was no response. That warning alone cannot tell which end closed the connection or whether an edit committed.
+
+Unexpected failures also go to PostHog when enabled. A failure loading a frame or canvas is tagged
+`mcp.load`, an exception in the tool is `mcp.tool`, and an HTTP 5xx returned by the adapter without an
+exception is `mcp.http`. These diagnostics omit edit text, HTML, credentials, tool results and raw error messages.
 
 ### Limits
 
@@ -290,8 +300,8 @@ to connect.
 
 ## Where to change a tool
 
-[`server/agents/mcp.ts`](../../server/agents/mcp.ts) assembles the MCP server. It installs canvas loading and optional Glassray
-instrumentation before registering tools. Each [tool module](../../server/agents/mcp/tools) keeps its descriptions,
+[`server/agents/mcp.ts`](../../server/agents/mcp.ts) assembles the MCP server. It installs canvas loading
+before registering tools. Each [tool module](../../server/agents/mcp/tools) keeps its descriptions,
 schemas and handlers together. Integrations register their own tools through [extensions](../../server/extensions.ts).
 
 The [HTTP handler](../../server/agents/mcp/http.ts) authenticates each request. Each new server gets its own

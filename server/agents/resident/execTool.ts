@@ -6,7 +6,7 @@ import { runOperation } from '../../canvas/workBudget.ts'
 import { RetryLaterError } from '../../lib/retryLater.ts'
 import { WriteRefusedError } from '../../lib/writeRefusal.ts'
 import { type RunState, WEBSITE_TOOLS, websiteOf, uncheckedChanges, stillToCheckOn } from './runState.ts'
-import { checkedInput, RESIDENT_TOOL_NAMES } from './toolSchemas.ts'
+import { checkedInput } from './toolSchemas.ts'
 import { canReadCanvas, readerOf, FRAME_NOT_READABLE, canvasReadElsewhere, withCanvasHeld } from './toolAccess.ts'
 import { runResidentTool } from './toolHandlers.ts'
 
@@ -113,13 +113,6 @@ export async function execTool(
       : answered
   /* a website the run could not reach, reached on a later call */
   if (WEBSITE_TOOLS.has(block.name) && !result.is_error) runState.blockedWebsites.delete(websiteOf(block))
-  /* Only registered tool names can leave the run. The error text stays local
-     to group retries. Rejected parameters and empty searches are not failures. */
-  if (checked.ok && result.is_error && !runState.signals?.searchMisses.delete(block.id))
-    runState.signals?.failures.add(
-      RESIDENT_TOOL_NAMES.includes(block.name) ? block.name : 'unknown',
-      toolErrorText(result.content),
-    )
   return result
 }
 
@@ -129,16 +122,4 @@ function withNote(result: Anthropic.ToolResultBlockParam, note: string): Anthrop
   if (typeof content === 'string' || content === undefined)
     return { ...result, content: content ? `${content}\n${note}` : note }
   return { ...result, content: [...content, { type: 'text', text: note }] }
-}
-
-/** The error a failed tool answered with, short enough to read at a glance. */
-function toolErrorText(content: Anthropic.ToolResultBlockParam['content']): string {
-  const text =
-    typeof content === 'string'
-      ? content
-      : (content ?? [])
-          .map((block) => (block.type === 'text' ? block.text : `[${block.type}]`))
-          .join(' ')
-          .trim()
-  return (text || 'the tool failed without saying why').slice(0, 500)
 }

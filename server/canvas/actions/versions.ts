@@ -101,11 +101,8 @@ export function planHtmlChange(prior: PriorState, actor: Actor, change: HtmlChan
   }
 }
 
-/** Attribution is in memory. Until the first write after a restart, avoid crediting a reaction to the wrong agent. */
-export function agentWroteFrame(frameId: string, withinMs?: number): boolean {
-  const open = bursts.get(frameId)
-  if (!open || open.actor.kind !== 'agent') return false
-  return withinMs === undefined || Date.now() - open.lastAt <= withinMs
+export function agentWroteFrame(frameId: string): boolean {
+  return bursts.get(frameId)?.actor.kind === 'agent'
 }
 
 export function startFrameHistory(frame: Frame, actor: Actor) {

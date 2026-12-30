@@ -1,3 +1,4 @@
+import { reportCaughtToolError } from '../diagnostics.ts'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { canvasesFor } from '../../../workspaces/access.ts'
@@ -91,6 +92,7 @@ export function registerComponentTools(server: McpServer, ctx: ToolContext): voi
           ],
         }
       } catch (e) {
+        reportCaughtToolError(e)
         return err(e instanceof Error ? e.message : 'render failed')
       }
     },

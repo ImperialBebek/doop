@@ -1,5 +1,6 @@
 import { extensions } from '../../../extensions.ts'
 import { env } from '../../../env.ts'
+import { reportCaughtToolError } from '../diagnostics.ts'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { TOOL_SHAPES } from '../../agentToolShapes.ts'
@@ -76,6 +77,7 @@ export function registerExportTools(server: McpServer, ctx: ToolContext): void {
         ],
       }
     } catch (e) {
+      reportCaughtToolError(e)
       return err(`PDF export failed: ${e instanceof Error ? e.message : String(e)}`)
     }
   }
@@ -120,6 +122,7 @@ export function registerExportTools(server: McpServer, ctx: ToolContext): void {
         ],
       }
     } catch (e) {
+      reportCaughtToolError(e)
       return err(`Print PDF export failed: ${e instanceof Error ? e.message : String(e)}`)
     }
   }

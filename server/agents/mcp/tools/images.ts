@@ -1,4 +1,6 @@
+import { ModelAuthError, ModelUnavailableError } from '../../../models/openaiAgent.ts'
 import { env } from '../../../env.ts'
+import { reportCaughtToolError } from '../diagnostics.ts'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { TOOL_SHAPES } from '../../agentToolShapes.ts'
@@ -70,6 +72,7 @@ export function registerImageTools(server: McpServer, ctx: ToolContext): void {
         }
         return result
       } catch (e) {
+        if (!(e instanceof ModelAuthError || e instanceof ModelUnavailableError)) reportCaughtToolError(e)
         return err(e instanceof Error ? e.message : 'image generation failed')
       }
     },
@@ -126,6 +129,7 @@ export function registerImageTools(server: McpServer, ctx: ToolContext): void {
         if (canvas_id) await roleOn(canvas_id)
         return canvas_id ? await withRepoCardsNotice(result, canvas_id) : result
       } catch (e) {
+        reportCaughtToolError(e)
         return err(e instanceof Error ? e.message : 'photo search failed')
       }
     },
@@ -175,6 +179,7 @@ export function registerImageTools(server: McpServer, ctx: ToolContext): void {
         if (canvas_id) await roleOn(canvas_id)
         return canvas_id ? await withRepoCardsNotice(result, canvas_id) : result
       } catch (e) {
+        reportCaughtToolError(e)
         return err(e instanceof Error ? e.message : 'background search failed')
       }
     },
@@ -209,6 +214,7 @@ export function registerImageTools(server: McpServer, ctx: ToolContext): void {
         if (canvas_id) await roleOn(canvas_id)
         return canvas_id ? await withRepoCardsNotice(result, canvas_id) : result
       } catch (e) {
+        reportCaughtToolError(e)
         return err(e instanceof Error ? e.message : 'icon search failed')
       }
     },
@@ -273,6 +279,7 @@ export function registerImageTools(server: McpServer, ctx: ToolContext): void {
         if (canvas_id) await roleOn(canvas_id)
         return canvas_id ? await withRepoCardsNotice(result, canvas_id) : result
       } catch (e) {
+        reportCaughtToolError(e)
         return err(e instanceof Error ? e.message : 'logo search failed')
       }
     },

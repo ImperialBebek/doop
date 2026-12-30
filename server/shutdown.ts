@@ -1,5 +1,4 @@
 import { recordOf } from '../shared/isRecord.ts'
-import { flushSignals } from './agents/glassray.ts'
 import { env } from './env.ts'
 import type http from 'node:http'
 import type express from 'express'
@@ -61,8 +60,7 @@ export function installShutdown() {
     const getFrame = (id: string) => store.getFrame(id)
     Promise.all([persist.flush(getFrame), requestsFinished()])
       .then(async ([waiting]) => {
-        // A request can still queue a reaction while shutdown is waiting for it.
-        await Promise.all([persist.flush(getFrame), flushSignals()])
+        await persist.flush(getFrame)
         await closeDb()
         /* a write that failed its last try is still not stored: a dirty frame, above all */
         console.log(

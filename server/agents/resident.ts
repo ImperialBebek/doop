@@ -25,7 +25,6 @@ import type { Actor, AgentTask } from '../../shared/types.ts'
 import { executeGuardedBatch } from './guardedBatch.ts'
 import { runRepoCards } from '../integrations/githubRecon.ts'
 import { retryModelTurn } from '../models/modelTurnRetry.ts'
-import { ToolFailures, signalsEnabled } from './glassray.ts'
 import { getConnection as getPostHogConnection } from '../integrations/posthog/connection.ts'
 import { crashReason, failureDetail } from './runFailure.ts'
 import {
@@ -225,8 +224,6 @@ async function runAgent(
     }
   }
 
-  /* set once the run has a state: what it tells Glassray on its way out, however it ends */
-  let sendSignals = () => {}
   try {
     await actions.setAgentStatus(canvasId, actor, comments.length > 0 ? 'Reading feedback…' : 'Picking up a card…')
 
@@ -341,19 +338,9 @@ async function runAgent(
       ...(payer ? { requesterId: payer } : {}),
       /* a run about a comment delivers on that comment's page */
       ...(comments[0] ? { placement: placementFor(comments[0], canvas) } : {}),
-      ...(signalsEnabled() && {
-        signals: {
-          failures: new ToolFailures(),
-          searchMisses: new Set<string>(),
-        },
-      }),
       automated,
     })
     const missingWork = () => requireMutation && !deliveredWork(runState) && !runState.noChange?.answer
-    /* Send only distinct tool failures. Run cleanup must report them even after a crash. */
-    sendSignals = () => {
-      runState.signals?.failures.send({ canvasId, ...(runState.requesterId ? { userId: runState.requesterId } : {}) })
-    }
     let refused = false
     let crashed = false
     let staleAccount = false
@@ -694,7 +681,6 @@ async function runAgent(
       }
     }
   } finally {
-    sendSignals()
     clearInterval(heartbeat)
     /* clear the status — this completes the agent's task in the panel */
     await actions.setAgentStatus(canvasId, actor, '')

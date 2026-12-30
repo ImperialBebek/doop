@@ -108,7 +108,6 @@ export async function serve(build: Build, seedData: string, name: string): Promi
       DURABLE_ACTORS_CONTROL_PLANE_URL: '',
       POSTHOG_KEY: '',
       VITE_POSTHOG_KEY: '',
-      GLASSRAY_API_KEY: '',
       SMTP_HOST: '',
       STALL_EXIT_MS: '0',
     },

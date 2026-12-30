@@ -1,3 +1,4 @@
+import { InputError } from '../http/inputError.ts'
 import { env } from '../env.ts'
 import {
   ModelAuthError,
@@ -709,9 +710,9 @@ export async function readRepoFilesFor(
   card: AgentTask,
   wanted: string[],
 ): Promise<{ path: string; text?: string; error?: string }[]> {
-  if (!isRepoCard(card)) throw new Error('not a repository card')
+  if (!isRepoCard(card)) throw new InputError('not a repository card')
   const conn = await getConnection(canvasId, card.payload.connectionId)
-  if (!conn) throw new Error(`the connection to ${card.payload.repo} was removed`)
+  if (!conn) throw new InputError(`the connection to ${card.payload.repo} was removed`)
   const pathSet = new Set(await fetchTreePaths(conn))
   let budget = MAX_REQUESTED_BYTES
   const files: { path: string; text?: string; error?: string }[] = []
@@ -743,22 +744,22 @@ async function landSketchFromAgent(
   actor: Actor,
   surface: 'mcp' | 'resident',
 ): Promise<Frame> {
-  if (!isRepoCard(card) || !card.payload.screen) throw new Error('not a screen card')
+  if (!isRepoCard(card) || !card.payload.screen) throw new InputError('not a screen card')
   if (document && document.length > MAX_AGENT_DOCUMENT_CHARS)
-    throw new Error(
+    throw new InputError(
       `the document is ${document.length} characters; a screen is at most ${MAX_AGENT_DOCUMENT_CHARS}. Leave data and files out of it.`,
     )
   /* the same rule as every agent frame write: no files packed into a design */
   const refusal = inlineDataRefusal(document, '', surface)
-  if (refusal) throw new Error(refusal)
+  if (refusal) throw new InputError(refusal)
   const screen = card.payload.screen
   const conn = await getConnection(canvasId, card.payload.connectionId)
-  if (!conn) throw new Error(`the connection to ${card.payload.repo} was removed`)
+  if (!conn) throw new InputError(`the connection to ${card.payload.repo} was removed`)
   if (screen.source === 'static' && !document) {
     const html = wrapRepoHtml(await fetchRepoFile(conn, screen.sourcePath), conn, screen)
     return placeRepoFrame(canvasId, conn, screen, html, PAGE_W, STATIC_H, actor)
   }
-  if (!document) throw new Error('html is required for this screen')
+  if (!document) throw new InputError('html is required for this screen')
   const { html, height } = extractHtml([{ type: 'text', text: document }])
   const withAssets = await resolveRepoAssets(conn, html, new Set(await fetchTreePaths(conn)))
   const width = isCompact(screen) ? COMPONENT_W : PAGE_W
@@ -781,7 +782,7 @@ async function landDesignSystemFromAgent(
   markdown: string,
   actor: Actor,
 ): Promise<string> {
-  if (!isRepoCard(card) || card.kind !== 'design-system') throw new Error('not a design-system card')
+  if (!isRepoCard(card) || card.kind !== 'design-system') throw new InputError('not a design-system card')
   return landDesignSystem(canvasId, card, card.payload.repo, markdown.trim(), actor)
 }
 
@@ -808,14 +809,14 @@ export async function deliverRepoCard(
   actor: Actor,
   surface: 'mcp' | 'resident',
 ): Promise<{ guideline: string } | { frame: Frame }> {
-  const refused = new Error(`card ${card.id} is already delivered or being delivered`)
+  const refused = new InputError(`card ${card.id} is already delivered or being delivered`)
   if (delivering.has(card.id)) throw refused
   delivering.add(card.id)
   try {
     const now = await persist.readTask(canvasId, card.id)
     if (!now || now.endedAt || now.failedAt) throw refused
     if (card.kind === 'design-system') {
-      if (!input.markdown?.trim()) throw new Error('a design-system card takes `markdown`')
+      if (!input.markdown?.trim()) throw new InputError('a design-system card takes `markdown`')
       return { guideline: await landDesignSystemFromAgent(canvasId, card, input.markdown, actor) }
     }
     const frame = await landSketchFromAgent(canvasId, card, input.html, actor, surface)

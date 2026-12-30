@@ -143,6 +143,9 @@ page: [INDEX.md](INDEX.md).
   prompt like any other. The Stop button stops the actual card: a run hears of each card that ends meanwhile from the canvas's
   events (`watchCards` in `server/agents/resident.ts`), drops its model turn once all of its cards are over, and draws no repo card
   stopped before its turn. Tests: `residentChecks.test.ts`, `stopCard.test.ts`, `stopRepoCard.test.ts`.
+- `server/agents/mcp/diagnostics.ts` follows a request from before JSON parsing to response finish or disconnect.
+  `loadToolTargets` tracks each call in a batch separately and learns its canvas from the existing frame lookup.
+  See [error reports](integrations-and-analytics.md) and `tests/mcpDiagnostics.test.ts`.
 - Shared tool shapes (`server/agents/agentToolShapes.ts`): every tool both MCP agents and the resident call takes its
   parameters from one zod shape, there or beside its handler (`COMPONENT_TOOLS`). `server/agents/mcp/tools/` registers it with
   its call context (`canvas_id`, `agent_name`); the resident keeps each one in `SHARED_PARAMETERS` (`server/agents/resident/toolSchemas.ts`, typed so a
@@ -152,7 +155,7 @@ page: [INDEX.md](INDEX.md).
   own machine and `extend` for run state (`awaiting_answer`, `as_reference`). Tool descriptions stay with each
   surface. A resident call is checked against that same zod before its handler runs, as an MCP call is
   (`checkedInput`): a wrong type, a missing parameter or a value past its bound is refused with what is wrong, and
-  the handler gets the checked input (text trimmed, defaults filled in). A refused call is not a Glassray tool failure, as over MCP, where the SDK refuses it before the wrapped handler runs. Unlike MCP, null for an optional parameter
+  the handler gets the checked input (text trimmed, defaults filled in). Unlike MCP, null for an optional parameter
   counts as not given, a tool's old parameter names are read as the new ones (`OLD_SPELLINGS`: `find`/`replace`,
   `page_id`), and parameters it does not list are kept. The resident-only tools with a hand-written schema are not
   checked. The simple shared tools also share their handler (`server/agents/sharedToolHandlers.ts`): the canvas and its pages
@@ -419,7 +422,7 @@ page: [INDEX.md](INDEX.md).
     failed, 2 usage, 3 conflict, 4 not signed in, 5 not found, 6 wait timed out. Tested in
     `tests/doopCli.server.test.ts` against a real server.
 
-## Feedback and signals
+## Agent feedback
 
 - Agent feedback (`server/agents/agentFeedback.ts`, `shared/agentFeedback.ts`): agents talk to the Doop
   team through two MCP tools, which the resident agent has under the same names. `report_issue`
@@ -434,37 +437,3 @@ page: [INDEX.md](INDEX.md).
   feedback), 50 at a time with `kind`, `q` (searched on the server, account email included) and a
   `before=<at>:<id>` cursor for older pages. They never reach the humans on a canvas. Tests:
   `agentFeedback.test.ts`, `agentFeedback.server.test.ts` (separate HTTP requests).
-- Glassray (`server/agents/glassray.ts`, `@glassray/signals`): where the agents' work goes wrong, and
-  why. Each signal describes one event and links it to a person and canvas when known.
-  Agents send a signal for every
-  `recordAgentFeedback` report (`report_issue` / `share_feedback`, MCP and resident alike, its
-  category sent as it is: `bug` / `tool_error` / `confusing` / `missing_capability` / `other` for
-  an issue, all negative; `idea` / `improvement` / `other` neutral and `praise` positive for
-  feedback), and a resident run's tool failures:
-  `execTool` groups repeated failures locally in `ToolFailures`. When the run ends, including
-  after a stop or crash, each distinct failure sends the registered tool name or `unknown`, the
-  fixed message `Resident tool failed` and the repeat count when greater than one. The error
-  text stays local. A `get_frame_html` search with no matches sends no failure signal.
-  From people: deleting a frame an agent wrote in the last 30 minutes
-  (`AGENT_WORK_FRESH_MS`; deletes by one person on one canvas within `DELETE_SWEEP_MS` go out as
-  one signal with `value` the number of frames, a demo frame is never counted, and `flushSignals`
-  sends a sweep still gathering when the server shuts down) and restoring an
-  earlier version over an agent's design (no window — throwing away exactly what the agent did is
-  a reaction whenever it happens).
-  `actions.agentWroteFrame` is the one agent-or-person test: the in-memory
-  bursts, so a restart or an unwritten frame answers no and nothing is sent. A restore asks it
-  inside `restoreFrameVersion` and hands the answer back as `replacedByAgent`, since reading the
-  version awaits the database and a write landing in that gap would make an earlier answer
-  describe a design the restore never replaced. `wrapMcpServer`
-  (`server/agents/mcp.ts`, after `loadToolTargets` so a call's canvas is loaded, before any
-  `registerTool`) records tool names, durations and outcomes. MCP traces and recent calls omit
-  arguments, results and error text. Each server has its own session id and recent calls, even
-  when two connections share an account and client name. The current call's canvas or frame
-  supplies the work item. Doop keeps its own `report_issue` and `share_feedback` tools
-  (`reportTools: false`). Setting `reactionTool: false` disables the SDK's tool and instructions
-  for forwarding user reactions from MCP chats.
-  Set `GLASSRAY_API_KEY` to enable signals and optionally `GLASSRAY_ENDPOINT` to choose the
-  endpoint. Tests blank both (`tests/setup.ts`, `tests/harness.ts`). `glassraySignals.test.ts`
-  covers connection isolation and captured MCP payloads. `glassrayNoise.test.ts` covers sweeps
-  and grouped failures. `residentSignals.test.ts` and `residentSignalRuns.test.ts` cover what a run
-  sends, retried claims and stopped runs. `agentFeedbackSignals.test.ts` checks report categories.

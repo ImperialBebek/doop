@@ -1,4 +1,5 @@
 import { editAgentProperty, hasGuardedEdit } from './agentPropertyEdits.ts'
+import { reportCaughtToolError } from './mcp/diagnostics.ts'
 import {
   childSwap,
   partEdit,
@@ -844,7 +845,8 @@ export async function runComponentTool(
     try {
       await store.content.loadOthers([input.source_canvas_id], { tolerant: false })
     } catch (error) {
-      console.error('[components] a canvas a tool reads could not be read', name, error)
+      if (!reportCaughtToolError(error))
+        console.error('[components] a canvas a tool reads could not be read', name, error)
       return { ok: false, error: 'that canvas could not be read just now; try again in a moment' }
     }
   }

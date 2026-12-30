@@ -27,6 +27,21 @@ function textOf(result: Awaited<ReturnType<Client['callTool']>>): string {
   return first?.text ?? ''
 }
 
+it('offers the two feedback tools without asking agents to relay chat reactions', async ({ onTestFinished }) => {
+  const client = await connectAs('user-feedback-tools')
+  onTestFinished(() => client.close())
+  const { tools } = await client.listTools()
+  const names = tools.map((tool) => tool.name)
+  expect(names).toEqual(expect.arrayContaining(['report_issue', 'share_feedback']))
+  expect(names).not.toContain('pass_on_user_reaction')
+  expect(client.getInstructions()).toContain('report_issue')
+  expect(client.getInstructions()).not.toMatch(/pass_on_user_reaction|exact words/i)
+  for (const tool of tools) {
+    expect(tool.inputSchema.properties ?? {}, tool.name).not.toHaveProperty('user_said')
+    expect(tool.inputSchema.properties ?? {}, tool.name).not.toHaveProperty('user_reaction')
+  }
+})
+
 it('stores what an MCP agent reports, with the account and client it came from', async () => {
   const client = await connectAs('user-report')
   const result = await client.callTool({

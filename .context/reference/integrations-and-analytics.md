@@ -210,7 +210,7 @@ Events, payloads, signature check and private addresses are in [docs/webhooks.md
   control (aria-label, else text, else icon).
 - Error reports (`server/ops/errorReports.ts`, `src/lib/apiFailures.ts`, `shared/routePattern.ts`): unexpected
   failures go to PostHog as well as to stdout. With no PostHog key both sides only log.
-  - Server: `reportError(error, { where, req?, userId?, canvasId?, status?, handled? })` writes one log line
+  - Server: `reportError(error, { where, req?, userId?, canvasId?, status?, handled?, mcp? })` writes one log line
     (`[error] <where> <METHOD> <route> user=<id> canvas=<id>` and the error) and sends PostHog error tracking an
     `$exception` event. `distinct_id` is the signed-in person's id, else `doop-server` (with
     `$process_person_profile: false`). Properties: `source` (`server`), `where` (a stable tag such as
@@ -218,7 +218,7 @@ Events, payloads, signature check and private addresses are in [docs/webhooks.md
     `/api/canvases/:id/pages/:pageId/duplicate`, never the query: the route laid over the end of the path
     asked for, since Express takes a mounted router's prefix and parameters back before the last error handler
     runs, with the mounts in front read by `routePattern`, as is a path no route matched), `canvas_id` when the path or the caller names
-    one, `status` (500 unless given), `handled` (false for `process.unhandled_rejection`),
+    one, `status` (defaults to 500 outside MCP), `handled` (false for `process.unhandled_rejection`),
     `occurrences_suppressed` (how many of the same error were held back since the last one sent), `$lib`
     (`doop-server`), `$exception_level` (`error`) and `$exception_list` (the error and up to three causes: `type`,
     `value` cut at 500 characters with a failed query's `params:` dropped, `mechanism`, and a `raw` stack of
@@ -233,12 +233,21 @@ Events, payloads, signature check and private addresses are in [docs/webhooks.md
   - `where` values: `route.unhandled` (the last error handler, `routeErrorAnswer` in `server/http/http.ts`: every
     `/api` route defined in `shared/api`, told apart by `route`), `process.unhandled_rejection`, `render` (frame
     images, screenshots, PDF export), `assets.read`, `backgrounds.read`, `billing.webhook`,
-    `billing.webhook_crashed`, `ingest`, `mcp.request`, `db.pool`, and for rows that were not stored
+    `billing.webhook_crashed`, `ingest`, `db.pool`, and for rows that were not stored
     `db.commit` (an operation's), `db.write`, `db.components.write_lost`, `access.write`, `billing.write` and, for a
     folder's or group's name, `folders.write` (`mustSave`), and `billing.seats_put_back`. An `/api` route with words
     of its own for people when it fails has them in its definition (`failure`) and no catch; other `console.error`
-    lines (a retry that will run again, a read that falls back, an agent run's failure, which the card and Glassray
-    carry) stay logs.
+    lines (a retry that will run again, a read that falls back, an agent run's failure shown on its card)
+    stay logs.
+  - MCP (`server/agents/mcp/diagnostics.ts`, `tests/mcpDiagnostics.test.ts`) adds `request_id`, `duration_ms`
+    and the tool name when known. The response's `X-Request-Id` comes from `X-Railway-Request-Id` or a UUID.
+    `mcp.request` covers an exception during setup or transport and `mcp.http` catches an otherwise unreported
+    5xx at response finish. `mcp.auth` covers a failed grant lookup. `mcp.load` and `mcp.tool` cover exceptions
+    loading the tool's targets and running its handler, even when the SDK answers HTTP 200. A handler that
+    catches a provider exception calls `reportCaughtToolError` before returning the agent's reply. Per-call
+    async context keeps concurrent failures separate and the reply carries no diagnostic data. Only HTTP failures
+    carry `status`. Error messages and causes can contain the edit, so the reports keep a fixed description
+    and source locations. Refusals, validation errors and premature disconnects stay in server logs.
   - Browser: the request helper (`reportedFetch` behind `req` in `src/lib/api.ts`) sends `api_request_failed`
     with `method`, `route` (the route's path in its definition, every value as `:id`:
     `/api/canvases/:id/pages/:id/duplicate`, `/api/agents/:id`; no query),

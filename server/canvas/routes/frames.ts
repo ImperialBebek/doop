@@ -1,6 +1,5 @@
 import { recordOf } from '../../../shared/isRecord.ts'
 import { requestedStatus, isSignOff } from '../../../shared/frameStatuses.ts'
-import { AGENT_WORK_FRESH_MS, deletedAgentWork, signalsEnabled, userReaction } from '../../agents/glassray.ts'
 import { normalizeRotation } from '../../../shared/frameRotation.ts'
 import type { Canvas } from '../../../shared/types.ts'
 import type express from 'express'
@@ -132,9 +131,7 @@ export function mountFrameHistoryRoutes(app: express.Express): void {
     return { ok: true, htmlBytes: loadedHtmlLength(appended.frame) }
   })
 
-  on('DELETE /api/frames/:id', frame('edit', { atVersion: true }), async ({ frame, body, actor, user }) => {
-    /* asked before the delete: it forgets who last wrote the frame */
-    const agentMade = signalsEnabled() && actions.agentWroteFrame(frame.id, AGENT_WORK_FRESH_MS)
+  on('DELETE /api/frames/:id', frame('edit', { atVersion: true }), async ({ frame, body, actor }) => {
     const deleted = await runCanvasWrite(frame.canvasId, {
       type: 'delete-frame',
       frameId: frame.id,
@@ -142,15 +139,6 @@ export function mountFrameHistoryRoutes(app: express.Express): void {
       ...versionCheck(body.expectedUpdatedAt),
     })
     if (!deleted) return refuse(404, 'frame not found')
-    /* a demo frame is product content: clearing the welcome show away says
-       nothing about an agent's work. A multi-select delete arrives as one
-       request a frame, so the deletes are gathered into one signal */
-    if (agentMade && !deleted.demo)
-      deletedAgentWork({
-        canvasId: deleted.canvasId,
-        userId: user.id,
-        frame: { id: deleted.id, name: deleted.name },
-      })
     return { ok: true }
   })
 
@@ -176,16 +164,6 @@ export function mountFrameHistoryRoutes(app: express.Express): void {
     if (restored === null) return refuse(404, 'version not found')
     if (!restored) return refuse(404, 'frame not found')
     captureFeature(user.id, 'frame_version_restored', 'ui', { canvas_id: restored.frame.canvasId })
-    /* choosing to throw away exactly what the agent did is a reaction however
-       long after, so this one has no freshness window; a restore onto the
-       design already there replaced nothing and is not one. Who wrote the
-       design it replaced is the restore's own answer, taken beside it */
-    if (restored.replacedByAgent && restored.replaced.html !== restored.frame.html)
-      userReaction('revert', {
-        canvasId: restored.frame.canvasId,
-        userId: user.id,
-        context: { frame: restored.frame.id, name: restored.frame.name, version: params.versionId },
-      })
     return restored
   })
 }

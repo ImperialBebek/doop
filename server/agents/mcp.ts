@@ -1,16 +1,12 @@
-import { randomUUID } from 'node:crypto'
 import packageJson from '../../package.json' with { type: 'json' }
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { wrapMcpServer } from '@glassray/signals/mcp'
-/* starts the Glassray SDK before wrapMcpServer below hands it anything */
-import { signalsEnabled } from './glassray.ts'
 import type { Request, Response } from 'express'
-import { store } from '../canvas/store.ts'
 import { registerFramePreview } from './chatgptApp.ts'
 import { loadToolTargets } from './toolLoads.ts'
 import { createToolContext } from './mcp/context.ts'
 import { INSTRUCTIONS } from './mcp/instructions.ts'
 import { serveMcpRequest } from './mcp/http.ts'
+import type { McpDiagnostics } from './mcp/diagnostics.ts'
 import { registerDiscoveryTools } from './mcp/tools/discovery.ts'
 import { registerCanvasTools } from './mcp/tools/canvases.ts'
 import { registerDesignSystemTools } from './mcp/tools/designSystem.ts'
@@ -43,41 +39,15 @@ export function handleMcpRequest(req: Request, res: Response) {
  *  (handleMcpRequest builds one server per stateless request, so it is the
  *  name remembered from initialize, else the OAuth application's): feedback
  *  records it and agent presence reads its brand from it. */
-export function buildMcpServer(owner?: string, ownerId?: string, clientName?: string): McpServer {
+export function buildMcpServer(
+  owner?: string,
+  ownerId?: string,
+  clientName?: string,
+  diagnostics?: McpDiagnostics,
+): McpServer {
   const ctx = createToolContext(owner, ownerId, clientName)
   const server = new McpServer({ name: 'doop-canvas', version: packageJson.version }, { instructions: INSTRUCTIONS })
-  loadToolTargets(server)
-  // Install the wrapper after loadToolTargets so it can read the canvas for each call.
-  if (signalsEnabled()) {
-    // Connections can share both the owner and the client name. Isolate their recent calls.
-    const session = randomUUID()
-    wrapMcpServer(server, {
-      product: 'Doop',
-      // Keep Doop's own reports and omit the SDK tool that forwards chat reactions.
-      reportTools: false,
-      reactionTool: false,
-      ownReportTool: 'report_issue',
-      ownIdeaTool: 'share_feedback',
-      // Arguments and results can contain a whole design or imported file.
-      toolCalls: { selfReport: false, content: { arguments: () => undefined, result: () => undefined } },
-      context: ({ args }) => {
-        const given = (args ?? {}) as Record<string, unknown>
-        const frameId =
-          typeof given.frame_id === 'string'
-            ? given.frame_id
-            : Array.isArray(given.frame_ids) && typeof given.frame_ids[0] === 'string'
-              ? given.frame_ids[0]
-              : undefined
-        const canvasId = typeof given.canvas_id === 'string' ? given.canvas_id : store.getFrame(frameId ?? '')?.canvasId
-        return {
-          session,
-          ...(ownerId ? { user: ownerId } : {}),
-          ...(canvasId ? { workItem: { type: 'canvas', id: canvasId } } : {}),
-          agent: { ...(typeof given.agent_name === 'string' ? { name: given.agent_name } : {}), client: clientName },
-        }
-      },
-    })
-  }
+  loadToolTargets(server, diagnostics)
   registerFramePreview(server)
 
   // Keep the order clients see in tools/list, including the two groups of frame tools.

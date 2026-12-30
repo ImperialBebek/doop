@@ -40,7 +40,7 @@ const AREAS = {
     mcpTokens notificationPrefs onboardingProfiles`,
   agents: `
     agentDocuments agentFeedback agentPropertyEdits agentToolShapes canvasOverview changeChecks chatgptApp
-    componentTools existingStyle frameFit frameReview glassray guardedBatch guide imageGen imagePrefs imageSearch
+    componentTools existingStyle frameFit frameReview guardedBatch guide imageGen imagePrefs imageSearch
     inspiration mcp prototypeTools resident residentFrames runFailure sharedToolHandlers toolLoads website`,
   assets: `
     assets backgrounds backgrounds.json canvasFontUpload fontFile fontLibrary fonts hostedCopies icoImage iconProxy

@@ -1,3 +1,4 @@
+import { reportCaughtToolError } from '../diagnostics.ts'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import * as actions from '../../../canvas/actions.ts'
@@ -56,6 +57,7 @@ export function registerRepoCardTools(server: McpServer, ctx: ToolContext): void
             tree: brief.tree,
           })
         } catch (e) {
+          reportCaughtToolError(e)
           await actions.failCard(
             canvas_id,
             card.id,
@@ -92,6 +94,7 @@ export function registerRepoCardTools(server: McpServer, ctx: ToolContext): void
       try {
         return text({ files: await readRepoFilesFor(canvas_id, card, paths) })
       } catch (e) {
+        reportCaughtToolError(e)
         return err(e instanceof Error ? e.message : String(e))
       }
     },
@@ -138,6 +141,7 @@ export function registerRepoCardTools(server: McpServer, ctx: ToolContext): void
           REVIEW_NUDGE,
         )
       } catch (e) {
+        reportCaughtToolError(e)
         return err(e instanceof Error ? e.message : String(e))
       }
     },

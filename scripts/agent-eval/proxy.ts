@@ -185,8 +185,6 @@ export async function startProxy(app: string, key: string): Promise<Proxy> {
   }
 }
 
-/** Whether a call failed: a `get_frame_html` search that finds nothing answers with an error, but is an answer, as
- *  Glassray counts it too. */
 const failed = (call: Call) => call.error !== undefined && !call.error.startsWith('query not found')
 
 /** What a run's calls add up to: tool calls, failed calls the agent tried again (the same tool called after it

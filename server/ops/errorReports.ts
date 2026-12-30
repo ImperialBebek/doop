@@ -38,6 +38,7 @@ export interface ErrorContext {
   /** the person it happened to, when there is no request to read them from */
   userId?: string
   canvasId?: string
+  mcp?: { requestId: string; tool?: string; durationMs: number }
   /** the status the request was answered with; anything under 500 is a refusal and is not reported */
   status?: number
   /** false for what nothing caught (an unhandled rejection) */
@@ -56,7 +57,7 @@ const takeReportSlot = reportLimiter()
 export function reportError(error: unknown, context: ErrorContext): void {
   try {
     const request = requestFields(context)
-    console.error(logLine(context.where, request), error)
+    console.error(logLine(context, request), error)
     if (isExpectedRefusal(error, context.status) || !analyticsEnabled()) return
     const suppressed = takeReportSlot(fingerprint(error, context.where), Date.now())
     if (suppressed === null) return
@@ -69,7 +70,12 @@ export function reportError(error: unknown, context: ErrorContext): void {
       source: 'server',
       where: context.where,
       handled: context.handled ?? true,
-      status: context.status ?? 500,
+      ...(context.mcp && context.status === undefined ? {} : { status: context.status ?? 500 }),
+      ...(context.mcp && {
+        request_id: context.mcp.requestId,
+        tool: context.mcp.tool,
+        duration_ms: context.mcp.durationMs,
+      }),
       ...(request.method ? { method: request.method, route: request.route } : {}),
       ...(request.canvasId ? { canvas_id: request.canvasId } : {}),
       ...(suppressed > 0 ? { occurrences_suppressed: suppressed } : {}),
@@ -136,11 +142,16 @@ function canvasIdOf(route: string[], asked: string[]): string | undefined {
   }
 }
 
-function logLine(where: string, request: RequestFields): string {
+function logLine({ where, mcp, status }: ErrorContext, request: RequestFields): string {
   const parts = [`[error] ${where}`]
   if (request.method) parts.push(`${request.method} ${request.route}`)
   if (request.userId) parts.push(`user=${request.userId}`)
   if (request.canvasId) parts.push(`canvas=${request.canvasId}`)
+  if (mcp) {
+    parts.push(`request=${mcp.requestId}`, `duration_ms=${mcp.durationMs}`)
+    if (mcp.tool) parts.push(`tool=${mcp.tool}`)
+    if (status !== undefined) parts.push(`status=${status}`)
+  }
   return parts.join(' ')
 }
 

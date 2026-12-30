@@ -15,7 +15,6 @@
         "@fontsource-variable/geist-mono": "^5.3.1",
         "@fontsource-variable/inter": "5.3.2",
         "@fontsource/hanken-grotesk": "^5.3.1",
-        "@glassray/signals": "^0.3.4",
         "@modelcontextprotocol/sdk": "^1.32.3",
         "@noble/hashes": "2.5.1",
         "@radix-ui/react-alert-dialog": "^1.2.8",
@@ -394,8 +393,6 @@
     "@fontsource-variable/inter": ["@fontsource-variable/inter@5.3.2", "", {}, "sha512-uCZvVMkXSHx/ZIfx4ahVFFH1iyI+Lm2utPI5X12NXXfoAjWBm50tC6N9clm5vBrAl0Fm0sa5Vrnr1qYGcEs67A=="],
 
     "@fontsource/hanken-grotesk": ["@fontsource/hanken-grotesk@5.3.1", "", {}, "sha512-y52alRCQgLPrl7ugQZd7COvLfp4oSzgKJtKE/7Gry3gGQa2dsK1yrsHPGQvI3n2aFS83AZSg/kLyhfg/TTZyhQ=="],
-
-    "@glassray/signals": ["@glassray/signals@0.3.6", "", { "peerDependencies": { "@modelcontextprotocol/sdk": ">=1.17.0", "zod": ">=3.25.0" }, "optionalPeers": ["@modelcontextprotocol/sdk", "zod"], "bin": { "glassray-signals": "bin/glassray-signals.mjs" } }, "sha512-OnhW3+RYu0hVRHbtrCh1WX8b6Tex8khPUbU6jjlfr9F6K/jYAjLK8ct/6hodFvfqXSpJa9BQWW4Xd4xbvdqZLA=="],
 
     "@hono/node-server": ["@hono/node-server@2.1.1", "", { "peerDependencies": { "hono": "^4" } }, "sha512-ELuehkj5VCBdgEw9zs+ivkKwyzzUCSQuE96YmiPvn1ECBoZCczbFXJLeEGMTYjphP6gydh4pHMqEYPVMYUVgQg=="],
 

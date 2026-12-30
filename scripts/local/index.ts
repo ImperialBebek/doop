@@ -38,8 +38,6 @@ const SILENCED = [
   /* product analytics */
   'POSTHOG_KEY',
   'VITE_POSTHOG_KEY',
-  'GLASSRAY_API_KEY',
-  'GLASSRAY_ENDPOINT',
   /* Keep test accounts and canvases off configured actor services. */
   'DURABLE_ACTORS_CONTROL_PLANE_URL',
   'DURABLE_ACTORS_PROJECT_ID',

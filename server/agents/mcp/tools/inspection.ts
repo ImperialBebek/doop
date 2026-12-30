@@ -1,4 +1,5 @@
 import * as actions from '../../../canvas/actions.ts'
+import { reportCaughtToolError } from '../diagnostics.ts'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { frameScreenshotParameters, TOOL_SHAPES } from '../../agentToolShapes.ts'
@@ -42,6 +43,7 @@ export function registerInspectionTools(server: McpServer, ctx: ToolContext): vo
         const inspection = await inspectFrame({ ...f }, { selectors })
         return await withRepoCardsNotice(text({ ...inspection, version, ...actions.frameStatusView(f) }), f.canvasId)
       } catch (e) {
+        reportCaughtToolError(e)
         return err(e instanceof Error ? e.message : 'inspection failed')
       }
     },
@@ -92,6 +94,7 @@ export function registerInspectionTools(server: McpServer, ctx: ToolContext): vo
         if (stamp) response.structuredContent.frames[0]!.image_url = cacheCapture(f, image, stamp)
         return response
       } catch (e) {
+        reportCaughtToolError(e)
         return err(`screenshot failed: ${e instanceof Error ? e.message : String(e)}`)
       }
     },

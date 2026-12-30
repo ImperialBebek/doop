@@ -16,6 +16,7 @@ import * as workspaces from './workspaces/workspaces.ts'
 import { folderRouter } from './workspaces/routes/folders.ts'
 import * as billing from './workspaces/billing.ts'
 import { mountAgentApi } from './agents/routes/agentApi.ts'
+import { observeMcpRequest } from './agents/mcp/diagnostics.ts'
 import { mountEditorPublicRoutes, mountEditorSessionRoutes } from './accounts/routes/editorConnect.ts'
 import { mountCliPublicRoutes, mountCliSessionRoutes } from './accounts/routes/cliConnect.ts'
 import { customAgentsRouter } from './workspaces/routes/customAgents.ts'
@@ -73,6 +74,10 @@ export function createApp(trackRequests: express.RequestHandler): express.Expres
   mountAuthRoutes(app)
   mountWebhookRoutes(app)
 
+  app.all('/mcp', (req, res, next) => {
+    observeMcpRequest(req, res)
+    next()
+  })
   app.use(express.json({ limit: '10mb' }))
   app.use(emptyBodyByDefault, storableBody)
   mountEditorPublicRoutes(app)

@@ -1,4 +1,5 @@
 import { env } from '../../../env.ts'
+import { reportCaughtToolError } from '../diagnostics.ts'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { TOOL_SHAPES } from '../../agentToolShapes.ts'
@@ -9,7 +10,14 @@ import { uploadCap } from '../../../workspaces/entitlements.ts'
 import { IMAGE_UPLOAD_LIMITS } from '../../guide.ts'
 import { keep } from '../../../db/writes/journal.ts'
 import { text, err } from '../responses.ts'
-import { startUpload, takeUploadSlots, UPLOADS_PER_MIN, UPLOAD_BATCH_SIZE, UPLOAD_CONCURRENCY } from '../rateLimits.ts'
+import {
+  UploadLimitError,
+  startUpload,
+  takeUploadSlots,
+  UPLOADS_PER_MIN,
+  UPLOAD_BATCH_SIZE,
+  UPLOAD_CONCURRENCY,
+} from '../rateLimits.ts'
 import { agentName, type ToolContext } from '../context.ts'
 
 const uploadLimits = `Images and fonts share a per-account limit of ${UPLOADS_PER_MIN} files and ${env.MCP_UPLOAD_MIB_PER_MIN} MiB per minute, with up to ${UPLOAD_CONCURRENCY} simultaneous uploads.`
@@ -108,6 +116,7 @@ export function registerAssetTools(server: McpServer, ctx: ToolContext): void {
         })
         return result
       } catch (e) {
+        if (!(e instanceof UploadLimitError)) reportCaughtToolError(e)
         return err(e instanceof Error ? e.message : 'upload failed')
       }
     },
@@ -163,6 +172,7 @@ export function registerAssetTools(server: McpServer, ctx: ToolContext): void {
         const font = await addCanvasFont(canvas_id, { id: ownerId, name: owner ?? agent_name }, buf, name || 'font')
         return text(uploadedFontResult(font))
       } catch (e) {
+        if (!(e instanceof UploadLimitError)) reportCaughtToolError(e)
         return err(e instanceof Error ? e.message : 'upload failed')
       }
     },

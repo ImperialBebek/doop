@@ -223,12 +223,7 @@ export async function runResidentTool(
         if (part.error !== undefined) return fail(part.error)
         if (part.matches) {
           const { matches, next_offset } = part
-          if (matches.length === 0) {
-            /* the search worked and found nothing: the model reads it as an
-               error and looks elsewhere, but it is not a failure to report */
-            runState.signals?.searchMisses.add(block.id)
-            return fail(`query not found in frame HTML: ${raw.query}`)
-          }
+          if (matches.length === 0) return fail(`query not found in frame HTML: ${raw.query}`)
           const snippets = matches.map(
             ({ index, offset, html }, match) =>
               `--- match ${match + 1} at ${index}, chars ${offset}-${offset + html.length} ---\n${html}`,

@@ -1,11 +1,3 @@
-/* The in-process tests import server modules, which start the Glassray SDK
-   (server/agents/glassray.ts) at import. A key exported in a developer's shell would
-   make a test run send real signals, so blank it before anything is imported;
-   with no key every signal() quietly does nothing. The spawned-server tests
-   blank it again for their child process (tests/harness.ts). */
-process.env.GLASSRAY_API_KEY = ''
-process.env.GLASSRAY_ENDPOINT = ''
-
 /* Node 22+ defines a `localStorage` global that stays undefined unless the
    process starts with --localstorage-file, and happy-dom does not replace it.
    Give browser modules a working in-memory Storage so they behave as in a

@@ -155,8 +155,7 @@ the package; the dashboard rejects them.
 
 ## Updating published MCP tools
 
-1. Run `bun run test tests/mcpTools.test.ts tests/glassraySignals.test.ts` to check the local
-   tool definitions, including the configuration with Glassray enabled.
+1. Run `bun run test tests/mcpTools.test.ts` to check the local tool definitions.
 2. After deploying changes to `/mcp`, check the published plugin's **MCP** tab. If the scan
    reports an OAuth error, reconnect the review account. Use **Rescan** to check the deployed tools.
 3. Verify that each changed definition is published. A scan can discover a tool and leave it

@@ -198,10 +198,6 @@ export async function boot(
              and the lifecycle-email workflows act on those */
         POSTHOG_KEY: '',
         VITE_POSTHOG_KEY: '',
-        /* and never the live Glassray: a key in a developer's shell or .env
-             would file every test run's tool calls and reactions as real ones */
-        GLASSRAY_API_KEY: '',
-        GLASSRAY_ENDPOINT: '',
         /* a store write outside any write boundary is an error here (server/db/writes/journal.ts),
              so a path that escapes the all-or-nothing guarantee fails the test that takes it */
         DOOP_WRITE_BOUNDARY: 'throw',

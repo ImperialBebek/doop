@@ -1,3 +1,4 @@
+import { reportCaughtToolError } from '../diagnostics.ts'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { TOOL_SHAPES } from '../../agentToolShapes.ts'
@@ -90,6 +91,7 @@ export function registerDiscoveryTools(server: McpServer, ctx: ToolContext): voi
         if (canvas_id) await roleOn(canvas_id)
         return canvas_id ? await withRepoCardsNotice(result, canvas_id) : result
       } catch (e) {
+        reportCaughtToolError(e)
         return err(e instanceof Error ? e.message : 'inspiration search failed')
       }
     },

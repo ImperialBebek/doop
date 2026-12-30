@@ -1,3 +1,4 @@
+import { InputError } from '../../http/inputError.ts'
 import { env } from '../../env.ts'
 import { rateLimiter } from '../../http/rateLimit.ts'
 
@@ -37,7 +38,7 @@ export function startUpload(key: string) {
     charge(size: number) {
       if (!size) return
       if (size > byteLimit)
-        throw new Error(`file exceeds the upload budget of ${env.MCP_UPLOAD_MIB_PER_MIN} MiB per minute`)
+        throw new InputError(`file exceeds the upload budget of ${env.MCP_UPLOAD_MIB_PER_MIN} MiB per minute`)
       // Group streamed chunks by second so the window holds at most 60 entries per account.
       const now = Math.floor(Date.now() / 1000) * 1000
       if (bytes.take(key, now, size)) return
