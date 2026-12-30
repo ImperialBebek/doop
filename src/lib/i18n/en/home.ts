@@ -147,6 +147,7 @@ export const home = {
     'A workspace is your team’s shared home: everyone in it can open every canvas inside. You can move existing canvases in afterwards.',
   workspaceNameAria: 'Workspace name',
   creating: 'Creating…',
+  workspacesLoadFailed: 'Could not load your workspaces.',
   createWorkspace: 'Create workspace',
   createWorkspaceFailed: 'Couldn’t create the workspace',
 

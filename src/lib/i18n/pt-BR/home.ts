@@ -148,6 +148,7 @@ export const home: Catalog['home'] = {
     'Um workspace é a casa compartilhada da sua equipe: todos nele podem abrir qualquer canvas que estiver lá dentro. Você pode mover canvases existentes para ele depois.',
   workspaceNameAria: 'Nome do workspace',
   creating: 'Criando…',
+  workspacesLoadFailed: 'Não foi possível carregar seus workspaces.',
   createWorkspace: 'Criar workspace',
   createWorkspaceFailed: 'Não foi possível criar o workspace',
 

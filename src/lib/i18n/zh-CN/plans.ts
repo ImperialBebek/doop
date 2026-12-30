@@ -104,6 +104,7 @@ export const plans: Catalog['plans'] = {
   selfHostedName: '自托管',
   selfHostedSummary: '包含全部功能，单次上传最大 {size}，支持无限字体。',
   proWorkspaces: 'Pro 工作区',
+  loadFailed: '无法加载套餐信息。',
   comparePlans: '对比套餐',
   supportLine: '给我们发邮件，将由专人优先处理并第一时间回复。',
   emailSupport: '邮件支持',

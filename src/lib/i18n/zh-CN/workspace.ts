@@ -18,7 +18,7 @@ export const workspace: Catalog['workspace'] = {
   librariesDescription:
     '向此工作区发布组件的画布。工作区内的所有画布都可以使用这些组件；可在画布的“组件”标签页中发布。',
   librariesLoading: '正在加载组件库…',
-  librariesFailed: '无法加载组件库，请刷新重试。',
+  librariesFailed: '无法加载组件库。',
   librariesEmptyTitle: '暂无组件库',
   librariesEmpty: '打开此工作区中的任意画布，前往“组件”标签页并选择“发布到工作区组件库”。',
   librariesOpen: '打开',

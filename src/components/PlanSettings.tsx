@@ -1,13 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { FREE_FONT_FAMILIES, FREE_UPLOAD_BYTES, PRIORITY_SUPPORT, PRO_UPLOAD_BYTES } from '../../shared/billing'
-import type { WorkspaceSummary } from '../../shared/types'
-import { api } from '../lib/api'
 import { authClient } from '../lib/auth'
 import { useT } from '../lib/i18n'
 import { useMe } from '../lib/me'
 import { navigate } from '../lib/navigate'
 import { formatMegabytes } from '../lib/planFeatures'
+import { routeQuery } from '../lib/queries'
 import { openUpgrade } from '../lib/upgrade'
+import { LoadFailed } from './LoadFailed'
 import { PlanComparisonTable } from './PlanCards'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -21,22 +21,15 @@ export function PlanSettings() {
   const t = useT()
   const { data: session } = authClient.useSession()
   const me = useMe(session?.user.id)
-  const [workspaces, setWorkspaces] = useState<WorkspaceSummary[] | null>(null)
-
-  useEffect(() => {
-    let live = true
-    api.listWorkspaces().then((r) => live && setWorkspaces(r.workspaces), console.error)
-    return () => {
-      live = false
-    }
-  }, [])
+  /* names the workspace that pays, for an account on Pro */
+  const list = useQuery({ ...routeQuery('GET /api/workspaces'), enabled: !!me?.billing && me.plan === 'team' })
 
   if (!me) return <Skeleton shape="card" className="mt-6 max-w-[1000px]" />
 
   const pro = me.plan === 'team'
   /* billing off, the server limits nothing: show what is actually allowed */
   const unlimited = pro || !me.billing
-  const through = workspaces?.find((w) => w.active && w.plan === 'team')
+  const through = list.data?.workspaces.find((w) => w.active && w.plan === 'team')
 
   return (
     <>
@@ -81,6 +74,7 @@ export function PlanSettings() {
                   })}
           </p>
         </CardRow>
+        <LoadFailed queries={[list]} fallback={t('plans.loadFailed')} className="mx-4 my-5 sm:mx-[22px]" />
       </SettingsCard>
 
       {pro && me.billing && (

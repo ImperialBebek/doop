@@ -145,6 +145,7 @@ export const home: Catalog['home'] = {
   createWorkspaceLede: '工作区是团队的共享空间：所有成员都能打开其中的每个画布。创建后也可以将现有画布移入。',
   workspaceNameAria: '工作区名称',
   creating: '创建中…',
+  workspacesLoadFailed: '无法加载你的工作区。',
   createWorkspace: '创建工作区',
   createWorkspaceFailed: '无法创建工作区',
 

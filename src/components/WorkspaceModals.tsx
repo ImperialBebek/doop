@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
-import { useMutation } from '@tanstack/react-query'
-import type { WorkspaceDetail, WorkspaceSummary } from '../../shared/types'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import type { WorkspaceSummary } from '../../shared/types'
 import { billedSeats, formatUsd, seatPerMonth, TEAM_SEAT_PRICE } from '../../shared/billing'
 import type { BillingInterval } from '../../shared/billing'
-import type { RouteAnswer } from '../../shared/api'
 import { api, errorMessage, paywalledWorkspace } from '../lib/api'
 import { authClient } from '../lib/auth'
 import { posthog } from '../lib/posthog'
+import { routeQuery } from '../lib/queries'
 import { Button } from './ui/button'
 import { Callout } from './ui/callout'
 import { Input } from './ui/input'
@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { useT } from '../lib/i18n'
 import { navigate } from '../lib/navigate'
 import { noteNameAfterCheckout } from '../lib/upgrade'
+import { LoadFailed } from './LoadFailed'
 import { PlanCard, PlanComparison } from './PlanCards'
 import { SeatStepper } from './SeatStepper'
 
@@ -43,23 +44,19 @@ export function CreateWorkspaceModal({
   onCreated: (workspace: WorkspaceSummary) => void
 }) {
   const [name, setName] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const t = useT()
-
-  async function create() {
-    const clean = name.trim()
-    if (!clean || busy) return
-    setBusy(true)
-    setError(null)
-    try {
-      const ws = await api.createWorkspace(clean)
+  const clean = name.trim()
+  const making = useMutation({
+    mutationFn: () => api.createWorkspace(clean),
+    onSuccess: (ws) => {
       posthog.capture('workspace_created', { active: ws.active })
       onCreated(ws)
-    } catch (caught) {
-      setError(errorMessage(caught, t('home.createWorkspaceFailed')))
-      setBusy(false)
-    }
+    },
+  })
+  const busy = making.isPending
+
+  function create() {
+    if (clean && !busy) making.mutate()
   }
 
   return (
@@ -80,12 +77,16 @@ export function CreateWorkspaceModal({
           onKeyDown={(event) => event.key === 'Enter' && create()}
           aria-label={t('home.workspaceNameAria')}
         />
-        {error && <p className="mt-2 text-label text-accent-ink">{error}</p>}
+        {making.error && (
+          <p className="mt-2 text-label text-accent-ink">
+            {errorMessage(making.error, t('home.createWorkspaceFailed'))}
+          </p>
+        )}
         <ModalActions>
           <Button onClick={onClose} disabled={busy}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" onClick={create} disabled={busy || !name.trim()}>
+          <Button variant="primary" onClick={create} disabled={busy || !clean}>
             {busy ? t('home.creating') : t('home.createWorkspace')}
           </Button>
         </ModalActions>
@@ -175,24 +176,18 @@ export function UpgradeModal({
 }) {
   const { data: session } = authClient.useSession()
   const t = useT()
-  const [plans, setPlans] = useState<RouteAnswer<'GET /api/billing/plans'> | null>(null)
-  /* the person's workspaces, read only when no workspace was named */
-  const [workspaces, setWorkspaces] = useState<WorkspaceSummary[] | null>(null)
-  const [workspace, setWorkspace] = useState<WorkspaceDetail | null>(null)
   const [interval, setInterval] = useState<BillingInterval>('month')
   /* seats picked in the stepper; null until touched */
   const [picked, setPicked] = useState<number | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+
+  const plansQuery = useQuery(routeQuery('GET /api/billing/plans'))
+  const plans = plansQuery.data
+  /* the person's workspaces, read only when no workspace was named */
+  const list = useQuery({ ...routeQuery('GET /api/workspaces'), enabled: !pinned })
+  const workspaces = list.data?.workspaces
 
   useEffect(() => {
     posthog.capture('paywall_shown', { workspaceId: pinned, reason })
-    let live = true
-    api.billingPlans().then((p) => live && setPlans(p), console.error)
-    if (!pinned) api.listWorkspaces().then((r) => live && setWorkspaces(r.workspaces), console.error)
-    return () => {
-      live = false
-    }
   }, [pinned, reason])
 
   /* already paying through a workspace: nothing to buy here */
@@ -205,15 +200,8 @@ export function UpgradeModal({
   const targetId = pinned ?? unpaid?.id
   const naming = !pinned && !!workspaces && !proThrough && !unpaid
 
-  useEffect(() => {
-    if (!targetId) return
-    let live = true
-    api.getWorkspace(targetId).then((w) => live && setWorkspace(w), console.error)
-    return () => {
-      live = false
-    }
-  }, [targetId])
-  const target = workspace && workspace.id === targetId ? workspace : null
+  const detail = useQuery({ ...routeQuery('GET /api/workspaces/:id', { id: targetId ?? '' }), enabled: !!targetId })
+  const target = detail.data
 
   /* the server can hold one price or both; sell what it has — derived, so a
      missing price never leaves the toggle pointing at something unbuyable */
@@ -231,32 +219,28 @@ export function UpgradeModal({
   const workspaceName = firstName
     ? t('plans.defaultWorkspaceName', { name: firstName })
     : t('plans.fallbackWorkspaceName')
-  const ready = naming || !!target
+  /* only on a list just read: an older one could miss the workspace a failed checkout made, and make another */
+  const listed = !!pinned || (list.isSuccess && !list.isFetching)
+  const ready = listed && (naming || !!target)
   const alreadyPaid = !!target?.active && !!target.plan
 
-  async function checkout() {
-    if (busy) return
-    setBusy(true)
-    setError(null)
-    try {
+  const checkout = useMutation({
+    mutationFn: async () => {
       let id = target?.id
       if (!id) {
         const created = await api.createWorkspace(workspaceName)
         posthog.capture('workspace_created', { active: created.active, via: 'upgrade' })
         noteNameAfterCheckout(created.id)
-        /* a checkout that fails from here pays for this one on the next try */
-        setWorkspaces((list) => [...(list ?? []), created])
         id = created.id
       }
       posthog.capture('workspace_checkout_started', { workspaceId: id, interval: chosen, seats })
       const { url } = await api.workspaceCheckout(id, chosen, seats)
       onCheckout?.()
       location.assign(url)
-    } catch (caught) {
-      setError(errorMessage(caught, t('home.checkoutFailed')))
-      setBusy(false)
-    }
-  }
+    },
+  })
+  /* until the browser has left for Stripe */
+  const busy = checkout.isPending || checkout.isSuccess
 
   const title = pinned
     ? target
@@ -279,6 +263,7 @@ export function UpgradeModal({
       <>
         <ModalTitle>{title}</ModalTitle>
         <ModalLede>{lede}</ModalLede>
+        <LoadFailed queries={[plansQuery, list, detail]} fallback={t('plans.loadFailed')} className="mt-5" />
 
         {plans && !plans.enabled ? (
           <Callout tone="success" className="mt-5">
@@ -319,7 +304,7 @@ export function UpgradeModal({
                       }
                     />
                   ))
-                : [0, 1, 2].map((i) => <Skeleton key={i} index={i} shape="card" />)}
+                : plansQuery.isPending && [0, 1, 2].map((i) => <Skeleton key={i} index={i} shape="card" />)}
             </div>
 
             <PlanComparison className="mt-4" />
@@ -367,7 +352,7 @@ export function UpgradeModal({
                       )}
                     </>
                   ) : (
-                    t('home.countingSeats')
+                    (list.isLoading || detail.isLoading) && t('home.countingSeats')
                   )}
                   <span className="mt-0.5 block text-caption text-ink-faint">{t('home.stripeNote')}</span>
                 </div>
@@ -383,14 +368,18 @@ export function UpgradeModal({
                     size="lg"
                     className="flex-none sm:self-end"
                     disabled={busy || !ready || !plans || alreadyPaid}
-                    onClick={checkout}
+                    onClick={() => checkout.mutate()}
                   >
                     {busy ? t('home.openingStripe') : t('home.continueCheckout')}
                   </Button>
                 )}
               </div>
             )}
-            {error && <p className="mt-2 text-label text-accent-ink">{error}</p>}
+            {checkout.error && (
+              <p className="mt-2 text-label text-accent-ink">
+                {errorMessage(checkout.error, t('home.checkoutFailed'))}
+              </p>
+            )}
           </>
         )}
       </>
@@ -419,27 +408,21 @@ export function MoveCanvasModal({
   onPaywall: (workspaceId: string) => void
 }) {
   const [target, setTarget] = useState<string>(suggested ?? canvas.workspaceId ?? '')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const targetWs = workspaces.find((w) => w.id === target)
   const t = useT()
 
-  async function move() {
-    if (busy) return
-    setBusy(true)
-    setError(null)
-    const workspaceId = target || null
-    try {
-      await api.moveCanvas(canvas.id, workspaceId)
-      posthog.capture('canvas_moved', { into: !!workspaceId })
-      onMoved(workspaceId)
-    } catch (caught) {
+  const move = useMutation({
+    mutationFn: () => api.moveCanvas(canvas.id, target || null),
+    onSuccess: () => {
+      posthog.capture('canvas_moved', { into: !!target })
+      onMoved(target || null)
+    },
+    onError: (caught) => {
       const walled = paywalledWorkspace(caught)
       if (walled) onPaywall(walled)
-      else setError(errorMessage(caught, t('home.moveFailed')))
-      setBusy(false)
-    }
-  }
+    },
+  })
+  const busy = move.isPending
 
   return (
     <Modal size="sm" onClose={onClose}>
@@ -467,12 +450,18 @@ export function MoveCanvasModal({
         {targetWs && !targetWs.active && (
           <p className="mt-2 text-label text-ink-faint">{t('home.targetNoPlan', { name: targetWs.name })}</p>
         )}
-        {error && <p className="mt-2 text-label text-accent-ink">{error}</p>}
+        {move.error && !paywalledWorkspace(move.error) && (
+          <p className="mt-2 text-label text-accent-ink">{errorMessage(move.error, t('home.moveFailed'))}</p>
+        )}
         <ModalActions>
           <Button onClick={onClose} disabled={busy}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" onClick={move} disabled={busy || (target || '') === (canvas.workspaceId ?? '')}>
+          <Button
+            variant="primary"
+            onClick={() => move.mutate()}
+            disabled={busy || (target || '') === (canvas.workspaceId ?? '')}
+          >
             {busy ? t('home.moving') : t('home.moveCanvas')}
           </Button>
         </ModalActions>

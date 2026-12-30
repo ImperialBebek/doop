@@ -121,6 +121,7 @@ export const home: Catalog['home'] = {
     'В пространстве все участники команды могут открыть любой холст. Перенести сюда свои холсты можно и позже.',
   workspaceNameAria: 'Название пространства',
   creating: 'Создание…',
+  workspacesLoadFailed: 'Не удалось загрузить ваши пространства.',
   createWorkspace: 'Создать пространство',
   createWorkspaceFailed: 'Не удалось создать пространство',
   plansFor: 'Тарифы для «{name}»',

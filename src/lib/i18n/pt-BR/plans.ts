@@ -99,6 +99,7 @@ export const plans: Catalog['plans'] = {
   selfHostedName: 'Auto-hospedado',
   selfHostedSummary: 'Todos os recursos, uploads de até {size} e fontes ilimitadas.',
   proWorkspaces: 'Workspaces Pro',
+  loadFailed: 'Não foi possível carregar os detalhes do plano.',
   comparePlans: 'Comparar planos',
   supportLine: 'Escreva para nós e uma pessoa responde logo, antes da fila.',
   emailSupport: 'Enviar e-mail ao suporte',

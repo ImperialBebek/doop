@@ -18,7 +18,7 @@ export const workspace: Catalog['workspace'] = {
   librariesDescription:
     'Canvases que publicam componentes neste workspace. Todos os canvases daqui podem usá-los; publique pela aba Componentes de um canvas.',
   librariesLoading: 'Carregando bibliotecas…',
-  librariesFailed: 'Não foi possível carregar as bibliotecas. Recarregue para tentar de novo.',
+  librariesFailed: 'Não foi possível carregar as bibliotecas.',
   librariesEmptyTitle: 'Nenhuma biblioteca ainda',
   librariesEmpty:
     'Abra um canvas deste workspace, vá até a aba Componentes e escolha Publicar na biblioteca do workspace.',

@@ -99,6 +99,7 @@ export const plans: Catalog['plans'] = {
   selfHostedName: 'Свой сервер',
   selfHostedSummary: 'Все функции, загрузки до {size}, шрифты без ограничений.',
   proWorkspaces: 'Пространства Pro',
+  loadFailed: 'Не удалось загрузить данные о тарифе.',
   comparePlans: 'Сравнить тарифы',
   supportLine: 'Напишите нам, и сотрудник поддержки ответит вам вне очереди.',
   emailSupport: 'Написать в поддержку',

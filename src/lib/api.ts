@@ -682,7 +682,6 @@ export const api = {
   /* workspaces: the shared, per-seat paid space for a team */
   listWorkspaces: () => call('GET /api/workspaces'),
   createWorkspace: (name: string) => call('POST /api/workspaces', { body: { name } }),
-  getWorkspace: (id: string) => call('GET /api/workspaces/:id', { id }),
   updateWorkspace: (id: string, change: RouteBody<'PATCH /api/workspaces/:id'>) =>
     call('PATCH /api/workspaces/:id', { id, body: change }),
   /* the workspace's frame statuses; null goes back to the defaults */
@@ -728,7 +727,6 @@ export const api = {
   revokeWorkspaceInvite: (id: string, inviteId: string) =>
     call('DELETE /api/workspaces/:id/invites/:inviteId', { id, inviteId }),
   /* billing: the catalogue, and the hosted Stripe pages */
-  billingPlans: () => call('GET /api/billing/plans'),
   /** `seats` is how many to pay for; the bill never counts fewer than the members */
   workspaceCheckout: (id: string, interval: BillingInterval, seats?: number) =>
     call('POST /api/workspaces/:id/billing/checkout', { id, body: { interval, seats } }),

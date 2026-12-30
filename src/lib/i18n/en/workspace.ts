@@ -17,7 +17,7 @@ export const workspace = {
   librariesDescription:
     'Canvases that publish components to this workspace. Every canvas here can use them; publish from a canvas’s Components tab.',
   librariesLoading: 'Loading libraries…',
-  librariesFailed: 'Couldn’t load the libraries. Reload to try again.',
+  librariesFailed: 'Couldn’t load the libraries.',
   librariesEmptyTitle: 'No libraries yet',
   librariesEmpty: 'Open a canvas in this workspace, go to its Components tab and choose Publish to workspace library.',
   librariesOpen: 'Open',

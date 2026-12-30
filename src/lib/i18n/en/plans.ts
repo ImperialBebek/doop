@@ -104,6 +104,7 @@ export const plans = {
   selfHostedName: 'Self-hosted',
   selfHostedSummary: 'Every feature, uploads up to {size} and unlimited fonts.',
   proWorkspaces: 'Pro workspaces',
+  loadFailed: 'Could not load the plan details.',
   comparePlans: 'Compare plans',
   supportLine: 'Write to us and a person answers first thing, ahead of the queue.',
   emailSupport: 'Email support',
