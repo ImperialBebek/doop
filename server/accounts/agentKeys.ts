@@ -9,17 +9,8 @@ import { session as authSession } from '../db/authSchema.ts'
 import type { AgentKeyInfo } from '../../shared/api/agentSettings.ts'
 
 /**
- * Agent keys: account-scoped bearer credentials for the /mcp endpoint.
- *
- * The OAuth flow assumes a human at a browser to approve the connection;
- * a headless agent (a Mastra workflow, n8n, CI) has neither. A key minted
- * here goes into that client's `Authorization: Bearer dpk_…` header and
- * resolves to its owner on EVERY request — so revocation (row deletion)
- * and account bans bite immediately, with no issued-token grace window.
- *
- * The secret leaves the server exactly once, in the create response. At
- * rest only its sha256 lives here: the nanoid carries ~190 bits of entropy,
- * so a plain hash is preimage-proof without bcrypt's cost per MCP call.
+ * Resolve the key on every request so revocation and account bans take effect immediately. Only creation returns
+ * the secret.
  */
 
 const PREFIX = 'dpk_'
@@ -45,11 +36,10 @@ export function isAgentKeySecret(bearer: string): boolean {
   return bearer.startsWith(PREFIX)
 }
 
-/** null = the account is at MAX_KEYS. The ceiling is enforced by the insert
- *  itself (guarded INSERT ... SELECT, the same shape as allowance.ts's
- *  guarded upsert): counting first and inserting after would let concurrent
- *  requests each see room and all take it. An empty `returning` is the
- *  database refusing, and the column order below must match the schema's. */
+/**
+ * Null means the account reached its limit. Check capacity in the insert itself. The selected columns must match
+ * schema order.
+ */
 export async function createAgentKey(
   userId: string,
   name: string,
@@ -100,9 +90,7 @@ export async function deleteAgentKey(userId: string, id: string): Promise<boolea
   return gone.length > 0
 }
 
-/* lastUsedAt is display metadata ("still in use?"), not an audit log — one
-   design task is dozens of MCP calls, so touch the row at most once a
-   minute per key rather than on every call */
+/* lastUsedAt is approximate display metadata, so avoid writing on every call. */
 const touched = new Map<string, number>()
 const TOUCH_INTERVAL_MS = 60_000
 

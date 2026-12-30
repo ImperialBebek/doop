@@ -19,32 +19,10 @@ import { answerWithKey, deleteOwnKey, rememberPending, takePending } from './edi
 import { clientAddress } from '../auth.ts'
 import { rateLimiter } from '../../http/rateLimit.ts'
 
-/* The server half of the doop CLI's browser sign-in (shared/cliConnect.ts):
-
-   - POST /api/cli/connect (signed in): the person approved the CLI on the page. Answers a
-     two-minute exchange code: as the loopback address to go to when the CLI is listening,
-     else as the code itself, for the person to paste into the terminal.
-   - POST /cli/exchange: the CLI trades the code, once, for an agent key named after its
-     machine. It must send the verifier whose hash came with the approval, so the key goes to
-     the program that started the sign-in and to nothing that merely saw the code. The key is
-     minted there (`answerWithKey`, the editor extension's ending too), not at approval.
-   - POST /cli/sign-out (Bearer agent key): `doop logout` deletes the key it was handed.
-
-   And its device sign-in (RFC 8628, `doop login --device`):
-
-   - POST /cli/device/code: the CLI starts one, naming its machine. Answers the secret device
-     code it polls with and the user code the person types.
-   - POST /api/cli/device/check, /approve, /deny (signed in): the page looks the user code up
-     (to name the machine before anything is approved), then approves or denies it.
-   - POST /cli/device/token: the CLI's poll. Answers the RFC's errors until the sign-in is
-     approved, then an agent key, minted then and handed out once.
-
-   better-auth's device-authorization plugin speaks the same grant, but its token endpoint
-   answers a session token, a credential for the whole account that the CLI must never hold,
-   and it keeps codes in a table of their own; a code that lives ten minutes is kept in memory
-   here, as the other sign-in codes are.
-
-   Codes live in memory, as the editor extension's do (server/accounts/routes/editorConnect.ts). */
+/*
+ * Exchange the browser code only with the initiating CLI's verifier. Device login must also issue an agent key
+ * because a normal session would grant account-wide access. Pending codes do not survive restart.
+ */
 
 const CODE_TTL_MS = 2 * 60_000
 const DEVICE_TTL_MS = 10 * 60_000
@@ -116,10 +94,7 @@ function pendingDevice(userCode: string): DeviceSignIn | null {
   return null
 }
 
-/** The device sign-in a signed-in person names by its user code. Someone who keeps typing codes
- *  that match nothing is guessing: they are refused until the window has passed, counted per
- *  person and, when the client's address is known, per address, so more accounts from one place
- *  buy no more tries. */
+/** Only pending device requests may be approved. */
 const waitingDevice: Gate<unknown, { user: SessionUser; device: DeviceSignIn }> = {
   admit: (req) => {
     const user = req.user!
@@ -162,9 +137,7 @@ export function mountCliPublicRoutes(app: Express): void {
   app.post(CLI_SIGN_OUT_PATH, deleteOwnKey)
 
   app.post(CLI_DEVICE_CODE_PATH, (req: Request, res: Response) => {
-    /* anyone may start one, so each address may start only a few. Without a trustworthy
-       address (no AUTH_IP_HEADERS behind a multi-hop proxy) there is none to count by, and
-       MAX_DEVICES alone bounds what waits: keying on the proxy's address would lock out everyone */
+    /* Starting device login needs no account. Rate-limit it before allocating pending state. */
     const address = clientAddress(req)
     if (address && !starts.take(address))
       return res.status(429).json({ error: 'too many sign-ins started from here — try again in a few minutes' })

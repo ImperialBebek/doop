@@ -13,31 +13,9 @@ import {
 } from '../../shared/emailChange.ts'
 
 /**
- * Changing an account's sign-in email, on better-auth's own two-link flow
- * (`user.changeEmail` in server/accounts/auth.ts), with what that flow leaves open
- * closed here:
- *
- * - `POST /api/auth/change-email` takes the account's password beside the
- *   session, so a stolen cookie cannot start a change. Only an account with a
- *   password can make one: a Google or SSO sign-in's address is the
- *   provider's. The current address must be verified: an unproven one could
- *   be a typo or a stranger's, so it can neither approve a change nor be told
- *   of one. The new address must pass SIGNUP_EMAIL_DOMAINS, or a leaver could
- *   move their account off the company domain before the mailbox goes, and
- *   must not belong to another account (`/api/account-exists` already tells
- *   anyone that much).
- * - The current address approves first: better-auth mails it a link, and only
- *   opening that one mails the new address its link, which makes the change.
- * - Both links act only in a browser signed in to that account. Mail scanners
- *   open links on arrival, so a session-less link would approve a change
- *   nobody read. And better-auth would sign in whoever opens the second link,
- *   so someone could ask to move their own account onto a stranger's address
- *   and have the stranger, opening what reads like any "verify your email"
- *   mail, land in the requester's account, which then takes the invites sent
- *   to the stranger. Signed out, a link goes to the sign-in page and resumes
- *   after it. An admin viewing as someone never completes one.
- * - Once it is changed, the old address is told, and the PostHog person gets
- *   the new address.
+ * Require the password as well as a session to start a change. Bind both links to the signed-in account so mail
+ * scanners cannot approve them and a recipient cannot be signed into the requester's account. Recheck domain
+ * restrictions to prevent bypassing signup policy.
  */
 
 /* better-auth's email-verification tokens (HS256 JWTs under the auth secret)

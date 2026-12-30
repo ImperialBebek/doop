@@ -1,16 +1,4 @@
-/* Full screen, one switch for the browser and the desktop shell. In the shell
-   the window goes full screen (Tauri's setFullscreen, granted by
-   `core:window:allow-set-fullscreen` in desktop/src-tauri/capabilities), so the
-   macOS menu and the prototype player move the same window. A shell
-   from before that grant refuses the call; the page then uses the browser's
-   own Fullscreen API, as it does outside the shell. Detected by the call
-   succeeding rather than by version, like the other shell capabilities
-   (windowFrame.ts).
-
-   The page's full screen is the whole document, not one element: menus and
-   tooltips portal to <body>, and an element in full screen shows nothing
-   outside itself. A fixed-position screen (the prototype player) covers the
-   rest of the page by itself. */
+/* Older shells can lack window permissions. Fall back to the browser API when the native call fails. */
 
 import { create } from 'zustand'
 
@@ -61,9 +49,7 @@ function sync(): Promise<void> {
     .catch(console.error)
 }
 
-/** Keep `useFullScreen` in step with full screen however it comes and goes:
- *  the browser's own Esc, the macOS menu. Idempotent; settles once the
- *  first read has landed. */
+/** Full screen can change outside the page, including through the native window controls. */
 export function watchFullScreen(): Promise<void> {
   if (watching) return watching
   document.addEventListener('fullscreenchange', onChange)
@@ -92,9 +78,7 @@ async function setWindowFullScreen(on: boolean): Promise<boolean> {
   return true
 }
 
-/** Turn full screen on or off. Called from a key or a click: the page's
- *  Fullscreen API asks for the user's gesture, which outlasts the shell's
- *  answer by seconds. */
+/** Request full screen during user activation. */
 export async function setFullScreen(on: boolean): Promise<void> {
   /* the first read lands before this switch, never over it */
   await watchFullScreen()

@@ -1,19 +1,3 @@
-/* The desktop shell's macOS menu bar (desktop/src-tauri/src/app_menu.rs),
-   built from the action registry the way the canvas's own main menu is: File,
-   Edit, View, Object, Text, Arrange and Help, every command with its label in
-   the page's language and its chord as the item's key equivalent, as Figma's
-   desktop app mirrors its menus. The shell adds what is its own (the app
-   menu, Close Tab, the system's Undo / Cut / Copy / Paste that text fields
-   need, Full Screen, Window).
-
-   The page owns the state: it sends the menus once (`app_menu_set`, again
-   when the language changes) and then only the items whose enabled or
-   checked state moved (`app_menu_state`). A picked item comes back as an
-   `app-menu` event; `key` says a key equivalent fired it rather than a click,
-   and such a key keeps the canvas keyboard's rules (not in a field, not while
-   presenting, never a key another handler owns). Shells older than this
-   (no `__DOOP_APP_MENU__`) keep their fixed View menu (viewMenu.ts). */
-
 import { firstChord, matchesChord, type Chord } from './actions/chords'
 import {
   ACTIONS,
@@ -102,13 +86,7 @@ export function nativeAccelerator(chord: Chord): string | null {
   return [...modifiers.filter(Boolean), code].join('+')
 }
 
-/* A key equivalent fires whenever the page leaves its key alone, and the page
-   takes every shortcut it runs. One with no ⌘, ⌃ or ⌥ (N, ⇧N, [, ⌫) types or
-   edits text, so the menu fires it only while someone is typing, and the page
-   refuses it there only when it knows a key fired the pick. A shell from before
-   `__DOOP_MENU_KEYS__` often said a typed key was a click (N typed fast into a
-   frame's text flew to the next frame): it gets no key equivalent for these,
-   and its menu shows no hint for them. The canvas runs the keys either way. */
+/* A native key equivalent can fire while a text field owns focus. */
 function typesText(chord: Chord): boolean {
   return !chord.mod && !chord.ctrl && !chord.alt
 }
@@ -178,9 +156,6 @@ function echoesHeardKey(action: CanvasAction): boolean {
   return true
 }
 
-/** Run what the menu bar picked. A key equivalent keeps the canvas
- *  keyboard's rules; a field in a frame counts as typing, since the page
- *  never saw that key. */
 export function runNativeItem(id: string, key: boolean) {
   const action = ACTIONS.find((a) => a.id === id)
   if (!action) return
@@ -233,9 +208,7 @@ export function syncAppMenu() {
   if (items.length) invoke('app_menu_state', { items })
 }
 
-/* a store change, a host swap, a copy: the state is read again shortly
-   after, once, however many changes came in between (a drag moves the store
-   on every pointer move) */
+/* Coalesce bursts of changes before sending updated menu state to the shell. */
 function scheduleSync() {
   syncTimer ??= setTimeout(syncAppMenu, SYNC_DELAY_MS)
 }

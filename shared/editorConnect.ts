@@ -1,22 +1,4 @@
-/* Connecting a code editor (the Doop extension for VS Code and its forks:
-   Cursor, Windsurf, VSCodium…) to a Doop account. The extension lives in
-   `vscode-extension/`; the flow is:
-
-     1. The editor opens EDITOR_CONNECT_PATH in the system browser with a
-        random `state` and the editor's own deep link as `redirect`
-        (`<uriScheme>://doop.doop/auth`, built by hand: `vscode.env.asExternalUri`
-        folds a `windowId` into the path, which editorRedirect then refuses).
-     2. That page (src/pages/EditorConnect.tsx), signed in, asks the person to
-        confirm, and the server mints a short-lived exchange code. The browser
-        follows the deep link with `code` and `state`: never a key, which would
-        sit in the browser's history.
-     3. The extension checks `state` and trades the code (EDITOR_EXCHANGE_PATH)
-        for an agent key named after the editor, minted then, which it keeps in
-        the editor's secret storage. Signing out (EDITOR_SIGN_OUT_PATH) deletes it. The
-        key is an ordinary agent key: it drives /mcp for the editor's agents and
-        is revoked like any other, in Settings → Connect AI.
-
-   Pure functions, shared by the page and the server. */
+/* Return a short-lived code over the deep link. A persistent agent key must never enter browser history. */
 
 export const EDITOR_CONNECT_PATH = '/editor/connect'
 export const EDITOR_EXCHANGE_PATH = '/editor/exchange'
@@ -51,10 +33,7 @@ export interface EditorConnectRequest {
   state: string
 }
 
-/** The editor a deep link opens, or null when it is not one of ours: a known
- *  editor scheme, this extension's authority and its /auth path, nothing else.
- *  Anything looser would let a link hand a fresh code to whatever app owns
- *  that URL. */
+/** Restrict the scheme, extension and path to keep exchange codes out of unrelated applications. */
 export function editorRedirect(raw: string): { url: URL; editor: string } | null {
   let url: URL
   try {

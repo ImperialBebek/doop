@@ -1,35 +1,8 @@
-/* The desktop shell cannot finish a Google / Microsoft / SSO sign-in itself:
-   identity providers refuse embedded webviews, so the provider round trip
-   runs in the system browser and the resulting session is handed back to
-   the app over a doop:// deep link. This module holds the URL shapes both
-   ends agree on; the flow is:
-
-     1. AuthPage (in the shell) mints a random challenge, remembers it as
-        the pending sign-in, and opens desktopSignInURL(...) in the system
-        browser. That page (DesktopSignIn.tsx) starts the provider sign-in
-        from inside the browser, with desktopHandoffURL(...) as its
-        callbackURL. It has to start there: better-auth pins the OAuth
-        state to a cookie on the browser that began the flow, so beginning
-        it in the webview and finishing in the browser fails the state
-        check. A browser that is already signed in skips the provider and
-        goes straight to step 2.
-     2. The browser comes back to /desktop/handoff signed in; that page
-        (DesktopHandoff.tsx) mints a one-time token from its session and
-        opens desktopAuthDeepLink(token, challenge, target).
-     3. The shell's deep-link plugin delivers the URL to the page, which
-        parses it (parseDesktopAuthDeepLink) and redeems the token only if
-        the challenge matches its pending sign-in — the server sets the
-        session cookie in the webview — then lands on `target`.
-
-   The challenge is what stops an unsolicited doop://auth link (minted from
-   someone else's browser session) from signing this app into a foreign
-   account: without a matching pending sign-in the link is ignored. It also
-   makes the link that launched the app safe to consume once — after the
-   redeem clears the pending sign-in, the plugin's remembered launch URL no
-   longer matches anything and is ignored on every later page load.
-
-   Pure functions and one localStorage record, so tests and all three pages
-   can use it freely. */
+/*
+ * Start and finish provider sign-in in the same browser because OAuth state depends on its cookies. Accept the
+ * handoff only for a matching pending challenge so an unsolicited link cannot switch the app to someone else's
+ * account.
+ */
 
 import { safeRelativeTarget } from './safeTarget'
 
@@ -40,9 +13,6 @@ export const DESKTOP_HANDOFF_PATH = '/desktop/handoff'
 export type DesktopSignInProvider = 'google' | 'microsoft' | 'github' | 'apple' | 'oidc'
 const PROVIDERS: readonly DesktopSignInProvider[] = ['google', 'microsoft', 'github', 'apple', 'oidc']
 
-/** Where to land once signed in, as better-auth's sign-ins take it: one
- *  path for a returning account and one for an account the sign-in just
- *  created (its first canvas, usually). */
 export interface ProviderRedirects {
   /** same-origin path for an existing account */
   callbackURL: string
@@ -76,9 +46,6 @@ export function desktopSignInURL(origin: string, request: DesktopSignInRequest):
   return `${origin}${DESKTOP_SIGNIN_PATH}?${params}`
 }
 
-/** Null unless the query names a known provider and carries a challenge.
- *  A new account without a landing of its own goes where a returning one
- *  would. */
 export function parseDesktopSignInQuery(search: string): DesktopSignInRequest | null {
   const params = new URLSearchParams(search)
   const provider = PROVIDERS.find((p) => p === params.get('provider'))
@@ -137,14 +104,10 @@ export function parseDesktopAuthDeepLink(url: string): DesktopAuthLink | null {
 
 /* ---------- the app's pending sign-in ---------- */
 
-/** localStorage rather than sessionStorage or memory: it has to outlive the
- *  reload that follows a redeem (so the replayed launch URL is recognised
- *  as spent) and a relaunch of the app (so a link that arrives cold — the
- *  app was quit while the browser was busy — still redeems). */
+/** The challenge must survive a cold launch when the app was closed during browser sign-in. */
 const PENDING_KEY = 'doop-desktop-signin'
 
-/** The browser side has this long to come back; the one-time token itself
- *  lives 2 minutes (server/accounts/auth.ts), this only bounds how long we listen. */
+/** Bound how long the app waits for a handoff independently of the token lifetime. */
 export const PENDING_TTL_MS = 10 * 60 * 1000
 
 interface PendingSignIn {

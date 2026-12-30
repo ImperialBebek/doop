@@ -1,11 +1,3 @@
-/* Doop in the desktop shell (desktop/src-tauri). The shell is one webview
-   with an overlay title bar (on Windows, a frame the page draws:
-   windowFrame.ts); canvases open Figma-style in a tab strip the
-   web app draws itself (src/components/DesktopTabs.tsx). Tabs are ordinary
-   in-page navigations — this module only keeps the strip's state and the
-   shell-specific plumbing. In a plain browser every entry point returns
-   false / no-ops and the app behaves exactly as before. */
-
 import { create } from 'zustand'
 import { navigate } from '../lib/navigate'
 import { authClient } from './auth'
@@ -51,10 +43,7 @@ const shellWindow = window as ShellWindow
 
 /* ---------- tab strip state ---------- */
 
-/* Tabs persist per account (`doop-open-tabs:<userId>`): on a shared machine
-   the next person to sign in must not see the previous account's canvas
-   names, and each account gets its own tabs back — like Figma. Until the
-   session resolves, tabs live only in memory. */
+/* Persist tabs per account to keep canvas names private on shared machines. */
 
 let userId: string | null = null
 
@@ -83,9 +72,6 @@ function setTabs(tabs: CanvasTab[]) {
   }
 }
 
-/** Called by App whenever the session's user changes (including to null on
- *  sign-out). Restores that account's tabs, keeping any opened before the
- *  session resolved — a deep link's tab must survive the swap. */
 export function setTabsUser(id: string | null) {
   if (!isDesktopShell() || id === userId) return
   userId = id
@@ -98,9 +84,6 @@ export function setTabsUser(id: string | null) {
   setTabs([...restored, ...current.filter((t) => !restored.some((r) => r.id === t.id))])
 }
 
-/** Make sure a tab exists for the canvas and its label is current. Called on
- *  every canvas visit, so deep links and back/forward grow tabs too and
- *  renames flow into the strip. */
 export function ensureTab(id: string, name?: string) {
   if (!isDesktopShell()) return
   const { tabs } = useTabs.getState()
@@ -118,9 +101,7 @@ export function openCanvasTab(id: string, name?: string): boolean {
   return true
 }
 
-/** Drop tabs whose canvases no longer exist. Home feeds this every fresh
- *  canvas list — deletes can happen in other sessions or by other people,
- *  so closing tabs at the delete button alone would still leave strays. */
+/** Reconcile against fresh listings because another session can delete a canvas. */
 export function pruneTabs(liveIds: ReadonlySet<string>) {
   const { tabs } = useTabs.getState()
   const next = tabs.filter((t) => liveIds.has(t.id))
@@ -145,9 +126,6 @@ export function closeTab(id: string, currentPath: string) {
   }
 }
 
-/** Close every tab except one — the kept tab becomes the current page.
- *  Takes the current path like closeTab, so keeping the tab you're on adds
- *  no history entry (Back would otherwise land on the same canvas). */
 export function closeOtherTabs(id: string, currentPath: string) {
   const keep = useTabs.getState().tabs.find((t) => t.id === id)
   if (!keep) return
@@ -155,10 +133,6 @@ export function closeOtherTabs(id: string, currentPath: string) {
   if (currentPath !== `/c/${id}`) navigate(`/c/${id}`)
 }
 
-/** Move a tab to a new position in the strip — DesktopTabs' drag-and-drop
- *  commits through this. The index clamps to the strip's bounds, and a tab
- *  that isn't open or would not move is a no-op, so the persisted order
- *  and the ⌘1…⌘9 slots simply follow. */
 export function moveTab(id: string, toIndex: number) {
   const { tabs } = useTabs.getState()
   const from = tabs.findIndex((t) => t.id === id)
@@ -171,9 +145,6 @@ export function moveTab(id: string, toIndex: number) {
   setTabs(next)
 }
 
-/** ⌘1 (Ctrl+1 elsewhere) goes Home and ⌘2…⌘9 to the open tabs in strip
- *  order, as Figma's desktop app binds them. By physical key, so a layout
- *  that types another character on the digit row still switches. */
 export const TAB_SHORTCUTS: readonly Chord[] = Array.from({ length: 9 }, (_, i) => ({
   code: `Digit${i + 1}`,
   mod: true,
@@ -218,10 +189,7 @@ let pageNewCanvas: MakeCanvas | null = null
 /* a canvas is on its way: the key waits for it */
 let makingCanvas = false
 
-/** A page with its own way of making a canvas answers ⌘N while it is
- *  mounted: an open canvas makes the new one beside it, in its workspace
- *  (File → New canvas), and Home files it in the workspace on screen, with
- *  that workspace's paywall. Returns the release. */
+/** Allow the active page to choose the workspace for a new canvas. */
 export function claimNewCanvas(make: MakeCanvas): () => void {
   pageNewCanvas = make
   return () => {
@@ -237,10 +205,6 @@ export async function openNewCanvas() {
   openCanvasTab(canvas.id, canvas.name)
 }
 
-/** ⌘N (Ctrl+N elsewhere), as Figma's desktop app binds it: the page that
- *  claimed the key makes the canvas, else it is one of the account's own,
- *  which takes a signed-in account. A second press while the first canvas
- *  is still being made is dropped, so an impatient key makes one canvas. */
 export function newCanvasFromShortcut() {
   if (makingCanvas) return
   const make = pageNewCanvas ?? (userId ? openNewCanvas : null)
@@ -256,10 +220,6 @@ export function closeAllTabs() {
   navigate('/')
 }
 
-/** Cmd/Ctrl+W. On a canvas it closes that tab. Anywhere else (Home,
- *  Settings) there is no tab to close, so the window closes as it would in a
- *  browser whose last tab is closed — which is what the shell did for every
- *  Cmd+W before its menu said "Close Tab". */
 function closeActiveTab() {
   const path = location.pathname
   const id = path.match(/^\/c\/([^/]+)/)?.[1]
@@ -272,11 +232,7 @@ function closeActiveTab() {
 
 /* ---------- sign-in handoff from the system browser ---------- */
 
-/** Whether this shell can receive a doop:// link: shells from 0.2.1 register
- *  the scheme and inject the deep-link plugin's API. Older shells have no
- *  way to get the session back, so the sign-in form keeps its in-webview
- *  attempt there. Detected by the API rather than the version so a local
- *  build tests the same code path as a release. */
+/** Detect deep-link support at runtime because older shells can load a newer web app. */
 export function supportsBrowserSignIn(): boolean {
   return receivesDesktopLinks()
 }
@@ -287,10 +243,6 @@ export function receivesDesktopLinks(): boolean {
   return typeof shellWindow.__TAURI__?.deepLink?.getCurrent === 'function'
 }
 
-/** Step 1 of the desktop sign-in (src/lib/desktopAuth.ts): remember a
- *  fresh challenge as the pending sign-in and send the system browser to
- *  the page that starts the provider round trip. False if the browser
- *  could not be opened — the caller shows its start-failure message. */
 export async function beginBrowserSignIn(
   provider: DesktopSignInProvider,
   redirects: ProviderRedirects,
@@ -309,19 +261,11 @@ export async function beginBrowserSignIn(
   }
 }
 
-/** Step 3: the deep-link plugin delivered doop:// URLs. Redeem the one that
- *  answers this app's pending sign-in — the server responds with the session
- *  cookie — and reload onto the target so every session-aware piece of the
- *  app starts from the cookie. Links answering nothing pending are ignored:
- *  an unsolicited link from someone else's browser session, or the launch
- *  URL the plugin replays after the reload that follows a redeem. */
+/** Ignore unsolicited links and replays after a completed sign-in. */
 async function completeBrowserSignIn(urls: readonly string[]) {
   const link = urls.map(parseDesktopAuthDeepLink).find((l) => l !== null && isPendingSignIn(l.challenge))
   if (!link) return
-  /* the pending record outlives a verify that never got an answer (the
-     request threw: offline, server restarting) so the person can click
-     "Open doop" in the browser again; it is cleared once the server has
-     ruled on the token, before the reload that follows either ruling */
+  /* Keep the pending challenge if verification throws. A later delivery can retry after a network failure. */
   const res = await authClient.oneTimeToken.verify({ token: link.token })
   forgetPendingSignIn()
   if (res.error) {
@@ -338,12 +282,7 @@ async function completeBrowserSignIn(urls: readonly string[]) {
  *  reload that follows an answer, or by a request that never got one. */
 const connectsInFlight = new Set<string>()
 
-/** The browser relayed a provider's redirect (shared/desktopConnect.ts,
- *  step 3). Finish it under this app's session and reload onto the outcome,
- *  so the Integrations page reads the fresh status and shows the notice.
- *  Links answering no pending connection are ignored. If the request never
- *  got an answer (offline, server restarting) the pending record stays, so
- *  "Open doop" in the browser can deliver the link again. */
+/** Complete the provider redirect under the desktop session. */
 async function completeDesktopConnect(urls: readonly string[]) {
   const link = urls
     .map(parseDesktopConnectLink)
@@ -394,11 +333,6 @@ function listenForDesktopLinks() {
 
 /* ---------- external links ---------- */
 
-/** How this shell hands a web link to the system browser: its own
- *  `open_external` command where it has one, which a Linux AppImage needs to
- *  start the browser outside the bundle's libraries; the opener plugin on
- *  shells from before it. Null on pre-0.1.2 shells (no IPC) and in plain
- *  browsers. */
 function browserOpener(): ((url: string) => Promise<unknown>) | null {
   const tauri = shellWindow.__TAURI__
   const invoke = tauri?.core?.invoke
@@ -421,21 +355,13 @@ export function openExternal(url: string): boolean {
   return true
 }
 
-/** WKWebView silently drops target="_blank" clicks (no popup handler), so
- *  links like Help & docs did nothing in the shell. Route them to the system
- *  browser instead. Runs once from main.tsx; no-op outside the shell. */
+/** WKWebView can drop target="_blank" clicks when no popup handler is installed. */
 export function initDesktopShell() {
   if (!isDesktopShell()) return
   /* Windows: the page's caption buttons take over from the native frame */
   initWindowFrame().catch(console.error)
-  /* Cmd+W: on macOS the shell's menu owns the shortcut (main.rs) and relays
-     it as an event — the page never sees the keystroke. Windows has no menu
-     bar, so Ctrl+W arrives as a plain keydown. Both close the active tab. */
+  /* The macOS menu can consume the shortcut before it reaches the page. */
   shellWindow.__TAURI__?.event?.listen?.('close-tab', closeActiveTab).catch(console.error)
-  /* the macOS menu bar, built from the action registry (appMenu.ts); a shell
-     older than that has only the View menu (view_menu.rs), which a reload
-     leaves showing the last canvas until a canvas reports in again, so it
-     starts out closed */
   initAppMenu()
   syncViewMenu(NO_CANVAS)
   shellWindow.__TAURI__?.event
@@ -444,10 +370,7 @@ export function initDesktopShell() {
     })
     .catch(console.error)
   listenForDesktopLinks()
-  /* capture phase, so a field that stops its keys (the zoom input, a color
-     field) cannot swallow the tab, Settings and New canvas shortcuts; a frame
-     relays them from inside too, text editing included
-     (src/frame-runtime/keyRelay.ts) */
+  /* Capture before fields that stop propagation. */
   document.addEventListener(
     'keydown',
     (e) => {
@@ -476,9 +399,7 @@ export function initDesktopShell() {
       if (!a?.href || !/^https?:/i.test(a.href)) return
       e.preventDefault()
       if (openExternal(a.href)) return
-      /* pre-0.1.2 shells have no opener IPC: cross-origin assigns still
-         bounce to the system browser via the shell's navigation handler;
-         same-origin ones would swallow the app, so they stay inert there */
+      /* Older shells rely on their navigation handler to open external origins. */
       if (new URL(a.href).host !== location.host) location.assign(a.href)
     },
     true,

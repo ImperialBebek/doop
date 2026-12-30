@@ -1,30 +1,4 @@
-/* Signing the doop CLI in from a browser (`doop login`, cli/doop/login.ts). The flow, after
-   the editor extension's (shared/editorConnect.ts):
-
-     1. The CLI makes a random `state` and a secret `verifier`, listens on a port of this
-        machine's loopback address, and opens CLI_CONNECT_PATH in the browser with the state,
-        the port, the machine's name and the verifier's hash (`challenge`).
-     2. That page (src/pages/CliConnect.tsx), signed in, asks the person to confirm, and the
-        server mints a short-lived exchange code. The browser goes to the CLI's loopback
-        address with `code` and `state`: never a key, which would sit in the browser's history.
-     3. The CLI checks `state` and trades the code and its verifier (CLI_EXCHANGE_PATH) for an
-        agent key named after the machine, minted then. The server gives the key only to the
-        holder of the verifier, so a code seen by something else on the way is of no use to it.
-
-   Without a browser on the machine (`doop login --no-browser`, over SSH) there is no port: the
-   page shows the code, and the person pastes it into the terminal. The key is an ordinary
-   agent key, revoked like any other in Settings → Connect AI.
-
-   Device sign-in (`doop login --device`, the device authorization grant of RFC 8628) is the
-   other way round, for a machine the person is not sitting at (SSH, a container): the CLI asks
-   CLI_DEVICE_CODE_PATH for a secret device code and a short user code, prints the user code and
-   CLI_DEVICE_PATH, and polls CLI_DEVICE_TOKEN_PATH with the device code. The person opens that
-   page on any device, signed in, types the user code and approves; the next poll is answered
-   with an agent key, minted then, once. Nothing goes back to the terminal by hand, and the user
-   code is only ever typed: the page takes no code from its link, so a link someone sends cannot
-   lead to approving their terminal.
-
-   Pure functions, shared by the page, the server and the CLI. */
+/* The browser can hand back a code by loopback or manual entry. The verifier stays with the CLI. */
 
 export const CLI_CONNECT_PATH = '/cli/connect'
 export const CLI_EXCHANGE_PATH = '/cli/exchange'
@@ -102,9 +76,7 @@ export function cliConnectURL(server: string, request: CliConnectRequest): strin
   return url.href
 }
 
-/** Where the browser hands the code to a CLI that is listening: this machine's loopback
- *  address and nothing else, so a link cannot send a fresh code to another host. Null when
- *  the CLI is not listening and the code is pasted. */
+/** Fix the host to loopback so a supplied URL cannot redirect a code to another machine. Null means manual entry. */
 export function cliCallbackURL(request: CliConnectRequest, code: string): string | null {
   if (request.port === undefined) return null
   const url = new URL(`http://127.0.0.1:${request.port}/callback`)

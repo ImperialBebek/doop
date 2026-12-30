@@ -18,34 +18,11 @@ import {
   embedTarget,
 } from '../../../shared/editorConnect.ts'
 
-/* The server half of the editor extension (shared/editorConnect.ts):
-
-   - POST /api/editor/connect (signed in): a two-minute exchange code for the
-     editor that sent the person here; answers the deep link to follow.
-   - POST /editor/exchange: the extension trades the code, once, for an agent
-     key named after the editor. The key is minted here, not at approval, so a
-     sign-in nobody finishes leaves no key behind.
-   - POST /editor/whoami, /editor/sign-out (Bearer agent key): whose key it is;
-     signing out deletes the key, and with it the canvas views it signed in.
-   - POST /editor/embed-ticket (Bearer agent key): a one-minute, single-use
-     ticket for the canvas view inside the editor.
-   - GET /editor/embed?ticket&to: loaded as that view's iframe. Signs the
-     iframe in and lands on `to`.
-
-   Why the embed needs its own sign-in: the editor shows the canvas in an
-   iframe inside a webview, whose top frame is `vscode-webview://…`. To the
-   browser engine the Doop origin there is a third party, so the ordinary
-   SameSite=Lax session cookie is never sent, and the canvas would load signed
-   out. The embed sets the session cookie again as SameSite=None, Secure and
-   Partitioned (CHIPS): it lives in a cookie jar keyed by that webview's top
-   frame, so it signs in that one view and nothing on the open web can send it.
-   It is only set for an iframe (Sec-Fetch-Dest), so a ticket link opened as a
-   page cannot sign a browser into someone else's account. Every view of one
-   key shares one session, marked with the key (agentKeys.embedSessionAgent),
-   which deleting the key ends.
-
-   Codes and tickets live in memory: the process that minted one redeems it a
-   moment later, and a restart in between costs one retry. */
+/*
+ * The editor's webview embeds Doop as a third party. Its iframe needs a partitioned session because the normal
+ * SameSite=Lax cookie is unavailable. Never set it on a top-level ticket visit. Pending codes and tickets are
+ * local to the issuing process.
+ */
 
 const CODE_TTL_MS = 2 * 60_000
 const TICKET_TTL_MS = 60_000
@@ -67,9 +44,7 @@ interface Ticket {
 const codes = new Map<string, Code>()
 const tickets = new Map<string, Ticket>()
 
-/** Keeps `value` under a fresh random id (the CLI's sign-in codes are kept the same way,
- *  server/accounts/routes/cliConnect.ts). Every entry of a map lives as long, so
- *  insertion order is expiry order: the expired ones are dropped from the front. */
+/** Insertion order doubles as expiry order for entries with the same lifetime. */
 export function rememberPending<T extends { expires: number }>(map: Map<string, T>, value: T): string {
   const now = Date.now()
   for (const [id, entry] of map) {
@@ -101,9 +76,7 @@ async function accountOf(userId: string) {
   return row ?? null
 }
 
-/** The end of a sign-in that was approved in the browser (an editor's, the CLI's): mints an
- *  agent key named `name` for the account and answers it with whose it is. Minted here, not
- *  at approval, so a sign-in nobody finishes leaves no key behind. */
+/** Mint the key at exchange so an abandoned approval leaves no credential behind. */
 export async function answerWithKey(res: Response, userId: string, name: string): Promise<void> {
   if (await isBanned(userId)) return void res.status(403).json({ error: 'account suspended' })
   const user = await accountOf(userId)
