@@ -11,6 +11,7 @@ import { ElementResizeHandles } from '../ElementResizeHandles'
 import { selectionBox } from '../../lib/elementRotate'
 import type { FrameSession } from '../../lib/frameSession'
 import { FrameResizeHandles } from '../FrameResizeHandles'
+import { FrameLandingOutlines } from '../LandingDrawings'
 import { PrintGuides } from './PrintGuides'
 import type { useFrameEditing } from './useFrameEditing'
 import type { useFrameSelection } from './useFrameSelection'
@@ -172,6 +173,7 @@ export function FrameOverlays({
             </div>
           </div>
         )}
+        <FrameLandingOutlines frameId={frame.id} className={OUTLINE} />
         <PickedElements
           frame={frame}
           session={session}

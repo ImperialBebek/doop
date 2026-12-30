@@ -20,7 +20,9 @@ import { printSnapGuides } from '../lib/printGuides'
 import { snapPointToGuides } from '../lib/snap'
 import { isTypingTarget } from '../lib/keys'
 import { useT } from '../lib/i18n'
+import { landDrawing } from '../lib/landings'
 import { usePaper } from '../lib/paper'
+import { CanvasLandings } from './LandingDrawings'
 import { Textarea } from './ui/textarea'
 import {
   defaultDrawing,
@@ -29,7 +31,6 @@ import {
   nearestPathAnchor,
   pathData,
   pathDrawing,
-  saveDrawing,
   DRAWING_FILL,
   drawingInk,
   type Drawing,
@@ -82,7 +83,7 @@ export function useCanvasDrawing(stage: RefObject<HTMLDivElement | null>) {
       cancel()
       useStore.getState().setTool('select')
       if (drawing.tool === 'text' && !drawing.text?.trim()) return
-      void saveDrawing(drawing, current.target, { wrap: current.wrap })
+      landDrawing(drawing, current.target, current.wrap)
     },
     [cancel],
   )
@@ -333,14 +334,17 @@ export function useCanvasDrawing(stage: RefObject<HTMLDivElement | null>) {
     }
     return shapesInside(currentPageCanvas()?.frames ?? [], d, draft.target.pageId, probe).shapes
   }, [draft])
-  const preview = draft && (
+  const preview = (
     <>
-      <DrawingPreview
-        draft={draft}
-        hover={hover}
-        onText={(text, height) => setDraft({ ...draft, drawing: { ...draft.drawing, text, height } })}
-        onFinish={() => finish()}
-      />
+      <CanvasLandings />
+      {draft && (
+        <DrawingPreview
+          draft={draft}
+          hover={hover}
+          onText={(text, height) => setDraft({ ...draft, drawing: { ...draft.drawing, text, height } })}
+          onFinish={() => finish()}
+        />
+      )}
       {cues?.map((f) => (
         <div
           key={f.id}

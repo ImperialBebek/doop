@@ -212,6 +212,16 @@ describe('saving and targeting drawings', () => {
     expect(current().querySelector('h1')?.textContent).toBe('Collaborator edit')
   })
 
+  it('keeps a queued drawing where it was made in its frame, though the frame moves before the save', async () => {
+    const first = saveDrawing(box, target)
+    const layer = saveDrawing(box, { ...target, frameId: 'f' })
+    useStore.getState().patchFrameLocal('f', { x: frame.x + 500, y: frame.y + 300 })
+    await Promise.all([first, layer])
+    const saved = useStore.getState().canvas!.frames.find((f) => f.id === 'f')!
+    const rect = doc(saved.html).querySelector<HTMLElement>('[data-doop-drawing="rectangle"]')!
+    expect([rect.style.left, rect.style.top]).toEqual(['20px', '30px'])
+  })
+
   it('reports drawings that cannot be inserted into a locked/deleted frame', async () => {
     useStore.getState().patchFrameLocal('f', { locked: true })
     await saveDrawing(box, { ...target, frameId: 'f' })

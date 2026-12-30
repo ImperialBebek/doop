@@ -8,7 +8,7 @@ import { framedShapesDocument, saveWrappedShells, shapesInside } from './canvasG
 import { currentPageCanvas } from './pages'
 import { useStore } from './store'
 import { tellEditFailed } from './tellEditFailed'
-import { bodyPlacementOrigin } from './frameBridge'
+import { bodyPlacementOrigin, showFrameDocument } from './frameBridge'
 import { currentPaper } from './paper'
 import type { ResolvedTheme } from './theme'
 import type { DrawingTool } from './tools'
@@ -154,7 +154,7 @@ export function onPixelGrid(drawing: Drawing): Drawing {
 }
 
 /** DOM creation keeps typed text literal, including HTML-looking strings. */
-function drawingElement(doc: Document, drawing: Drawing, standalone: boolean, ink = DRAWING_INK): Element {
+export function drawingElement(doc: Document, drawing: Drawing, standalone: boolean, ink = DRAWING_INK): Element {
   const el =
     drawing.tool === 'path'
       ? doc.createElementNS('http://www.w3.org/2000/svg', 'svg')
@@ -207,14 +207,19 @@ export function drawingDocument(drawing: Drawing, ink = DRAWING_INK): string {
 /** Read the current document when committing, so edits received during the
  *  gesture survive. Use the normal API for collaboration and tracked history.
  *  `wrap` (frames dragged out, not the click-placed one) takes in the
- *  standalone shapes the new frame encloses, where they showed. */
+ *  standalone shapes the new frame encloses, where they showed. `onPlaced`
+ *  is told the frame holding the drawing once the open canvas has it, with
+ *  the drawing's id in a frame that was there before, and nothing when it
+ *  was not saved or the person has left. */
 export function saveDrawing(
   drawing: Drawing,
   target: DrawingTarget,
-  options?: { wrap?: boolean; name?: string },
+  options?: { wrap?: boolean; name?: string; onPlaced?: (frameId: string, elementId?: string) => void },
 ): Promise<void> {
   // Read now, not when the queue reaches this save: the ink matches the paper the person drew on.
   const ink = drawingInk(target, currentPaper(target.pageId).tone)
+  // So is the frame's corner: a frame moved before the save takes the drawing along.
+  const drawnIn = useStore.getState().canvas?.frames.find((f) => f.id === target.frameId)
   const save = async (session: EditorSession) => {
     // This gesture is complete. Navigation only cancels drafts; queued saves
     // still belong to their recorded canvas/page, not the current viewport.
@@ -238,8 +243,9 @@ export function saveDrawing(
         return
       }
       const doc = new DOMParser().parseFromString(frame.html, 'text/html')
-      const dx = frame.x + at.x
-      const dy = frame.y + at.y
+      const corner = drawnIn ?? frame
+      const dx = corner.x + at.x
+      const dy = corner.y + at.y
       // Path points and bounds must use the same coordinate system.
       const local = onPixelGrid({
         ...drawing,
@@ -255,6 +261,7 @@ export function saveDrawing(
          its broadcast reached us. Never replace that document with this one. */
       await commitVersionedFrame(frame, { html }, session)
       if (session.disposed || useStore.getState().canvas?.id !== target.canvasId) return
+      options?.onPlaced?.(frame.id, el.id)
       if (useStore.getState().activePageId === target.pageId) {
         useStore.getState().select(frame.id)
         useStore.getState().pickElement({ frameId: frame.id, selector: `#${el.id}` })
@@ -299,6 +306,7 @@ export function saveDrawing(
           const store = useStore.getState()
           store.upsertFrame(frame)
           for (const f of wrapped.shapes) store.removeFrame(f.id)
+          options?.onPlaced?.(frame.id)
           if (store.activePageId === target.pageId) store.select(frame.id)
           for (const skip of skipped) tellEditFailed(skip.reason, { frameId: skip.frame.id })
         }
@@ -312,11 +320,53 @@ export function saveDrawing(
       const store = useStore.getState()
       recordCreate(frame)
       store.upsertFrame(frame)
+      options?.onPlaced?.(frame.id)
       for (const skip of skipped) tellEditFailed(skip.reason, { frameId: skip.frame.id })
       if (store.activePageId === target.pageId) store.select(frame.id)
     }
   }
   return queueDrawingSave(target.canvasId, save, 'Couldn’t save the drawing. Please try again.')
+}
+
+/* how long a drawing waits for its frame: one that fails to open must not keep it for good */
+const SHOWN_WITHIN_MS = 30_000
+
+/** Until the frame a drawing went into shows it, however slowly it loads, or there is nothing to wait for: the frame is
+ *  gone or left behind with its canvas, one made for the drawing was hidden, moved or resized meanwhile, or
+ *  `elementId`, the drawing in a frame that was there before, was taken out again. */
+export function drawingShown(frameId: string, elementId?: string): Promise<void> {
+  const find = () => useStore.getState().canvas?.frames.find((f) => f.id === frameId)
+  const drawn = find()
+  if (!drawn) return Promise.resolve()
+  return new Promise((resolve) => {
+    let over = false
+    let { html } = drawn
+    const unsubscribe = useStore.subscribe(() => {
+      const now = find()
+      if (!now) return done()
+      if (!elementId) {
+        if (now.hidden || (['x', 'y', 'width', 'height'] as const).some((key) => now[key] !== drawn[key])) done()
+        return
+      }
+      /* the text is searched only when it is another one: the store tells of every pointer move */
+      if (now.html === html) return
+      html = now.html
+      if (!html.includes(elementId)) done()
+    })
+    function done() {
+      over = true
+      unsubscribe()
+      resolve()
+    }
+    async function shows() {
+      const until = Date.now() + SHOWN_WITHIN_MS
+      /* false when the frame has not answered in time, not when it never will */
+      while (!over && Date.now() < until && !(await showFrameDocument(frameId)));
+      /* the runtime answers as the document changes; its paint is up to two frames behind that */
+      requestAnimationFrame(() => requestAnimationFrame(done))
+    }
+    void shows()
+  })
 }
 
 /* Only server ordering crosses visits. A fresh session waits on an old

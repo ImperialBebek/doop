@@ -14,6 +14,13 @@ page: [INDEX.md](INDEX.md).
   drag zooms onto the box it draws, filling the stage's open area. Z is the tool only while held:
   letting go returns to the previous tool, and the tool rail has no button for it.
   Tests: `zoomTool.fast.test.ts`, the Zoom cases in `tools.fast.test.ts`.
+- A finished drawing never leaves the screen: from the release (or the end of a text or path) until its frame shows it,
+  `landDrawing` (`src/lib/landings.ts`) keeps it in sight, drawn from the markup the frame gets
+  (`LandingDrawings.tsx`). Drawn on the canvas, it is shown there, in the ring its selection will wear. Drawn into a
+  frame, it is shown by that frame's view, over the document, so the frame cuts it off, stacks, moves, turns and hides
+  it. `saveDrawing` names the frame through `onPlaced` and `drawingShown` waits for its document, however slowly it
+  loads (30 seconds at most); an undo or a failed save ends it sooner. A frame drawn around shapes stays see-through
+  meanwhile, so they stay in sight. Tests: `drawingLanding.browser.test.ts`.
 - `src/lib/drawing.ts` creates rectangles, circles, straight and cubic Bézier SVG paths, text and empty
   frames through the existing frame API. Drawing inside a frame appends a positioned HTML/SVG
   layer. Standalone elements use frame persistence with a `data-doop-canvas-element` body marker

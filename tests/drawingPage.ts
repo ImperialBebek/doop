@@ -116,6 +116,7 @@ async function openPage(pages: TestPages): Promise<Page> {
         updatedAt: 0,
       }
       saved.push(frame)
+      await savesAnswered
       await req.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(frame) })
     } else if (path.startsWith('/api/frames/') && (req.method() === 'PATCH' || req.method() === 'PUT')) {
       patchRequests++
@@ -189,7 +190,8 @@ export async function holdReplies(type: `doop:${string}-result` | 'doop:frame-re
   }, type)
 }
 
-/** From now on a frame's save is stored in `saved`, but answered only once the returned function is called. */
+/** From now on a frame's save, a new frame's included, is stored in `saved`, but answered only once the returned
+ *  function is called. */
 export function holdSaves(): () => void {
   let answer = () => {}
   savesAnswered = new Promise((resolve) => {
