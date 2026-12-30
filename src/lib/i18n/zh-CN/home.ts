@@ -27,9 +27,6 @@ export const home: Catalog['home'] = {
   reasonWorkspaceReady: '“{name}”已就绪——请选择套餐以开始使用。',
 
   /* scopes */
-  ownedByMe: '我拥有的',
-  sharedWithMe: '与我共享',
-  allCanvases: '全部画布',
 
   /* a workspace without a plan */
   noPlanTitle: '{name} 尚未选择套餐。',

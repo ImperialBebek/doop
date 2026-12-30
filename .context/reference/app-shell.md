@@ -86,7 +86,8 @@ page: [INDEX.md](INDEX.md).
   stored shows its most recently edited frame; one worked out with nothing to show (every frame hidden or a
   standalone shape) is stored as '' and shows no preview. The web app shows no frame count; `/api/canvases` keeps `frameCount` for the shipped iOS and Android apps, MCP `list_canvases` dropped it. Tests: `canvasPreview.fast.test.ts`,
   `canvasThumbnail.server.test.ts`, `canvasThumbnailMcp.test.ts`.
-- Home (`src/pages/Home.tsx`, `src/components/HomeHero.tsx`): a 12.5px rail (canvases, workspaces,
+- Home (`src/pages/Home.tsx`, its lists, dialogs and canvas actions in `src/components/home/`,
+  `src/components/HomeHero.tsx`): a 12.5px rail (canvases, workspaces,
   explore, resources, agents, an Ask Doop pill bound to ⌘/), Import + New canvas in the top bar, and
   a hero over the brand's gradient wave: the hopping Disc-D, a greeting, a strip of suggestion chips
   (the "on" chip wears the drifting color beam from `src/styles.css`) and a composer. A prompt makes

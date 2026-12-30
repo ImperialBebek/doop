@@ -28,9 +28,6 @@ export const home: Catalog['home'] = {
   reasonWorkspaceReady: '"{name}" está pronto — escolha um plano para começar a usá-lo.',
 
   /* scopes */
-  ownedByMe: 'Meus canvases',
-  sharedWithMe: 'Compartilhados comigo',
-  allCanvases: 'Todos os canvases',
 
   /* a workspace without a plan */
   noPlanTitle: '{name} ainda não tem plano.',

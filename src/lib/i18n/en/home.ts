@@ -27,9 +27,6 @@ export const home = {
   reasonWorkspaceReady: '"{name}" is ready — pick a plan to start using it.',
 
   /* scopes */
-  ownedByMe: 'Owned by me',
-  sharedWithMe: 'Shared with me',
-  allCanvases: 'All canvases',
 
   /* a workspace without a plan */
   noPlanTitle: '{name} has no plan yet.',
