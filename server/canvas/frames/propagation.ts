@@ -1,7 +1,7 @@
 import { pendingPropertyCommit, PropertyCommitPending } from './propertyCommit.ts'
 import type { Actor } from '../../../shared/types.ts'
 import { untilStored } from '../../db/writes/lifecycle.ts'
-import { FrameHtmlNotLoadedError, htmlLoaded } from './frameHtml.ts'
+import { FrameHtmlNotLoadedError, htmlLoaded, mentionsAny, rendersOnRead } from './frameHtml.ts'
 import { TURN_TIMEOUT_MS } from './frameThread.ts'
 import { store } from '../store.ts'
 import { detached } from '../../db/writes/journal.ts'
@@ -9,8 +9,8 @@ import { runOperation, WorkBudgetError } from '../workBudget.ts'
 
 /**
  * A synchronous sweep can block the event loop. Interleave canvases one frame at a time and coalesce repeated
- * requests. Propagation only needs loaded frames because stored references expand on read. Detachment must visit
- * every frame.
+ * requests. Propagation only needs loaded frames because stored references expand on read. Detachment holds its
+ * targets in memory until they have all had a turn.
  */
 
 export type FrameTask = 'detach' | 'propagate'
@@ -70,6 +70,7 @@ interface Job {
   tasks: Map<FrameTask, TaskState>
   /** lets the canvas go again, once a task that works on all of it has taken hold of it */
   release?: () => void
+  needsAll?: boolean
   /** set while frame HTML the job needs is being read: it takes no turn until then */
   loading: boolean
   waiters: ((reports: DrainReports) => void)[]
@@ -152,7 +153,7 @@ function jobFor(canvasId: string): Job {
  *  works on the whole canvas never reads a frame of one that is not loaded. */
 function ready(job: Job): boolean {
   if (job.loading) return false
-  if (!job.release || store.isLoaded(job.canvasId)) return true
+  if (!job.needsAll || store.isLoaded(job.canvasId)) return true
   /* a canvas that could not be read has nothing a job may touch */
   read(job, () => store.load(job.canvasId), true)
   return false
@@ -181,7 +182,11 @@ export function enqueue(
   if (!canvas || !componentIds.length) return
   const whole = (handlers.get(task)?.scope?.(canvasId) ?? 'all') === 'all'
   const job = jobFor(canvasId)
-  if (whole) job.release ??= store.hold(canvasId)
+  const selected = options.onlyFrameIds && new Set(options.onlyFrameIds)
+  if (whole) {
+    job.release ??= store.hold(canvasId)
+    if (!selected || canvas.frames.some((frame) => selected.has(frame.id) && !htmlLoaded(frame))) job.needsAll = true
+  }
   let state = job.tasks.get(task)
   if (!state) {
     state = { todo: new Map(), attempts: new Map(), components: new Set(), touched: new Map(), count: 0, actor }
@@ -191,9 +196,10 @@ export function enqueue(
   for (const id of componentIds) state.components.add(id)
   for (const frame of canvas.frames) {
     if (frame.id === options.exceptFrameId) continue
-    if (options.onlyFrameIds && !options.onlyFrameIds.includes(frame.id)) continue
+    if (selected && !selected.has(frame.id)) continue
     /* not in memory: it is rendered from its components as they are when its page is read */
     if (!whole && !htmlLoaded(frame)) continue
+    if (task === 'propagate' && !whole && rendersOnRead(frame) && !mentionsAny(frame, componentIds)) continue
     const waiting = state.todo.get(frame.id)
     if (waiting) for (const id of componentIds) waiting.add(id)
     else state.todo.set(frame.id, new Set(componentIds))

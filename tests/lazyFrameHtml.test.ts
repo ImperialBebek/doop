@@ -219,6 +219,24 @@ it.each([
   }
 })
 
+it('creates and updates a component through MCP while unrelated frames stay cold', async () => {
+  const { canvasId, firstId, secondId } = await bootedCanvas('Cold components')
+  const agent = await mcpClient()
+  try {
+    for (const [name, input] of [
+      ['create_component', { name: 'Label', html: '<b>Old</b>' }],
+      ['update_component', { component: 'Label', find: 'Old', replace: 'New' }],
+    ] as const) {
+      const result = await agent.callTool({ name, arguments: { canvas_id: canvasId, agent_name: 'Tester', ...input } })
+      expect(result.isError, JSON.stringify(result.content)).toBeFalsy()
+      expect([firstId, secondId].map((id) => htmlLoaded(store.getFrame(id)!))).toEqual([false, false])
+    }
+    expect(store.getComponents(canvasId)[0]?.template).toContain('New')
+  } finally {
+    await agent.close()
+  }
+})
+
 it('answers get_canvas and the component lists again after a restart without reading a frame', async () => {
   const { blankComponent } = await import('../shared/framePipeline.ts')
   const { canvasId, firstId, secondId } = await bootedCanvas('Described')
@@ -265,6 +283,25 @@ it('reads the component mains for a frame write, and the whole canvas to delete 
     'edit_frame_html',
   )
   await withArgsCanvases({ frame_id: onHome.id }, () => expect(loaded()).toEqual([true, true, true]), 'delete_frame')
+})
+
+it('leaves the other mains to the actor for edit_frame_html', async () => {
+  const { withArgsCanvases } = await import('../server/agents/toolLoads.ts')
+  const { setActorCanvas } = await import('../server/canvas/actor/actorCanvasRegistry.ts')
+  const { onHome, main } = await bootedPages('Actor edit')
+  setActorCanvas(onHome.canvasId, true)
+  try {
+    await withArgsCanvases(
+      { frame_id: onHome.id },
+      () => {
+        expect(htmlLoaded(store.getFrame(onHome.id)!)).toBe(true)
+        expect(htmlLoaded(store.getFrame(main.id)!)).toBe(false)
+      },
+      'edit_frame_html',
+    )
+  } finally {
+    setActorCanvas(onHome.canvasId, false)
+  }
 })
 
 it('opens only metadata before a paged MCP token preview chooses its window', async () => {

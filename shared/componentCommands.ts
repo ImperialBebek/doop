@@ -307,8 +307,12 @@ export function referenceStyles(text: string): { declarations: string[]; markup:
  * Count only instances placed by the frame. Template dependencies change with the component and belong in
  * nestingOf.
  */
-export function placedCounts(text: string, defs: readonly ComponentDef[]): Map<string, number> {
-  const counts = referenceCounts(text, defs)
+export function placedCounts(
+  text: string,
+  defs: readonly ComponentDef[],
+  refs = referenceNames(text),
+): Map<string, number> {
+  const counts = resolveReferences(refs, defs)
   const written = instanceTags(text)
   if (!written.length) return counts
   const shown = new Map(defs.map((def) => [def.id, def]))

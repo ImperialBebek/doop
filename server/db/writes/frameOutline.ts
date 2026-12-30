@@ -4,9 +4,13 @@ import { db } from '../index.ts'
 import { componentRefs, frames } from '../schema.ts'
 
 /** The columns of a frame's row that say what its HTML does, for the row at version `at`. */
-export function outlineColumns({ length, colors, fonts, syncMarker, importedFrom }: FrameOutline, at: number) {
+export function outlineColumns(
+  { length, colors, fonts, syncMarker, importedFrom, verified }: FrameOutline,
+  at: number,
+) {
   return {
     outlineAt: at,
+    placementsAt: verified ? at : null,
     htmlLength: length,
     colors: [...colors],
     /* half a surrogate pair and a NUL: jsonb and text would refuse the whole row */
@@ -58,6 +62,7 @@ export async function readOutlines(canvasId: string): Promise<Map<string, FrameO
     .select({
       id: frames.id,
       at: frames.outlineAt,
+      placementsAt: frames.placementsAt,
       length: frames.htmlLength,
       colors: frames.colors,
       fonts: frames.fonts,
@@ -70,10 +75,11 @@ export async function readOutlines(canvasId: string): Promise<Map<string, FrameO
     .from(frames)
     .where(and(eq(frames.canvasId, canvasId), isNotNull(frames.outlineAt)))
   return new Map(
-    rows.map(({ id, at, length, colors, fonts, syncMarker, importedFrom, placed }) => [
+    rows.map(({ id, at, placementsAt, length, colors, fonts, syncMarker, importedFrom, placed }) => [
       id,
       {
         at: at ?? 0,
+        verified: placementsAt === at,
         length: length ?? 0,
         placed: new Map(Object.entries(placed ?? {})),
         colors: colors ?? [],
@@ -83,4 +89,14 @@ export async function readOutlines(canvasId: string): Promise<Map<string, FrameO
       },
     ]),
   )
+}
+
+/** Mark existing rows only after checking the stored text on a read at that exact version. */
+export async function verifyOutlines(versions: ReadonlyMap<string, number>) {
+  if (!versions.size) return
+  await db.execute(sql`
+    UPDATE ${frames} SET placements_at = updated_at
+    FROM jsonb_each_text(${JSON.stringify(Object.fromEntries(versions))}::jsonb) AS verified
+    WHERE ${frames.id} = verified.key AND ${frames.updatedAt} = verified.value::bigint
+      AND ${frames.outlineAt} = ${frames.updatedAt} AND ${frames.placementsAt} IS DISTINCT FROM ${frames.updatedAt}`)
 }

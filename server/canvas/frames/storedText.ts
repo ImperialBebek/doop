@@ -1,4 +1,4 @@
-import { placedCounts } from '../../../shared/componentCommands.ts'
+import { placedCounts, referenceNames } from '../../../shared/componentCommands.ts'
 import { USE_TAG, type ComponentDef } from '../../../shared/components.ts'
 import { DOOP_ATTR } from '../../../shared/doopAttrs.ts'
 import type { Frame } from '../../../shared/types.ts'
@@ -21,6 +21,8 @@ export interface FrameOutline {
   length: number
   /** instances placed, by component id (`placedCounts`) */
   placed: ReadonlyMap<string, number>
+  /** Every reference names an ID already recorded among the placements. */
+  verified?: boolean
   colors: readonly string[]
   fonts: readonly string[]
   /** `<sync key id>/<page>` (server/canvas/frames/syncMarker.ts) */
@@ -33,10 +35,22 @@ export interface FrameOutline {
 /** More values than this describe no style, and a row is no place for them. */
 const MAX_VALUES = 256
 
+// Names, lost uses and previously expanded markup can resolve differently when
+// another component appears. Their saved counts alone cannot exclude a frame.
+function verifiedPlacements(text: string, placed: ReadonlyMap<string, number>, refs = referenceNames(text)) {
+  if (text.includes(DOOP_ATTR.lostUse) || text.includes(DOOP_ATTR.instance)) return false
+  if (/<doop-use\b(?![^>]*\scomponent="[^"]+")/i.test(text)) return false
+  for (const ref of refs.keys()) if (!placed.has(ref)) return false
+  return true
+}
+
 export function outlineIn(text: string, defs: readonly ComponentDef[]): FrameOutline {
+  const refs = referenceNames(text)
+  const placed = placedCounts(text, defs, refs)
   return {
     length: lengthOf(text),
-    placed: placedCounts(text, defs),
+    placed,
+    verified: verifiedPlacements(text, placed, refs),
     ...ownStyle(text),
     syncMarker: syncMarkerIn(text),
     importedFrom: importedFromIn(text),
@@ -103,7 +117,8 @@ export function outlineToFile(
 ): FrameOutline | undefined {
   const filed = filedOutline(frame)
   /* the same HTML is stored as other text once one of its components is deleted */
-  if (filed?.length === lengthOf(text)) return { ...filed, importedFrom: filed.importedFrom ?? importedFromIn(text) }
+  if (filed?.verified && filed.length === lengthOf(text))
+    return { ...filed, importedFrom: filed.importedFrom ?? importedFromIn(text) }
   if (!defs && NAMES_COMPONENT.test(text)) return undefined
   try {
     /* its own work: the edit that caused the save has been answered (db/writes/restingHtml.ts `atRest`) */
@@ -130,8 +145,11 @@ export function keepOutline(frame: Frame, outline: FrameOutline) {
 /** A frame was read from storage: how long its text is there, which memory may not hold. */
 export function noteStoredLength(frame: Frame, stored: string) {
   const entry = knownOf(frame)
-  if (entry) entry.length ??= lengthOf(stored)
-  else known.set(frame, { ...stampOf(frame), length: lengthOf(stored) })
+  if (entry) {
+    entry.length ??= lengthOf(stored)
+    if (entry.filed && !entry.filed.verified && entry.filed.length === lengthOf(stored) && describedStill(frame))
+      entry.filed.verified = verifiedPlacements(stored, entry.filed.placed)
+  } else known.set(frame, { ...stampOf(frame), length: lengthOf(stored) })
 }
 
 /** Can a list ask anything of the frame: is it as its row says, or its text here to read? */

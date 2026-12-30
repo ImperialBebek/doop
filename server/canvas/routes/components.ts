@@ -33,7 +33,7 @@ import { componentThumbnail } from '../../render/componentThumbnails.ts'
 import { usageByComponent } from '../components/componentUsage.ts'
 import { captureFeature } from '../../ops/featureEvents.ts'
 import { frameMeta, htmlLoaded, loadedHtmlLength, residentDigest } from '../frames/frameHtml.ts'
-import { loadOutlines } from '../frames/frameOutlines.ts'
+import { loadComponentFrames, loadOutlines } from '../frames/frameOutlines.ts'
 import { transaction } from '../../db/writes/journal.ts'
 import { updateLibraryConsumers } from '../components/libraryUpdates.ts'
 import { librariesOfWorkspace } from '../components/workspaceLibraries.ts'
@@ -168,12 +168,22 @@ export function mountComponentRoutes(app: express.Express): void {
     // Layers needs only the notification dot. A detailed status needs
     // frame HTML only when a published update has an instance count.
     let updates = waitingLibraryUpdates(canvas)
+    let usage: ReturnType<typeof usageByComponent> | undefined
     if (!summary && updates.length) {
-      if (!(await store.load(canvas.id))) return refuse(404, 'not found')
+      const requested = new Set(updates.map((def) => def.id))
+      await loadComponentFrames(canvas, [...requested], 'read')
+      if (store.canvasIfLoaded(canvas.id) !== canvas) return refuse(404, 'not found')
       holdForResponse(res, canvas.id, 'all')
       updates = waitingLibraryUpdates(canvas)
+      if (updates.some((def) => !requested.has(def.id))) {
+        if (!(await store.load(canvas.id))) return refuse(404, 'not found')
+        updates = waitingLibraryUpdates(canvas)
+      }
+      usage = usageByComponent(
+        canvas,
+        updates.map((def) => def.id),
+      )
     }
-    const usage = !summary && updates.length ? usageByComponent(canvas) : undefined
     return {
       billing: billing.billingEnabled(),
       entitled: !block,

@@ -344,6 +344,7 @@ class Store {
     const defs = this.getComponents(canvasId)
     if (!needsWaking(stored, defs)) {
       setHtml(frame, stored)
+      noteStoredLength(frame, stored)
       refsHtmlLoaded(frame)
       return
     }

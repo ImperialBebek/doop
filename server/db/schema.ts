@@ -370,6 +370,8 @@ export const frames = pgTable(
     approval: jsonb('approval').$type<FrameApproval>(),
     /** Trust the outline and component_refs only when outline_at matches updated_at. */
     outlineAt: bigint('outline_at', { mode: 'number' }),
+    /** Only ID-based placements at this version can rule out a component after names change. */
+    placementsAt: bigint('placements_at', { mode: 'number' }),
     htmlLength: integer('html_length'),
     colors: jsonb('colors').$type<string[]>(),
     fonts: jsonb('fonts').$type<string[]>(),

@@ -177,4 +177,40 @@ describe('update everywhere', () => {
     const walled = await owner.post(`/api/canvases/${personal}/library/update-consumers`, {})
     expect(walled.status).toBe(402)
   })
+
+  it('pulls an update through another library into a separate cold frame', async () => {
+    const patterns = await create('Patterns')
+    const panel = await owner.post(`/api/canvases/${patterns}/components`, {
+      name: 'Panel',
+      html: '<section>Panel A<doop-use component="Button"></doop-use></section>',
+    })
+    expect(panel.status, await panel.clone().text()).toBe(200)
+    const publish = (id: string) => owner.post(`/api/canvases/${id}/library/publish`, {})
+    expect((await publish(patterns)).status).toBe(200)
+    const page = await create('Checkout')
+    for (const name of ['Panel', 'Button']) {
+      const frame = await owner.post(`/api/canvases/${page}/frames`, {
+        name,
+        html: doc(`<doop-use component="${name}"></doop-use>`),
+      })
+      expect(frame.status, await frame.clone().text()).toBe(200)
+    }
+    for (const [id, component, find, replace] of [
+      [libraryId, 'Button', 'Begin', 'Continue'],
+      [patterns, 'Panel', 'Panel A', 'Panel B'],
+    ] as const) {
+      const edit = await owner.patch(`/api/canvases/${id}/components/${component}`, { find, replace })
+      expect(edit.status, await edit.clone().text()).toBe(200)
+      expect((await publish(id)).status).toBe(200)
+    }
+    await expect.poll(loadedCanvases, { timeout: 10_000, interval: 250 }).toBe(0)
+    const response = await owner.post(`/api/canvases/${patterns}/library/update-consumers`, {})
+    expect(response.status, await response.clone().text()).toBe(200)
+    const report = await json<Report>(response)
+    expect(report.skipped).toEqual([])
+    expect(report.canvases.find((entry) => entry.canvas_id === page)?.updated.sort()).toEqual(['Button', 'Panel'])
+    const frames = (await canvasOf(page)).frames
+    expect(frames.filter((frame) => frame.html.includes('Continue'))).toHaveLength(2)
+    expect(frames.some((frame) => frame.html.includes('Panel B'))).toBe(true)
+  }, 30_000)
 })

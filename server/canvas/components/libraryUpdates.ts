@@ -7,10 +7,12 @@ import {
   libraryConsumers,
   requireLibraryPlan,
   requireLibraryPublisher,
+  waitingLibraryUpdates,
   type LibraryUpdateOptions,
 } from './componentActions.ts'
-import { isLibrary, LibraryAdoptError } from './componentLibrary.ts'
+import { isLibrary, LibraryAdoptError, originOf, snapshotClosure } from './componentLibrary.ts'
 import { detached, stand, transaction } from '../../db/writes/journal.ts'
+import { loadComponentFrames } from '../frames/frameOutlines.ts'
 import * as propagation from '../frames/propagation.ts'
 import { RetryLaterError } from '../../lib/retryLater.ts'
 import { store } from '../store.ts'
@@ -56,7 +58,8 @@ export async function updateLibraryConsumers(
   for (const [index, consumer] of waiting.entries()) {
     /* opened again before it is asked about: the walk can outlast the read that listed it, and
        the canvas leave memory meanwhile. Gone meanwhile: nothing to update */
-    if (!(await store.open(consumer.canvas_id))) continue
+    const openedCanvas = await store.open(consumer.canvas_id)
+    if (!openedCanvas) continue
     if (!(await options.canEdit(consumer.canvas_id))) {
       report.skipped.push(noEditAccess(consumer))
       continue
@@ -64,7 +67,7 @@ export async function updateLibraryConsumers(
     /* whether this canvas's own pull was committed before something failed */
     let landed = false
     try {
-      const canvas = await store.load(consumer.canvas_id)
+      const canvas = await loadConsumer(openedCanvas, library)
       /* deleted, or moved out of the workspace, while an earlier canvas was being read */
       if (!canvas) continue
       const release = store.hold(canvas.id)
@@ -119,6 +122,33 @@ export async function updateLibraryConsumers(
     actions.broadcastLibrary(library, actor)
   }
   return report
+}
+
+// A pull follows published dependencies across library boundaries. A token from
+// any of them can restyle a frame that places none of their components.
+function pullTargets(canvas: Canvas, libraryId: string) {
+  const ids = new Set<string>()
+  for (const def of waitingLibraryUpdates(canvas)) {
+    if (def.source?.canvasId !== libraryId) continue
+    const origin = originOf(canvas, def)
+    if (!origin) return
+    for (const entry of snapshotClosure(origin)) {
+      if (store.tokensIfLoaded(entry.canvasId)?.length !== 0) return
+      ids.add(entry.id)
+    }
+  }
+  return ids
+}
+
+async function loadConsumer(canvas: Canvas, library: Canvas) {
+  const targets = store.canvasIfLoaded(canvas.id) === canvas && pullTargets(canvas, library.id)
+  if (targets) {
+    await loadComponentFrames(canvas, [...targets], 'write')
+    // The publication could have gained another dependency during the read.
+    const current = store.canvasIfLoaded(canvas.id) === canvas && pullTargets(canvas, library.id)
+    if (current && [...current].every((id) => targets.has(id))) return canvas
+  }
+  return store.load(canvas.id)
 }
 
 /** Why the walk stopped, in words fit for the person: a refusal's own message, a fixed one for

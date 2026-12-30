@@ -46,7 +46,7 @@ import {
 import * as propagation from '../frames/propagation.ts'
 import { WorkBudgetError } from '../workBudget.ts'
 import { afterCommit, atomic } from '../../db/writes/journal.ts'
-import { NOT_PLACED, placementsOf } from './componentPlacements.ts'
+import { NOT_PLACED, placementOf, placementsOf } from './componentPlacements.ts'
 import { usageOf } from './componentUsage.ts'
 import { store } from '../store.ts'
 import { readAgentFrame } from '../frames/framePatch.ts'
@@ -187,11 +187,7 @@ export function touchedFrames(canvas: Canvas, def: ComponentDef, extra: readonly
 }
 
 /** The one-line catalog entry: little to read, enough to use the component without another call. */
-export function catalogEntry(
-  canvas: Canvas,
-  def: ComponentDef,
-  placement = placementsOf(canvas).get(def.id) ?? NOT_PLACED,
-) {
+export function catalogEntry(canvas: Canvas, def: ComponentDef, placement = placementOf(canvas, def.id)) {
   return {
     id: def.id,
     name: def.name,
@@ -242,9 +238,9 @@ function updateAvailable(canvas: Canvas, def: ComponentDef) {
     : {}
 }
 
-export function componentDetail(canvas: Canvas, def: ComponentDef, placements = placementsOf(canvas)) {
+export function componentDetail(canvas: Canvas, def: ComponentDef, placements?: ReturnType<typeof placementsOf>) {
   const { revision, props, slots, implementation, parts } = htmlComponentRuntime.inspect(def)
-  const placement = placements.get(def.id) ?? NOT_PLACED
+  const placement = placements ? (placements.get(def.id) ?? NOT_PLACED) : placementOf(canvas, def.id)
   return {
     ...catalogEntry(canvas, def, placement),
     rev: revision,
@@ -398,12 +394,18 @@ export function detachAllInstances(canvasId: string, ref: string, actor: Actor):
   const def = findDeletedComponent(canvasId, ref) ?? requireComponent(canvasId, ref)
   const usage = usageOf(canvas, def.id)
   /* queued with the commit of the operation that asked */
-  if (usage.instances) afterCommit(() => propagation.enqueue('detach', canvasId, [def.id], actor))
+  const frameIds = usage.frames.map((frame) => frame.id)
+  if (usage.instances)
+    afterCommit(() => {
+      // A live stream might still add an instance before its deferred turn.
+      const streams = canvas.frames.filter((frame) => actions.isFrameMidStream(frame.id)).map((frame) => frame.id)
+      propagation.enqueue('detach', canvasId, [def.id], actor, { onlyFrameIds: [...frameIds, ...streams] })
+    })
   return {
     queued: usage.instances > 0,
     instances: usage.instances,
     frames: usage.frames.length,
-    frameIds: usage.instances ? usage.frames.map((frame) => frame.id) : [],
+    frameIds,
   }
 }
 
