@@ -301,8 +301,23 @@ export const IMAGE_MODELS: ImageModelOption[] = [
     provider: 'openai-api',
   },
   {
+    id: 'gemini-nano-banana-3',
+    name: 'Nano Banana 3',
+    family: 'Nano Banana',
+    blurb: 'Google’s newest image model — native transparency, layered editing, up to 8K.',
+    provider: 'gemini',
+  },
+  {
+    id: 'gemini-nano-banana-2.1',
+    name: 'Nano Banana 2.1',
+    family: 'Nano Banana',
+    blurb: 'High-efficiency Google image model — 1K–4K outputs and multi-turn consistency.',
+    provider: 'gemini',
+  },
+  {
     id: 'gemini-3.1-flash-image',
     name: 'Nano Banana 2',
+    family: 'Nano Banana',
     blurb: 'Google’s image model — photoreal scenes, editing, 4K.',
     provider: 'gemini',
   },

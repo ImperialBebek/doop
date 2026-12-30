@@ -195,6 +195,8 @@ export const models: Catalog['models'] = {
   imageChatgptLatestBlurb: 'ChatGPT 当前使用的图像模型，由 OpenAI 保持更新。',
   imageGpt15Blurb: 'OpenAI 上一代图像模型。',
   imageGpt1MiniBlurb: 'OpenAI 低成本图像模型，适合草图和批量生成。',
+  imageNanoBanana3Blurb: 'Google 最新图像模型——原生透明通道、分层编辑，最高支持 8K。',
+  imageNanoBanana21Blurb: '高效 Google 图像模型——支持 1K–4K 输出与多轮一致编辑。',
   imageNanoBananaBlurb: 'Google 图像模型——写实场景、图像编辑与 4K 输出。',
   imageSeedreamProBlurb: '字节跳动旗舰图像模型——质感丰富、富有绘画表现力。',
   imageSeedreamLiteBlurb: '更快、更实惠的 Seedream 档位。',

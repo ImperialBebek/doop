@@ -42,6 +42,8 @@ const BLURBS: Partial<Record<string, PlainMessageKey>> = {
   'chatgpt-image-latest': 'models.imageChatgptLatestBlurb',
   'gpt-image-1.5': 'models.imageGpt15Blurb',
   'gpt-image-1-mini': 'models.imageGpt1MiniBlurb',
+  'gemini-nano-banana-3': 'models.imageNanoBanana3Blurb',
+  'gemini-nano-banana-2.1': 'models.imageNanoBanana21Blurb',
   'gemini-3.1-flash-image': 'models.imageNanoBananaBlurb',
   'seedream-5-0-pro': 'models.imageSeedreamProBlurb',
   'seedream-5-0-lite': 'models.imageSeedreamLiteBlurb',
