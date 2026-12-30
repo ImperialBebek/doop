@@ -220,15 +220,9 @@ export const FRAME_STYLES = `- Style an element on the element itself: style="â€
 - This is how to write new markup. A frame that already styles itself with classes keeps them: edit
   it in its own idiom, and do not convert it.`
 
-/** What must not ride inside frame HTML. A frame is stored whole, sent whole to
- *  every viewer on each edit and read whole by agents, so a file inlined into it
- *  costs every one of those round-trips. Base64 data: URIs are refused by the
- *  write tools (server/canvas/frames/inlineData.ts); the rest is guidance. Shared by the MCP
- *  guide and the resident agents' system prompt. */
-export const LEAN_FRAMES = `- Frames carry markup, never files. A frame is sent whole to every viewer and agent on each
-  edit, so anything pasted into it is paid for on every round-trip. A base64 data: URI of any
-  kind is refused and nothing is written, and so is a long block of base64 text in a script or
-  anywhere else (a packed bundle, a compressed data file). Put each heavy thing where it belongs:
+export const LEAN_FRAMES = `- Frames carry markup, never files. Embedded files increase the size of frame HTML and its saved
+  versions. Write tools refuse edits that add a base64 data: URI or a long block of base64 text
+  anywhere in the document, including inside a script. Put each heavy thing where it belongs:
   - Fonts: a family the canvas library or the hosted fonts already have is used by name alone.
     Any other font file goes into the library with upload_font, then is named in CSS: never an
     @font-face with the file inlined.
@@ -901,7 +895,7 @@ A person without a Doop Agent plan who imports a repo queues the import for you:
 results then carry a REPO IMPORT notice. take_repo_cards hands you the cards (a design
 system, then screens) with the repository tree; read_repo_files reads source through
 Doop's GitHub connection, so you need no checkout; finish_repo_card lands each screen
-as a placed, marked frame, or pins the design system as the canvas guideline. Review
+as a placed, marked frame, or saves the design system as a style guide in the Memory panel. Review
 every landed screen with get_frame_screenshot and fix it in place.
 
 ## Synced from a live app

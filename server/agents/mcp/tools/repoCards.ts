@@ -102,7 +102,7 @@ export function registerRepoCardTools(server: McpServer, ctx: ToolContext): void
     {
       title: 'Deliver a GitHub import card',
       description:
-        'Deliver a repo import card you hold. A screen card takes `html` (the complete document, ending with <!-- doop-height: N -->; omit it for committed-HTML screens) and lands it as a frame beside the import’s other screens. A design-system card takes `markdown` and pins it as the canvas guideline. Pass `failed_reason` instead when the card cannot be done; the person sees it in the Agents tab and can retry.',
+        'Deliver a repo import card you hold. A screen card takes `html` (the complete document, ending with <!-- doop-height: N -->; omit it for committed-HTML screens) and lands it as a frame beside the import’s other screens. A design-system card takes `markdown` and saves it as a style guide in the Memory panel. Pass `failed_reason` instead when the card cannot be done; the person sees it in the Agents tab and can retry.',
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       inputSchema: {
         canvas_id: z.string(),

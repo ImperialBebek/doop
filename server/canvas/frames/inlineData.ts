@@ -1,9 +1,3 @@
-/**
- * What to tell an agent whose write added base64 to a frame, worded for the surface it wrote
- * through, and what a frame already holds by that surface's rule. The detection is
- * shared/inlineData.ts, which explains why such writes are refused.
- */
-
 import { EMBEDDED, newInlineData, type Existing, type InlineData, type Surface } from '../../../shared/inlineData.ts'
 import { findComponent } from '../components/componentActions.ts'
 import { store } from '../store.ts'
@@ -99,7 +93,7 @@ export function describeInlineData(found: readonly InlineData[], surface: Surfac
   const kinds = [...new Set(found.map((item) => kindOf(item.mime)))]
   return [
     `Refused, nothing was written: this HTML embeds ${embeds.join(' and ')}.`,
-    'A frame is sent whole to every viewer and agent on each edit, and every earlier state of it is kept, so files go in by URL, never inline. For each one:',
+    'Embedded files increase the size of frame HTML and its saved versions. Use the following alternatives.',
     ...kinds.map((kind) => `- ${advice(kind, surface)}`),
     `Then send the HTML again without the ${uris.length ? 'data: URIs' : 'base64'}${uris.length && blocks.length ? ' and the base64 blocks' : ''}.`,
   ].join('\n')
