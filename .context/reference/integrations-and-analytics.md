@@ -258,14 +258,21 @@ Events, payloads, signature check and private addresses are in [docs/webhooks.md
     and for a person who has left pass `shown: false` rather than return before the report. `noteEditFailed` reports
     what has no notice (a double-click on text in a frame with a script, a dropped undo step). `editFailures.test.ts`
     fails for a `pushNotice` that shows a failed edit.
+  - Canvases that wait long for their live connection (`src/lib/connectionWait.ts`, followed by `src/lib/ws.ts`;
+    `posthog.ts` is its sink): `canvas_connection_stuck` once when the room has not answered 10 s after the canvas was
+    opened or its room was lost, and `canvas_connection_recovered` if it answers after that. A stuck one without a
+    recovered one was refused in the end, or the person left. Both carry `waited_ms`, `tries`, `tries_opened` (0:
+    nothing got through to the server, whose logs then show nothing either), `stage` (`connecting`, `joining`,
+    `between_tries`), `last_close_code`, `last_try_ms`, `guest`, `reconnect`, `visible` (a background tab runs its
+    timers late) and `canvas_id`. Nothing is sent while the browser knows it is offline.
   - `routePattern` (`shared/routePattern.ts`) reads a path against the routes `shared/api` defines and the list of
     the others in `shared/pathPattern.ts`, by position: a segment that is a fixed word at that place is kept,
     any other is `:id`, whatever it looks like (an agent or skill handle, a token or guideline name are ordinary
     words). A path that is on neither fails safe: only words the routes use are kept, so it reports its name as
     `:id`. A path without a definition, and a router mount, go in the list; `routePattern.fast.test.ts` reads the
     `/api/…` literals out of `src/` and the `.use('/…')` mounts out of `server/` and fails for one that is missing.
-  - Tests: `errorReports.test.ts`, `routePattern.fast.test.ts`, `apiFailures.test.ts`, `editFailures.test.ts`, the log and route cases in
-    `routeRejections.test.ts`.
+  - Tests: `errorReports.test.ts`, `routePattern.fast.test.ts`, `apiFailures.test.ts`, `editFailures.test.ts`,
+    `connectionWait.test.ts`, the log and route cases in `routeRejections.test.ts`.
 - Which client: web events carry posthog-js's `$os`; the desktop shell registers `desktop_app`,
   `desktop_app_platform` (`macos` / `windows` / `linux`) and `desktop_app_version` on every event
   (`src/lib/posthog.ts`); the iOS app sends its own through posthog-ios (`ios/Doop/Analytics.swift`,

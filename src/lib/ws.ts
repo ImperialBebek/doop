@@ -2,6 +2,7 @@ import type { ClientMessage, Frame, ServerMessage, WireFrame } from '../../share
 import { isPeerViewport } from '../../shared/viewport'
 import { roleAllows } from '../../shared/canvasRole'
 import { canvasPages, framePageId } from '../../shared/pages'
+import { waitForRoom } from './connectionWait'
 import { getIdentity } from './identity'
 import { editorOpeningSearch, editorSession } from './editorSession'
 import { frameHtmlReady, pageHtmlReady } from './pages'
@@ -33,6 +34,12 @@ let joinedAsGuest = false
 let retryTimer: number | null = null
 const FIRST_RETRY_MS = 1200
 let retryWindow = FIRST_RETRY_MS
+/* the wait for the room's `init`, over every try: none once it came */
+let wait: ReturnType<typeof waitForRoom> | undefined
+function endWait(answered = false) {
+  wait?.over(answered)
+  wait = undefined
+}
 /* the server build this page first connected under; survives reconnects */
 let loadedBuild: string | null = null
 /* the socket has had its `init`: pages may be asked for on it */
@@ -70,6 +77,8 @@ export function connect(canvasId: string, guest = false) {
   retryWindow = FIRST_RETRY_MS
   currentCanvasId = canvasId
   joinedAsGuest = guest
+  endWait()
+  wait = waitForRoom({ canvas_id: canvasId, guest, reconnect: false })
   /* a fresh attempt for a (possibly different) id — any not-found from a
      previous canvas must not leak into this one */
   useStore.getState().setCanvasNotFound(false)
@@ -86,6 +95,7 @@ export function disconnect() {
   stopViews()
   stopActorReads()
   cancelRetry()
+  endWait()
   socket?.close()
   socket = null
 }
@@ -99,10 +109,12 @@ function open() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws'
   const s = new WebSocket(`${proto}://${location.host}/ws`)
   socket = s
+  wait?.trying()
   const canvasId = currentCanvasId
 
   s.onopen = () => {
     if (socket !== s) return
+    wait?.opened()
     const { clientId, name } = getIdentity()
     joined = false
     announcedShown = null
@@ -141,6 +153,8 @@ function open() {
     if (socket !== s) return
     stopViews()
     useStore.getState().setConnected(false)
+    /* a refusal (4401, 4403, 4404) is an answer too */
+    if (ev.code >= 4400) endWait()
     if (joinedAsGuest && (ev.code === 4401 || ev.code === 4403)) {
       /* a guest may not look (any more): App swaps in the sign-in form at
          this same URL, rather than reloading into the same refusal */
@@ -169,6 +183,8 @@ function open() {
       return
     }
     if (currentCanvasId) {
+      wait ??= waitForRoom({ canvas_id: currentCanvasId, guest: joinedAsGuest, reconnect: true })
+      wait.closed(ev.code)
       /* A restart disconnects all editors at once. Spread out their joins,
          even on the first retry, and back off until a room actually answers. */
       const delay = retryWindow * (0.5 + Math.random() / 2)
@@ -373,6 +389,7 @@ function handle(msg: ServerMessage) {
   switch (msg.type) {
     case 'init':
       retryWindow = FIRST_RETRY_MS
+      endWait(true)
       /* a reconnect that lands on a different build means this page is
          running a stale bundle — offer a reload instead of forcing one,
          so in-progress work is never yanked away */
