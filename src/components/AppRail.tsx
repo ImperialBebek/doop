@@ -50,28 +50,6 @@ import {
   RocketIcon,
 } from './ui/icons'
 
-/**
- * The signed-in shell's rail, as the home design draws it: canvases,
- * workspaces, explore, resources and agents in 12.5px rows, a search palette
- * and a collapse control up top, and the account face at the bottom. Every
- * dashboard page mounts the same one, so the chrome cannot drift between
- * Home, Automations, Integrations, Community and Workspace. Its rows are the
- * rail density of the dash primitives (ui/dash.tsx), which Settings and Admin
- * draw their own rails from, ending on the same RailFooter.
- *
- * It owns the search palette, the connect-an-agent modal and its collapsed
- * state (remembered per browser). A page that needs its own group passes it
- * as children, and it lands after Resources.
- *
- * The workspace in view opens under its row: its canvases, people and fonts,
- * plus plan & billing and settings for its owner and admins. On the
- * Workspace page those rows switch its pane in place (onWorkspacePane);
- * anywhere else they go to /w/<id>?pane=….
- *
- * Below md the same rail slides in as a drawer over the page; the header's
- * brand row (DashBrand) opens it, and any row that leads somewhere closes it.
- */
-
 /** which row is lit: a home scope, a workspace or folder, or one of the other pages */
 export type RailActive = HomeScope | 'automations' | 'integrations' | 'community' | null
 
@@ -109,9 +87,7 @@ const RAIL_STORAGE_KEY = 'doop-rail'
 
 type RailLists = { canvases: CanvasMeta[]; workspaces: WorkspaceSummary[] }
 
-/* the lists the last rail showed: moving between pages remounts the rail, and
-   starting from these instead of empty keeps its rows from blinking out until
-   the next fetch answers */
+/* Keep lists across rail remounts to avoid flashing an empty navigation panel. */
 let lastLists: RailLists | null = null
 
 function readRailOpen(): boolean {
@@ -697,12 +673,6 @@ function useRailOffers() {
   }
 }
 
-/**
- * The foot of a full-width rail: the desktop-app card, feedback, the way to
- * Pro and the account row (face, name, chevron). The app rail ends on it, and
- * so do Settings and Admin, which draw their own rails, so every rail closes
- * the same way.
- */
 export function RailFooter({ inDrawer = false }: { inDrawer?: boolean }) {
   const t = useT()
   const { feedback, upgrade } = useRailOffers()

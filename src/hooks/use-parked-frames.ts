@@ -6,23 +6,8 @@ import { FRAME_DOCUMENTS_TAKE_ZOOM_AS_DENSITY, layoutZoomFor, MAX_ZOOM } from '.
 import { releaseFrameDensity, setFrameDensity } from '../lib/visibleFrameZoom'
 
 /*
- * Frames off screen are parked: their iframe moves out of the world, which the camera moves, into a holder of
- * its own in the park, which stays still, and moves back when the frame reaches the stage.
- *
- * Every frame is an iframe run outside the editor's process. Each camera step moves every iframe in the world, and
- * the browser tells each one where it now sits, through its own main thread, which also carries the input: on a
- * canvas of hundreds of frames those messages are what makes a pan or a zoom lag. A parked iframe does not move, so
- * it is told nothing. It keeps its document, size and layout (`moveBefore` moves it without reloading it): its
- * scripts run, what the editor measures in it answers as before, and it shows again as it was.
- *
- * A frame's title or handles may still be visible when its document is just outside the stage. Leave the
- * box in the world until it is a stage away, then switch it off to avoid restyling and hit-testing it.
- *
- * Where `moveBefore` is missing, nothing is parked.
- *
- * Keep the park transparent and clipped to one pixel inside the viewport. Putting it off screen lets Chrome
- * discard the contents of the sandboxed iframes. Moving them back while still far outside the viewport does
- * the same thing, so wait until the document itself reaches the stage.
+ * Stationary off-screen frames avoid camera updates. Use moveBefore to preserve live documents. Keep the parking
+ * area clipped inside the viewport because Chrome can discard iframe contents outside it.
  */
 
 type Camera = { x: number; y: number; zoom: number }
@@ -44,11 +29,7 @@ function parkFrame(home: HTMLElement, iframe: HTMLIFrameElement, into: HTMLEleme
   return entry
 }
 
-/**
- * Put a parked frame's iframe back in its home, and drop its holder. FrameView calls it when it unmounts, before React
- * removes the frame's box: the iframe then goes with the box. A remount that follows at once (React's StrictMode
- * replays every effect in development) finds it at home, alive, and the next pass parks it again.
- */
+/** Return the iframe before React removes its parent or it can survive in the parking area. */
 export function unpark(home: HTMLElement | null): void {
   const entry = home && parked.get(home)
   if (!home || !entry) return
@@ -60,10 +41,7 @@ export function unpark(home: HTMLElement | null): void {
   holder?.remove()
 }
 
-/**
- * Whether `frame` lies more than `reach` stages away from the stage (0: off it), at camera `vp` on a stage of
- * `stage` px. `bleed`: how far past its box the frame paints, in design px (a standalone shape's strokes).
- */
+/** Account for paint outside the frame when deciding whether it has left the stage. */
 export function farOffscreen(
   frame: Pick<Frame, 'x' | 'y' | 'width' | 'height' | 'rotation'>,
   vp: Camera,
@@ -89,12 +67,6 @@ export function farOffscreen(
   )
 }
 
-/**
- * Park the iframes of frames off the stage `stageRef` in `parkRef`, and bring them back to their home
- * (FrameView's `data-frame-home`, in the world `worldRef`) when they reach the stage. Runs on every camera step, outside
- * React. Returns what the world's frame list calls with the page's frames whenever it drew them: after React put a
- * new frame's box in, before the browser lays it out, so a far frame is parked before it is ever placed.
- */
 export function useParkedFrames(
   stageRef: RefObject<HTMLElement | null>,
   worldRef: RefObject<HTMLElement | null>,

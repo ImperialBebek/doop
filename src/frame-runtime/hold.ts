@@ -1,22 +1,7 @@
-/* The design's animations held still while the canvas zooms (doop:hold). A
-   frame whose animations run draws itself again on every step of a zoom, at
-   the canvas's pixel density; held, it is drawn once per step like a still
-   page, and it goes on from where it stopped once the zoom rests.
-
-   Held: every animation the browser runs for the document (CSS animations
-   and transitions, and the design's own Web Animations) at speed 0, and the
-   clock of every SVG's own animations (<animate>) paused. Speed rather than
-   pause(): once a script pauses or plays a CSS animation, the browser stops
-   following the design's animation-play-state for it, so a ticker that
-   pauses on hover would stop pausing. The design's scripts run on: a loop
-   held back would jump ahead by the time it missed, as most draw from the
-   clock. An animation that starts while held runs.
-
-   Only a frame that animates is told to hold: a message wakes a frame, and
-   on a canvas of hundreds the messages alone made a zoom lag. So the runtime
-   says once that its document animates (doop:animates), on the browser's own
-   event when a CSS animation or an SVG <animate> starts. A frame whose only
-   animations are a script's Web Animations goes unheld. */
+/*
+ * Hold animations during zoom to avoid repainting at each scale. Set playback speed to zero because pause()
+ * would override CSS animation-play-state. Only notify frames known to animate since a message wakes the frame.
+ */
 
 import { postToEditor } from './channel'
 

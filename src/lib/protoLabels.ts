@@ -13,9 +13,6 @@ export type BadgeAnchor = {
 /** One badge, its top-left corner, with every hotspot it stands for. */
 export type PlacedBadge<A extends BadgeAnchor> = { x: number; y: number; anchors: A[] }
 
-/** A badge's measures, world units: its side, its distance from the hotspot's
- *  right edge, how far its middle sits above the hotspot's, and the least
- *  space between two badges. */
 export type BadgeMetrics = { size: number; gap: number; lift: number; space: number }
 
 const overlaps = (a: Rect, b: Rect, pad = 0) =>
@@ -35,21 +32,7 @@ const ROWS = [0, 1, -1, 2, -2, 3]
 /* how many hotspots in a row a badge hops past before it gives up on them */
 const HOPS = 4
 
-/**
- * Places the badges of links without a connector (Back, Close overlay, a
- * scroll target, a URL, a frame elsewhere) as a badge just right of
- * the hotspot and a little above its middle. Hotspots of one frame less than a
- * badge apart that say the same thing (a modal's Cancel and primary button,
- * both Close overlay) share one badge, beside the rightmost of them.
- *
- * No two badges overlap: each tries its preferred spot, then the rows around
- * it, then hops right past the hotspots in its way; a badge that finds no spot
- * clear of other hotspots settles for the first one below its preferred spot
- * that is clear of the badges. Hotspots wrapped around the badge's own (a card
- * around its button) do not count as in the way. `spots` is every hotspot
- * drawn. The work is a sort and a scan over the badges and hotspots, small
- * enough to re-run on every frame render.
- */
+/** Nearby hotspots can share a badge when their actions match. Try alternate rows to avoid collisions. */
 export function layoutBadges<A extends BadgeAnchor>(
   anchors: readonly A[],
   spots: readonly Rect[],
@@ -99,14 +82,7 @@ export function layoutBadges<A extends BadgeAnchor>(
 /** Where a hotspot's hollow node sits, and how big it is (world units). */
 export type NodeSpot = { x: number; y: number; r: number }
 
-/**
- * The hollow node links leave a hotspot from: on the middle of its right edge,
- * pushed `offset` outside it so it does not sit on a label set tight to the
- * box (a text link's last letter). When a neighbouring hotspot starts closer
- * than that (Cancel beside the primary button), the node centres in the gap
- * and shrinks to fit it, so it never covers the neighbour's outline; `stroke`
- * is the node's outline width. `spots` is every hotspot drawn.
- */
+/** Shrink the connector node to fit narrow gaps without covering a neighboring hotspot. */
 export function placeNode(
   box: Rect,
   spots: readonly Rect[],

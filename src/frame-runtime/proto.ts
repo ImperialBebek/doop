@@ -18,12 +18,7 @@ import { editing } from './textSelection'
 import type { EditorMessage, EditorMessageOf } from './protocol'
 import { cancelAnimationFrame, clearTimeout, requestAnimationFrame, setTimeout } from './timers'
 
-/* Prototype triggers. Inert until the parent turns prototype mode on with
-   `doop:proto`: the canvas never does, so a click while editing still only
-   selects. Once on, a trigger posts `doop:proto-action` with the parsed
-   interaction and the player does the navigation; only scroll-to runs here.
-   The parser is shared/prototype.ts's own: one definition of what an
-   interaction attribute means, on both sides of the sandbox. */
+/* The player owns navigation. Scrolling to a target stays inside the document. */
 
 /** what the editor sends the prototype runtime (commands.ts hears the rest) */
 export type ProtoMessageType = EditorMessageOf<
@@ -68,10 +63,6 @@ function protoFind(start: EventTarget | null, trigger: ProtoTrigger): ProtoHit |
   return null
 }
 
-/* press: the player reverts what this opened on release; a scroll has
-   nothing to revert and runs here either way. The trigger's rect (design px,
-   in this document's viewport) goes along: an overlay anchored to its
-   trigger opens beside it */
 function protoFire(interaction: Interaction, el: Element, press?: boolean): void {
   if (interaction.action === 'scroll-to') {
     let target: Element | null = null
@@ -173,12 +164,6 @@ function protoFlash(): void {
    alongside the current ones */
 const SHOWN = { opacityProperty: true, visibilityProperty: true, checkOpacity: true, checkVisibilityCSS: true }
 
-/* Whether CSS shows the element: a closed menu (display:none, visibility:
-   hidden, or opacity:0 on it or an ancestor) has nothing to key or wait
-   for. Size is not asked: an empty <div> is the usual carrier of a key: or
-   delay: interaction. One engine call per element, so a scan on every
-   render stays cheap; an engine without checkVisibility walks the
-   ancestors' styles instead. */
 function protoShown(el: Element): boolean {
   if (typeof el.checkVisibility === 'function') return el.checkVisibility(SHOWN)
   if (getComputedStyle(el).visibility !== 'visible') return false
@@ -249,22 +234,13 @@ function protoNative(target: EventTarget | null): boolean {
   return !!(el && el.closest && el.closest('a[href],button,input,select,textarea,label,summary,[contenteditable]'))
 }
 
-/* A press that navigated has switched this screen off by the time the
-   pointer comes up (it is the outgoing one now), so the release of a press
-   it reported still goes out: dropping it would leave the press open for
-   some later, unrelated release to undo. */
+/* A press can switch screens before its release reaches this document. */
 function protoRelease(): void {
   if (!protoActive() && !protoPressing) return
   protoPressing = false
   postToEditor({ type: 'doop:proto-release' })
 }
 
-/* A hidden element is left out, as Figma draws nothing for a hidden layer:
-   its hotspot would sit over whatever lies where it would be (a closed
-   menu's item over the card beneath). Its interactions stay in the HTML,
-   where the Prototype tab reads them when it is picked. A box with no width
-   or height counts as hidden too, unless the element only carries keys and
-   delays, which need no box. */
 function protoScan(): ScannedHotspot[] {
   const out: ScannedHotspot[] = []
   for (const el of document.querySelectorAll(PROTO_SELECTOR)) {
@@ -303,14 +279,10 @@ export function installProto(): void {
     true,
   )
 
-  /* A mouse's Back and Forward buttons move the browser's history, which
-     around a frame is never its own: the pages opened before the canvas (in
-     the desktop app, the last tab). So the step is refused wherever this
-     document hears the button (a text edit on the canvas, a playing screen),
-     on every event of it, since engines differ on which one navigates. A
-     playing prototype hands the step to the player, once, as the button
-     comes up, down the private port: the player may move the page's history
-     on it, which a design's own script must not be able to ask for. */
+  /*
+   * Suppress native navigation on each event because browsers disagree on which one navigates. Relay the step
+   * only once.
+   */
   for (const type of ['mousedown', 'mouseup', 'auxclick'] as const) {
     window.addEventListener(
       type,
@@ -343,11 +315,7 @@ export function installProto(): void {
     true,
   )
 
-  /* registered before the runtime's own Escape relay: a key the design
-     handles is not also an "exit the player". Escape is left to that relay,
-     which lets the design's own scripts prevent it first; the player then
-     closes an open overlay and only then offers the key back through
-     doop:proto-key, wherever the focus is. */
+  /* Leave Escape to the relay so the player can close an overlay before offering the key to the frame. */
   document.addEventListener(
     'keydown',
     (ev) => {

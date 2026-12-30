@@ -23,11 +23,6 @@ import type { StylePatch } from './types'
 import { elementPath } from '../../shared/elementPath'
 import { DOOP_ATTR } from '../../shared/doopAttrs'
 
-/* Rich text inside the text being edited: the formatting bar's commands,
-   the Design panel's styles on a selected run, list shortcuts and paste.
-   Shares the edited element (textSelection.ts) and the save path (save.ts)
-   with edit.ts. */
-
 /** an inline run's style as it was before an edit touched it */
 interface RunStyle {
   el: HTMLElement
@@ -99,9 +94,6 @@ export function isTextBlock(el: Element): boolean {
   })
 }
 
-/* The text styles of el's runs, as the Design panel shows them: the
-   selected run's while editing, else the first run's, with a flag for each
-   property whose runs disagree (Figma's "Mixed"). */
 export function textStyleSummary(el: Element): TextStyleSummary {
   const nodes = textNodesIn(el, selectedTextRange(el))
   const keys: TextStyleKey[] = ['fontFamily', 'fontSize', 'fontWeight', 'color']
@@ -155,13 +147,6 @@ function coverRuns(range: Range, el: Element): void {
   }
 }
 
-/* Style only the selected text, through the editing command that puts the
-   change in the browser's undo history beside the typing around it: the
-   selection's markup is copied, each selected text node styled on its own
-   inline run (a span made here when it has none), and the copy inserted
-   over the selection. A run only partly selected loses its element id in
-   the copy, since the rest of it keeps the original. The selection then
-   covers the styled text, so a second edit lands on the same runs. */
 export function styleTextRange(el: HTMLElement, styles: StylePatch): void {
   const range = textRange!.cloneRange()
   coverRuns(range, el)
@@ -253,10 +238,7 @@ export function styleTextRange(el: HTMLElement, styles: StylePatch): void {
   el.setAttribute(DOOP_ATTR.text, '')
 }
 
-/* insertHTML keeps a space at the insertion's edge from collapsing by making
-   it no-break, which would also stop the line wrapping there: the plain
-   spaces the text had before come back. A redo replays the command's own
-   copy, so the text after each edit is kept to repair that too. */
+/* insertHTML can turn edge spaces into nonbreaking spaces. Preserve the original text. */
 const textSnapshots = new WeakMap<Element, string>()
 
 function restoreSpaces(el: Element, before: string): void {
@@ -276,10 +258,7 @@ function restoreSpaces(el: Element, before: string): void {
   }
 }
 
-/* A scrub's live preview: the selected text nodes styled in place (the
-   boundary nodes split so the selected part stands alone), outside the undo
-   history. The gesture's end puts this back and, on commit, applies the
-   final styles once through styleTextRange. Returns what to put back. */
+/* Keep scrubbing out of undo history until the gesture commits. */
 export function previewTextRange(el: Element, styles: StylePatch): TextRunChange {
   const range = textRange!
   const start = range.startContainer
@@ -332,10 +311,7 @@ export function firstTextRun(el: Element): Element {
   return node && node.parentElement ? node.parentElement : el
 }
 
-/* The lines a run's text is drawn with: text-decoration is not inherited
-   but painted across descendants, so an underline on the layer shows on its
-   <b> run though the run's own computed value is none. Every line set from
-   the run up to the layer counts. */
+/* Text decorations propagate through descendants even though the property is not inherited. */
 export function runDecoration(run: Element, layer: Element): string {
   const lines: string[] = []
   for (let el: Element | null = run; el; el = el === layer ? null : el.parentElement) {
@@ -364,11 +340,7 @@ const FORMAT_TAGS: Record<string, RegExp> = {
   'text-decoration-line': /^(U|S|STRIKE)$/,
 }
 
-/* A value set on the whole layer makes it uniform: the inline runs under it
-   drop their own copy of the property, and the formatting tags it replaces
-   (FORMAT_TAGS) become spans with the same attributes, as Figma applies a
-   layer-wide value over its mixed runs. Returns what a cancelled gesture
-   must undo. */
+/* Clear conflicting inline formatting when applying a uniform value to a whole layer. */
 export function clearTextRuns(el: Element, styles: StylePatch): TextRunChange {
   const before: RunStyle[] = []
   const renamed: RenamedRun[] = []
@@ -448,10 +420,6 @@ function styleLists(el: Element, command: string, selection: Selection): void {
   })
 }
 
-/* Format whole layers from the canvas (⌘B with a text element selected, as
-   Figma does): each is made editable for the one command over all its text,
-   so a mixed layer becomes uniform and a uniform one toggles off. Answers
-   the layers' selectors, since a paragraph turned list changes tag. */
 export function formatLayers(selectors: string[], command: unknown): string[] | null {
   if (editing || !isTextCommand(command)) return null
   let changed = false
@@ -489,10 +457,6 @@ export function formatLayers(selectors: string[], command: unknown): string[] | 
   return layers.map((layer) => (retagged && layer.el ? elementPath(layer.el) : layer.selector))
 }
 
-/* Markdown shortcuts, as Notion and Google Docs have them: "- ", "* " or
-   "1. " typed at the start of a line outside a list makes that line one.
-   The marker is deleted and the list made through native commands, so ⌘Z
-   brings the typed marker back. */
 const LIST_MARKERS: Record<string, TextFormatCommand> = {
   '-': 'insertUnorderedList',
   '*': 'insertUnorderedList',
@@ -501,11 +465,7 @@ const LIST_MARKERS: Record<string, TextFormatCommand> = {
 
 const LINE_REPLACED = /^(img|svg|video|canvas|input|textarea|select|button|iframe|object|embed|math)$/
 
-/* The range from the start of the caret's line to the caret, across runs
-   (a marker typed half bold is still a marker), or null when more than a
-   marker's few characters, or anything not text, is drawn before it on the
-   line. The line starts at the text root, a <br> or a block's edge; an
-   inline-block or a replaced element shares the line. */
+/* Include inline runs before the caret when checking for a Markdown shortcut. */
 function lineBefore(node: Text, offset: number): Range | null {
   const range = document.createRange()
   range.setStart(node, 0)

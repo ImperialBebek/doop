@@ -35,11 +35,6 @@ import { useT, type Translate } from '../lib/i18n'
 import { usePointerGesture } from './stage/usePointerGesture'
 import { CommentThreadLayer } from './FrameLabelLayer'
 
-/* The comment UI — pins, the composer, an open thread — is shared by the
-   frames (element comments, FrameView) and the canvas itself (canvas
-   comments, CanvasComments). It is not capped like other counter-scaled
-   chrome: it is screen UI the user reads and types in, so it keeps its size
-   at every zoom. Only the icon animates, so the pin's measured box stays put. */
 export const PIN_SCALE = '-translate-x-1/2 -translate-y-1/2 [scale:calc(1/var(--zoom,1))]'
 
 function commentAuthorColor(author: string): string {
@@ -91,21 +86,10 @@ function ThreadAnchor({
   )
 }
 
-/** A thread's pin, colored by its author and reflecting the newest agent
- *  request in the thread (a speech bubble for a note, a spark while an agent is on it, ! when it failed). The
- *  open thread popover renders as its child, so it inherits the pin's
- *  counter-scale. `left`/`top` are in the parent's coordinate space.
- *
- *  Anyone who may comment can drag the pin somewhere else: the pin hides
- *  and a ghost rides the pointer in the world layer (CanvasComments), above
- *  every frame, since this pin may sit inside a frame that clips it. On
- *  release the thread is re-pinned to whatever is under the pointer
- *  (src/lib/commentMove.ts); Esc puts it back. A press that moves less than
- *  the threshold is the click that toggles the thread.
- *
- *  Under a Stage the open thread is portalled into its screen-space layer
- *  (`CommentThreadLayer`), above the frames' size badges, and kept on its
- *  pin as the camera pans and zooms, as Figma's thread is. */
+/**
+ * The popover inherits the pin's counter-scale. Hide the original pin while the drag preview follows the
+ * pointer.
+ */
 export function CommentPin({
   thread,
   open,
@@ -195,10 +179,7 @@ export function CommentPin({
     const unsubCamera = useCamera.subscribe(({ viewport: v }, { viewport: u }) => {
       /* a still pin is not in the canvas's world: the camera moves nothing */
       if (still || v === u) return
-      /* the pin is drawn in the world (screen = world × zoom + offset) at a
-         constant screen size, so its centre moves with the camera. Worked
-         out here rather than measured: the Stage may not have moved the
-         world for this camera yet */
+      /* Keep the pin at screen size while positioning it in world coordinates. */
       const cx = parseFloat(anchor.style.left) + anchor.offsetWidth / 2
       const cy = parseFloat(anchor.style.top) + anchor.offsetHeight / 2
       anchor.style.left = `${parseFloat(anchor.style.left) + ((cx - u.x) / u.zoom) * v.zoom + v.x - cx}px`

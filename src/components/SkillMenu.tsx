@@ -37,22 +37,7 @@ function newSkillPath(scope: AgentScope): string {
     : '/settings?pane=agent&skill=new'
 }
 
-/**
- * The `/handle` menu of a field whose text can ask for a skill (the composer,
- * comments, an automation's agent step, Home's prompt box, an agent's
- * Instructions): typing `/` lists the canvas's skills, more letters narrow it,
- * ↑↓ move, Enter or Tab writes `/handle `,
- * Esc closes. Focus never leaves the field. With nothing matching the menu
- * closes, so Enter keeps doing what the field does.
- *
- * `openMenu` writes the `/` itself, for a button beside the field. With
- * `offerNew` the menu ends with "New skill", leading to the create form where
- * this person may add one; only a field whose draft survives leaving the
- * canvas (the composer's) should offer it.
- *
- * The caller spreads `inputProps` on the field, asks `onKeyDown` first in its
- * own key handler, and puts `menu` inside a `relative` box around the field.
- */
+/** Keep focus in the field. When there are no matches, let Enter perform the field's normal action. */
 export function useSkillMenu({
   from,
   text,
@@ -93,9 +78,7 @@ export function useSkillMenu({
   const empty = live && skills?.length === 0 && partial.query === ''
   const index = Math.min(active, count - 1)
 
-  /* read again for each new "/" and each source (an automation step can change
-     canvas, Home its scope), so a skill added meanwhile shows; an answer to an
-     older ask is dropped */
+  /* Refresh on a new slash or source change because the available skills can differ by canvas. */
   useEffect(() => {
     if (!source || at === undefined) return
     let current = true

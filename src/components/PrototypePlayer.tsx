@@ -83,13 +83,7 @@ interface OverlayAnchor {
   initialBasePoint: Point
 }
 
-/* One screen on the player's history stack: the frame it shows and how it
-   arrived, so Back can play that transition in reverse. The key is unique per
-   visit — going back mounts a fresh document, as a reload of that page would.
-   The depth is the screen's position in the flow (0 for the start), which the
-   browser history entries carry too, so a popstate knows where it landed even
-   when a screen repeats. The scroll is where its stage scroller stood when
-   the flow moved on from it, so Back lands there again. */
+/* Each visit has its own identity and arrival transition so Back can play it in reverse. */
 interface Entry {
   key: number
   frameId: string
@@ -117,17 +111,6 @@ const EASING = 'cubic-bezier(0.2, 0.7, 0.2, 1)'
 /* a hair of the frame's own canvas around an overlay, so its edge reads */
 const OVERLAY_FIT = 0.94
 
-/**
- * The prototype player: the frame fills the viewport (letterboxed, scaled to
- * fit) and its interactions run. Each frame's runtime reports triggers as
- * `doop:proto-action`; the player keeps the history stack, the overlays and
- * the transitions, which animate two stacked iframes. Frames stay live: an
- * edit streaming into one re-renders here as it does on the canvas.
- *
- * `onClose` set: presenting over the editor — Esc (with nothing else to
- * close) exits. `syncUrl`: the full-page route — each navigation is a browser
- * history entry, so the browser's Back and Forward walk the flow.
- */
 export function PrototypePlayer({
   startFrameId,
   onClose,
@@ -197,10 +180,7 @@ export function PrototypePlayer({
   const pressRevert = useRef<{ action: 'overlay' | 'navigate'; key: number } | null>(null)
   const noticeTimer = useRef<number | null>(null)
 
-  /* the screens' box, not the window: the desktop shell's tab strip (and the
-     impersonation banner) take the top of the window, and the player's bar
-     sits above the screens. Null until measured: no screen is laid out on a
-     guess (the layout effect measures before the first paint) */
+  /* Measure the space available to screens after the shell has taken its share. */
   const stageRef = useRef<HTMLDivElement>(null)
   const [viewport, setViewport] = useState<{ w: number; h: number } | null>(null)
   /* what a vertical scrollbar takes from a scrolling screen's width (0 where
@@ -230,9 +210,6 @@ export function PrototypePlayer({
   /* a viewer who loses comment access mid-way leaves comment mode with it */
   const commentsOn = commenting && canComment
   const [threadLayer, setThreadLayer] = useState<HTMLDivElement | null>(null)
-  /* a click on the player around the screens hides its bar and pager, as
-     Figma's does, and the next one brings them back; they keep their room,
-     so the screens neither move nor rescale */
   const [chromeHidden, setChromeHidden] = useState(false)
   const fullScreen = usePlayerFullScreen()
 
@@ -316,13 +293,7 @@ export function PrototypePlayer({
     setMove({ from, to, transition: from.transition, duration: from.duration, back: true, ready: false })
   }
 
-  /* A mouse's Back and Forward buttons step the prototype, never the app
-     around it: presenting over the editor, the browser's history is the
-     pages opened before (in the desktop app, the last tab). Back closes an
-     overlay, else goes one screen back; Forward only has somewhere to go on
-     the full page, whose screens are history entries. Only there, in a
-     browser, does Back on the first screen leave, as its Back button does
-     (sideButtonMove has the rule). */
+  /* At the root of a desktop prototype, native Back could switch tabs. */
   function sideStep(direction: SideButtonStep) {
     const step = sideButtonMove(direction, {
       depth: stackRef.current.at(-1)?.depth ?? 0,
@@ -494,10 +465,6 @@ export function PrototypePlayer({
       back()
   }
 
-  /* Escape: full screen the player entered goes first; then comment mode,
-     which Esc leaves as it does on the canvas; then an open overlay; then
-     the screen's own key:Escape interaction; then, over the editor, the
-     player itself */
   function escape() {
     /* the shell's window: a browser leaves its own full screen on Esc
        before the page sees the key */
@@ -560,9 +527,7 @@ export function PrototypePlayer({
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      /* the scaling menu and its button take their own keys (arrows, Enter,
-         Escape in the menu) and stop them short of the editor themselves;
-         Escape on the button still leaves the player */
+      /* Let the scaling menu handle its own keys. */
       const target = e.target instanceof Element ? e.target : null
       if (target?.closest('[data-proto-menu]')) return
       /* a comment being written or answered types into its own field */
@@ -684,10 +649,10 @@ export function PrototypePlayer({
   const screenProps = (entry: Entry) => ({
     entry,
     frame: frameById(entry.frameId),
-    /* only the screen that takes input now: a screen's switch can run a turn
-       after the render that asked for it, and a step taken in between
-       (the pager, pressed as the last screen appeared) left its hand-off to
-       the screen it was leaving, which is switched off before it can focus */
+    /*
+     * An outgoing screen can finish mounting after the active screen changes. Only the active one may take
+     * focus.
+     */
     takeFocus: () => {
       if (!focusHandoff.current || topEntry()?.key !== entry.key) return false
       focusHandoff.current = false
@@ -716,9 +681,7 @@ export function PrototypePlayer({
         anchorPoints.current.set(overlay.key, rect)
         placeAnchoredOverlays()
       } else if (data.type === 'doop:proto-release') release()
-      /* a wheel the screen had no use for scrolls the screen itself, where it
-         is larger than the player: a gesture that began on the screen's own
-         document never reaches this scroller by itself */
+      /* Consume leftover wheel motion when the screen is larger than the player. */
       else if (data.type === 'doop:proto-wheel') {
         const { deltaX, deltaY } = data
         if (Number.isFinite(deltaX) && Number.isFinite(deltaY))
@@ -740,9 +703,7 @@ export function PrototypePlayer({
       )}
       role="dialog"
       aria-label={t('panels.protoAria', { name: shownFrame?.name ?? t('panels.protoMissingLower') })}
-      /* hidden, the bar and the pager keep their room, and a click there
-         (where they were) brings them back: under Fill, or on a screen larger
-         than the stage, there is no empty space around the screens to click */
+      /* Hidden controls keep their space so the screen does not jump. */
       onClick={(e) => {
         if (chromeHidden && e.target === e.currentTarget) setChromeHidden(false)
       }}
@@ -861,11 +822,7 @@ export function PrototypePlayer({
                 }}
                 className={cn(
                   'absolute inset-0 grid',
-                  /* a screen larger than the player scrolls from its top-left
-                     corner (a long page under Auto only downwards: it is fitted
-                     to the width, so a rounding pixel must not add a sideways
-                     scrollbar); Fill's crop and Fit's letterbox are clipped,
-                     so nothing can scroll them, not even focus */
+                  /* Oversized screens must scroll from the top left or their start becomes unreachable. */
                   layout?.scrolls === false
                     ? 'place-content-center overflow-clip'
                     : scaling === 'auto'
@@ -985,9 +942,6 @@ export function PrototypePlayer({
   )
 }
 
-/** Figma's ‹ n / N › under the screens: steps through the frames of the
- *  shown screen's page in reading order, as a navigation with no transition,
- *  so Back returns from a step. Not shown when there is nowhere to step. */
 function Pager({ frameId, hidden, onStep }: { frameId: string; hidden: boolean; onStep: (frameId: string) => void }) {
   /* the canvas's own fields, not the canvas: presence, cursors and agent
      status change it all the time under a playing prototype */
@@ -1251,11 +1205,7 @@ function ProtoScreen({
   useEffect(() => {
     const key = entry.key
     let first = true
-    /* The runtime's private line (frame-runtime/channel.ts), for what the
-       player acts on beyond the prototype: a side button can move the page's
-       history. Handed over once, on the first ready signal, which arrives
-       before the design's HTML: a later one could be a design script's,
-       asking for a port of its own. */
+    /* Side buttons can navigate outside the prototype. Accept them over the private runtime port only. */
     let port: MessagePort | null = null
     function onPortMessage(ev: MessageEvent) {
       const relay = ev.data as RuntimePortMessage | undefined
@@ -1296,9 +1246,7 @@ function ProtoScreen({
     }
   }, [entry.key])
 
-  /* a screen on a page this browser has not read waits for that page, so it
-     never shows a blank or old copy of the frame; the page is kept here and in
-     the room's memory for as long as the screen is up */
+  /* Wait for the page's HTML before showing a screen. */
   const frameId = frame?.id
   const ready = useStore((s) => !frameId || frameHtmlReady(s, frameId))
   useEffect(() => (frameId ? showFrames([frameId]) : undefined), [frameId])
@@ -1313,12 +1261,7 @@ function ProtoScreen({
     const iframe = iframeRef.current
     if (!shown || !iframe) return
     const reqId = `proto-switch-${++switchRequests}`
-    /* keys go to the focused document: take the focus over from the screen
-       this one now covers, or back from the overlay that closed over it, so
-       its key interactions and controls answer instead of that screen's.
-       The focus moves on the runtime's reply, not now: the switch travels
-       as a message, and a key pressed into a focused screen whose runtime
-       had not yet heard it was dropped. */
+    /* Move keyboard focus with the active screen so the old document stops receiving keys. */
     const focused = document.activeElement
     const handed = interactive && latest.current.takeFocus()
     const takesFocus = interactive && (handed || (screenHasFocus() && focused !== iframe))

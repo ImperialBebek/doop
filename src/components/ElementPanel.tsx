@@ -127,10 +127,6 @@ import { StopOpacity } from './fill/GradientEditor'
 import { paint as stopPaint, type Stop } from './fill/gradient'
 
 const TAB_KEY = 'doop:element-panel-tab'
-/* how long the previous element's values may stand in (inert) for the next
-   one's before the panel admits it is still reading: most reads land within
-   a frame or two, and a skeleton flashed in between reads as the panel
-   closing and reopening */
 const STALE_GRACE_MS = 400
 const HTML_SAVE_DELAY_MS = 700
 /* the corner radius slider's span; a typed value may go past it */
@@ -146,9 +142,6 @@ function readTab(): Tab {
   }
 }
 
-/** The element properties rail — the second panel at the right, opened from
- *  a Layers row. Reads the element's computed styles out of the live frame
- *  and writes edits back as inline styles; the HTML tab edits its markup. */
 export function ElementPanel({
   frame,
   selector,
@@ -186,10 +179,7 @@ export function ElementPanel({
     [writer, component, frame.html, picks, defs],
   )
   const prototypeMode = useStore((s) => s.prototypeMode)
-  /* Values belong to their element. A newly selected one keeps the previous
-     values on screen, inert, until its own read lands (loading placeholders
-     only once that takes a while), so old values are never edited and the
-     panel does not blink between two layers. */
+  /* Disable stale values during a selection change so they cannot be applied to the new element. */
   const [read, setRead] = useState<{ frameId: string; selector: string; info: ElementInfo } | null>(null)
   const info = read?.frameId === frame.id && read.selector === selector ? read.info : null
   const [slowFor, setSlowFor] = useState<string | null>(null)
@@ -257,9 +247,7 @@ export function ElementPanel({
     }
   }
 
-  /* closing the panel is only that: the element stays picked, its outline
-     and grips in place, and later picks leave it closed until the rail's
-     button opens it again */
+  /* Closing the panel leaves the element selected. */
   function close() {
     useStore.getState().closeProperties()
   }
@@ -466,10 +454,7 @@ function fontName(value: string) {
   )
 }
 
-/** Keep the current stack intact, and offer fonts already supplied by the
- *  frame alongside system faces that need no additional font download. The
- *  canvas's custom fonts lead, in a group of their own; picking one is all it
- *  takes, since the save adds its @font-face to the frame. */
+/** Keep the whole font stack when offering individual font choices. */
 function fontOptions(
   info: ElementInfo,
   custom: readonly string[],
@@ -554,11 +539,6 @@ function fieldToken(
   }
 }
 
-/** The trailing menu of a field: a popover listing the canvas's tokens of
- *  the field's types; its + opens a card beside it that makes a new token
- *  from the field's current value and binds the field to it. On a bound
- *  field the list ticks the bound token and ends with a row that detaches
- *  it, and the token's name in the field opens it too. */
 function TokenMenu({
   canvasId,
   types,
@@ -825,9 +805,6 @@ type PaintInfo = Pick<ElementInfo, 'backgroundColor' | 'backgroundImage' | 'inli
 /* a stable empty list, so a canvas without tokens does not re-render the panel on every store update */
 const NO_TOKENS: readonly DesignToken[] = []
 
-/** A field bound to a token shows its name (`chip`); the menu beside it
- *  binds one (`menu`). A vector's paint lives on its shapes, so its token
- *  bindings do too. Swatches and values read as the frame's theme resolves them. */
 function useTokenFields<T extends PaintInfo>(
   frame: Frame,
   selection: T[],
@@ -939,9 +916,6 @@ function StopColor({
   )
 }
 
-/** The Fill section: the paint's color and opacity, token-bindable, and an
- *  image fill when the layer has one. The frame Inspector shows the same
- *  section for the frame's own fill. */
 export function FillSection({
   frame,
   selector,
@@ -1311,9 +1285,7 @@ function DesignTab({
   const canLink = selection.every((el) => (el.width ?? 0) > 0 && (el.height ?? 0) > 0)
   const visible = common((el) => el.visibility !== 'hidden')
   const clipped = common((el) => el.clipsContent)
-  /* A vector layer (a drawn or imported path, an inline icon) paints with
-     SVG's fill and stroke, as Figma's vectors do; any other layer with its
-     box's background and border. */
+  /* Vector layers use SVG fill instead of a CSS background. */
   const paint = paintProperties(info)
   const sharedStroke = common((el) => rgbToHex(el.vector ? el.vector.stroke : el.borderColor) ?? '')
   const sameStroke = selection.every(

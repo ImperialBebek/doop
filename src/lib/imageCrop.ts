@@ -1,19 +1,6 @@
 /**
- * Resizing a pasted image. The image is a standalone canvas
- * element: a shell whose one layer is an `<img data-doop-drawing="image">`
- * placed by percentages of the shell.
- *
- * - A plain resize scales the whole image, its proportions locked: every
- *   grip resizes it in proportion.
- * - Squish (⌃ on a Mac, which has no equivalent elsewhere) stretches the
- *   picture over its box (`object-fit: fill`), from any side.
- * - Crop (⌘ on a Mac, Ctrl elsewhere) keeps the image's box, and so the
- *   picture, where it is on the canvas while the shell's moved edges cut it
- *   or uncover more of it.
- *
- * A drag is planned here, outside any document: `imageShellBox` reads the image
- * at the press, `resizedImage` gives its box for each move, and `imageHtml`
- * writes the result once, at the release.
+ * Image coordinates are relative to the shell. Cropping must leave the picture fixed on the canvas as the shell
+ * changes.
  */
 import { DOOP_ATTR } from '../../shared/doopAttrs'
 import { rotateVector } from '../../shared/frameRotation'
@@ -140,11 +127,7 @@ export function pictureSize(src: string | null): () => Size | null {
 
 const CENTRED = new Set(['', 'center', 'center center', '50% 50%', '50%'])
 
-/** Where the picture itself is drawn, as fractions of the shell `size`, or
- *  null while that cannot be told (its size not loaded yet, or placed by an
- *  `object-position` this does not read). `fill` (the default) stretches it
- *  over the box; `contain`, `cover`, `none` and `scale-down` size it as CSS
- *  does and centre it. */
+/** Express picture bounds as fractions of the shell size. */
 export function pictureBox(box: ImageBox, size: Size, natural: Size | null): ImageBox | null {
   const fit = box.fit || 'fill'
   if (fit === 'fill') return box
@@ -176,10 +159,7 @@ export function pictureBox(box: ImageBox, size: Size, natural: Size | null): Ima
   }
 }
 
-/** The image box that keeps the picture where it was on the canvas when its
- *  shell goes from `from` to `to`, both turned by `rotation` degrees about
- *  their centres: the new box's corner is found in the old box's own axes,
- *  where the picture's offsets are measured. */
+/** Compensate for the shell's movement so the picture stays put. */
 export function croppedBox(box: ImageBox, from: Rect, to: Rect, rotation = 0): ImageBox {
   const rad = (-rotation * Math.PI) / 180
   const cx = to.x + to.width / 2 - (from.x + from.width / 2)
@@ -199,12 +179,6 @@ export function croppedBox(box: ImageBox, from: Rect, to: Rect, rotation = 0): I
   }
 }
 
-/** The image box for a shell that went from `from` to `to`, `start` being the
- *  box at the press: cropped, it stays put on the canvas, however it fits its
- *  picture; squished, the picture is stretched over its own box
- *  (`squishFrom`: `pictureBox` of the start, while it is known); otherwise
- *  the whole image scales with the shell, whose proportions a plain drag keeps
- *  (`keepsRatio`), so nothing about how it fits its picture changes. */
 export function resizedImage(
   start: ImageBox,
   from: Rect,
@@ -217,9 +191,6 @@ export function resizedImage(
   return start
 }
 
-/** A pasted image keeps its proportions on a plain drag, where
- *  an image's are locked: every grip scales the whole picture. Squish and crop
- *  are the ways to change its shape. */
 export function keepsRatio(mode: ImageResizeMode): boolean {
   return mode === null
 }
@@ -425,9 +396,6 @@ export function clampImagePan(image: Rect, box: Rect): Rect {
   }
 }
 
-/** Snap a panned `image` so its centre sits on `box`'s centre, on each axis where it is within
- *  `tolerance` and has room to move (an axis the picture only just covers is centred already).
- *  `x` / `y` say which axes snapped (a vertical / horizontal centre line to draw). */
 export function snapPanToCenter(image: Rect, box: Rect, tolerance: number): { image: Rect; x: boolean; y: boolean } {
   const dx = box.x + box.width / 2 - (image.x + image.width / 2)
   const dy = box.y + box.height / 2 - (image.y + image.height / 2)

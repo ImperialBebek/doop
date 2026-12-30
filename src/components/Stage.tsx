@@ -79,9 +79,6 @@ import { useCameraHover } from './stage/useCameraHover'
 import { usePageCover } from './stage/usePageCover'
 import { useStageGestures } from './stage/useStageGestures'
 
-/* The Comment tool's cursor wins over everything under the stage — frames
-   included, like the Hand tool's grab — except inside the comment UI itself
-   (pins, composer, threads: `data-comment-ui`), which keeps its own cursors. */
 const COMMENT_CURSOR = 'cursor-comment! [&_:not([data-comment-ui]_*)]:cursor-comment!'
 /* the Zoom tool's magnifier, forced over the frames the same way */
 const ZOOM_CURSOR = {
@@ -106,9 +103,6 @@ function worldTransform(vp: Viewport, k: number): string {
   return `translate(${vp.x / k}px, ${vp.y / k}px) scale(${vp.zoom / k})`
 }
 
-/* The pixel grid, as Figma draws it zoomed in: a hairline on every design-px
-   boundary. Below PIXEL_GRID_FROM the cells are too small to read as anything
-   but a tint, so it fades in from there and is fully on at PIXEL_GRID_FULL. */
 const PIXEL_GRID_FROM = 3
 const PIXEL_GRID_FULL = 5
 
@@ -126,12 +120,7 @@ function linkedCanvasComment(id: string | null): CanvasComment | null {
 /* controls that space presses natively */
 const PRESSABLE = 'button, [role="button"], [role="switch"], [role="checkbox"], [role="tab"]'
 
-/* A press on the canvas cancels its pointerdown (picks, drags), and with it
-   the browser's move of focus: a field outside the stage (a Design panel
-   value, a layer being renamed) would keep its draft and its caret while the
-   selection moves on under it. Blurring it before anything on the canvas runs
-   saves the draft to what it was typed for, as leaving the field does. Focus
-   inside the stage (a frame being edited, a comment composer) is the stage's. */
+/* Cancelling pointerdown prevents native blur. Commit any focused field before changing the selection. */
 function leaveOutsideField(e: React.PointerEvent<HTMLElement>) {
   const field = document.activeElement
   if (e.button !== 0 || !e.isPrimary || !(field instanceof HTMLElement)) return
@@ -226,9 +215,6 @@ export function Stage({
   hideTools = false,
 }: {
   onAddFrame: () => void
-  /** px the top bar, floating panels and islands cover at each of the
-   *  stage's edges — fits centre in what is left, and there is no room
-   *  under them for a comment composer */
   insets?: StageInsets
   /** where the stage sits inside the page when it is not the whole of it:
    *  docked panels leave it the gap between their columns */
@@ -242,9 +228,7 @@ export function Stage({
   const ref = useRef<HTMLDivElement>(null)
   /* read by the fit callbacks, which outlive a render */
   const insetsRef = useRef(insets)
-  /* a fit that opens a panel (a frame link opens the Inspector) runs once
-     more when that panel arrives, so the panel can't cover it: floating, it
-     changes the insets; docked, it narrows the stage itself */
+  /* Opening a panel changes the available viewport. Refit after layout settles. */
   const refitRef = useRef<(() => void) | null>(null)
   const stageSizeRef = useRef({ width: 0, height: 0 })
   useLayoutEffect(() => {
@@ -317,10 +301,7 @@ export function Stage({
   )
   /* where the background menu opened, so Paste drops the frame there */
   const bgAt = useRef({ x: 0, y: 0 })
-  /* the world's layout zoom (see worldTransform) — caught up with the camera
-     only once the zoom settles, and never below 1, where scaling down a 1×
-     raster stays sharp and nothing needs a relayout; the ref serves the
-     per-frame viewport writes */
+  /* Defer layout zoom until the gesture settles. Below 1× the existing raster is already sharp enough. */
   const [layoutZoom, setLayoutZoom] = useState(1)
   const layoutZoomRef = useRef(1)
   const pageCameras = useMemo(() => (canvasId && editorViews(canvasId)) || new CanvasViews(), [canvasId])
@@ -354,10 +335,7 @@ export function Stage({
     }
   }, [frameZoom])
 
-  /* Viewport → DOM without React: no component subscribes to the viewport, so
-     pan/zoom never renders anything. A camera subscription writes the world
-     transform, the pixel grid, the --zoom variable (which counter-scales
-     labels/pins/cursors from CSS), and the zoom pill's % directly. */
+  /* Update transforms directly to avoid React work on every camera step. */
   useLayoutEffect(() => {
     let appliedZoom = 0
     function apply(vp: { x: number; y: number; zoom: number }) {
@@ -371,9 +349,7 @@ export function Stage({
         stage.style.setProperty('--zoom', String(vp.zoom))
         appliedZoom = vp.zoom
       }
-      /* the camera's offset changes on every pan step, so it goes on the one
-         layer that reads it (FrameLabelLayer, chrome drawn in screen px) and
-         not on the stage, over the frames */
+      /* Move the shared label layer once per pan instead of updating each label. */
       labelLayerRef.current?.style.setProperty('--vx', `${vp.x}px`)
       labelLayerRef.current?.style.setProperty('--vy', `${vp.y}px`)
       const pixels = pixelGridRef.current
@@ -456,10 +432,7 @@ export function Stage({
     layoutZoomRef.current = layoutZoom
     const world = worldRef.current
     if (!world) return
-    /* a new zoom recomputes every length inside the world: anything with a
-       transition (a peer's cursor glides between positions) would animate
-       from its old-zoom value while the world itself snaps, so it jumped
-       off its spot and slid back. Transitions are off for this one change. */
+    /* Suppress transitions during layout zoom to avoid animating between different coordinate systems. */
     world.dataset.rezoom = ''
     world.style.zoom = String(layoutZoom)
     world.style.transform = worldTransform(useCamera.getState().viewport, layoutZoom)
@@ -467,13 +440,6 @@ export function Stage({
     delete world.dataset.rezoom
   }, [layoutZoom])
 
-  /* following a peer: whenever their camera (or, lacking one, their cursor)
-     moves, ease ours toward the same view. Following an agent: whenever the
-     frame it works on changes (another frame, or this one growing), ease
-     ours onto that frame, onto its page first; an idle agent leaves the
-     camera where it is until it works again. Writes go through
-     setViewportFollowing so they don't count as "our own move" and end the
-     follow — everything else that touches the camera does. */
   useEffect(() => {
     let raf = 0
     let target: { x: number; y: number; zoom: number } | null = null
@@ -538,9 +504,7 @@ export function Stage({
         s.cursors[s.following] !== prev.cursors[s.following]
       if (started || moved) retarget()
     })
-    /* the stage growing or shrinking changes what we can see: followers of
-       ours need the new size, and if we are following, the leader's view
-       has to be refitted to it */
+    /* A resize changes the viewport that followers need to see. */
     const el = ref.current
     const ro = new ResizeObserver(() => {
       if (!el) return
@@ -577,9 +541,6 @@ export function Stage({
     return fitView(el, f, 1)
   }
 
-  /* a fly-to request (prompt bar): glide the camera to the frame instead of
-     snapping, so the new design streams in on-screen with a bit of drama.
-     The request object stays in the store; only a NEW request re-runs this. */
   const flyTo = useStore((s) => s.flyTo)
   useEffect(() => {
     if (!flyTo) return
@@ -727,9 +688,7 @@ export function Stage({
     if (frames.length) fitFrames(frames)
   }, [fitFrames])
 
-  /* On page entry a link wins over the saved camera, which wins over the
-     first-visit view. Lay it out before the new page paints, and not before
-     the page's frames have arrived from the room. */
+  /* A deep link takes priority over a saved camera and first-visit fitting. */
   useLayoutEffect(() => {
     if (!canvasId || !activePageId || pageLoading) return
     if (deepLinkHandled.current && cameraPage.current === activePageId) return
@@ -772,10 +731,7 @@ export function Stage({
   }, [canvasId, activePageId, pageLoading, fitFrames, focusFrame, focusPoint, linkSearch, setViewport, pageCameras])
   const covered = usePageCover(ref, pageLoading)
 
-  /* wheel: pan / pinch-zoom — needs a non-passive listener. Trackpads fire
-     wheel events faster than the display refreshes, so deltas accumulate and
-     flush once per animation frame: one store update (→ one React render)
-     per painted frame instead of one per input event. */
+  /* Use a non-passive listener to prevent native zoom. Coalesce trackpad events to one update per paint. */
   useEffect(() => {
     const el = ref.current
     if (!el) return
@@ -839,11 +795,6 @@ export function Stage({
     }
   }, [])
 
-  /* zooms by command: ⌘0 → 100%, ⌘+ / ⌘− step, ⇧1 / ⇧2 fit everything / the
-     selection, all pivoting on the view centre. (⇧R, ⇧' / ⇧C / ⌘⌥\ and the
-     other canvas chords live in the action registry.) The action registry sends the
-     keyboard's here (⌘ chords claimed so the browser's own page zoom stays out
-     of it), and the desktop shell's View menu its menu items. */
   useEffect(
     () =>
       onViewCommand((command) => {
@@ -859,31 +810,21 @@ export function Stage({
     [fit, fitSelection],
   )
 
-  /* space bar → pan mode: the stage drags the viewport instead of drawing a
-     marquee, and frames let the press fall through to it. Held-space repeats
-     must not re-trigger, and typing in a field is never a pan. */
   useEffect(() => {
     function isTyping(e: KeyboardEvent) {
       const t = e.target as HTMLElement
       return t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable
     }
-    /* WebKit hides the pointer after every key the page handles, held-space
-       repeats included (spaceScroll.ts), so with nothing focused the key is
-       cancelled only when it would scroll. Anything focused keeps it cancelled:
-       space is that element's own press (a <select> opens). */
+    /* WebKit hides the pointer on handled key repeats. Cancel Space only when needed to prevent scrolling. */
     function startPan(e: KeyboardEvent) {
       const focused = document.activeElement && document.activeElement !== document.body
       if (focused || spaceWouldScroll(lastPressed, e.shiftKey)) e.preventDefault()
       if (!useStore.getState().panMode) useStore.getState().setPanMode(true)
     }
-    /* a chrome button keeps focus after a click (a layer's eye), and space
-       would press it again on keyup. Clicked there, space is still the pan, as
-       in Figma: the button lets go of focus before its own handlers run, since
-       some (the layer row's eye) keep space from bubbling. Reached by the
-       keyboard, space is the keyboard's press and no pan. `:focus-visible`
-       cannot tell the two apart: Chromium turns it on at the keydown itself,
-       so the last input is tracked instead. Only controls are caught this
-       early: Radix menus skip their own space once it is default-prevented. */
+    /*
+     * Preserve keyboard activation but pan after a pointer click. Chromium can change :focus-visible on keydown,
+     * so track how the control got focus.
+     */
     let byPointer = false
     let lastPressed: Element | null = null
     function onPointerDownCapture(e: PointerEvent) {
@@ -928,13 +869,6 @@ export function Stage({
     }
   }, [])
 
-  /* Bare shortcut keys pick a tool, Esc returns to Select — bare keys
-     only (no modifiers), and never while typing in a field. Esc is the one
-     exception for canvas composers: it drops their draft and returns to Select.
-     Other fields keep Escape for their own editing behavior. Z is the Zoom
-     tool only while it is held: letting go returns to the tool
-     before it. The key-up is read by `code` too, since ⌥ held for a zoom-out
-     changes the typed character on macOS. */
   useEffect(() => {
     function release() {
       const held = zoomHeld.current
@@ -1030,9 +964,7 @@ export function Stage({
         <div
           ref={ref}
           inert={covered}
-          /* `stage` is a behaviour hook, not a style: frameClipboard.ts queries
-           `.stage` to map screen coordinates into the canvas. No CSS is
-           attached to it — everything visual is in the utilities beside it. */
+          /* Clipboard handling uses this class to find the stage. */
           className={cn(
             'stage zoom-settle absolute inset-0 touch-none overflow-clip',
             panning
@@ -1066,9 +998,7 @@ export function Stage({
             const isBackground = e.target === e.currentTarget || (e.target as HTMLElement).classList.contains('world')
             /* Paste and New frame are both edits */
             if (!isBackground || readOnly) return
-            /* Paste drops the frame where the click landed. The menu's own
-                 box is not that point: Radix positions it after mount, and
-                 flips it away from a viewport edge. */
+            /* Paste at the original click even when the menu shifts to fit the screen. */
             bgAt.current = { x: e.clientX, y: e.clientY }
             openMenu(e)
           }}
@@ -1262,14 +1192,7 @@ const MODES: { id: Mode; label: PlainMessageKey; icon: React.ReactNode }[] = [
   { id: 'comment', label: 'stage.modeComment', icon: <CommentIcon /> },
 ]
 
-/** The rail's foot: Edit, Prototype or Comment mode. Comment mode is the
- *  Comment tool (C picks it, Esc drops it back to Select); the other two are
- *  `prototypeMode` with any other tool. Radios, not pressed buttons, so the
- *  tool highlight (which follows `aria-pressed`) never lands on them; the
- *  chosen mode wears a ring instead of the sliding fill. Like any radio
- *  group it is one tab stop, and the arrow keys move and pick. The phone
- *  strip has no room for all three at touch size, so it keeps Comment only
- *  (any tool leaves it; Prototype mode moves to the canvas actions sheet). */
+/** Use one tab stop for the mode group and keep mode selection separate from tool highlighting. */
 function ModeSwitch({ canComment }: { canComment: boolean }) {
   const t = useT()
   const mode = useStore((s): Mode => (s.tool === 'comment' ? 'comment' : s.prototypeMode ? 'prototype' : 'edit'))
@@ -1328,11 +1251,7 @@ function byCreation(a: Frame, b: Frame) {
   return a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 }
 
-/** The page's frames, in paint order (back to front, as the store keeps
- *  them). They mount in creation order and stack by z-index: moving an
- *  iframe in the DOM reloads it, so a restack must not move any. The layer
- *  isolates the stack, so the overlays after it (cursors, guides, the
- *  marquee) stay above every frame. */
+/** Restack via z-index. Reordering iframe nodes can reload their documents. */
 const FrameStack = memo(function FrameStack({
   layoutZoom,
   onFollowLink,

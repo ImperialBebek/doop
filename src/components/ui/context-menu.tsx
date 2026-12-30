@@ -7,14 +7,7 @@ import { ChevronRightIcon } from './icons'
 import { ErrorBoundary } from './error-boundary'
 import type { VariantProps } from 'class-variance-authority'
 
-/* Right-click menus on Radix: it owns the pointer anchor, the collision
-   flipping, focus (the menu takes it on open and hands it back on close),
-   arrow-key roving and typeahead — all of which the hand-rolled portal this
-   replaces did not have. The look comes from the same recipes as `Menu`, so
-   the canvas menus and the account menu stay one design.
-
-   Content is portalled to the body, so it positions in screen coordinates and
-   the zoomed `.world` transform underneath never scales it. */
+/* Portal to the body so canvas transforms cannot shift the menu. */
 
 const ContextMenu = ContextMenuPrimitive.Root
 const ContextMenuTrigger = ContextMenuPrimitive.Trigger
@@ -105,31 +98,10 @@ function ContextMenuSubContent({ className, ...props }: React.ComponentProps<typ
   )
 }
 
-/* ---------------------------------------------------------------------------
-   One menu for a whole area.
-
-   A `<ContextMenu>` per frame and per Layers row was a Radix tree each, some
-   23 fibers mounted whether or not it ever opened: 800 of them on a 400-frame
-   canvas. A `ContextMenuArea` (the stage, the Layers tree) is one Radix
-   trigger around everything in it instead, and a component keeps its own
-   menu with `useContextMenu`:
-
-     const openMenu = useContextMenu(() => <FrameContextMenu frame={frame} at={menuAt} />, {
-       onOpenChange: (open) => { … select the frame … },
-     })
-     <div onContextMenu={(e) => { menuAt.current = …; openMenu(e) }}>…</div>
-
-   `openMenu(e)` claims the right-click, the first claim of an event winning
-   (the innermost element's). The event goes on up to the area's trigger, and
-   Radix opens the menu there, at the pointer. A right-click nobody claims
-   opens no menu, nor the browser's: an element that wants the browser's (a
-   text field) stops the event before it gets there.
-
-   `render` runs in the area's tree, so it reads its arguments and the store,
-   not a context of its component's. It is drawn once the right-click's own
-   state changes have rendered, and again on each render of its component
-   while open. It stays mounted after the menu closes, until another opens:
-   a dialog its items opened outlives the menu. ---------------------------- */
+/*
+ * Share a trigger across the area to avoid mounting a Radix tree per row. The innermost claimant wins. Render in
+ * the area's context and keep the owner mounted after close so dialogs can outlive the menu.
+ */
 
 type MenuOwner = {
   render: () => React.ReactNode
@@ -222,13 +194,6 @@ function ContextMenuArea({ children }: { children: React.ReactElement }) {
   )
 }
 
-/**
- * The context menu of the component calling it, opened by the handler it
- * returns: call it from an `onContextMenu` inside a `ContextMenuArea`, after
- * anything the right-click sets up. `render` gives the menu
- * (`<ContextMenuContent>` and its items); `onOpenChange` hears it open and
- * close.
- */
 function useContextMenu(
   render: () => React.ReactNode,
   options: { onOpenChange?: (open: boolean) => void } = {},

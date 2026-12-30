@@ -50,9 +50,6 @@ const GRIP_SIZE = `calc(${GRIP_PX}px / var(--zoom, 1))`
 const EDGE_SIZE = `calc(${EDGE_PX}px / var(--zoom, 1))`
 const ROTATE_ZONE_SIZE = `calc(${ROTATE_ZONE_PX}px / var(--zoom, 1))`
 const ROTATE_ZONE_INSET = `calc(${ROTATE_ZONE_INSET_PX}px / var(--zoom, 1))`
-/* a corner grip: a white square on a one-pixel ring of the selection blue,
-   the outline's own rgb(60,130,246) (FrameView). Tailwind only emits classes
-   it finds spelled out, so these stay literal strings. */
 const CORNER_CLASS =
   'pointer-events-auto absolute touch-none bg-white shadow-[0_0_0_calc(1px/var(--zoom,1))_rgb(60,130,246)]'
 /* the size badge under the element: centred, counter-scaled, never in the way */
@@ -74,15 +71,6 @@ function geometryOf(info: ElementInfo): ElementGeometry {
   return { rect: info.rect, rotation: info.geometry.rotation ?? 0, box: info.box ?? info.rect }
 }
 
-/** The selection furniture of an element inside a frame, the way Paper draws
- *  it: a square grip in each corner, grabbable (unmarked) edges, the box's
- *  size on a badge underneath, and just outside each corner a zone that
- *  shows the rotate cursor. A resize drag previews inline `width` /
- *  `height` in the live frame on every move and commits once on release, so
- *  a gesture is one discrete undo step; Shift keeps the aspect ratio. A
- *  rotate drag turns the element about its centre the same way, Shift
- *  snapping to 15°. Esc puts the element back. The furniture turns with the
- *  element, so a turned layer keeps its grips. */
 export function ElementResizeHandles({
   frame,
   selector,
@@ -101,9 +89,7 @@ export function ElementResizeHandles({
   onGeometry: (geometry: ElementGeometry) => void
   onResizing: (resizing: boolean) => void
 }) {
-  /* an unmount mid-drag (the frame deselected, the tool switched, the
-     element gone) must not leave window listeners behind, nor an unsaved
-     size in the live document */
+  /* Unmounting can end the gesture without a pointerup. */
   const stop = useRef<(() => void) | null>(null)
   useEffect(() => () => stop.current?.(), [])
   const t = useT()
@@ -129,10 +115,7 @@ export function ElementResizeHandles({
     e.stopPropagation()
     e.preventDefault()
     onResizing(true)
-    /* the drag's baseline: finger position and element size the deltas are
-       measured from. Re-anchored while a pinch owns the finger, so the drag
-       resumes from where the finger is (at the zoom it is now) rather than
-       jumping by the pinch's displacement, the way a frame drag does */
+    /* Re-anchor after a pinch so the resize does not jump by the pinch displacement. */
     let origin = { x: e.clientX, y: e.clientY }
     /* the rendered box's far edges in world px, where a drag starts: flow
        layout grows the box right and down whichever side is pulled */
@@ -148,9 +131,7 @@ export function ElementResizeHandles({
     /* a scaled element renders larger than its layout box: the pointer's
        travel is divided by that scale so the box follows the pointer */
     let scale = { x: 1, y: 1 }
-    /* the runtime opens a style gesture: every style it gets until the
-       gesture ends is a preview, committed as one discrete save on release
-       or cancelled back to the element's own CSS */
+    /* Preview locally and commit once so a drag creates one undo step. */
     const gestureTarget = resolveGesture()
     if (!gestureTarget) return
     const { linked, stage } = gestureTarget
@@ -220,9 +201,6 @@ export function ElementResizeHandles({
       }
       return patch
     }
-    /** The pointer's travel (world px) adjusted so a growing edge lands on
-     *  a ruler guide or a print frame's trim or safe line it comes close to; ⌥ resizes freely. A pull on a west
-     *  or north side grows the box the other way, so its sign flips. */
     function snapToGuides(world: { dx: number; dy: number }, zoom: number, free: boolean) {
       if (free) return world
       const guides = [...visibleGuides(), ...printSnapGuides(frame)]
@@ -323,10 +301,6 @@ export function ElementResizeHandles({
     stop.current = cancel
   }
 
-  /** A press on a rotate zone: the element turns about the centre of its
-   *  bounds with the pointer, through the same style gesture a resize uses
-   *  (one preview per move, one discrete save on release). The runtime's
-   *  rotate edit sets the element's whole turn, transform angle included. */
   function startRotate(e: React.PointerEvent) {
     if (e.button !== 0) return
     e.stopPropagation()
