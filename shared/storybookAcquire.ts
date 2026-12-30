@@ -87,11 +87,7 @@ function propsOf(argTypes: StoryArgType[]) {
     if (values.length > 12) continue
     const name = propName(arg.name, taken)
     if (!name) continue
-    const initial = arg.initial ?? (arg.kind === 'boolean' ? false : values[0])
-    const at = Math.max(
-      0,
-      values.findIndex((value) => value === initial),
-    )
+    const at = arg.initial == null ? 0 : Math.max(0, values.indexOf(arg.initial))
     props.push({
       name,
       arg: arg.name,

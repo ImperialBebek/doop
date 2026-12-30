@@ -46,7 +46,7 @@ export function htmlPropertyTemplate(def: ComponentDef, definition: (id: string)
   )
 }
 
-/** Accept only the lossless form written by useMarkup. Re-encoding must
+/** Accept only the lossless form written by instanceMarkup. Re-encoding must
  * never silently remove extra fields or collapse duplicate JSON keys. */
 export function readNestedProperties(
   raw: string,

@@ -99,7 +99,7 @@ function ChipsDemo() {
           </ToggleChipItem>
         ))}
       </ToggleChipGroup>
-      <span className="text-caption text-ink-faint">md for pickers; sm for the gallery's shelf filter</span>
+      <span className="text-caption text-ink-faint">md for pickers; sm for the gallery&apos;s shelf filter</span>
     </div>
   )
 }

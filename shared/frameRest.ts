@@ -17,7 +17,7 @@ import {
   reviveLostUses,
   setAttr,
   splice,
-  useMarkup,
+  instanceMarkup,
   type EngineContext,
 } from './componentEngine.ts'
 import { DOOP_ATTR } from './doopAttrs.ts'
@@ -192,7 +192,7 @@ function referenceFor(
     setAttr(rendered, DOOP_ATTR.part, part ?? null)
     const expected = serializeOuter(rendered)
     /* by id, so a rename cannot break it; with its place in a main and its element id */
-    const reference = useMarkup(def.id, state, def, part, true)
+    const reference = instanceMarkup(def.id, state, def, part, true)
     /* an instance of a deleted component placed in it (a slot, rewritten children) keeps the
        markup it has, which only the written-out form holds: read back as a reference it
        would render from whatever its own nested components had become */

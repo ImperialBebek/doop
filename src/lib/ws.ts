@@ -588,6 +588,9 @@ function handle(msg: ServerMessage) {
       /* the room only receives this for the canvas it's viewing */
       location.href = '/'
       break
+    case 'room:limits':
+    case 'asset:described':
+      return
     case 'activity':
       s.pushActivity(msg.item)
       break

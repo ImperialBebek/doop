@@ -290,7 +290,7 @@ export function readStored(
   const refuses = (error: unknown) => error instanceof HostFault || (!!strict && error instanceof ParseBudgetError)
   /* the engine leaves instances it could not bring up to date as they were, and says why:
      when that was the budget, a strict read is stopped by it all the same */
-  let overBudget: unknown
+  let overBudget: ParseBudgetError | undefined
   const noting: WakeNotify = (place, notice) => {
     if (notice.kind === 'left-behind' && notice.error instanceof ParseBudgetError) overBudget = notice.error
     notify(place, notice)

@@ -740,6 +740,8 @@ function checkComponentFiles(canvasId: string, command: CanvasWrite) {
       return check(command.input.props, () => componentMarkup(canvasId, undefined, command.input.frameId))
     case 'change-instances':
       return check(command.changes, () => componentMarkup(canvasId, undefined, command.frameId))
+    default:
+      return
   }
 }
 

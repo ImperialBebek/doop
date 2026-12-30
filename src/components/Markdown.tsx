@@ -55,36 +55,38 @@ function MarkdownBlock({ block }: { block: Block }) {
 }
 
 function renderInline(spans: Inline[]): ReactNode {
-  return spans.map((span, i) => {
-    switch (span.kind) {
-      case 'text':
-        return <Fragment key={i}>{span.text}</Fragment>
-      case 'code':
-        return (
-          <code key={i} className="rounded-tag bg-sub px-1 font-mono text-ink">
-            {span.text}
-          </code>
-        )
-      case 'strong':
-        return (
-          <strong key={i} className="font-medium text-ink">
-            {renderInline(span.children)}
-          </strong>
-        )
-      case 'em':
-        return <em key={i}>{renderInline(span.children)}</em>
-      case 'link':
-        return (
-          <a
-            key={i}
-            href={span.href}
-            target="_blank"
-            rel="noreferrer"
-            className="text-brand underline-offset-2 hover:underline"
-          >
-            {renderInline(span.children)}
-          </a>
-        )
-    }
-  })
+  return spans.map(renderSpan)
+}
+
+function renderSpan(span: Inline, i: number): ReactNode {
+  switch (span.kind) {
+    case 'text':
+      return <Fragment key={i}>{span.text}</Fragment>
+    case 'code':
+      return (
+        <code key={i} className="rounded-tag bg-sub px-1 font-mono text-ink">
+          {span.text}
+        </code>
+      )
+    case 'strong':
+      return (
+        <strong key={i} className="font-medium text-ink">
+          {renderInline(span.children)}
+        </strong>
+      )
+    case 'em':
+      return <em key={i}>{renderInline(span.children)}</em>
+    case 'link':
+      return (
+        <a
+          key={i}
+          href={span.href}
+          target="_blank"
+          rel="noreferrer"
+          className="text-brand underline-offset-2 hover:underline"
+        >
+          {renderInline(span.children)}
+        </a>
+      )
+  }
 }

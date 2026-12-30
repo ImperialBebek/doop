@@ -618,7 +618,7 @@ export async function generateImage(payerId: string | undefined, req: ImageReque
   if (!generator.ok) throw new InputError(generator.reason)
   try {
     const png = await generator.run({ ...req, prompt })
-    return finish(png, generator.label)
+    return await finish(png, generator.label)
   } catch (err) {
     if (err instanceof ModelAuthError && generator.authHint) {
       /* A server credential failure cannot be fixed by reconnecting a personal account. */

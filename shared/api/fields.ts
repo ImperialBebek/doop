@@ -8,7 +8,7 @@ import { z } from 'zod'
 export const finiteNumber = z.number({ error: ({ path }) => `${path?.join('.')}: must be a finite number` })
 
 /** A number, or text that reads as one. */
-export const anyNumber = z.preprocess((sent: number) => Number(sent), z.number())
+export const anyNumber = z.coerce.number<number>()
 
 /** On for anything truthy; off when it is left out. */
 export const flag = z.preprocess((sent: boolean | undefined) => !!sent, z.boolean().default(false))

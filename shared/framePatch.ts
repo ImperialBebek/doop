@@ -129,7 +129,7 @@ function realigned(html: string, kept: readonly KeptReference[], source: string)
   return { html, kept: found }
 }
 
-/* as `useMarkup` writes one: its component, its place in a main, its id */
+/* as `instanceMarkup` writes one: its component, its place in a main, its id */
 const REFERENCE_ID = new RegExp(`^<${USE_TAG} component="[^"]*"(?: ${DOOP_ATTR.part}="[^"]*")? id="([^"]*)"`)
 
 /** Where each kept reference's element id stands. Undefined when one has none to go by. */

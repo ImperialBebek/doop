@@ -95,7 +95,7 @@ const COMPONENTS = [
 const page = (body: string, style: string) =>
   `<!doctype html><html><head><style>*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;color:#111;background:#f7f7f7}${style}</style></head><body>${body}</body></html>`
 
-const use = (component: string, props: Record<string, string>) =>
+const instance = (component: string, props: Record<string, string>) =>
   `<doop-use component="${component}"${Object.entries(props)
     .map(([name, value]) => ` ${name}="${value}"`)
     .join('')}></doop-use>`
@@ -108,10 +108,10 @@ const FRAMES = [
     height: 800,
     html: page(
       `<header class="nav"><strong class="logo">Relay</strong><nav class="tools">${['home', 'search', 'bell', 'user']
-        .map((name) => use('Icon', { name }))
+        .map((name) => instance('Icon', { name }))
         .join('')}</nav></header>` +
-        `<section class="hero"><h1>Design together, live.</h1><p>One canvas for your whole team.</p><div class="actions">${use('Button', { label: 'Get started' })}${use('Button', { label: 'Book a demo', tone: 'ghost' })}</div></section>` +
-        `<section class="features">${use('Card', { title: 'Fast sync', text: 'Everyone sees changes as they happpen.' })}${use('Card', { title: 'Live cursors', text: 'Follow your team around the canvas.' })}${use('Card', { title: 'Agent ready', text: 'Let AI agents design next to you.' })}</section>`,
+        `<section class="hero"><h1>Design together, live.</h1><p>One canvas for your whole team.</p><div class="actions">${instance('Button', { label: 'Get started' })}${instance('Button', { label: 'Book a demo', tone: 'ghost' })}</div></section>` +
+        `<section class="features">${instance('Card', { title: 'Fast sync', text: 'Everyone sees changes as they happpen.' })}${instance('Card', { title: 'Live cursors', text: 'Follow your team around the canvas.' })}${instance('Card', { title: 'Agent ready', text: 'Let AI agents design next to you.' })}</section>`,
       '.nav{display:flex;justify-content:space-between;align-items:center;padding:20px 48px;background:#fff}.tools{display:flex;gap:16px}.hero{padding:72px 48px 40px}.hero h1{font-size:52px;margin:0 0 12px}.hero p{font-size:18px;color:#5f5e5b;margin:0 0 28px}.actions{display:flex;gap:12px}.features{display:flex;gap:24px;padding:24px 48px}',
     ),
   },
@@ -120,7 +120,7 @@ const FRAMES = [
     width: 1280,
     height: 800,
     html: page(
-      `<section class="plans"><h1>Pricing</h1><div class="row">${use('Card', { title: 'Starter', text: 'Free for one canvas.' })}${use('Card', { title: 'Pro', text: '$24 a month, every feature.' })}${use('Card', { title: 'Team', text: '$18 per seat, billed yearly.' })}</div><footer class="contact"><p>Need something else?</p>${use('Button', { label: 'Contact us', tone: 'ghost' })}</footer></section>`,
+      `<section class="plans"><h1>Pricing</h1><div class="row">${instance('Card', { title: 'Starter', text: 'Free for one canvas.' })}${instance('Card', { title: 'Pro', text: '$24 a month, every feature.' })}${instance('Card', { title: 'Team', text: '$18 per seat, billed yearly.' })}</div><footer class="contact"><p>Need something else?</p>${instance('Button', { label: 'Contact us', tone: 'ghost' })}</footer></section>`,
       '.plans{padding:64px 48px}.plans h1{font-size:44px;margin:0 0 32px}.row{display:flex;gap:24px}.contact{display:flex;align-items:center;gap:16px;margin-top:40px}',
     ),
   },
@@ -134,10 +134,10 @@ const FRAMES = [
         ['bell', 'Notifications'],
         ['mail', 'Email'],
       ]
-        .map(([name, label]) => `<li class="row">${use('Icon', { name: name! })}<span>${label}</span></li>`)
+        .map(([name, label]) => `<li class="row">${instance('Icon', { name: name! })}<span>${label}</span></li>`)
         .join(
           '',
-        )}</ul><div class="actions">${use('Button', { label: 'Save changes' })}${use('Button', { label: 'Cancel', tone: 'ghost' })}</div></main>`,
+        )}</ul><div class="actions">${instance('Button', { label: 'Save changes' })}${instance('Button', { label: 'Cancel', tone: 'ghost' })}</div></main>`,
       '.settings{padding:48px}.settings h1{font-size:36px;margin:0 0 24px}.rows{list-style:none;margin:0;padding:0;background:#fff;border-radius:12px}.row{display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid #ececec}.actions{display:flex;gap:12px;margin-top:24px}',
     ),
   },

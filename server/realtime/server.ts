@@ -116,6 +116,8 @@ export function attachRealtime(server: http.Server): WebSocketServer {
       if (!roleAllows(role, roomMessageNeeds(msg))) return
 
       switch (msg.type) {
+        case 'room:limits':
+          return
         case 'cursor':
           presence.cursor = { x: msg.x, y: msg.y }
           broadcast(canvasId, { type: 'cursor', clientId: presence.clientId, x: msg.x, y: msg.y }, presence.clientId)

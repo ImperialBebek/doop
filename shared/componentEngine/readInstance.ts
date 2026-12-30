@@ -29,7 +29,7 @@ import {
   cloneNode,
 } from './tree.ts'
 import { overridesFromUseAttrs, assignSlots } from './useAttrs.ts'
-import { useMarkup } from './useMarkup.ts'
+import { instanceMarkup } from './instanceMarkup.ts'
 
 function compactChildren(el: ParentNode, ctx: EngineContext): string {
   const clone = fragmentIn(serialize(el), isElement(el) ? el.tagName : undefined)
@@ -406,5 +406,5 @@ export function useTagFor(
   const revision = ctx.atRev(marker.componentId, marker.rev) ?? def
   const state = (reconcile ? reconcileInstance(el, ctx) : undefined) ?? readInstance(el, revision, ctx) ?? marker
   const ref = byId ? marker.componentId : (def?.name ?? marker.componentId)
-  return useMarkup(ref, state, revision, inTemplate ? attrOf(el, DOOP_ATTR.part) : undefined, withId)
+  return instanceMarkup(ref, state, revision, inTemplate ? attrOf(el, DOOP_ATTR.part) : undefined, withId)
 }

@@ -23,7 +23,7 @@ export async function bundleCli(outfile) {
     format: 'esm',
     target: 'node20',
     banner: { js: '#!/usr/bin/env node' },
-    define: { DOOP_CLI_VERSION: JSON.stringify(version) },
+    define: { 'import.meta.DOOP_CLI_VERSION': JSON.stringify(version) },
     minify: false,
   })
 }

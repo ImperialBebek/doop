@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { referenceNames } from './componentCommands.ts'
 import { definitionVersions, findComponent, isDeleted, isHollow } from './components.ts'
-import { useMarkup } from './componentEngine.ts'
+import { instanceMarkup } from './componentEngine.ts'
 import type { PropertySnapshot } from './componentPropertyCommand.ts'
 import { componentsUsedBy } from './frameCompose.ts'
 import type { SourceHtml } from './frameHtml.ts'
@@ -50,7 +50,8 @@ export function prepareSlotReset(
   if (changes && !applied)
     return { kind: 'unsupported', reason: 'The requested part changes cannot be represented losslessly.' } as const
   const defaults =
-    applied ?? useMarkup(componentId, { componentId, instanceId, rev: revision, overrides: {} }, current.def, undefined)
+    applied ??
+    instanceMarkup(componentId, { componentId, instanceId, rev: revision, overrides: {} }, current.def, undefined)
   if (saved && !sameStored(current.reference, saved.restore ? defaults : saved.reference)) return conflict
   const replacement = saved?.restore ? saved.reference : defaults
   const { ref } = current

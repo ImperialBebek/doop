@@ -55,13 +55,15 @@ function CardHeader({ className, ...props }: React.ComponentProps<'div'>) {
   )
 }
 
-function CardTitle({ className, ...props }: React.ComponentProps<'h2'>) {
+function CardTitle({ className, children, ...props }: React.ComponentProps<'h2'>) {
   return (
     <h2
       data-slot="card-title"
       className={cn('text-lead font-medium tracking-[-0.01em] text-ink', className)}
       {...props}
-    />
+    >
+      {children}
+    </h2>
   )
 }
 

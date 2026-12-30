@@ -18,7 +18,7 @@ export {
   previousEnumValues,
   stateFromUseAttrs,
 } from './componentEngine/useAttrs.ts'
-export { escapeAttr, useMarkup, slotFill } from './componentEngine/useMarkup.ts'
+export { escapeAttr, instanceMarkup, slotFill } from './componentEngine/instanceMarkup.ts'
 export {
   matchesUseRanges,
   unclosedUses,

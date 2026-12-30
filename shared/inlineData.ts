@@ -220,11 +220,11 @@ function addedTo(run: string, existing: string, chars: number): number {
  *  by halving. */
 function heldPrefix(run: string, at: number, existing: string): number {
   let low = HELD_PIECE_MIN
-  if (run.length - at < low || !existing.includes(run.substr(at, low))) return 0
+  if (run.length - at < low || !existing.includes(run.slice(at, at + low))) return 0
   let high = run.length - at
   while (low < high) {
     const middle = Math.ceil((low + high) / 2)
-    if (existing.includes(run.substr(at, middle))) low = middle
+    if (existing.includes(run.slice(at, at + middle))) low = middle
     else high = middle - 1
   }
   return low

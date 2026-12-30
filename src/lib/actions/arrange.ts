@@ -30,22 +30,24 @@ function boundsOf(boxes: readonly Box[]): Box {
 
 /** Each box lined up on one edge (or centre line) of the boxes' bounds. */
 export function alignBoxes(boxes: readonly Box[], edge: AlignEdge, within: Box = boundsOf(boxes)): Spot[] {
-  return boxes.map((b) => {
-    switch (edge) {
-      case 'left':
-        return { x: within.x, y: b.y }
-      case 'hcenter':
-        return { x: within.x + (within.width - b.width) / 2, y: b.y }
-      case 'right':
-        return { x: within.x + within.width - b.width, y: b.y }
-      case 'top':
-        return { x: b.x, y: within.y }
-      case 'vcenter':
-        return { x: b.x, y: within.y + (within.height - b.height) / 2 }
-      case 'bottom':
-        return { x: b.x, y: within.y + within.height - b.height }
-    }
-  })
+  return boxes.map((box) => aligned(box, edge, within))
+}
+
+function aligned(b: Box, edge: AlignEdge, within: Box): Spot {
+  switch (edge) {
+    case 'left':
+      return { x: within.x, y: b.y }
+    case 'hcenter':
+      return { x: within.x + (within.width - b.width) / 2, y: b.y }
+    case 'right':
+      return { x: within.x + within.width - b.width, y: b.y }
+    case 'top':
+      return { x: b.x, y: within.y }
+    case 'vcenter':
+      return { x: b.x, y: within.y + (within.height - b.height) / 2 }
+    case 'bottom':
+      return { x: b.x, y: within.y + within.height - b.height }
+  }
 }
 
 const start = (b: Box, axis: Axis) => (axis === 'x' ? b.x : b.y)

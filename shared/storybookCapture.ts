@@ -286,7 +286,7 @@ export async function storybookPage({
 
   /* Headless Chromium on Linux can report no pointer. Measure and photograph the
      same desktop layout that the kit emits, including styles added by a variant. */
-  const useDesktopMedia = () => {
+  const applyDesktopMedia = () => {
     if (matchMedia('(hover: hover) and (pointer: fine)').matches) return
     const visit = (rules: CSSRuleList) => {
       for (const rule of rules) {
@@ -309,7 +309,7 @@ export async function storybookPage({
   }
 
   const capture = async (inline: boolean, select?: string): Promise<StoryCapture> => {
-    useDesktopMedia()
+    applyDesktopMedia()
     await settle()
     const warnings: string[] = []
     const holder = storyRoot()

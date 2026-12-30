@@ -568,7 +568,7 @@ async function readCanvas(
 }
 
 /** What `readInBatches` read, and the ids it did not (a batch failed, or it was stopped first). */
-export type BatchRead = { frames: ActorFrame[]; failed: string[]; error?: unknown }
+export type BatchRead = { frames: ActorFrame[]; failed: string[]; error?: Error }
 
 /** Read these frames through `read` in batches (`readBatches`), READ_CONCURRENCY
  *  at a time. The first failure, or `stop()`, ends the handing out of batches,
@@ -590,7 +590,8 @@ export async function readInBatches(
       try {
         result.frames.push(...(await read(ids)))
       } catch (error) {
-        if (!broken) result.error = error
+        if (!broken)
+          result.error = error instanceof Error ? error : new Error('Could not read actor frames', { cause: error })
         broken = true
         result.failed.push(...ids)
       }

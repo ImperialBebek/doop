@@ -13,7 +13,7 @@ import {
   parseTemplateRoot,
   templateElements,
   templateValueOf,
-  useMarkup,
+  instanceMarkup,
 } from './componentEngine.ts'
 import { changePartField } from './partFields.ts'
 import { directAssignment, instanceReset } from './instanceReset.ts'
@@ -497,7 +497,7 @@ export const htmlComponentRuntime = {
       if (!reset?.inverse) return { kind: 'patch', source, required, inverse: null, reference: undefined }
       inverse = reset.inverse
       if (!path) {
-        const markup = useMarkup(
+        const markup = instanceMarkup(
           componentId,
           { componentId, instanceId, rev: revision, overrides: reset.next },
           def,

@@ -30,7 +30,7 @@ import {
   splice,
   stampParts,
   tableScaffold,
-  useMarkup,
+  instanceMarkup,
   withDetachedCss,
 } from './componentEngine.ts'
 import {
@@ -1110,9 +1110,9 @@ export interface InsertInput {
   position?: InstancePosition
 }
 
-function useFor(def: ComponentDef, props: Record<string, string> | undefined, instanceId = ''): string {
+function instanceFor(def: ComponentDef, props: Record<string, string> | undefined, instanceId = ''): string {
   const state = { instanceId, componentId: def.id, rev: renderRevOf(def), overrides: props ? { props } : {} }
-  return useMarkup(def.name, state, def, undefined)
+  return instanceMarkup(def.name, state, def, undefined)
 }
 
 export function insertInstanceIn(
@@ -1121,7 +1121,7 @@ export function insertInstanceIn(
 ): { frame: Frame; instanceId: string } {
   const def = requireComponent(store, input.component)
   const frame = requireFrame(store, input.frameId)
-  const markup = useFor(def, input.props)
+  const markup = instanceFor(def, input.props)
   const position = input.position ?? 'append'
   const html = insertAt(frame.html, markup, input.target, position)
   const before = new Set(instanceIds(frame.html))

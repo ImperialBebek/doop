@@ -24,7 +24,7 @@ interface Written {
   version: symbol
   /** absent until its turn on the worker has come */
   html?: string
-  error?: unknown
+  error?: Error
 }
 
 /** What everyone reading a canvas just now shares: after a restart all its viewers open it at once. */
@@ -154,6 +154,6 @@ async function writeHere({ frame, entry }: Job) {
   try {
     entry.html = frame.html
   } catch (error) {
-    entry.error = error
+    entry.error = error instanceof Error ? error : new Error('Could not write frame HTML', { cause: error })
   }
 }

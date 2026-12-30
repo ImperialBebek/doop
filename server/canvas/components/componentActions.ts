@@ -420,7 +420,7 @@ export function importComponent(
   const target = store.getCanvas(targetCanvasId)
   if (!target) fail('canvas not found')
   const shared = librariesForCanvas(target).find((library) => library.canvasId === sourceCanvasId)
-  if (shared) return useLibraryComponent(target, sourceCanvasId, ref, actor)
+  if (shared) return importLibraryComponent(target, sourceCanvasId, ref, actor)
   const progress = libraryCommands.newImportProgress()
   return withStore(targetCanvasId, actor, ids, (host) => {
     try {
@@ -550,7 +550,7 @@ export function librarySnapshotFor(canvas: Canvas, libraryCanvasId: string, ref:
 }
 
 /** Take a published component up on this canvas (a no-op when it already is). */
-const useLibraryComponent = atomic(function useLibraryComponent(
+const importLibraryComponent = atomic(function importLibraryComponent(
   canvas: Canvas,
   libraryCanvasId: string,
   ref: string,

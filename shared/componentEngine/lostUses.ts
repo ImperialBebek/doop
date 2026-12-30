@@ -37,7 +37,7 @@ export function lostUsePlaceholder(use: string, name: string): string {
 /* Editors can add attributes on either side of the placeholder marker. */
 const LOST_USE = new RegExp(`<div\\b[^>]*?\\s${DOOP_ATTR.lostUse}="([A-Za-z0-9_-]*)"[^>]*>[^<]*</div>`, 'g')
 
-function useRef(use: string): string {
+function componentRef(use: string): string {
   return /\bcomponent\s*=\s*["']([^"']*)["']/i.exec(use)?.[1] ?? ''
 }
 
@@ -45,7 +45,7 @@ export function reviveLostUses(html: string, wanted?: (ref: string, use: string)
   if (!html.includes(DOOP_ATTR.lostUse)) return html
   return html.replace(LOST_USE, (placeholder, source: string) => {
     const use = restoreSource(source)
-    return !wanted || wanted(useRef(use), use) ? use : placeholder
+    return !wanted || wanted(componentRef(use), use) ? use : placeholder
   })
 }
 
@@ -58,7 +58,7 @@ export function placeholdUses(html: string): string {
   let cursor = 0
   for (let span = nextUse(html, 0, opaque, insideTag); span; span = nextUse(html, cursor, opaque, insideTag)) {
     const use = html.slice(span.start, span.end)
-    out += html.slice(cursor, span.start) + lostUsePlaceholder(use, useRef(use))
+    out += html.slice(cursor, span.start) + lostUsePlaceholder(use, componentRef(use))
     cursor = span.end
   }
   return out + html.slice(cursor)

@@ -129,7 +129,7 @@ function plainComponents(defs: readonly ComponentDef[]): Map<string, string> {
   return new Map(defs.filter((def) => !componentClosure([def.id], defs).some(slotted)).map((def) => [def.id, def.name]))
 }
 
-/* a reference as `useMarkup` writes one, with props alone: any override can name a component */
+/* a reference as `instanceMarkup` writes one, with props alone: any override can name a component */
 const REFERENCE = new RegExp(`^<${USE_TAG} component="([^"]*)" id="([^"]*)"((?: [^\\s="]+="[^"]*")*)></${USE_TAG}>$`)
 
 function renamed(reference: string, plain: ReadonlyMap<string, string>) {

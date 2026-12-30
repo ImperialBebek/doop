@@ -15,7 +15,7 @@ function attrText(name: string, value: string): string {
 }
 
 /** Stored references retain slot keys across renames. References written by name omit those internal keys. */
-export function useMarkup(
+export function instanceMarkup(
   name: string,
   state: InstanceState,
   def: Revision | undefined,

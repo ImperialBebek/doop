@@ -50,14 +50,19 @@ function startWhenStored(
   store: () => Promise<void> | undefined,
   refuse: (error: unknown) => void,
 ) {
-  let held: { name: string; send: () => unknown }[] | undefined
+  let held: (() => unknown)[] | undefined
+  const resume = () => {
+    held = undefined
+    Reflect.deleteProperty(res, 'headersSent')
+    Reflect.deleteProperty(res, 'writableEnded')
+  }
   const release = () => {
     const calls = held ?? []
-    held = undefined
-    for (const { send } of calls) send()
+    resume()
+    for (const send of calls) send()
   }
   const drop = (error: unknown) => {
-    held = undefined
+    resume()
     for (const name of ANSWER_HEADERS) res.removeHeader(name)
     refuse(error)
   }
@@ -68,18 +73,14 @@ function startWhenStored(
         const storing = store()
         if (!storing) return send(...args)
         held = []
+        // A handler can still throw after sending. Hide Node's getters until the queued calls run or are dropped.
+        Object.defineProperty(res, 'headersSent', { value: true, configurable: true })
         storing.then(release, drop)
       }
-      held.push({ name, send: () => send(...args) })
+      if (name === 'end') Object.defineProperty(res, 'writableEnded', { value: true, configurable: true })
+      held.push(() => send(...args))
       return name === 'write' ? true : res
     }
     Object.assign(res, { [name]: answer })
   }
-  /* read by whoever would answer a second time: an error thrown after the answer, above all */
-  const real = (property: 'headersSent' | 'writableEnded') =>
-    Reflect.get(Object.getPrototypeOf(res) as object, property, res) as boolean
-  Object.defineProperty(res, 'headersSent', { get: () => held !== undefined || real('headersSent') })
-  Object.defineProperty(res, 'writableEnded', {
-    get: () => !!held?.some(({ name }) => name === 'end') || real('writableEnded'),
-  })
 }

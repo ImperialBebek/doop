@@ -54,9 +54,9 @@ export interface HoverHit {
 }
 
 /** the editor's picked layers: one selector, or every selector of a multi-pick */
-export type Selected = unknown
+type Selected = string | string[] | undefined
 
-function selectorList(selected: Selected): unknown[] {
+function selectorList(selected: Selected): string[] {
   return Array.isArray(selected) ? selected : selected ? [selected] : []
 }
 
@@ -106,7 +106,7 @@ function pickedAround(selected: Selected, el: Element): HTMLElement | null {
 
 /* the picked layer the point is on itself, not inside */
 function pickedAt(selected: Selected, el: Element): HTMLElement | null {
-  const selectors: unknown[] = Array.isArray(selected) ? selected : []
+  const selectors = Array.isArray(selected) ? selected : []
   for (let i = 0; i < selectors.length; i++) {
     const picked = styleTarget(selectors[i])
     if (picked === el && !isLocked(picked)) return picked

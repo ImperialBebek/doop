@@ -47,6 +47,7 @@ beforeAll(async () => {
     change()
     res.writeHead(200, { 'Content-Type': 'text/plain' })
     heard.push(`write says ${res.write('one ')}`)
+    heard.push(`streaming ${res.headersSent}, ended ${res.writableEnded}`)
     res.write('two ')
     res.end('three')
   })
@@ -115,6 +116,7 @@ it('sends what a handler wrote in pieces in the order it wrote them', async () =
   expect(response.headers.get('content-type')).toBe('text/plain')
   expect(await response.text()).toBe('one two three')
   expect(heard).toContain('write says true')
+  expect(heard).toContain('streaming true, ended false')
 })
 
 it.each([

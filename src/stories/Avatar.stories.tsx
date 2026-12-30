@@ -113,7 +113,7 @@ export const Ink: Story = {
     <div className="flex items-center gap-5">
       <Avatar tone="ink" name="Kevin Goedecke" size={34} />
       <Avatar tone="ink" name="Madonna" size={28} />
-      <span className="text-caption text-ink-faint">34 on the dashboard's account button</span>
+      <span className="text-caption text-ink-faint">34 on the dashboard&apos;s account button</span>
     </div>
   ),
 }

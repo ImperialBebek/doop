@@ -217,7 +217,7 @@ export function registerStorybookMcpTools(server: McpServer, helpers: McpToolHel
           },
           `Importing ${count} ${count === 1 ? 'component' : 'components'} from Storybook`,
         )
-        return answer(job)
+        return await answer(job)
       } catch (error) {
         return err(error instanceof Error ? error.message : 'the Storybook import failed')
       }
@@ -272,7 +272,7 @@ export function registerStorybookMcpTools(server: McpServer, helpers: McpToolHel
           },
           `Syncing ${source.components.length} ${source.components.length === 1 ? 'component' : 'components'} from Storybook`,
         )
-        return answer(job)
+        return await answer(job)
       } catch (error) {
         return err(error instanceof Error ? error.message : 'the Storybook sync failed')
       }

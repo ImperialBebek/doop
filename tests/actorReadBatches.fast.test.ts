@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { readBatches, readInBatches } from '../server/canvas/actor/actorFrames'
 import type { ActorFrame } from '../actors/actor'
 
@@ -64,7 +64,16 @@ describe('readInBatches', () => {
     expect(asked.sort()).toEqual(['a', 'b', 'c'])
     expect(result.frames.map((f) => f.id).sort()).toEqual(['b', 'c'])
     expect(result.failed.sort()).toEqual(['a', 'd', 'e', 'f'])
-    expect((result.error as Error).message).toBe('actor away')
+    expect(result.error?.message).toBe('actor away')
+  })
+
+  it('keeps the original cause when an actor rejects with a non-Error value', async () => {
+    const cause = { reason: 'unavailable' }
+    const read = vi.fn<() => Promise<ActorFrame[]>>().mockRejectedValue(cause)
+    const result = await readInBatches(alone('a'), read)
+    expect(result.failed).toEqual(['a'])
+    expect(result.error).toBeInstanceOf(Error)
+    expect(result.error?.cause).toBe(cause)
   })
 
   it('stops handing out reads once told to stop, without an error', async () => {

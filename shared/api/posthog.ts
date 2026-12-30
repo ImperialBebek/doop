@@ -42,7 +42,7 @@ export const posthogRoutes = {
       /** clicks without it */
       type: heatmapKind.optional(),
       /** how far back: 30 without it */
-      days: orIgnored(z.preprocess((sent: number) => Number(sent), z.number().int().min(1).max(90))),
+      days: orIgnored(z.coerce.number<number>().int().min(1).max(90)),
     }),
     answer: json<HeatmapData>(),
   },

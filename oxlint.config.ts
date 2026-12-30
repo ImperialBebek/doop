@@ -106,41 +106,9 @@ export default defineConfig({
     'vitest/valid-title': 'off',
   },
   overrides: [
-    // Functions like useLibraryComponent outside React are ordinary calls.
-    { files: ['{scripts,server,shared}/**/*.{js,ts,mjs}'], rules: { 'react/rules-of-hooks': 'off' } },
-    { files: ['src/stories/**/*.tsx'], rules: { 'react/no-unescaped-entities': 'off' } },
-    { files: ['src/components/ui/**/*.tsx'], rules: { 'jsx-a11y/heading-has-content': 'off' } },
-    { files: ['src/frame-runtime/hit.ts'], rules: { 'quality/no-unknown-type-aliases': 'off' } },
-    { files: ['shared/componentEngine/useAttrs.ts'], rules: { 'oxc/no-accumulating-spread': 'off' } },
-    { files: ['shared/storybookAcquire.ts'], rules: { 'unicorn/prefer-array-index-of': 'off' } },
-    { files: ['shared/inlineData.ts'], rules: { 'unicorn/prefer-string-slice': 'off' } },
-    {
-      files: ['shared/api/fields.ts', 'shared/api/posthog.ts'],
-      rules: { 'unicorn/prefer-native-coercion-functions': 'off' },
-    },
-    { files: ['server/http/middleware/operation.ts'], rules: { 'quality/no-reflect-get': 'off' } },
-    {
-      files: ['server/agents/imageGen.ts', 'server/integrations/storybook/mcpTool.ts'],
-      rules: { 'typescript/return-await': 'off' },
-    },
-    {
-      files: ['server/canvas/canvasWrites.ts', 'server/realtime/server.ts', 'src/lib/frameSession.ts', 'src/lib/ws.ts'],
-      rules: { 'typescript/switch-exhaustiveness-check': 'off' },
-    },
-    { files: ['src/lib/actions/arrange.ts', 'src/components/Markdown.tsx'], rules: { 'array-callback-return': 'off' } },
-    { files: ['cli/doop.ts'], rules: { 'unicorn/no-typeof-undefined': 'off' } },
     { files: ['tests/fixtures/paper/pricing.jsx'], globals: { track: 'readonly' } },
     // Cloudflare relaxes this in tests. Doop checks test types too.
     { files: ['**/*.{ts,tsx,mts,cts}'], rules: { 'typescript/no-explicit-any': 'error' } },
-    {
-      files: [
-        'server/canvas/actor/actorFrames.ts',
-        'server/canvas/canvasMoves.ts',
-        'server/canvas/frames/writeOut.ts',
-        'shared/frameWake.ts',
-      ],
-      rules: { 'typescript/only-throw-error': 'off' },
-    },
     {
       files: ['**/*.cjs'],
       env: {

@@ -47,7 +47,7 @@ function IconButtonDemo() {
         <IconButton size="sm" aria-label="Hide sidebar">
           <PanelCollapseIcon width={15} height={15} />
         </IconButton>
-        <span className="text-caption text-ink-faint">sm · 24px, the rail's header row</span>
+        <span className="text-caption text-ink-faint">sm · 24px, the rail&apos;s header row</span>
       </div>
       <div className="flex items-center gap-2.5">
         <IconButton aria-label="All canvases" on={on === 'grid'} onClick={() => setOn('grid')}>
@@ -77,7 +77,7 @@ function IconButtonDemo() {
           <XIcon width={14} height={14} />
         </IconButton>
         <span className="text-caption text-ink-faint">
-          lg · 34px primary, the composer's send; danger for a row's remove
+          lg · 34px primary, the composer&apos;s send; danger for a row&apos;s remove
         </span>
       </div>
       <div className="flex items-center gap-2.5">
@@ -165,7 +165,7 @@ export const SearchFields: Story = {
           aria-label="Search canvases"
           inputClassName="text-copy desktop:text-copy"
         />
-        <p className="px-4 py-5 text-body text-ink-faint">the palette's results go here</p>
+        <p className="px-4 py-5 text-body text-ink-faint">the palette&apos;s results go here</p>
       </div>
     </div>
   ),
@@ -235,7 +235,7 @@ function SwitchDemo() {
       <div className="flex items-center gap-2.5">
         <span className="text-caption text-ink-soft">{on ? 'On' : 'Off'}</span>
         <Switch checked={on} onCheckedChange={setOn} aria-label="Weekly pull on or off" />
-        <span className="text-caption text-ink-faint">md · 34×20, an automation's on/off</span>
+        <span className="text-caption text-ink-faint">md · 34×20, an automation&apos;s on/off</span>
       </div>
       <div className="flex items-center gap-2.5">
         <Switch size="sm" checked={small} onCheckedChange={setSmall} aria-label="Small switch" />

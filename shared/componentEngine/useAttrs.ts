@@ -146,7 +146,7 @@ export function stateFromUseAttrs(use: Element, def: Revision, ctx: EngineContex
 /** Reading overrides must never consume an ID. Doing so would shift every subsequent ID in the command. */
 export function overridesFromUseAttrs(use: Element, def: Revision, ctx: EngineContext): InstanceOverrides {
   const props: Record<string, string> = {}
-  let parts: Record<string, PartOverride> = {}
+  const parts = Object.create(null) as Record<string, PartOverride>
   const root = templateRootShared(def.template)
   const rootKey = root ? attrOf(root, DOOP_ATTR.part) : undefined
   const addRoot = (patch: PartOverride) => {
@@ -173,7 +173,7 @@ export function overridesFromUseAttrs(use: Element, def: Revision, ctx: EngineCo
       const written = asPartRecord(JSON_OBJECT(attr.value))
       const refusal = nestedPartRefusal(def, written, ctx)
       if (refusal) ctx.issues.push({ code: 'ignored_attribute', message: `overrides: ${refusal}` })
-      parts = { ...parts, ...written }
+      Object.assign(parts, written)
       continue
     }
     if (name === 'style') {
