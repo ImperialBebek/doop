@@ -232,17 +232,7 @@ function browserResponseHeaders(response: Response, document: boolean): Record<s
   return headers
 }
 
-/** Chromium requests are fulfilled through pinned Node connections. Merely
- * validating and then calling request.continue() would let Chromium resolve an
- * attacker-controlled hostname again after a DNS rebind.
- *
- * `offNetwork` is a browser that cannot reach the server's private network
- * (REMOTE_BROWSER_ISOLATED, a hosted provider): no address it can resolve is
- * one of ours, so the pinned proxy protects nothing, and shipping every
- * response body back to it over the DevTools socket made heavy pages time
- * out. Its public http(s) requests continue in the browser; other schemes are
- * still refused. Being remote is not enough: a self-hosted renderer may sit on
- * the same private network, so this is an explicit declaration. */
+/* Pin public requests to prevent DNS rebinding. A remote browser may still share our private network. */
 export async function guardPublicPageRequests(
   page: Page,
   options: {

@@ -1,14 +1,4 @@
-/**
- * Sliding-window rate limits held in this process's memory: at most `limit` takes per key within
- * any `windowMs`. Every per-account and per-IP budget on the server is one of these (uploads,
- * searches, image generation, imports, PDF exports, renders, provider probes, feedback, ingest).
- *
- * A refused take uses nothing, so a caller hammering a full window does not push its own reset
- * further away. Keys whose window has passed are swept at most once per window, so the map holds
- * the keys active in about the last two windows, never everyone who ever called.
- *
- * In memory, so a limit is per process: the server runs as one (see server/workspaces/workspaces.ts).
- */
+/* Limits are local to this process. A refused attempt must not extend the window. */
 
 export interface RateLimiter {
   /** Takes one slot for `key`: true when it had one, false when its window is full. */

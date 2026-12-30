@@ -2,21 +2,6 @@ import { flush, init, signal } from '@glassray/signals'
 import type { AgentFeedbackCategory } from '../../shared/agentFeedback.ts'
 import { env } from '../env.ts'
 
-/**
- * Glassray — where the AI agents' work goes wrong, and why.
- *
- * Two kinds of signal, told apart by `source`. From users: what a person
- * does with what an agent made (deletes it, restores an earlier version,
- * writes back to it) — these decide what is worth investigating. From
- * agents: what an agent says about its own work (a tool that failed, a
- * report to the Doop team) — these explain why.
- *
- * Both are linked by the work item, which here is always the canvas, and by
- * the person. No key in the environment and every call quietly does
- * nothing, so nothing below needs a guard; `signal()` returns at once and
- * never throws, so nothing below awaits it either.
- */
-
 export function signalsEnabled(): boolean {
   return !!env.GLASSRAY_API_KEY
 }

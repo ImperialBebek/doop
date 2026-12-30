@@ -182,17 +182,7 @@ export function anchorFields(anchor: CommentAnchor): CommentPlace {
   return { snippet: '', pageId: anchor.pageId, x: anchor.x, y: anchor.y }
 }
 
-/** Comments anchored by a positional CSS path before element ids existed:
- *  stamp each element and keep the comment on it. Runs once after boot, frame
- *  by frame: every stamp for a frame is written and awaited before the
- *  comments naming those ids are, so a crash in between leaves selectors to
- *  retry, never a comment pointing at an id no frame carries. A path that no
- *  longer resolves spends its selector and leaves a lost anchor (frame and
- *  snippet, no pin): HTML only drifts further, so retrying it would not help.
- *  A malformed selector, a frame that will not parse or a failed write is
- *  logged and left for the next boot; one bad row never stops the others.
- *  The comments are displayed throughout; pins appear as the
- *  stamps land, with the frames broadcast to anyone already in the room. */
+/* Persist the stamped IDs before updating anchors so a crash leaves selectors that can be retried. */
 export async function backfillElementIds(
   legacy: persist.LegacyComment[],
 ): Promise<{ stamped: number; lost: number; failed: number }> {

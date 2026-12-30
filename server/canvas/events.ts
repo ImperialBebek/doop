@@ -1,15 +1,6 @@
 import type { Actor, ActorKind, AgentTask, ElementComment, Frame } from '../../shared/types.ts'
 
-/**
- * Canvas events, for the things that happen AFTER a mutation has been stored
- * and broadcast to the room: email, outbound webhooks, anything that tells
- * people who are not looking at the canvas right now. The room itself never
- * goes through here — the ws broadcast is the mutation's own job.
- *
- * Emitted from the action layer (one call per mutation, so REST and MCP both
- * fire it); listeners register at boot. A listener that throws is logged and
- * skipped: a broken notifier must never fail the comment it was told about.
- */
+/* Notification failures must not roll back a canvas write. */
 export type CanvasEvent =
   /* `frame` is an element comment's frame; a canvas comment has none */
   /* `mentions`: the people the text @mentions (shared/personMentions.ts) */

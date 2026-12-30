@@ -33,20 +33,6 @@ import {
 } from './pdfExport.ts'
 import { store } from '../canvas/store.ts'
 
-/**
- * Print PDF export: the vector PDF export (pdfExport.ts) made ready for a
- * print shop.
- *
- * 1. Chrome renders the screen design with stock photos fetched at print size.
- * 2. For solid colors with an export mapping, rewrite the color operator to
- *    the requested CMYK inks. Pure black defaults to K only.
- * 3. Each page gets a TrimBox and a BleedBox (the frame is drawn at trim size
- *    plus bleed), and crop marks on a slug around it when asked.
- * 4. Ghostscript converts every remaining RGB color and image to CMYK
- *    through the print profile, leaves the exact inks untouched, and writes
- *    PDF/X-4 (or X-1a) with the profile as its output intent.
- */
-
 export type PdfxVersion = 'x4' | 'x1a'
 
 export interface PrintOptions {

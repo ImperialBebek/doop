@@ -1,17 +1,7 @@
 import type { Pool, QueryConfig, QueryResult } from 'pg'
 import { writes } from './writes/lifecycle.ts'
 
-/**
- * The connections to Postgres as drizzle uses them (server/db/index.ts). One can go silent without closing (a
- * failover, a network that stalls), so no answer is waited for for ever. Two things hold for what was given up on:
- *
- * - It never lands afterwards, over what was stored since. What was sent may still arrive once the network is back, so
- *   everything that writes is in a transaction, a single statement too: its commit is only sent when all before it was
- *   answered, and Postgres ends a transaction it hears nothing of before we give up on that commit. The limits go with
- *   each transaction rather than with the connection, which a pooler (PgBouncer) shares out anew every time.
- * - Its connection goes back to nobody, also when `begin` failed (drizzle releases none then) or when whoever sent the
- *   query went on after the failure.
- */
+/* A timed-out query may still reach Postgres. Discard its connection and keep writes transactional. */
 
 /** How long to wait for a connection, and for the answer to a query. */
 export const CLIENT_LIMITS = { connectionTimeoutMillis: 10_000, query_timeout: 25_000 }

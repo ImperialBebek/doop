@@ -7,20 +7,7 @@ import { PLANS, isBillingInterval } from '../../shared/billing.ts'
 import type { BillingInterval } from '../../shared/billing.ts'
 import type { stripeSubscriptions } from '../db/schema.ts'
 
-/**
- * The Stripe seam. Everything that talks to Stripe lives here; everything
- * that decides what a subscription MEANS, and stores it, lives in
- * server/workspaces/workspaceBilling.ts.
- *
- * Off by default: without STRIPE_SECRET_KEY there is nothing to buy and
- * every workspace is active — the self-hosting default. With it, a
- * workspace is a Stripe subscription (per seat, monthly or yearly), which
- * Postgres keeps a copy of. Two things write the copy: the webhook (the
- * durable path) and the post-checkout sync the browser asks for when it
- * lands back from Stripe (so local development works without a tunnel).
- * Both only say which subscription to look at; what is stored is what
- * Stripe answers for it then (readSubscription).
- */
+/* Webhooks can arrive out of order. Fetch the current subscription before saving it. */
 
 const SECRET_KEY = env.STRIPE_SECRET_KEY
 const WEBHOOK_SECRET = env.STRIPE_WEBHOOK_SECRET

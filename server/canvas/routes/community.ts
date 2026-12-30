@@ -13,16 +13,7 @@ import { answeredCopies } from '../frames/frameCopies.ts'
 import { activeComponents, withWireComponents } from '../../../shared/components.ts'
 import { readPublishedCanvases, type PublishedRow } from '../canvasRows.ts'
 
-/**
- * The community gallery, mounted at /api/community (behind the session gate
- * in index.ts). Owners opt a canvas in from the share modal; everyone
- * signed in can browse the listings and copy one into their own account.
- *
- * Deliberately NOT a change to canAccessCanvas: a published canvas is still
- * private to its collaborators. The gallery hands out frame IDs for /i/,
- * component previews and fresh copies. It grants no access to the original
- * frames' HTML or to the canvas room.
- */
+/* Listing a canvas must never grant access to its room or source HTML. */
 export const communityRouter = express.Router()
 const on = routesOn(communityRouter, '/api/community')
 

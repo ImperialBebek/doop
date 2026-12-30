@@ -8,16 +8,7 @@ import { frameMaps, htmlAtHand, readsThrough, renderedAtHand, resident, setRende
 import { WORKER_THRESHOLD } from './frameThread.ts'
 import { runOperation } from '../workBudget.ts'
 
-/*
- * The source each loaded frame has, lined up with its HTML (shared/frameMap.ts): as its page
- * was read, then as it was last stored. A frame written since holds newer HTML than its map
- * describes, and the next save moves the map along by what changed. Without a map the whole
- * frame is converted, on a worker.
- *
- * A frame that is mostly components is held as its source (`compacted`), and its HTML written
- * out when something reads it. Any other holds its HTML, and its map of the source the
- * references alone. The map goes with the HTML when the page leaves memory (`unloadHtml`).
- */
+/* Edits can leave the frame's stored map behind its current HTML. */
 
 /** The most a map's changes may have parsed on the main thread, about 10 ms of it. */
 export const MAX_PARSE_HERE = 4 * WORKER_THRESHOLD

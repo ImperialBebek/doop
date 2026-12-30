@@ -3,19 +3,6 @@ import { createAsset, fetchRemote } from '../assets/assets.ts'
 import { readImage } from '../assets/icoImage.ts'
 import { iconifyFetch, iconUrl } from '../assets/iconProxy.ts'
 import { photoUrl } from '../assets/photoProxy.ts'
-/**
- * Image sourcing for design agents: stock photo search (Pexels) and icon /
- * brand-logo search (Iconify). Both power the search_images / search_icons
- * tools in mcp.ts and resident.ts.
- *
- * Photos come back with a tiny thumbnail the agent can SEE (returned as an
- * image block) plus a display-resolution URL to embed. Photo search needs
- * PEXELS_API_KEY; the Pexels license allows hotlinking, rehosting and
- * modification without attribution. Icon search is keyless: the Iconify API
- * indexes 200k+ open-source icons, including the simple-icons and logos
- * collections (brand marks), served from Doop's own origin (server/assets/iconProxy.ts).
- */
-
 const PEXELS_ENDPOINT = 'https://api.pexels.com/v1/search'
 const FETCH_TIMEOUT_MS = 15_000
 

@@ -1,19 +1,6 @@
 import { monitorEventLoopDelay, performance } from 'node:perf_hooks'
 import { store } from '../canvas/store.ts'
 
-/**
- * One plain line every few minutes (MEMORY_LOG_MS, production only) with what the process holds
- * against what it has loaded, and how busy it was meanwhile, so the logs show memory growth beside
- * its cause and how close the one process is to full:
- *
- *   [memory] heap 2,310 MB, rss 5,402 MB, 518 canvases (431 with pages loaded), 1,573 pages;
- *   loop 34% busy, delay p99 41 ms, max 920 ms; db pool 10 open, 0 idle, up to 87 waiting
- *   (in 21% of seconds); 812 sockets
- *
- * Heap and RSS are `process.memoryUsage()` as is, between garbage collections; the counts are the
- * store's (`store.stats()`, also on /healthz/store). The rest is what `loadMeter` measured since
- * the line before.
- */
 function memoryLine(): string {
   const { heapUsed, rss } = process.memoryUsage()
   const { canvases, loaded, pages } = store.stats()
@@ -42,19 +29,7 @@ const POOL_SAMPLE_MS = 1000
 /** the delay histogram's tick; an idle loop reads about this much */
 const DELAY_RESOLUTION_MS = 20
 
-/**
- * How busy the process was between two readings:
- *
- * - loop: the event loop's utilisation (the share of the time it was running code rather than
- *   waiting for I/O, `performance.eventLoopUtilization`), and the p99 and worst of how late a
- *   timer due every 20 ms fired (`monitorEventLoopDelay`). An idle loop reads about 20 ms. A
- *   blocked loop records one late tick however long the block, so a rare long block shows in the
- *   worst and not in the p99.
- * - db pool: connections open and idle when read, and the most queries waiting for a connection
- *   at any `sample()` since the last reading, with the share of samples that found any waiting.
- *   A reading alone would miss the queue a deploy's rush of rejoins builds and drains in between.
- * - sockets: the WebSockets open when read.
- */
+/* One long stall contributes just one sample, so it can disappear from the 99th percentile. */
 export function loadMeter(sources: LoadSources): { sample(): void; read(): string } {
   const delay = monitorEventLoopDelay({ resolution: DELAY_RESOLUTION_MS })
   delay.enable()

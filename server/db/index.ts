@@ -11,18 +11,6 @@ import * as schema from './schema.ts'
 import { upgradeLegacyJournal } from './upgradeLegacyJournal.ts'
 import { statementLogger } from './writes/lifecycle.ts'
 
-/**
- * DATABASE_URL set   -> real Postgres (production: Railway/Fly managed PG)
- * DATABASE_URL unset -> PGlite, an embedded Postgres persisted to ./data/pg
- *                       (a directory from an older PGlite is upgraded first: pgliteUpgrade.ts)
- * Same dialect, same schema, same queries either way.
- *
- * Schema changes: edit schema.ts / authSchema.ts, then `npx drizzle-kit
- * generate` — the SQL lands in ./migrations and is applied here at boot.
- * Migration 0000 doubles as a baseline: fully idempotent, so databases
- * created by the pre-migration boot DDL adopt the journal cleanly.
- */
-
 export type Db = NodePgDatabase<typeof schema>
 
 export let db: Db

@@ -8,19 +8,6 @@ import type { BillingInterval, WorkspaceStatus } from '../../shared/billing.ts'
 import { forgetPeopleAccess } from './accessReads.ts'
 import * as stripe from './billing.ts'
 
-/**
- * What a workspace pays for. Read from Postgres each time it is asked, so nothing of it is in memory. Only which
- * libraries serve a canvas, asked in the middle of a frame write, goes by a plan read just before
- * (server/canvas/components/componentLibrary.ts).
- *
- * - `stripe_customers` and `stripe_subscriptions` copy what Stripe says (server/workspaces/billing.ts).
- * - `workspace_subscriptions` says which plans a workspace has: one per Stripe subscription, or one given by hand.
- *
- * Without Stripe configured (the self-hosting default) there is nothing to buy: every workspace is active.
- *
- * Every change is stored before anything answers, and one that is not rejects with `NotSaved`.
- */
-
 export interface WorkspaceBilling {
   status: WorkspaceStatus
   plan: 'team' | null

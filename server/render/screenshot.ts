@@ -832,17 +832,7 @@ async function settleDocument(): Promise<void> {
   }
 }
 
-/** @isolated - runs in the frame's page. Measuring the height, `rule` lets the root and body whose height
- *  follows the viewport go of it (a body at 100vh or 100% would hold the frame at its current
- *  height); a min-height stays, since a px one is the design's own
- *  floor and a vh one is found by settleHeight's 1px probe. With `hug`, the root shrinks to fit
- *  its content for the one measure (`width: fit-content`, never wider than the viewport, held at
- *  the left in a right-to-left page), as a Figma frame hugs. Either way the extent is the furthest
- *  thing painted: the root's own box covers what flows, a walk adds what is positioned or
- *  overflows its box, text running past its element and absolute ::before / ::after included,
- *  each cut on the axis a box clips. Left out: what is invisible (a closed menu at
- *  visibility:hidden or opacity:0) and fixed elements, which sit on the viewport rather than the
- *  content. */
+/** @isolated - runs in the frame's page. */
 function contentExtent(hug: boolean, rule: string): ContentExtent {
   const MAX_ELEMENTS = 20_000
   const hugged = hug ? document.createElement('style') : null

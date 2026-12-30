@@ -3,19 +3,6 @@ import { analyticsEnabled, capture } from './analytics.ts'
 import { pathOf, segmentsOf } from '../../shared/pathPattern.ts'
 import { routePattern } from '../../shared/routePattern.ts'
 
-/* Unexpected failures, where people can see them. An error a person's request ran into, or a
-   background failure that loses work, was a line in stdout and nothing else; `reportError` still
-   writes that line (now naming the route, the person and the canvas) and also sends the error to
-   PostHog error tracking as an `$exception` event.
-
-   What is sent: the error's name, its message cut short and its stack, with where it happened.
-   Never a request body, a header, a cookie, a query string or frame HTML: the route is the
-   pattern (`/api/canvases/:id/pages/:pageId/duplicate`), not the address asked for.
-
-   An expected refusal is not an error (a 4xx, a spent work budget, a busy renderer): it is logged
-   by whoever answers it, if at all, and never reported. One error repeating is reported once per
-   `REPORT_WINDOW_MS`, with the number left out since, so a loop cannot flood PostHog. */
-
 /** What the server's reports are filed under when no signed-in person is involved. */
 export const SERVER_DISTINCT_ID = 'doop-server'
 
@@ -102,16 +89,7 @@ export function isExpectedRefusal(error: unknown, status?: number): boolean {
   return typeof name === 'string' && REFUSAL_NAMES.has(name)
 }
 
-/** The whole route a request failed on, as Express matched it
- *  (`/api/canvases/:id/pages/:pageId/duplicate`), never the query string.
- *
- *  `req.baseUrl` cannot be trusted for it: when an error leaves a mounted router Express puts
- *  `baseUrl` (and `params`) back and keeps only the router-relative `route.path`, so in the last
- *  error handler `/api/workspaces/:id/folders` would read `/:id/folders`. The route is instead
- *  laid over the end of the path that was asked for, and what is in front of it (the mounts) has
- *  its ids taken out. A route that does not fit the path (one that passed the request on before
- *  something else failed), one with a wildcard or an optional part, and no route at all are the
- *  path with its ids taken out. Answers the route's segments, one for each of the path's. */
+/* Express may have reset baseUrl by the time an error reaches us. Keep raw IDs and query strings out of route labels. */
 function routeSegments(req: express.Request, asked: string[]): string[] {
   const unmatched = segmentsOf(routePattern(`/${asked.join('/')}`))
   const matched: unknown = (req.route as { path?: unknown } | undefined)?.path

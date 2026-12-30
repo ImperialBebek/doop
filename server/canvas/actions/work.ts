@@ -61,7 +61,7 @@ export async function canvasesWithWaitingWork(canvasIds: readonly string[]): Pro
 export interface NextWork {
   /** '' when the item predates per-user attribution */
   payer: string
-  /** the card's pick; absent (and `key` '') for work on the Settings default */
+  /** Omitted when the task uses the default connection. */
   runner?: RunnerPick
   /** `payer` and the pick together: what one run claims, and what a sweep skips */
   key: string
@@ -71,20 +71,7 @@ export function workKey(payer: string, runner: RunnerPick | undefined): string {
   return `${payer}\n${runnerKey(runner)}`
 }
 
-/**
- * Who pays for the next run, and on what: the account behind the OLDEST piece
- * of work this agent can claim, and the connection that work asked for. A run
- * bills exactly one person and calls one model, so the queue is worked one
- * requester and one connection at a time rather than sweeping several
- * people's work into a single model call on whichever account happened to
- * be found first.
- *
- * `payer` is '' when the oldest item predates per-user attribution (the
- * caller falls back to the canvas owner); the result is undefined when
- * nothing is claimable. `skip` holds work keys already found to have no
- * usable model this sweep, so one stalled requester never blocks everyone
- * behind them.
- */
+/** Keep each run on one payer and connection. Return undefined if nothing is claimable. */
 export async function nextWork(
   canvasId: string,
   agentName: string,

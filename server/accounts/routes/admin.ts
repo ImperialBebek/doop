@@ -16,16 +16,6 @@ import { getInstanceSettings, ssoAdminSignedIn, updateInstanceSettings } from '.
 import { isInstanceSettingsPatch } from '../../../shared/instanceSettings.ts'
 import { countCanvasesAndFrames, countCanvasesByOwner, readAllCanvases } from '../../canvas/canvasRows.ts'
 
-/**
- * Instance-admin surface, mounted at /api/admin (so already behind the
- * session gate in index.ts). It lists what exists; its few writes are the
- * instance's own settings and support fixes that run the app's own write
- * paths (adding an account to a workspace). The way in to a specific canvas
- * is impersonation — better-auth's own
- * /api/auth/admin/impersonate-user — not a privileged read here. That keeps
- * canAccessCanvas the single answer to "may this user see this canvas",
- * which matters because MCP shares it.
- */
 export const adminRouter = express.Router()
 const on = routesOn(adminRouter, '/api/admin')
 

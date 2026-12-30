@@ -17,19 +17,7 @@ import { MAX_FRAME_HTML_BYTES } from '../lib/limits.ts'
 import { placeInHead } from '../../shared/htmlSlots.ts'
 import { rateLimiter } from '../http/rateLimit.ts'
 
-/**
- * Design sync: a PostHog-style snippet (public/doop-sync.js) embedded in an
- * app posts serialized DOM snapshots of its screens here, and each distinct
- * screen becomes (or refreshes) a frame on one canvas. The bearer secret in
- * the URL is the whole credential — write-only, scoped to a single canvas —
- * so apps behind VPNs/SSO that the server-side importer can never reach can
- * still push their designs in from the user's own browser.
- *
- * Snapshots are scrubbed of scripts like importer snapshots are, but that is
- * hygiene (the app's JS must not run again inside the canvas), not the
- * security boundary — frames always render in a sandboxed iframe without
- * same-origin, exactly like agent-authored HTML that may carry scripts.
- */
+/* Protect the write credential in the URL. Keep the frame sandbox even after removing scripts. */
 
 export interface SyncKey {
   id: string

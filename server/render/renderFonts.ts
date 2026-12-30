@@ -1,18 +1,5 @@
 import type { Frame as PageFrame } from 'puppeteer-core'
 
-/**
- * Font readiness for server renders. The load event is not a font signal: a
- * face declared in a linked stylesheet (a frame's Google Fonts `<link
- * data-doop-webfonts>`, any imported stylesheet) is requested only when
- * layout first needs it, and Chrome fires `load` without waiting for that
- * request, so a capture taken then shows the fallback (every face Doop
- * writes is `font-display: swap`). `document.fonts.ready` alone does not
- * close the gap either: it resolves at once while no face has been
- * requested yet. So the page is laid out first, which starts the loads its
- * text needs, and only then waited on, again until a layout asks for nothing
- * new.
- */
-
 /** The longest a render waits for its fonts before capturing what it has. */
 export const FONT_SETTLE_MS = 5000
 
@@ -39,7 +26,7 @@ export async function settleFontsInPage(deadlineMs: number, rounds: number): Pro
     return 'timed out'
   }
   for (let round = 0; round < rounds; round++) {
-    /* a forced layout requests every face the text needs right now */
+    /* Force layout first. fonts.ready can resolve before the browser requests a face. */
     void document.documentElement.getBoundingClientRect()
     if (document.fonts.status === 'loaded') return 'loaded'
     const ready = document.fonts.ready.then(() => 'loaded' as const)

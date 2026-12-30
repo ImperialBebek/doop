@@ -24,19 +24,6 @@ import { seedContent } from './actorContent.ts'
 import { actorCanvasIds, isActorCanvas, setActorCanvas } from './actorCanvasRegistry.ts'
 import { appliedRevision, noteAppliedBaseline } from './actorWriters.ts'
 
-/**
- * Canvases on canvas actors: the ones made by an owner with the canvas-actors feature
- * flag. Everything here runs for those canvases only; every other canvas never reaches this file.
- *
- * Such a canvas is written by its actor alone, a new one once its actor is seeded
- * (server/canvas/actor/actorCanvases.ts). The server keeps a copy of its loaded pages in
- * memory like any other canvas, read from the actor (`openActorCanvas`, `readActorFrames`) and
- * kept current by what the actor committed, which this file's socket hands to the feeder
- * (server/canvas/actor/actorHost.ts). Pages, history, activity and the room stay in Postgres and the server.
- * This file also hands out the sockets browsers write to the actor with, revokes them when
- * access changes, seeds a copy's actor and destroys a deleted canvas's actor.
- */
-
 export { isActorCanvas, setActorCanvas }
 
 /** The canvas of a frame kept on an actor, or undefined for any other frame. */

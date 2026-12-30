@@ -15,18 +15,7 @@ import { db } from '../../db/index.ts'
 import * as authSchema from '../../db/authSchema.ts'
 
 export function mountAuthRoutes(app: express.Express): void {
-  /* better-auth handles /api/auth/* — mounted before express.json (it reads
-     the raw body itself) and before the session gate below. Being mounted
-     earlier means it also escapes the read-only rule on /api, so an admin
-     who is viewing as someone else is filtered here instead:
-       - the MCP OAuth flow authorises off the browser session, so it would
-         mint a long-lived agent token belonging to the person being viewed,
-         outliving the 15-minute view-as session entirely;
-       - every other write (update-user, change-email, revoke-sessions, …)
-         would edit the account of the person being viewed while the banner
-         says "read only".
-     An allowlist, not a blocklist: whatever endpoints a future better-auth
-     plugin adds are refused by default rather than discovered later. */
+  /* These routes run before the read-only guard. An OAuth grant could outlive impersonation. */
   const MCP_OAUTH_PATHS = /^\/api\/auth\/(mcp\/|oauth2\/(authorize|consent|continue|token))/
   const VIEW_AS_ALLOWED = /^\/api\/auth\/(sign-out|admin\/stop-impersonating)$/
   /* What better-auth's OAuth provider and its jwt plugin serve that Doop has no use for: client,

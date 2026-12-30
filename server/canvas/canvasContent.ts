@@ -2,18 +2,7 @@ import type { ComponentDef } from '../../shared/components.ts'
 import type { DesignToken } from '../../shared/designTokens.ts'
 import type { Canvas } from '../../shared/types.ts'
 
-/**
- * A canvas on an actor, the one place its components and tokens are kept
- * (`frameStore: 'actor'`, server/canvas/actor/actorContent.ts), has none of them in memory when it is read:
- * `store.loadContent` reads them from the actor the first time something needs the canvas.
- * Until then `components` and `tokens` are accessors that throw on read, as an unloaded
- * frame's `html` does (server/canvas/frames/frameHtml.ts), so a code path that forgot to load fails loudly
- * instead of taking the canvas for one with no components and writing that back.
- *
- * The accessors are not enumerable: a spread or a JSON copy of an unloaded canvas (a
- * dashboard row, a page copy's canvas columns) leaves them out rather than throwing, and
- * reads nothing through them.
- */
+/* Unloaded content must never look empty to writers. Keep its throwing getters out of spreads and JSON. */
 
 export class CanvasContentNotLoadedError extends Error {
   readonly canvasId: string

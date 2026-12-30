@@ -1,19 +1,5 @@
 import type { Page } from 'puppeteer-core'
 
-/**
- * Drop the CSS a captured page does not use.
- *
- * Sites ship one bundle for the whole product; a single page uses a small
- * fraction of it. Inlining all of it makes imported frames heavy to store,
- * broadcast and render, and near-unreadable for an agent that receives the
- * frame HTML on every get_frame call. Matching selectors against the
- * captured DOM keeps only what styles this page.
- *
- * The browser is the CSS parser: the sheet is injected into the page and
- * walked through CSSOM, so there is no parser dependency and no drift between
- * what we keep and what Chromium understands.
- */
-
 /** Pruning is a size optimisation, never a correctness requirement, so it
  *  gets a fixed slice of time. Past the deadline every remaining rule is
  *  kept as-is: the page and its CSS are attacker-controlled, and a pathological

@@ -1,17 +1,6 @@
 import type { Request, Response } from 'express'
 import type { UserEvent } from '../../shared/userEvents.ts'
 
-/**
- * A per-user push channel for what happens outside any canvas room: the
- * canvas WebSocket only exists while a canvas is open, so Home learns that
- * a canvas was shared with (or taken from) its user through this instead.
- * One Server-Sent Events stream per open tab, `GET /api/me/events`; the
- * events are pings ("your list changed"), and the page refetches.
- *
- * In memory, per process: a reconnecting EventSource is told to refetch on
- * open, so a ping lost to a restart costs nothing.
- */
-
 const HEARTBEAT_MS = 25_000
 
 const streams = new Map<string, Set<Response>>()

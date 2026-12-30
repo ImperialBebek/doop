@@ -3,18 +3,7 @@ import { isApproved } from '../../../shared/frameStatuses.ts'
 import type { Canvas } from '../../../shared/types.ts'
 import { placedIn } from '../frames/storedText.ts'
 
-/**
- * Where a canvas's components are used, for the lists agents and people read: from what each
- * frame places (`component_refs`) and what each component is built from (its definition). No
- * frame is rendered, and none out of memory is read (server/canvas/frames/frameOutlines.ts loads what this asks).
- *
- * A frame is listed for what it places itself, never for what those instances bring along: an
- * instance may hide, swap or fill in what its template holds, which only rendering it can tell.
- * `inside` says where to look on.
- *
- * What a change to one component reaches is counted from the frames as they render instead
- * (server/canvas/components/componentUsage.ts): that change renders them again anyway.
- */
+/* A placement can count as in use even when an override hides it in the rendered frame. */
 export interface ComponentPlacement extends ComponentUsage {
   /** instances placed on the canvas, in a frame or in the content of another instance */
   instances: number

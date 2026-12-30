@@ -1,16 +1,4 @@
-/**
- * Live design inspiration for agents (roadmap 20): search One Page Love's
- * hand-curated catalog of single-page sites and get back real, live pages WITH
- * visual thumbnails plus their taxonomy — style, color, typefaces, genre and
- * the sections the page is built from.
- *
- * Powers the search_inspiration tool in mcp.ts and resident.ts. Needs
- * ONEPAGELOVE_API_KEY (https://api.onepagelove.com/docs/); unset, the tool says
- * so instead of failing. Results are INSPIRATION to look at and adapt in a brief
- * — never imagery to embed in frames (the screenshots are other people's work).
- * One Page Love's terms ask that every surfaced result credits them and its
- * authors, so describeInspiration always carries both.
- */
+/* Keep the One Page Love and author credits with each result. Screenshots are for reference only. */
 
 import { env } from '../env.ts'
 

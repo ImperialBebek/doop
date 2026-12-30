@@ -5,18 +5,6 @@ import * as actions from './actions.ts'
 import * as persist from '../db/persist.ts'
 import type { DesignDecision } from '../../shared/types.ts'
 
-/**
- * The Memory distiller: when enough undistilled design decisions pile up on a
- * canvas, a small model reads them and — if a durable preference shows through
- * — proposes ONE rule to add to a style guide. The proposal is only ever
- * pending: a human accepts it into the guide (versioned like any edit) or
- * dismisses it. Auto-committed memory goes noisy; curated memory stays trusted.
- *
- * Event-driven, not scheduled: captureDecision pokes maybeDistill, so quiet
- * canvases cost nothing. Enabled when ANTHROPIC_API_KEY is set; silently
- * disabled otherwise, like the resident agents.
- */
-
 const MODEL = env.DOOP_DISTILL_MODEL
 /** most recent unconsumed decisions the judge sees per run */
 const MAX_WINDOW = 15
