@@ -13,7 +13,7 @@ import type { FrameStatus, FrameStatusCategory } from './frameStatuses.ts'
 export interface Frame {
   id: string
   canvasId: string
-  /** Unset on legacy frames: belongs to the first page. */
+  /** Legacy frames without a page ID belong to the first page. */
   pageId?: string
   name: string
   x: number
@@ -24,66 +24,44 @@ export interface Frame {
   createdAt: number
   updatedAt: number
   updatedBy: string
-  /** product-made onboarding/example content (welcome demo, seeded frames) —
-   *  not the user's work; agents must never read it as the canvas's style */
+  /** Agents must ignore demo frames when inferring the user's design style. */
   demo?: boolean
-  /** hidden from the stage (the eye in the Layers panel); the frame keeps
-   *  its row, its HTML and its exports — only the canvas stops drawing it */
   hidden?: boolean
-  /** Figma-style lock: the frame cannot be selected, moved, resized or
-   *  deleted from the stage until it is unlocked (Layers panel, Inspector,
-   *  ⌘⇧L, or an agent via update_frame) */
   locked?: boolean
-  /** Stacking order on its page (back to front; see shared/frameStack.ts).
-   *  Unset on frames made before stacking existed: they stack by createdAt. */
+  /** Back to front within a page. Defaults to creation time. */
   z?: number
-  /** Degrees clockwise about the frame's centre (shared/frameRotation.ts);
-   *  `x`/`y`/`width`/`height` stay the unrotated box. Unset is 0. */
+  /** Clockwise degrees about the center. Position and size describe the unrotated frame. */
   rotation?: number
-  /** The frame's status (shared/frameStatuses.ts) and who set it. Missing/null
-   * means the first draft status. A design edit moves a signed-off frame
-   * (approved or done) to the first review status, keeping the attribution. */
+  /** Null or absent selects the first draft status. */
   approval?: FrameApproval | null
-  /** When the server last rendered this frame again without a write of it: a component it
-   *  uses changed its markup, which the frame stores only a reference to, so `html` moved
-   *  and `updatedAt` did not. Of two copies with the same `updatedAt`, the one with the
-   *  greater `rendered` is the newer rendering. In memory and on the wire only. */
+  /** Component edits can change HTML without advancing `updatedAt`. Break ties with the higher `rendered` value. */
   rendered?: number
 }
 
 export interface FrameApproval {
-  /** The pre-statuses reading, kept for older clients and agents:
-   *  ready_for_dev for a signed-off category (approved, done), needs_review
-   *  for review, draft for a draft status other than the first. */
+  /** Compatibility status for clients that predate workspace statuses. */
   status: 'ready_for_dev' | 'needs_review' | 'draft'
-  /** the workspace status the frame is in (FrameStatus.id); unset on records
-   *  from before statuses and after an edit reopened a sign-off */
+  /** Absent on legacy records and when a design edit reopens a sign-off. */
   statusId?: string
-  /** the status's category; unset on records from before statuses */
   category?: FrameStatusCategory
-  /** a design edit moved the frame out of a sign-off; the attribution is the
-   *  sign-off it lost */
+  /** The attribution still belongs to the original sign-off. */
   reopened?: boolean
-  /** who set the status (for a sign-off, who approved) */
   approvedBy: string
   approvedByUserId: string
-  /** when the status was set */
   approvedAt: number
   /** The frame revision the person saw when they set the status. */
   approvedFrameUpdatedAt: number
-  /** The agent that set this approval on the person's behalf, when an agent did. */
+  /** Agent acting on the approver's behalf. */
   approvedVia?: string
 }
 
-/** One entry of a frame's design history: the HTML (and size) the frame had
- *  before a later burst of edits replaced it. The listing omits the HTML. */
+/** The state and author immediately before a burst of edits. */
 export interface FrameVersionInfo {
   id: string
   frameId: string
   canvasId: string
   width: number
   height: number
-  /** who authored that state, and when it was last written */
   savedBy: string
   savedByKind?: ActorKind
   savedAt: number
@@ -97,51 +75,37 @@ export interface FrameVersion extends FrameVersionInfo {
 export interface CanvasMeta {
   id: string
   name: string
-  /** user id of the creator; unset for legacy/seeded canvases (visible to everyone) */
+  /** Legacy canvases can be unclaimed. */
   ownerId?: string
-  /** true when this canvas is on the list because the user was invited */
+  /** True for non-owners, including those with access through a workspace. */
   shared?: boolean
-  /** the shared workspace it lives in; unset = a personal canvas */
   workspaceId?: string
-  /** the workspace folder it is filed in; unset = the workspace's top level */
   folderId?: string
   createdAt: number
   updatedAt: number
-  /** how many frames it has; the web app no longer shows it, the shipped
-   *  iOS and Android apps still read it (required on iOS) */
+  /** Required by the iOS decoder. */
   frameCount: number
-  /** the frame to preview the canvas by — render /i/<id>.jpg; the picked
-   *  thumbnail, else the first suitable frame (shared/canvasPreview.ts) */
   previewFrameId?: string
   /** Show a wide banner in full on the dashboard. */
   fitPreview?: boolean
-  /** agents that have worked on this canvas (most recent first) */
+  /** Most recently active first. */
   agents?: { name: string; owner?: string; lastAt?: number }[]
-  /** the owner first, then everyone invited — the home tile's avatar stack;
-   *  `image` is a profile photo's URL when the person uploaded one */
+  /** Owner first, followed by invitees. */
   people?: { id: string; name: string; image?: string }[]
 }
 
-/** The dashboard/gallery preview render (`/i/<id>.jpg?preview`) clips a
- *  frame at this many frame pixels of height — a tall page's thumbnail is
- *  its top section, not the whole page. Anything sizing a tile around that
- *  image must assume this cap, not the frame's real height. */
+/** Size preview tiles using the same height cap as the renderer. */
 export const PREVIEW_MAX_HEIGHT = 1200
-
-/* ---- community gallery ---- */
 
 export const COMMUNITY_CATEGORIES = ['website', 'app', 'dashboard', 'mobile', 'marketing', 'other'] as const
 export type CommunityCategory = (typeof COMMUNITY_CATEGORIES)[number]
-/** How long what is said of a listed canvas may be. */
 export const MAX_LISTING_DESCRIPTION = 280
 
 export function isCommunityCategory(value: unknown): value is CommunityCategory {
   return typeof value === 'string' && (COMMUNITY_CATEGORIES as readonly string[]).includes(value)
 }
 
-/** One gallery card: what the community sees of a published canvas.
- *  Frames are listed by id and size only — previews render through the
- *  public /i/ image pipeline, the HTML never leaves the owner's canvas. */
+/** Public listings expose frame metadata for previews. Keep frame HTML private. */
 export interface CommunityItem {
   id: string
   name: string
@@ -159,20 +123,12 @@ export interface CanvasPageInfo {
   name: string
   /** The Figma page whose coordinates this page uses across import requests. */
   figmaSource?: { fileKey: string; pageId: string }
-  /** the frame this page's prototype flow starts on (shared/prototype.ts).
-   *  Set only through the flow-start route or MCP tool; page-list saves keep
-   *  whatever the server already has. */
+  /** Page list saves must preserve the flow start and background. Each has its own update. */
   startFrameId?: string
-  /** the page's own canvas color (`#rrggbb`, shared/pageBackground.ts),
-   *  shown in place of the viewer's theme paper. Set only through the
-   *  background route or MCP tool; page-list saves keep it, as they keep
-   *  the flow start. */
   background?: string
 }
 
-/** A ruler guide: an infinite line on one page of a canvas, in world px.
- *  'v' is a vertical line at x = `at`, 'h' a horizontal one at y = `at`
- *  (the same convention as the alignment snap guides). */
+/** World pixels on one page. Vertical guides use x and horizontal guides use y. */
 export interface CanvasGuide {
   id: string
   pageId: string
@@ -184,84 +140,51 @@ export interface Canvas {
   id: string
   name: string
   ownerId?: string
-  /** 'actor': its frames, components, their revisions and its tokens live in its canvas
-   *  actor and nowhere else (made by an owner with the canvas-actors flag,
-   *  server/canvas/actor/actorFrames.ts); the server reads its content from there when the canvas is first
-   *  needed (server/canvas/canvasContent.ts). Unset: the database keeps them. */
+  /** An actor stores the content while Postgres tracks frame metadata. Unset means Postgres stores both. */
   frameStore?: 'actor'
-  /** the frame someone picked as the canvas's thumbnail ("Set as thumbnail");
-   *  unset = none picked, the default rule applies (shared/canvasPreview.ts) */
+  /** An explicit choice overrides automatic preview selection. */
   thumbnailFrameId?: string
-  /** the frame dashboards preview, worked out by the server whenever the
-   *  canvas is loaded and changes (shared/canvasPreview.ts); '' = worked out,
-   *  nothing to show; unset = not worked out yet */
+  /** An empty string means no suitable frame. Unset means the server has yet to choose. */
   previewFrameId?: string
-  /** what the share link grants people who are not the owner or invited:
-   *  'view', 'comment' or 'edit', or 'none' (private — the default; unset
-   *  means 'none'). See shared/canvasRole.ts. */
+  /** Defaults to no link access. Workspace policy can override a saved grant. */
   linkAccess?: LinkAccess
-  /** the caller's own role, set on the copy a canvas GET or a room `init`
-   *  hands one person; never stored */
+  /** Viewer-specific role. Never persist it on the canvas. */
   role?: CanvasRole
-  /** may the caller mark this canvas's frames approved (server/workspaces/access.ts
-   *  `canApproveCanvas`); set beside `role`, never stored */
+  /** Approval permission can differ from edit permission. Resolve it per viewer. */
   approver?: boolean
-  /** on a canvas that publishes a workspace library, the page its component
-   *  mains are on, where a link naming no page opens (shared/pages.ts). Set on
-   *  the copy a canvas GET or a room `init` hands out; never stored */
+  /** Default page for links to a library canvas that omit a page. */
   landingPageId?: string
-  /** the canvas's Doop Agent team: the built-in agents its workspace (or, on a
-   *  personal canvas, its owner) has on, with their changes, then its custom
-   *  agents (shared/customAgents.ts), every `brief` left empty. Set on the copy
-   *  a canvas GET or a room `init` hands out; never stored. Unset reads as the
-   *  built-in team as it ships */
+  /** Keep agent instructions private. Send empty briefs to clients. */
   team?: AgentRole[]
-  /** the frame statuses its workspace defines (the defaults on a personal
-   *  canvas). Set on the copy a canvas GET or a room `init` hands out; never
-   *  stored. Unset reads as the defaults */
+  /** Defaults apply when omitted. Custom statuses belong to the workspace. */
   frameStatuses?: FrameStatus[]
-  /** user ids invited to collaborate (the owner is not listed) */
+  /** Direct invites exclude the owner. */
   memberIds?: string[]
-  /** the invites that grant less than edit, by user id; an invited member
-   *  missing here edits */
+  /** Invited users missing from this map have edit access. */
   memberRoles?: Record<string, Exclude<CanvasRole, 'edit'>>
-  /** reusable designs on this canvas; unset = none. See shared/components.ts. */
   components?: ComponentDef[]
-  /** the shared workspace this canvas belongs to — every workspace member
-   *  can open it, on top of the owner and invited members. Unset = the
-   *  owner's personal space. */
+  /** Unset means personal. Folder permissions can restrict access within a workspace. */
   workspaceId?: string
-  /** the folder of its workspace it is filed in (shared/folders.ts); unset =
-   *  the workspace's top level, which every member edits */
+  /** Members can edit top-level canvases when no folder is set. */
   folderId?: string
-  /** set while the owner lists this canvas in the community gallery. The
-   *  gallery shows previews and hands out copies — it never opens the
-   *  canvas itself, so publishing does not change who can edit it. */
+  /** Publishing grants previews and copies without changing access to the original. */
   publishedAt?: number
-  /** gallery blurb; meaningful only while published */
   description?: string
-  /** gallery shelf; meaningful only while published */
   category?: CommunityCategory
-  /** copies handed out by the gallery — its "trending" signal */
   copyCount?: number
   createdAt: number
   updatedAt: number
   frames: Frame[]
   pages?: CanvasPageInfo[]
-  /** ruler guides of every page, each tagged with its page */
   guides?: CanvasGuide[]
-  /** the print color map: design colors that print with exact inks (shared/printColors.ts) */
   printColors?: PrintColor[]
   guidelines?: GuidelineDoc[]
   /** All sources of new Memory decisions are enabled unless explicitly switched off. */
   decisionCaptureEnabled?: boolean
-  /** design tokens (shared/designTokens.ts): the CSS custom properties frames use as var(--name) */
   tokens?: DesignToken[]
-  /** the token themes (light, dark, …) in display order; a token may carry a value per theme */
+  /** Preserve the user's theme order. */
   tokenThemes?: string[]
 }
-
-/* ---- workspaces ---- */
 
 const WORKSPACE_ROLES = ['owner', 'admin', 'member'] as const
 export type WorkspaceRole = (typeof WORKSPACE_ROLES)[number]
@@ -270,50 +193,39 @@ export function isWorkspaceRole(value: unknown): value is WorkspaceRole {
   return typeof value === 'string' && (WORKSPACE_ROLES as readonly string[]).includes(value)
 }
 
-/** Who may publish to a workspace's component library: everyone who can edit
- *  the library canvas, or the workspace's owner and admins only. */
+/** Publishing still requires edit access when the policy is 'everyone'. */
 export const LIBRARY_PUBLISH_POLICIES = ['everyone', 'admins'] as const
 export type LibraryPublishPolicy = (typeof LIBRARY_PUBLISH_POLICIES)[number]
 
-/** Whether a workspace's canvases may be shared beyond the team: a share link
- *  for anyone ("Anyone with the link can…") and a Community gallery listing.
- *  'off' keeps every canvas in it to the owner, invited people and members. */
+/** 'off' blocks both public links and Community listings. */
 export const LINK_SHARING_POLICIES = ['allowed', 'off'] as const
 export type LinkSharingPolicy = (typeof LINK_SHARING_POLICIES)[number]
 
-/** A workspace as the dashboard lists it — for one viewer, hence `role`. */
 export interface WorkspaceSummary {
   id: string
   name: string
   ownerId: string
-  /** the viewer's role in it */
+  /** The viewer's role. */
   role: WorkspaceRole
   status: WorkspaceStatus
-  /** true when members may grow it: no billing on this server, or a live
-   *  subscription. Canvases inside stay reachable either way. */
+  /** Controls whether the workspace can grow. A lapsed subscription leaves existing canvases accessible. */
   active: boolean
   plan: 'team' | null
   interval: BillingInterval | null
-  /** seats Stripe is billing for right now */
+  /** Seats currently billed. */
   seats: number
-  /** seats the owner chose to pay for; the bill is these or memberCount, whichever is larger */
+  /** Purchased seats are a minimum. Additional members increase the bill. */
   seatsBought: number
   memberCount: number
   canvasCount: number
-  /** next renewal (or the end, when cancelAtPeriodEnd) — epoch ms */
+  /** Epoch milliseconds. Also the end date if cancellation is scheduled. */
   currentPeriodEnd?: number
   cancelAtPeriodEnd: boolean
-  /** who may publish to its component library */
   libraryPublish: LibraryPublishPolicy
-  /** may its canvases be shared by link or listed in the Community gallery */
   linkSharing: LinkSharingPolicy
-  /** its frame statuses (the defaults until an admin changes them) */
   frameStatuses: FrameStatus[]
-  /** an admin has changed them: false while it uses the defaults */
   frameStatusesCustom: boolean
-  /** who may mark frames approved in it */
   approvals: ApprovalPolicy
-  /** may its members keep canvases in their personal space */
   personalCanvases: PersonalCanvasPolicy
   createdAt: number
   updatedAt: number
@@ -323,13 +235,12 @@ export interface WorkspaceMember {
   userId: string
   name: string
   email: string
-  /** the profile photo's URL when the person uploaded one */
   image?: string
   role: WorkspaceRole
   addedAt: number
 }
 
-/** An outstanding invite to an email with no doop account yet. */
+/** Pending invitation for someone without an account. */
 export interface WorkspaceInvite {
   id: string
   email: string
@@ -340,37 +251,24 @@ export interface WorkspaceInvite {
 
 export interface WorkspaceDetail extends WorkspaceSummary {
   members: WorkspaceMember[]
-  /** only admins and the owner see these */
+  /** Only the owner and admins see invitations. */
   invites: WorkspaceInvite[]
   billing: {
-    /** Stripe is configured on this server — plans can be bought */
     enabled: boolean
-    /** a Stripe customer exists, so the billing portal can open */
     portal: boolean
   }
 }
 
-/* ---- design memory ---- */
-
-/** A resolved design decision, captured automatically when an agent addresses
- *  human feedback or an @agent element comment gets resolved. Raw material
- *  the distiller condenses into rule proposals. */
 export interface DesignDecision {
   id: string
-  /** the human's words — what they asked to change */
   text: string
-  /** Absent until summarized or when no API key is available. */
   summary?: string
-  /** where the decision came from: task feedback, an @agent element comment,
-   *  or the human's own conversation with a connected agent (save_decision) */
   source: 'feedback' | 'comment' | 'chat'
   frameId?: string
-  /** the human who gave the feedback */
   from: string
-  /** the agent that addressed it */
   agentName?: string
   at: number
-  /** consumed by a distiller run (whether or not it yielded a proposal) */
+  /** A decision can be processed without yielding a proposal. */
   distilledAt?: number
 }
 
@@ -410,14 +308,12 @@ export interface Actor {
   kind: ActorKind
   color: string
   clientId?: string
-  /** for people: the open page they write from. All pages of a browser share one `clientId`. */
+  /** Identifies the writing tab because tabs share a clientId. */
   tab?: string
-  /** for agents: display name of the user whose OAuth token authorized it */
+  /** Display name of the account that authorized the agent. */
   owner?: string
-  /** for agents: the product it reads as (shared/agentBrand.ts) */
   brand?: AgentBrand
-  /** for agents: who this agent is, when its name is not enough
-   *  (shared/agentIdentity.ts). Unset, the name is the identity. */
+  /** Outside agents can share a name. Use the name as identity only when the key is absent. */
   agentKey?: string
 }
 
@@ -426,85 +322,68 @@ export interface Presence {
   /** Authenticated identity for people, shared across their connections. */
   userId?: string
   name: string
-  /** a person's profile photo (shared/avatar.ts), else initials */
   image?: string
   color: string
   kind: ActorKind
   cursor?: { x: number; y: number }
-  /** the region of the canvas this client is looking at — pan/zoom plus the
-   *  stage size, so a follower can fit the same world rect on its own screen */
   viewport?: PeerViewport
   activeFrameId?: string | null
-  /** one-line "what I'm working on right now" (agents set this via set_status) */
   status?: string
-  /** for agents: whose token they connected with */
   owner?: string
-  /** for agents: the product it reads as, from its MCP client (shared/agentBrand.ts) */
   brand?: AgentBrand
-  /** for agents: who this agent is (shared/agentIdentity.ts); unset, its name */
+  /** Falls back to the agent's name. */
   agentKey?: string
 }
 
-/** A unit of work an agent announced via set_status. A new status completes the previous task.
- *  Cards are the same object: a human queues one (queuedBy set, agentName empty)
- *  and an agent claims it — cards stay open until explicitly completed. */
+/**
+ * A status change closes the previous status task. Cards identified by `queuedBy` stay open across status
+ * changes.
+ */
 export interface AgentTask {
   id: string
-  /** empty string while a queued card waits for an agent */
+  /** Empty while a queued card waits for an agent. */
   agentName: string
-  /** the agent's identity when its name is not enough (shared/agentIdentity.ts):
-   *  two outside agents may share a name. Unset, the name is the identity. */
+  /** Distinguishes outside agents with the same name. */
   agentKey?: string
-  /** whose token the agent connected with */
   owner?: string
   color: string
   status: string
   startedAt: number
   endedAt?: number
-  /** inferred by the server from frame edits (agent never called set_status) */
+  /** Inferred from frame edits without an explicit agent status. */
   auto?: boolean
-  /** a job with countable steps (an import): how far along it is */
   progress?: { done: number; total: number }
-  /** when the run this status belongs to began: carried from each status to
-   *  the next, so the Live Activity keeps its start however many there are */
+  /** Carry the original start across status changes so the Live Activity timer stays continuous. */
   runStartedAt?: number
-  /** frames the agent edited while this task was open, most recent last —
-   *  lets the Agents panel jump the camera to where the work happened */
+  /** Edited frames, most recent last. */
   frameIds?: string[]
-  /** human who queued this card */
   queuedBy?: string
-  /** account id of that human — decides which model credential runs the card */
+  /** Use the account that queued the card to select model credentials. */
   queuedByUserId?: string
   claimedAt?: number
-  /** unsuccessful agent attempt; failed work waits for an explicit human retry */
+  /** Failed cards wait for an explicit retry. */
   failedAt?: number
   failureReason?: string
-  /** cards: the closing words of the latest agent run that worked on
-   *  the card — what the Agents tab's chat shows as the agent's answer */
   reply?: string
-  /** the model that run ran on, as its label reads ("ChatGPT (gpt-6.2, medium effort)") */
   ranOn?: string
-  /** cards: ordered agent-role ids the card walks through, one at a time.
-   *  Absent on status tasks and on cards queued before pipelines existed. */
+  /** Ordered role IDs. Absent on status tasks and older cards. */
   pipeline?: string[]
-  /** cards: ids of reference image frames uploaded with the prompt */
+  /** IDs of reference frames uploaded with the prompt. */
   attachments?: string[]
-  /** index into pipeline of the stage that is queued or running right now */
+  /** Index of the queued or running pipeline stage. */
   stage?: number
   /** The frames or elements selected when this card was queued. */
   scope?: CardScope
-  /** structured cards the resident runner dispatches on, instead of
-   *  handing the title to the chat agent. Absent on prompt cards. */
+  /** Absent on prompt cards. */
   kind?: RepoCardKind
   payload?: RepoCardPayload
-  /** cards: the connection and model the composer picked for this
-   *  card; absent runs on the requester's Settings default */
+  /** Falls back to the requester's default runner. */
   runner?: RunnerPick
 }
 
 export interface CardTarget {
   frameId: string
-  /** element selector inside the frame (shared/elementPath.ts); absent = whole frame */
+  /** Omit to target the whole frame. */
   selector?: string
 }
 
@@ -515,98 +394,70 @@ export interface CardScope extends CardTarget {
 
 export type RepoCardKind = 'sketch' | 'design-system'
 
-/** A screen of a connected GitHub repository, as the import manifest lists it. */
 export interface RepoScreenRef {
   kind: 'page' | 'story' | 'component' | 'static'
   route: string
   sourcePath: string
   title: string
-  /** where the pixels come from: repo HTML, or the agent's sketch of the code */
   source: 'static' | 'placeholder'
 }
 
-/** What a repo card carries: enough to run it from any process, later. The
- *  connection is looked up by id at run time, so no credential is ever here. */
+/** Look up the connection at execution time. Never queue credentials with a card. */
 export interface RepoCardPayload {
   connectionId: string
   repo: string
-  /** one import = one click; groups the cards it queued */
+  /** Groups all cards queued by one import. */
   importId: string
-  /** the screen to sketch — absent on a design-system card */
+  /** Omitted on design-system cards. */
   screen?: RepoScreenRef
-  /** queued for the requester's own MCP agent (Claude Code, Codex…) because
-   *  they have no Doop Agent plan: the resident never claims it, an MCP agent
-   *  takes it with take_repo_cards */
+  /** Reserved for the requester's MCP agent. Resident agents must skip these cards. */
   outside?: true
 }
 
-/** Who carries out a repo import's cards: the Doop Agent on a model account,
- *  the Claude Plan or a CLI agent on the person's desktop, or their own MCP agent (`client`
- *  is its OAuth application's name, for opening it with a prompt). */
 export type GithubImportRunner =
   | { kind: 'doop' }
   | { kind: 'plan'; online: boolean }
   | { kind: 'agent'; client?: string }
 
-/** Human feedback left on an agent task: an open request on the canvas that ANY
- *  agent can pick up — delivered inside the next identified agent tool result. */
 export interface TaskFeedback {
   id: string
   taskId: string
   canvasId: string
-  /** whose work the feedback is about (the task's agent), not who must handle it */
+  /** Names the agent whose work received feedback. Another agent may handle it. */
   agentName: string
-  /** that agent's identity (shared/agentIdentity.ts), which gets first pick
-   *  for a minute (OWNER_FIRST_MS). Known from its task, and only while it waits. */
+  /** Gives the original outside agent first chance to claim untargeted feedback. */
   agentKey?: string
-  /** the resident agent this is routed to; unset = open to any agent */
+  /** Routes feedback to a specific resident agent when set. */
   targetAgent?: string
   from: string
-  /** account id of the human who left it — decides which model credential runs it */
+  /** Select model credentials for the person who left feedback. */
   fromUserId?: string
-  /** the connection the task it answers ran on, kept from when it was left,
-   *  so the reply runs there even after the task leaves the history */
+  /** Preserve the original runner even after the task leaves history. */
   runner?: RunnerPick
   text: string
   at: number
-  /** set once the feedback has been included in some agent's tool result */
+  /** Set when an agent claims the feedback. */
   deliveredAt?: number
-  /** the agent that picked it up */
   claimedBy?: string
-  /** the claim was a resident run's (in-process), not an outside agent's
-   *  with the same name: what restart recovery fails as interrupted */
+  /** Restart recovery treats resident claims as interrupted. Names alone cannot distinguish outside agents. */
   claimedByResident?: boolean
-  /** resident Doop finished handling this feedback */
   completedAt?: number
-  /** unsuccessful resident-agent attempt; never retried automatically */
+  /** A failed resident run requires an explicit retry. */
   failedAt?: number
   failureReason?: string
-  /** the closing words of the agent run that handled it */
   reply?: string
-  /** the model that run ran on */
   ranOn?: string
 }
 
-/** A comment pinned to a specific element inside a frame, to a frame as a
- *  whole, or to a point on the canvas itself. Comments that mention @Doop are
- *  routed to the resident agent; others are notes for the humans in the room.
- *
- *  Three anchors (`shared/comments.ts` tells them apart): an element comment
- *  carries `frameId` + `elementId` (the element's `data-doop-id` in the frame
- *  HTML) + `snippet`; a frame comment carries `frameId` + `x` + `y` (design
- *  px) and no `elementId`; a canvas comment carries `pageId` + `x` + `y`
- *  (world coordinates) and no `frameId`. An element comment whose element
- *  could not be found again has `frameId` and `snippet` only. */
+/** Legacy pins can lack both an element ID and coordinates. Use the anchor checks in shared/comments.ts. */
 export interface ElementComment {
   id: string
   canvasId: string
-  /** the frame the element lives in; absent on a canvas comment */
   frameId?: string
-  /** the anchored element's `data-doop-id`; absent on frame and canvas comments */
+  /** The element's `data-doop-id`. Element pins can also carry a clicked point. */
   elementId?: string
-  /** outerHTML excerpt of the element, for agent context and dead-anchor display ('' off an element) */
+  /** HTML excerpt for agent context and missing anchors. Empty for frame and page pins. */
   snippet: string
-  /** canvas comment: the page it sits on … */
   pageId?: string
   /** Clicked point: frame design coordinates, or world coordinates on a canvas page. */
   x?: number
@@ -614,30 +465,27 @@ export interface ElementComment {
   /** Element top-left at placement time; a moved element uses its current top-left. */
   elementOrigin?: { x: number; y: number }
   from: string
-  /** account id of the human who left it — decides which model credential runs it */
+  /** MCP replies can also carry the authorizing account's ID. */
   fromUserId?: string
-  /** MCP replies carry their payer's account id too. Older rows lack this distinction. */
+  /** Older replies may lack an author kind. Require a known human author before allowing edits to replies. */
   authorKind?: ActorKind
   editedAt?: number
   text: string
   at: number
-  /** true when the text @mentions a resident agent — that agent picks it up */
   forAgent?: boolean
-  /** which resident agent was mentioned; defaults to Doop */
+  /** Defaults to Doop for agent requests. */
   targetAgent?: string
   claimedBy?: string
   claimedAt?: number
-  /** unsuccessful agent attempt; the comment remains paused until retried */
+  /** A failed request stays paused until retried. */
   failedAt?: number
   failureReason?: string
   resolvedBy?: string
   resolvedAt?: number
-  /** set on a reply: the root comment of its thread. Replies inherit the
-   *  root's anchor and are listed under its pin instead of getting their own */
+  /** Replies inherit the root comment's anchor. */
   parentId?: string
 }
 
-/** how many of a canvas's newest activity lines its Activity tab shows */
 export const ACTIVITY_SHOWN = 100
 
 export interface ActivityItem {
@@ -650,7 +498,7 @@ export interface ActivityItem {
   at: number
 }
 
-/** A client's camera: world→screen transform plus the stage size it fills. */
+/** The stage dimensions let followers fit the same world region on a different screen. */
 export interface PeerViewport {
   pageId?: string
   x: number
@@ -660,61 +508,40 @@ export interface PeerViewport {
   height: number
 }
 
-/* ---- websocket protocol ---- */
-
-/** A frame as the room sends it: without `html` when the receiver has not
- *  loaded the frame's page. Its metadata (page, box, name, version) is current
- *  either way; the page's HTML comes with `page:load`. */
+/** Missing HTML means metadata only. An empty string is a loaded, blank frame. */
 export type WireFrame = Omit<Frame, 'html'> & { html?: string }
 
-/** A canvas as `init` sends it: every frame's metadata, HTML only for the
- *  frames on the pages in `loadedPageIds`, and its components without their
- *  earlier revisions. */
+/** Room snapshots omit component history and may deliver frame HTML separately. */
 export type WireCanvas = Omit<Canvas, 'frames' | 'components'> & {
   frames: WireFrame[]
   propertyWriter?: 'actor' | 'server'
   components?: WireComponentDef[]
 }
 
-/** A canvas as a REST response hands it to a browser: whole frames, components
- *  without their earlier revisions. */
 export type ClientCanvas = Omit<Canvas, 'components'> & {
   components?: WireComponentDef[]
   propertyWriter?: 'actor' | 'server'
 }
 
 export type ClientMessage =
-  /** `pagesOnDemand`: the browser reads pages as it opens them (`page:load`),
-   *  so the server sends the HTML of the page the canvas opens on alone: the
-   *  page of `frameId` (a frame the URL links), else `pageId` (the page the
-   *  browser shows on a rejoin, or the URL names), else the default
-   *  (shared/pages.ts openingPageId). A join without it (the native apps, a tab
-   *  on an older bundle) is sent the whole canvas, as before. */
   | {
       type: 'join'
       canvasId: string
       clientId: string
       name: string
       kind: ActorKind
-      /** Signed-in view clients fetch HTML separately in viewport order. */
+      /** Fetch HTML separately. This takes precedence over direct actor reads. */
       frameViews?: {
         mode: ViewRequest['mode']
         version: number
-        /** For older servers that can store expanded frames: keep the previous room protocol
-         *  on one that does. This server does not read it. */
+        /** Compatibility hint for older servers that could store expanded frames. */
         ifEnabled?: boolean
       }
+      /** Without on-demand or separate reads, older clients expect HTML for the entire canvas. */
       pagesOnDemand?: boolean
-      /** the browser composes each frame's document itself from the canvas's tokens
-       *  and components (shared/frameCompose.ts), so it is sent frames' source. A join
-       *  without it is sent every frame composed, and sent it again when the tokens or
-       *  a component's stylesheet change */
+      /** Request source HTML for client-side composition. */
       composesFrames?: boolean
-      /** the browser reads frames' HTML from the canvas's actor itself (src/lib/actorReads.ts,
-       *  .context/reference/actor-writes.md). On a canvas kept in an actor, a
-       *  signed-in browser that composes and reads pages on demand is then sent frames'
-       *  metadata alone (and the HTML of a frame mid-stream on a page it shows); `init` says
-       *  whether it was taken (`actorReads`). Anywhere else it changes nothing */
+      /** Request direct actor reads. Wait for init to confirm the server accepted them. */
       actorReads?: boolean
       pageId?: string
       frameId?: string
@@ -722,17 +549,13 @@ export type ClientMessage =
       maxEventBytes?: number
     }
   | { type: 'room:limits' }
-  /** the browser opens a page whose frames' HTML it does not hold (or holds stale) */
   | { type: 'page:load'; pageId: string }
-  /** the pages the browser shows (the editor's page, a prototype's screens):
-   *  their HTML stays in memory while it does. A page read with `page:load`
-   *  and not shown (an export, an undo) is left to go idle */
+  /** Visible pages stay resident. Loading a page for export or undo alone lets it go idle. */
   | { type: 'pages:shown'; pageIds: string[] }
   | { type: 'cursor'; x: number; y: number }
   | { type: 'viewport'; viewport: PeerViewport }
   | { type: 'editing'; frameId: string | null }
-  /** a text field is open in this frame (null: none any more); sent again as the person types, so
-   *  that no agent replaces the frame under them (server/canvas/frames/frameRewrite.ts) */
+  /** Refresh while typing to prevent an agent from replacing the frame. Null ends the guard. */
   | { type: 'typing'; frameId: string | null }
   | { type: 'frame:drag'; frameId: string; x: number; y: number; width: number; height: number; rotation?: number }
 
@@ -741,12 +564,10 @@ export type ServerMessage =
   | {
       type: 'init'
       canvas: WireCanvas
-      /** the pages whose frames carry their HTML in `canvas`: the page it opens
-       *  on. A server from before page loading leaves it out: every page, then */
+      /** Pages sent with HTML. An empty list means none. Omission on older servers means all. */
       loadedPageIds?: string[]
       frameViews?: { mode: ViewMode; version: 1 }
-      /** the join's `actorReads` was taken: this browser reads frames' HTML from the canvas's
-       *  actor, and the room sends it frames without their HTML (but a stream's) */
+      /** Read HTML from the actor. The room can still send live streams. */
       actorReads?: true
       presences: Presence[]
       activity: ActivityItem[]
@@ -756,10 +577,8 @@ export type ServerMessage =
       decisions: DesignDecision[]
       proposals: MemoryProposal[]
       selfColor: string
-      /** id of the client bundle the server is serving; 'dev' outside production */
       serverBuild: string
     }
-  /** the share link changed: the receiver's role on this canvas now */
   | { type: 'role'; role: CanvasRole; approver: boolean }
   | { type: 'presence:join'; presence: Presence }
   | { type: 'presence:leave'; clientId: string }
@@ -780,52 +599,40 @@ export type ServerMessage =
       height: number
       rotation?: number
     }
-  /** a page's frames, HTML included, answering `page:load`; from now on the
-   *  room sends this page's frames to this browser with their HTML */
   | { type: 'page:frames'; pageId: string; frames: Frame[] }
-  /** the page could not be read (its storage is away for now): ask again later */
   | { type: 'page:failed'; pageId: string }
-  /** the server let the page's frame HTML go: this browser's copy is no longer
-   *  kept current, so it reads the page again (`page:load`) before it shows it */
+  /** The local copy may now be stale. Reload the page before showing it. */
   | { type: 'page:dropped'; pageId: string }
   | { type: 'frame:created'; frame: WireFrame; actor: Actor }
-  /** `rerender`: the frame was not written. A component it uses changed its markup and the
-   *  server rendered it again (`frame.rendered` moved, `updatedAt` did not) */
+  /** With `rerender`, the view changed while the frame's `updatedAt` stayed the same. */
   | { type: 'frame:updated'; frame: WireFrame; actor: Actor; rerender?: true }
   | { type: 'frame:deleted'; frameId: string; actor: Actor }
   | { type: 'frame:streaming'; frameId: string; active: boolean; actor: Actor }
   | { type: 'canvas:renamed'; name: string; actor: Actor }
-  /** the workspace's admins switched link sharing off: the canvas is private
-   *  and out of the Community gallery (an owner's Share modal follows) */
+  /** Both link access and the Community listing have been revoked. */
   | { type: 'canvas:sharing-closed' }
   | { type: 'canvas:thumbnail'; frameId: string | null; actor: Actor }
   | { type: 'canvas:pages'; pages: CanvasPageInfo[]; actor: Actor }
-  /** a ruler guide was added or moved (guide set) or removed (null) */
+  /** Null removes the ruler guide. */
   | { type: 'guide'; id: string; guide: CanvasGuide | null; actor: Actor }
-  /** the canvas's print color map changed: the whole map after the change */
+  /** Replaces the entire print color map. */
   | { type: 'canvas:print-colors'; printColors: PrintColor[]; actor: Actor }
   /** Composed page readers should refresh their active views. */
   | { type: 'views:invalidate'; componentId?: string }
-  /** a component changed, or was deleted (`component` null) */
+  /** Null removes the component. */
   | { type: 'component'; id: string; component: WireComponentDef | null; actor: Actor }
-  /** a workspace library this canvas can use published or withdrew components:
-   *  what the Components panel offers, and which updates wait, should be read again */
+  /** Refresh available components and pending library updates. */
   | { type: 'library'; actor: Actor }
-  /** the canvas's team changed (shared/customAgents.ts): the whole new one */
   | { type: 'team'; team: AgentRole[] }
-  /** the canvas's workspace changed its frame statuses, or the canvas moved */
   | { type: 'frame-statuses'; statuses: FrameStatus[] }
   /** Null removes the guide. */
   | { type: 'guidelines'; name: string; doc: GuidelineDoc | null; actor: Actor }
-  /** the canvas's design tokens changed: the whole list after the change */
+  /** Replaces all tokens and themes. */
   | { type: 'tokens'; tokens: DesignToken[]; themes: string[]; actor: Actor }
-  /** a design decision was captured into Memory */
   | { type: 'decision'; decision: DesignDecision }
   | { type: 'decision:deleted'; id: string }
   | { type: 'decision:capture'; enabled: boolean }
-  /** the distiller proposed a rule, or a proposal was accepted/dismissed */
   | { type: 'proposal'; proposal: MemoryProposal }
-  /** an uploaded image got its description for agents (shared/imageDescriptions.ts) */
   | { type: 'asset:described'; assetId: string; description: string }
   | { type: 'canvas:deleted' }
   | { type: 'activity'; item: ActivityItem }
@@ -844,6 +651,5 @@ const CURSOR_PALETTE = [
 export function colorFor(key: string): string {
   let h = 0
   for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0
-  /* the modulo keeps the index in range */
   return CURSOR_PALETTE[h % CURSOR_PALETTE.length]!
 }
