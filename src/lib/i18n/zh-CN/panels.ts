@@ -204,6 +204,7 @@ export const panels: Catalog['panels'] = {
   shareCategoryMobile: '移动端',
   shareCategoryMarketing: '营销',
   shareCategoryOther: '其他',
+  shareLoadFailed: '无法加载谁可以打开此画布。',
   shareMoveFailed: '移动失败',
   shareInviteFailed: '邀请失败',
   shareRemoveFailed: '移除失败',

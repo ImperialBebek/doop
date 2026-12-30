@@ -205,6 +205,7 @@ export const panels: Catalog['panels'] = {
   shareCategoryMobile: 'Mobile',
   shareCategoryMarketing: 'Marketing',
   shareCategoryOther: 'Outros',
+  shareLoadFailed: 'Não foi possível carregar quem pode abrir este canvas.',
   shareMoveFailed: 'falha ao mover',
   shareInviteFailed: 'falha ao convidar',
   shareRemoveFailed: 'falha ao remover',

@@ -52,7 +52,7 @@ export function Skills({ workspaceId }: { workspaceId?: string }) {
   )
   const failures = (
     <>
-      <LoadFailed query={query} fallback={t('skills.loadFailed')} />
+      <LoadFailed queries={[query]} fallback={t('skills.loadFailed')} />
       {remove.error && <Note tone="error">{errorMessage(remove.error, t('skills.removeFailed'))}</Note>}
     </>
   )

@@ -40,6 +40,7 @@ export const folders = {
   topLevel: 'Top level of {workspace}',
   move: 'Move',
   moveFailed: 'Could not move the canvas.',
+  loadFailed: 'Could not load the folders.',
   movedTo: 'Moved to {name}',
   movedToTop: 'Moved to the top level',
 
@@ -66,6 +67,7 @@ export const folders = {
   membersNote: 'Only workspace admins change who sees a folder.',
   adminsNote: 'Workspace owners and admins see every folder and approve in all of them.',
   grantFailed: 'Could not change who sees this folder.',
+  shareLoadFailed: 'Could not load who sees this folder.',
   summaryNone: 'Only the people and groups it is shared with',
   summaryView: 'Everyone in {workspace} can view',
   summaryComment: 'Everyone in {workspace} can comment',

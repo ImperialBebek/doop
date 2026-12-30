@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react'
-import type { WorkspaceMember, WorkspaceSummary } from '../../shared/types'
-import type { FolderAccess, FolderDetail, FolderRole, FolderSummary, UserGroup } from '../../shared/folders'
+import { useState } from 'react'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import type { WorkspaceSummary } from '../../shared/types'
+import type { FolderAccess, FolderRole, FolderSummary } from '../../shared/folders'
 import { api, errorMessage } from '../lib/api'
 import { posthog } from '../lib/posthog'
+import { routeQuery } from '../lib/queries'
 import { useT, type MessageKey, type PlainMessageKey } from '../lib/i18n'
+import { LoadFailed } from './LoadFailed'
 import { Avatar } from './ui/avatar'
 import { Button } from './ui/button'
 import { IconButton } from './ui/icon-button'
@@ -104,24 +107,21 @@ export function FolderNameModal({
 }) {
   const t = useT()
   const [name, setName] = useState(folder?.name ?? '')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  async function save() {
-    const clean = name.trim()
-    if (!clean || busy || clean === folder?.name) return
-    setBusy(true)
-    setError(null)
-    try {
-      const saved = folder
-        ? await api.updateFolder(workspaceId, folder.id, { name: clean })
-        : await api.createFolder(workspaceId, clean, parent?.id)
+  const save = useMutation({
+    mutationFn: (clean: string) =>
+      folder
+        ? api.updateFolder(workspaceId, folder.id, { name: clean })
+        : api.createFolder(workspaceId, clean, parent?.id),
+    onSuccess: (saved) => {
       if (!folder) posthog.capture('folder_created', { nested: !!parent })
       onSaved(saved)
-    } catch (caught) {
-      setError(errorMessage(caught, t(folder ? 'folders.renameFailed' : 'folders.createFailed')))
-      setBusy(false)
-    }
+    },
+  })
+  const busy = save.isPending
+
+  function submit() {
+    const clean = name.trim()
+    if (clean && !busy && clean !== folder?.name) save.mutate(clean)
   }
 
   return (
@@ -142,15 +142,19 @@ export function FolderNameModal({
           maxLength={80}
           disabled={busy}
           onChange={(event) => setName(event.target.value)}
-          onKeyDown={(event) => event.key === 'Enter' && void save()}
+          onKeyDown={(event) => event.key === 'Enter' && submit()}
           aria-label={t('folders.folderNameAria')}
         />
-        {error && <p className="mt-2 text-label text-accent-ink">{error}</p>}
+        {save.error && (
+          <p className="mt-2 text-label text-accent-ink">
+            {errorMessage(save.error, t(folder ? 'folders.renameFailed' : 'folders.createFailed'))}
+          </p>
+        )}
         <ModalActions>
           <Button onClick={onClose} disabled={busy}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" disabled={busy || !name.trim()} onClick={() => void save()}>
+          <Button variant="primary" disabled={busy || !name.trim()} onClick={submit}>
             {folder ? t('common.save') : t('folders.create')}
           </Button>
         </ModalActions>
@@ -174,40 +178,25 @@ export function MoveToFolderModal({
 }) {
   const t = useT()
   const [target, setTarget] = useState(canvas.folderId ?? TOP_LEVEL)
-  const [folders, setFolders] = useState<FolderSummary[]>([])
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    let active = true
-    api
-      .listFolders(workspace.id)
-      .then((res) => active && setFolders(res.folders))
-      .catch((caught: unknown) => active && setError(errorMessage(caught, t('folders.moveFailed'))))
-    return () => {
-      active = false
-    }
-  }, [workspace.id, t])
+  const query = useQuery(routeQuery('GET /api/workspaces/:id/folders', { id: workspace.id }))
+  const folders = query.data?.folders
+  const move = useMutation({
+    mutationFn: (folderId: string | null) => api.moveCanvasToFolder(canvas.id, folderId),
+    onSuccess: (_, folderId) => {
+      posthog.capture('canvas_moved_to_folder', { top: !folderId })
+      onMoved(folders?.find((f) => f.id === folderId) ?? null)
+    },
+  })
+  const busy = move.isPending
 
   /* only where they may add canvases, and where it already is */
-  const choices = inTreeOrder(folders).filter(
+  const choices = inTreeOrder(folders ?? []).filter(
     ({ folder }) => folder.role === 'edit' || folder.role === 'approve' || folder.id === canvas.folderId,
   )
 
-  async function move() {
-    if (busy) return
-    const folderId = target === TOP_LEVEL ? null : target
-    if (folderId === (canvas.folderId ?? null)) return onClose()
-    setBusy(true)
-    setError(null)
-    try {
-      await api.moveCanvasToFolder(canvas.id, folderId)
-      posthog.capture('canvas_moved_to_folder', { top: !folderId })
-      onMoved(folders.find((f) => f.id === folderId) ?? null)
-    } catch (caught) {
-      setError(errorMessage(caught, t('folders.moveFailed')))
-      setBusy(false)
-    }
+  function submit() {
+    if (target === (canvas.folderId ?? TOP_LEVEL)) return onClose()
+    move.mutate(target === TOP_LEVEL ? null : target)
   }
 
   return (
@@ -215,7 +204,7 @@ export function MoveToFolderModal({
       <>
         <ModalTitle>{t('folders.moveTitle', { name: canvas.name })}</ModalTitle>
         <ModalLede>{t('folders.moveLede')}</ModalLede>
-        <Select value={target} disabled={busy} onValueChange={setTarget}>
+        <Select value={target} disabled={busy || !folders} onValueChange={setTarget}>
           <SelectTrigger className="mt-5 w-full" aria-label={t('folders.destinationAria')}>
             <SelectValue />
           </SelectTrigger>
@@ -228,12 +217,15 @@ export function MoveToFolderModal({
             ))}
           </SelectContent>
         </Select>
-        {error && <p className="mt-2 text-label text-accent-ink">{error}</p>}
+        <LoadFailed queries={[query]} fallback={t('folders.loadFailed')} className="mt-3" />
+        {move.error && (
+          <p className="mt-2 text-label text-accent-ink">{errorMessage(move.error, t('folders.moveFailed'))}</p>
+        )}
         <ModalActions>
           <Button onClick={onClose} disabled={busy}>
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" disabled={busy} onClick={() => void move()}>
+          <Button variant="primary" disabled={busy || !folders} onClick={submit}>
             {t('folders.move')}
           </Button>
         </ModalActions>
@@ -270,62 +262,31 @@ export function FolderShareModal({
   const admin = workspace.role !== 'member'
   const root = parent ?? folder
   const editable = admin && !folder.parentId
-  const [detail, setDetail] = useState<FolderDetail | null>(null)
-  const [members, setMembers] = useState<WorkspaceMember[]>([])
-  const [groups, setGroups] = useState<UserGroup[]>([])
   const [pick, setPick] = useState<PrincipalKey | ''>('')
   const [pickRole, setPickRole] = useState<FolderRole>('edit')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    let active = true
-    api
-      .getFolder(workspace.id, root.id)
-      .then((found) => active && setDetail(found))
-      .catch((caught: unknown) => active && setError(errorMessage(caught, t('folders.grantFailed'))))
-    if (admin) {
-      api
-        .getWorkspace(workspace.id)
-        .then((ws) => active && setMembers(ws.members))
-        .catch(() => {})
-      api
-        .listGroups(workspace.id)
-        .then((res) => active && setGroups(res.groups))
-        .catch(() => {})
-    }
-    return () => {
-      active = false
-    }
-  }, [workspace.id, root.id, admin, t])
+  const query = useQuery(
+    routeQuery('GET /api/workspaces/:id/folders/:folderId', { id: workspace.id, folderId: root.id }),
+  )
+  const detail = query.data
+  /* whom an admin can add */
+  const people = useQuery({ ...routeQuery('GET /api/workspaces/:id', { id: workspace.id }), enabled: editable })
+  const groups = useQuery({ ...routeQuery('GET /api/workspaces/:id/groups', { id: workspace.id }), enabled: editable })
+  const change = useMutation({ mutationFn: (write: () => Promise<unknown>) => write(), onSuccess: onChanged })
+  const busy = change.isPending
 
-  async function run(work: () => Promise<FolderDetail>) {
-    if (busy) return
-    setBusy(true)
-    setError(null)
-    try {
-      setDetail(await work())
-      onChanged()
-    } catch (caught) {
-      setError(errorMessage(caught, t('folders.grantFailed')))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const setAccess = (access: FolderAccess) => run(() => api.updateFolder(workspace.id, root.id, { access }))
+  const setAccess = (access: FolderAccess) => change.mutate(() => api.updateFolder(workspace.id, root.id, { access }))
   const setRole = (principal: ReturnType<typeof splitKey>, role: FolderRole | null) =>
-    run(() => api.setFolderGrant(workspace.id, root.id, { ...principal, role }))
-
-  async function add() {
-    if (!pick) return
-    await setRole(splitKey(pick), pickRole)
-    setPick('')
-  }
+    change.mutate(() => api.setFolderGrant(workspace.id, root.id, { ...principal, role }))
+  const add = (key: PrincipalKey) =>
+    change.mutate(async () => {
+      await api.setFolderGrant(workspace.id, root.id, { ...splitKey(key), role: pickRole })
+      setPick('')
+    })
 
   const granted = new Set((detail?.grants ?? []).map((g) => `${g.principalType}:${g.principalId}`))
-  const pickableGroups = groups.filter((g) => !granted.has(`group:${g.id}`))
-  const pickablePeople = members.filter((m) => !granted.has(`user:${m.userId}`))
+  const pickableGroups = (groups.data?.groups ?? []).filter((g) => !granted.has(`group:${g.id}`))
+  const pickablePeople = (people.data?.members ?? []).filter((m) => !granted.has(`user:${m.userId}`))
   const access = detail?.access ?? root.access
 
   return (
@@ -369,12 +330,22 @@ export function FolderShareModal({
               label={t('panels.shareInviteRoleAria')}
               onPick={setPickRole}
             />
-            <Button variant="primary" className="justify-center" disabled={busy || !pick} onClick={() => void add()}>
+            <Button
+              variant="primary"
+              className="justify-center"
+              disabled={busy || !pick}
+              onClick={() => pick && add(pick)}
+            >
               {t('folders.add')}
             </Button>
           </div>
         )}
-        {error && <p className="mx-[2px] mt-2 text-label text-accent-ink">{error}</p>}
+        <LoadFailed queries={[query, people, groups]} fallback={t('folders.shareLoadFailed')} className="mt-3" />
+        {change.error && (
+          <p className="mx-[2px] mt-2 text-label text-accent-ink">
+            {errorMessage(change.error, t('folders.grantFailed'))}
+          </p>
+        )}
         <div className="mt-[14px] mb-1 flex max-h-[44vh] flex-col gap-[2px] overflow-y-auto">
           <PersonRow
             className="px-[2px] py-1.5"
@@ -388,7 +359,7 @@ export function FolderShareModal({
             trailing={
               editable ? (
                 <>
-                  <Select value={access} disabled={busy} onValueChange={(next) => void setAccess(next as FolderAccess)}>
+                  <Select value={access} disabled={busy} onValueChange={(next) => setAccess(next as FolderAccess)}>
                     <SelectTrigger size="sm" className="w-[140px]" aria-label={t('folders.accessAria')}>
                       <SelectValue />
                     </SelectTrigger>
@@ -434,14 +405,14 @@ export function FolderShareModal({
                       value={grant.role}
                       disabled={busy}
                       label={t('folders.roleAria', { name: grant.name })}
-                      onPick={(role) => void setRole(grant, role)}
+                      onPick={(role) => setRole(grant, role)}
                     />
                     <IconButton
                       variant="danger"
                       size="sm"
                       aria-label={t('folders.remove', { name: grant.name })}
                       disabled={busy}
-                      onClick={() => void setRole(grant, null)}
+                      onClick={() => setRole(grant, null)}
                     >
                       <XIcon width={14} height={14} />
                     </IconButton>
@@ -452,7 +423,7 @@ export function FolderShareModal({
               }
             />
           ))}
-          {detail === null && !error && <p className="text-label text-ink-faint">{t('common.loading')}</p>}
+          {query.isPending && <p className="text-label text-ink-faint">{t('common.loading')}</p>}
         </div>
         <p className="mt-3 text-caption text-ink-faint">{admin ? t('folders.adminsNote') : t('folders.membersNote')}</p>
       </>

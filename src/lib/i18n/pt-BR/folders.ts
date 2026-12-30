@@ -41,6 +41,7 @@ export const folders: Catalog['folders'] = {
   topLevel: 'Primeiro nível de {workspace}',
   move: 'Mover',
   moveFailed: 'Não foi possível mover o canvas.',
+  loadFailed: 'Não foi possível carregar as pastas.',
   movedTo: 'Movido para {name}',
   movedToTop: 'Movido para o primeiro nível',
 
@@ -67,6 +68,7 @@ export const folders: Catalog['folders'] = {
   membersNote: 'Só admins do workspace mudam quem vê uma pasta.',
   adminsNote: 'Donos e admins do workspace veem todas as pastas e aprovam em todas elas.',
   grantFailed: 'Não foi possível mudar quem vê esta pasta.',
+  shareLoadFailed: 'Não foi possível carregar quem vê esta pasta.',
   summaryNone: 'Só as pessoas e grupos com quem ela é compartilhada',
   summaryView: 'Todos em {workspace} podem ver',
   summaryComment: 'Todos em {workspace} podem comentar',

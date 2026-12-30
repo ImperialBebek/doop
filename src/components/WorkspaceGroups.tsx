@@ -100,7 +100,7 @@ export function WorkspaceGroups({ ws, onToast }: { ws: WorkspaceDetail; onToast:
         )}
       </SettingsCard>
 
-      <LoadFailed query={query} fallback={t('folders.groupsLoadFailed')} className="mt-5 max-w-[1000px]" />
+      <LoadFailed queries={[query]} fallback={t('folders.groupsLoadFailed')} className="mt-5 max-w-[1000px]" />
       {query.isPending && <Skeleton shape="card" className="mt-5 max-w-[1000px]" />}
       {groups?.length === 0 ? (
         <SettingsCard tone="dashed">

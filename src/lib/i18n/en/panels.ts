@@ -205,6 +205,7 @@ export const panels = {
   shareCategoryMobile: 'Mobile',
   shareCategoryMarketing: 'Marketing',
   shareCategoryOther: 'Other',
+  shareLoadFailed: 'Could not load who can open this canvas.',
   shareMoveFailed: 'move failed',
   shareInviteFailed: 'invite failed',
   shareRemoveFailed: 'removal failed',

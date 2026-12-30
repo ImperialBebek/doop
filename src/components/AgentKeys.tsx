@@ -88,7 +88,7 @@ export function AgentKeys() {
       >
         {mint.error && <Note tone="error">{errorMessage(mint.error, t('agentKeys.createFailed'))}</Note>}
         {revoke.error && <Note tone="error">{errorMessage(revoke.error, t('agentKeys.revokeFailed'))}</Note>}
-        <LoadFailed query={query} fallback={t('agentKeys.loadFailed')} />
+        <LoadFailed queries={[query]} fallback={t('agentKeys.loadFailed')} />
       </CardRow>
 
       {minted && (

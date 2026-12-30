@@ -2,21 +2,23 @@ import type { UseQueryResult } from '@tanstack/react-query'
 import { errorMessage } from '../lib/api'
 import { ErrorFallback } from './ui/error-boundary'
 
-/** Says that a query (src/lib/queries.ts) could not be loaded, with Retry; nothing while it has not failed.
- *  `fallback` is what it says when the server gave no reason. */
+/** Says that something a screen loads (src/lib/queries.ts) could not be loaded, with Retry for all of it that failed;
+ *  nothing while none has. `fallback` is what it says when the server gave no reason. */
 export function LoadFailed({
-  query,
+  queries,
   fallback,
   className,
 }: {
-  query: Pick<UseQueryResult, 'error' | 'refetch'>
+  queries: readonly Pick<UseQueryResult, 'error' | 'isEnabled' | 'refetch'>[]
   fallback: string
   className?: string
 }) {
-  if (!query.error) return null
+  /* one that is switched off here can hold an error from another screen */
+  const failed = queries.filter((query) => query.isEnabled && query.error)
+  if (!failed[0]) return null
   return (
-    <ErrorFallback retry={() => void query.refetch()} className={className}>
-      {errorMessage(query.error, fallback)}
+    <ErrorFallback retry={() => failed.forEach((query) => void query.refetch())} className={className}>
+      {errorMessage(failed[0].error, fallback)}
     </ErrorFallback>
   )
 }

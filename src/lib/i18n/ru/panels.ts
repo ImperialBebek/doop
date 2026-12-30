@@ -203,6 +203,7 @@ export const panels: Catalog['panels'] = {
   shareCategoryMobile: 'Мобильные',
   shareCategoryMarketing: 'Маркетинг',
   shareCategoryOther: 'Другое',
+  shareLoadFailed: 'Не удалось загрузить, кому доступен этот холст.',
   shareMoveFailed: 'ошибка переноса',
   shareInviteFailed: 'ошибка приглашения',
   shareRemoveFailed: 'ошибка удаления',

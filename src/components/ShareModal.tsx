@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import {
   COMMUNITY_CATEGORIES,
   MAX_LISTING_DESCRIPTION,
@@ -6,11 +7,10 @@ import {
   type CommunityCategory,
 } from '../../shared/types'
 import { LINK_ACCESS_LEVELS, toLinkAccess, type CanvasRole, type LinkAccess } from '../../shared/canvasRole'
-import type { FolderSummary } from '../../shared/folders'
 import { navigate } from '../lib/navigate'
-import type { WorkspaceSummary } from '../../shared/types'
-import type { CanvasMember } from '../../shared/api/members'
-import { api, ApiError, paywalledWorkspace } from '../lib/api'
+import { api, errorMessage, paywalledWorkspace } from '../lib/api'
+import { routeQuery } from '../lib/queries'
+import { LoadFailed } from './LoadFailed'
 import { PERSONAL_WORKSPACE, UpgradeModal } from './WorkspaceModals'
 import { authClient } from '../lib/auth'
 import { posthog } from '../lib/posthog'
@@ -79,8 +79,11 @@ const INVITE_ROLE_LABELS: Record<CanvasRole, PlainMessageKey> = {
 
 const INVITE_ROLE_ORDER: readonly CanvasRole[] = ['view', 'comment', 'edit']
 
+/** What a change here sends and tells the caller, and what to say when it fails without a reason. */
+type Change = { write: () => Promise<void>; failed: string }
+
 /* One sharing surface for the canvas and dashboard. The caller owns canvas
-   state; this component reports optimistic access changes back to it. */
+   state; this component reports access changes back to it. */
 export function ShareModal({
   canvas,
   onChange,
@@ -96,176 +99,107 @@ export function ShareModal({
   const meId = session?.user?.id
   const isOwner = !!canvas.ownerId && canvas.ownerId === meId
   const storedLinkAccess = toLinkAccess(canvas.linkAccess)
-  const [people, setPeople] = useState<CanvasMember[] | null>(null)
-  const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([])
-  const [upgrade, setUpgrade] = useState<string | null>(null)
   const [email, setEmail] = useState('')
   const [inviteRole, setInviteRole] = useState<CanvasRole>('edit')
-  const [folder, setFolder] = useState<FolderSummary | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [copyFailed, setCopyFailed] = useState(false)
   const t = useT()
 
-  useEffect(() => {
-    let active = true
-    api
-      .listMembers(canvas.id)
-      .then((members) => active && setPeople(members))
-      .catch(() => active && setPeople([]))
-    api
-      .listWorkspaces()
-      .then((res) => active && setWorkspaces(res.workspaces))
-      .catch(() => {})
-    return () => {
-      active = false
-    }
-  }, [canvas.id])
-
-  /* filed in a folder: its access, not the whole workspace's, is who sees it */
-  const { workspaceId: canvasWorkspace, folderId: canvasFolder } = canvas
-  useEffect(() => {
-    if (!canvasWorkspace || !canvasFolder) return
-    let active = true
-    api
-      .listFolders(canvasWorkspace)
-      .then((res) => active && setFolder(res.folders.find((f) => f.id === canvasFolder) ?? null))
-      .catch(() => {})
-    return () => {
-      active = false
-    }
-  }, [canvasWorkspace, canvasFolder])
+  const people = useQuery(routeQuery('GET /api/canvases/:id/members', { id: canvas.id }))
+  const workspaceList = useQuery(routeQuery('GET /api/workspaces'))
+  const workspaces = workspaceList.data?.workspaces ?? []
+  const workspace = workspaces.find((w) => w.id === canvas.workspaceId)
+  /* filed in a folder: its access, not the whole workspace's, is who sees it. A guest of the canvas is not in its
+     workspace, and may not read its folders */
+  const folders = useQuery({
+    ...routeQuery('GET /api/workspaces/:id/folders', { id: workspace?.id ?? '' }),
+    enabled: !!workspace && !!canvas.folderId,
+  })
+  const inFolder = folders.data?.folders.find((folder) => folder.id === canvas.folderId)
   const accessSummary = useAccessSummary()
 
-  const workspace = canvas.workspaceId ? workspaces.find((w) => w.id === canvas.workspaceId) : undefined
   /* the owner invites and sets roles; so do the workspace's admins on its canvases */
   const canInvite = isOwner || (!!workspace && workspace.role !== 'member')
-  const inFolder = canvas.folderId ? folder : null
   /* the workspace's admins keep its canvases to the team: no link, no gallery */
   const sharingOff = workspace?.linkSharing === 'off'
   const linkAccess = sharingOff ? 'none' : storedLinkAccess
 
-  async function move(target: string) {
-    if (busy) return
-    const workspaceId = target || null
-    setBusy(true)
-    setError(null)
-    try {
-      await api.moveCanvas(canvas.id, workspaceId)
-      posthog.capture('canvas_moved', { into: !!workspaceId })
-      /* filed where sharing is off, the server made it private on the way in */
-      const closes = workspaces.find((w) => w.id === workspaceId)?.linkSharing === 'off'
-      onChange({
-        workspaceId: workspaceId ?? undefined,
-        ...(closes
-          ? { linkAccess: undefined, publishedAt: undefined, description: undefined, category: undefined }
-          : {}),
-      })
-    } catch (caught) {
-      const walled = paywalledWorkspace(caught)
-      if (walled) setUpgrade(walled)
-      else
-        setError(
-          caught instanceof ApiError
-            ? String(caught.body.error ?? t('panels.shareMoveFailed'))
-            : t('panels.shareMoveFailed'),
-        )
-    } finally {
-      setBusy(false)
-    }
-  }
+  const change = useMutation({
+    mutationFn: ({ write }: Change) => write(),
+    onMutate: () => setCopyFailed(false),
+  })
+  const busy = change.isPending
+  const walled = paywalledWorkspace(change.error)
+  const error = copyFailed
+    ? t('panels.shareCopyFailed')
+    : change.error && !walled && errorMessage(change.error, change.variables.failed)
 
-  async function invite() {
+  const move = (workspaceId: string | null) =>
+    change.mutate({
+      failed: t('panels.shareMoveFailed'),
+      write: async () => {
+        await api.moveCanvas(canvas.id, workspaceId)
+        posthog.capture('canvas_moved', { into: !!workspaceId })
+        /* filed where sharing is off, the server made it private on the way in */
+        const closes = workspaces.find((w) => w.id === workspaceId)?.linkSharing === 'off'
+        onChange({
+          workspaceId: workspaceId ?? undefined,
+          ...(closes
+            ? { linkAccess: undefined, publishedAt: undefined, description: undefined, category: undefined }
+            : {}),
+        })
+      },
+    })
+
+  function invite() {
     const clean = email.trim()
-    if (!clean || busy || people === null) return
-    setBusy(true)
-    setError(null)
-    try {
-      const member = await api.inviteMember(canvas.id, clean, inviteRole)
-      setPeople((current) =>
-        current?.some((person) => person.userId === member.userId)
-          ? current.map((person) => (person.userId === member.userId ? member : person))
-          : [...(current ?? []), member],
-      )
-      if (!canvas.memberIds?.includes(member.userId)) {
-        onChange({ memberIds: [...(canvas.memberIds ?? []), member.userId] })
-      }
-      setEmail('')
-    } catch (caught) {
-      setError(
-        caught instanceof ApiError
-          ? String(caught.body.error ?? t('panels.shareInviteFailed'))
-          : t('panels.shareInviteFailed'),
-      )
-    }
-    setBusy(false)
+    if (!clean || busy) return
+    change.mutate({
+      failed: t('panels.shareInviteFailed'),
+      write: async () => {
+        const { userId } = await api.inviteMember(canvas.id, clean, inviteRole)
+        const memberIds = canvas.memberIds ?? []
+        if (!memberIds.includes(userId)) onChange({ memberIds: [...memberIds, userId] })
+        setEmail('')
+      },
+    })
   }
 
-  async function remove(userId: string) {
-    if (busy) return
-    setBusy(true)
-    setError(null)
-    try {
-      await api.removeMember(canvas.id, userId)
-      setPeople((current) => current?.filter((person) => person.userId !== userId) ?? null)
-      onChange({ memberIds: canvas.memberIds?.filter((id) => id !== userId) })
-      if (userId === meId && !isOwner) navigate('/')
-    } catch (caught) {
-      setError(
-        caught instanceof ApiError
-          ? String(caught.body.error ?? t('panels.shareRemoveFailed'))
-          : t('panels.shareRemoveFailed'),
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
+  const remove = (userId: string) =>
+    change.mutate({
+      failed: t('panels.shareRemoveFailed'),
+      write: async () => {
+        await api.removeMember(canvas.id, userId)
+        onChange({ memberIds: canvas.memberIds?.filter((id) => id !== userId) })
+        if (userId !== meId || isOwner) return
+        /* they left: the canvas may not be theirs to read any more */
+        onClose()
+        navigate('/')
+      },
+    })
 
-  async function setRole(userId: string, role: CanvasRole) {
-    if (busy) return
-    setBusy(true)
-    setError(null)
-    try {
-      await api.setMemberRole(canvas.id, userId, role)
-      setPeople(
-        (current) => current?.map((person) => (person.userId === userId ? { ...person, role } : person)) ?? null,
-      )
-    } catch (caught) {
-      setError(
-        caught instanceof ApiError
-          ? String(caught.body.error ?? t('panels.shareRoleFailed'))
-          : t('panels.shareRoleFailed'),
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
+  const setRole = (userId: string, role: CanvasRole) =>
+    change.mutate({
+      failed: t('panels.shareRoleFailed'),
+      write: async () => void (await api.setMemberRole(canvas.id, userId, role)),
+    })
 
-  async function setLink(next: LinkAccess) {
-    if (busy || next === linkAccess) return
-    setBusy(true)
-    setError(null)
-    try {
-      await api.setLinkAccess(canvas.id, next)
-      onChange({ linkAccess: next === 'none' ? undefined : next })
-    } catch (caught) {
-      setError(
-        caught instanceof ApiError
-          ? String(caught.body.error ?? t('panels.shareAccessFailed'))
-          : t('panels.shareAccessFailed'),
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
+  const setLink = (next: LinkAccess) =>
+    change.mutate({
+      failed: t('panels.shareAccessFailed'),
+      write: async () => {
+        await api.setLinkAccess(canvas.id, next)
+        onChange({ linkAccess: next === 'none' ? undefined : next })
+      },
+    })
 
   async function copy() {
-    setError(null)
+    setCopyFailed(false)
     try {
       await navigator.clipboard.writeText(`${location.origin}/c/${canvas.id}`)
       posthog.capture('canvas_link_shared')
       onCopied()
     } catch {
-      setError(t('panels.shareCopyFailed'))
+      setCopyFailed(true)
     }
   }
 
@@ -292,20 +226,20 @@ export function ShareModal({
                 label={t('panels.shareInviteRoleAria')}
                 onPick={setInviteRole}
               />
-              <Button
-                variant="primary"
-                className="justify-center"
-                disabled={busy || people === null || !email.trim()}
-                onClick={invite}
-              >
+              <Button variant="primary" className="justify-center" disabled={busy || !email.trim()} onClick={invite}>
                 {t('panels.shareInvite')}
               </Button>
             </div>
           </>
         )}
+        <LoadFailed
+          queries={[people, workspaceList, folders]}
+          fallback={t('panels.shareLoadFailed')}
+          className="mt-3"
+        />
         {error && <p className="mx-[2px] mt-2 text-label text-accent-ink">{error}</p>}
         <div className="mt-[14px] mb-1 flex max-h-[40vh] flex-col gap-[2px] overflow-y-auto">
-          {(people ?? []).map((person) => (
+          {people.data?.map((person) => (
             <PersonRow
               key={person.userId}
               className="px-[2px] py-1.5"
@@ -322,7 +256,7 @@ export function ShareModal({
                         value={person.role ?? 'edit'}
                         disabled={busy}
                         label={t('panels.shareRoleAria', { name: person.name })}
-                        onPick={(role) => void setRole(person.userId, role)}
+                        onPick={(role) => setRole(person.userId, role)}
                       />
                     ) : (
                       <span className="text-label text-ink-faint">{t(INVITE_ROLE_LABELS[person.role ?? 'edit'])}</span>
@@ -347,7 +281,7 @@ export function ShareModal({
               }
             />
           ))}
-          {people === null && <p className="text-label text-ink-faint">{t('common.loading')}</p>}
+          {people.isPending && <p className="text-label text-ink-faint">{t('common.loading')}</p>}
           {inFolder && workspace && (
             <PersonRow
               className="px-[2px] py-1.5"
@@ -388,7 +322,7 @@ export function ShareModal({
             <Select
               value={canvas.workspaceId ?? PERSONAL_WORKSPACE}
               disabled={busy}
-              onValueChange={(value) => void move(value === PERSONAL_WORKSPACE ? '' : value)}
+              onValueChange={(value) => move(value === PERSONAL_WORKSPACE ? null : value)}
             >
               <SelectTrigger className="sm:ml-auto sm:w-[240px]" aria-label={t('panels.shareWorkspaceAria')}>
                 <SelectValue />
@@ -412,7 +346,7 @@ export function ShareModal({
               <Select
                 value={linkAccess}
                 disabled={busy || sharingOff}
-                onValueChange={(value) => void setLink(toLinkAccess(value))}
+                onValueChange={(value) => setLink(toLinkAccess(value))}
               >
                 <SelectTrigger
                   size="sm"
@@ -445,15 +379,9 @@ export function ShareModal({
           </p>
         )}
         {isOwner && !sharingOff && (
-          <CommunityListing canvas={canvas} busy={busy} setBusy={setBusy} setError={setError} onChange={onChange} />
+          <CommunityListing canvas={canvas} busy={busy} change={change.mutate} onChange={onChange} />
         )}
-        {upgrade && (
-          <UpgradeModal
-            workspaceId={upgrade}
-            reason={t('panels.shareUpgradeReason')}
-            onClose={() => setUpgrade(null)}
-          />
-        )}
+        {walled && <UpgradeModal workspaceId={walled} reason={t('panels.shareUpgradeReason')} onClose={change.reset} />}
       </>
     </Modal>
   )
@@ -465,14 +393,12 @@ export function ShareModal({
 function CommunityListing({
   canvas,
   busy,
-  setBusy,
-  setError,
+  change,
   onChange,
 }: {
   canvas: ShareableCanvas
   busy: boolean
-  setBusy: (busy: boolean) => void
-  setError: (error: string | null) => void
+  change: (change: Change) => void
   onChange: (patch: SharePatch) => void
 }) {
   const published = canvas.publishedAt !== undefined
@@ -481,30 +407,21 @@ function CommunityListing({
   const dirty = published && (description.trim() !== (canvas.description ?? '') || category !== canvas.category)
   const t = useT()
 
-  async function save(next: boolean) {
-    if (busy) return
-    setBusy(true)
-    setError(null)
-    try {
-      if (next) {
-        const listing = await api.publishCanvas(canvas.id, { description: description.trim(), category })
-        if (!published) posthog.capture('canvas_published')
-        onChange(listing)
-      } else {
-        await api.unpublishCanvas(canvas.id)
-        posthog.capture('canvas_unpublished')
-        onChange({ publishedAt: undefined, description: undefined, category: undefined })
-      }
-    } catch (caught) {
-      setError(
-        caught instanceof ApiError
-          ? String(caught.body.error ?? t('panels.sharePublishFailed'))
-          : t('panels.sharePublishFailed'),
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
+  const save = (next: boolean) =>
+    change({
+      failed: t('panels.sharePublishFailed'),
+      write: async () => {
+        if (next) {
+          const listing = await api.publishCanvas(canvas.id, { description: description.trim(), category })
+          if (!published) posthog.capture('canvas_published')
+          onChange(listing)
+        } else {
+          await api.unpublishCanvas(canvas.id)
+          posthog.capture('canvas_unpublished')
+          onChange({ publishedAt: undefined, description: undefined, category: undefined })
+        }
+      },
+    })
 
   return (
     <div className="mt-3.5 border-t border-line-soft pt-3.5">

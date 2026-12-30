@@ -322,7 +322,6 @@ export const api = {
     }),
   copyCommunityCanvas: (id: string) => call('POST /api/community/:id/copy', { id }),
   /* collaborators: the owner plus invited members */
-  listMembers: (canvasId: string) => call('GET /api/canvases/:id/members', { id: canvasId }),
   inviteMember: (canvasId: string, email: string, role: CanvasRole = 'edit') =>
     call('POST /api/canvases/:id/members', { id: canvasId, body: { email, role } }),
   setMemberRole: (canvasId: string, userId: string, role: CanvasRole) =>
@@ -694,8 +693,6 @@ export const api = {
   listFolders: (workspaceId: string) => call('GET /api/workspaces/:id/folders', { id: workspaceId }),
   createFolder: (workspaceId: string, name: string, parentId: string | null = null) =>
     call('POST /api/workspaces/:id/folders', { id: workspaceId, body: { name, parentId } }),
-  getFolder: (workspaceId: string, folderId: string) =>
-    call('GET /api/workspaces/:id/folders/:folderId', { id: workspaceId, folderId }),
   updateFolder: (
     workspaceId: string,
     folderId: string,
@@ -710,7 +707,6 @@ export const api = {
     grant: RouteBody<'PUT /api/workspaces/:id/folders/:folderId/grants'>,
   ) => call('PUT /api/workspaces/:id/folders/:folderId/grants', { id: workspaceId, folderId, body: grant }),
   /* user groups: named sets of a workspace's members that folders are shared with */
-  listGroups: (workspaceId: string) => call('GET /api/workspaces/:id/groups', { id: workspaceId }),
   createGroup: (workspaceId: string, name: string) =>
     call('POST /api/workspaces/:id/groups', { id: workspaceId, body: { name } }),
   renameGroup: (workspaceId: string, groupId: string, name: string) =>
