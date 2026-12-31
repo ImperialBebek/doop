@@ -249,14 +249,12 @@ export function FolderShareModal({
   folder,
   parent,
   onClose,
-  onChanged,
 }: {
   workspace: WorkspaceSummary
   folder: FolderSummary
   /** a subfolder's top-level folder, whose sharing it follows */
   parent?: FolderSummary
   onClose: () => void
-  onChanged: () => void
 }) {
   const t = useT()
   const admin = workspace.role !== 'member'
@@ -272,7 +270,7 @@ export function FolderShareModal({
   /* whom an admin can add */
   const people = useQuery({ ...routeQuery('GET /api/workspaces/:id', { id: workspace.id }), enabled: editable })
   const groups = useQuery({ ...routeQuery('GET /api/workspaces/:id/groups', { id: workspace.id }), enabled: editable })
-  const change = useMutation({ mutationFn: (write: () => Promise<unknown>) => write(), onSuccess: onChanged })
+  const change = useMutation({ mutationFn: (write: () => Promise<unknown>) => write() })
   const busy = change.isPending
 
   const setAccess = (access: FolderAccess) => change.mutate(() => api.updateFolder(workspace.id, root.id, { access }))

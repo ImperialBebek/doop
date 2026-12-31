@@ -680,7 +680,6 @@ export const api = {
   runAutomation: (id: string) => call('POST /api/automations/:id/run', { id }),
   listRuns: (id: string, before?: number) => call('GET /api/automations/:id/runs', { id, query: { before } }),
   /* workspaces: the shared, per-seat paid space for a team */
-  listWorkspaces: () => call('GET /api/workspaces'),
   createWorkspace: (name: string) => call('POST /api/workspaces', { body: { name } }),
   updateWorkspace: (id: string, change: RouteBody<'PATCH /api/workspaces/:id'>) =>
     call('PATCH /api/workspaces/:id', { id, body: change }),
@@ -688,7 +687,6 @@ export const api = {
   setWorkspaceFrameStatuses: (id: string, statuses: readonly FrameStatus[] | null) =>
     call('PUT /api/workspaces/:id/frame-statuses', { id, body: { statuses: statuses && [...statuses] } }),
   /* folders: where a workspace's canvases sit, and who sees them */
-  listFolders: (workspaceId: string) => call('GET /api/workspaces/:id/folders', { id: workspaceId }),
   createFolder: (workspaceId: string, name: string, parentId: string | null = null) =>
     call('POST /api/workspaces/:id/folders', { id: workspaceId, body: { name, parentId } }),
   updateFolder: (

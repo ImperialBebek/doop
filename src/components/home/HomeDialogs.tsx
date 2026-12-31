@@ -1,6 +1,7 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { FolderSummary } from '../../../shared/folders'
 import type { HomeScope } from '../../../shared/homeScope'
-import type { WorkspaceSummary } from '../../../shared/types'
+import type { CanvasMeta, WorkspaceSummary } from '../../../shared/types'
 import { api, errorMessage } from '../../lib/api'
 import { closeTab, renameTab } from '../../lib/desktop'
 import { useT } from '../../lib/i18n'
@@ -16,12 +17,11 @@ import { Modal } from '../ui/modal'
 import { CreateWorkspaceModal, MoveCanvasModal, UpgradeModal } from '../WorkspaceModals'
 import { RenameCanvasModal } from './RenameCanvasModal'
 import type { HomeDialogsState } from './useHomeDialogs'
-import type { HomeLists } from './useHomeLists'
 
 /** Every dialog Home can open (useHomeDialogs says which are). */
 export function HomeDialogs({
   dialogs: { open, show, changeShared },
-  lists: { workspaces, reload, loadFolders, keepFolder, addWorkspace, nameCanvas },
+  workspaces,
   scope,
   setScope,
   workspace: currentWorkspace,
@@ -30,7 +30,7 @@ export function HomeDialogs({
   showToast,
 }: {
   dialogs: HomeDialogsState
-  lists: HomeLists
+  workspaces: WorkspaceSummary[]
   scope: HomeScope
   setScope: (scope: HomeScope, options?: { replace?: boolean }) => void
   /** the workspace in view */
@@ -41,36 +41,33 @@ export function HomeDialogs({
   showToast: (message: string) => void
 }) {
   const t = useT()
+  const client = useQueryClient()
   const { moveToFolder, nameFolder } = open
   const moveWorkspace = moveToFolder ? workspaces.find((w) => w.id === moveToFolder.workspaceId) : undefined
 
-  async function removeFolder(folder: FolderSummary) {
-    try {
+  const removeFolder = useMutation({
+    mutationFn: async (folder: FolderSummary) => {
       await api.deleteFolder(folder.workspaceId, folder.id)
       posthog.capture('folder_deleted')
-      showToast(t('folders.deleted'))
+      /* before the lists are read again: a folder missing from them sends the view to the workspace, not the parent */
       if (scopeParts(scope).folderId === folder.id)
         setScope(folder.parentId ? `ws:${folder.workspaceId}/${folder.parentId}` : `ws:${folder.workspaceId}`, {
           replace: true,
         })
-      loadFolders(folder.workspaceId)
-    } catch (error) {
-      showToast(errorMessage(error, t('folders.deleteFailed')))
-    }
-  }
+    },
+    onSuccess: () => showToast(t('folders.deleted')),
+    onError: (error) => showToast(errorMessage(error, t('folders.deleteFailed'))),
+  })
 
-  async function removeCanvas(id: string) {
-    try {
-      await api.deleteCanvas(id)
+  const removeCanvas = useMutation({
+    mutationFn: (canvas: CanvasMeta) => api.deleteCanvas(canvas.id),
+    onSuccess: (_, canvas) => {
       posthog.capture('canvas_deleted')
       /* a deleted canvas has no tab to come back to (desktop shell) */
-      closeTab(id, location.pathname)
-    } catch (error) {
-      console.error(error)
-      showToast(t('home.deleteFailed'))
-    }
-    reload()
-  }
+      closeTab(canvas.id, location.pathname)
+    },
+    onError: () => showToast(t('home.deleteFailed')),
+  })
 
   return (
     <>
@@ -97,7 +94,6 @@ export function HomeDialogs({
           onClose={() => show({ createWorkspace: false })}
           onCreated={(ws) => {
             show({ createWorkspace: false })
-            addWorkspace(ws)
             setScope(`ws:${ws.id}`)
             /* a workspace that cannot grow yet goes straight to the plan picker */
             if (!ws.active)
@@ -111,7 +107,8 @@ export function HomeDialogs({
           reason={open.upgrade.reason}
           onClose={() => {
             show({ upgrade: null })
-            reload()
+            /* a plan may have been bought meanwhile, in another tab */
+            void client.invalidateQueries()
           }}
         />
       )}
@@ -122,7 +119,6 @@ export function HomeDialogs({
           onClose={() => show({ rename: null })}
           onRenamed={(id, name) => {
             show({ rename: null })
-            nameCanvas(id, name)
             renameTab(id, name)
           }}
         />
@@ -141,7 +137,6 @@ export function HomeDialogs({
                   })
                 : t('home.movedToPersonal'),
             )
-            reload()
           }}
           onPaywall={(workspaceId) => {
             show({ move: null, upgrade: { workspaceId, reason: t('home.reasonMoveCanvas') } })
@@ -156,9 +151,6 @@ export function HomeDialogs({
           onClose={() => show({ nameFolder: null })}
           onSaved={(folder) => {
             show({ nameFolder: null })
-            /* in the list before the view opens it: a folder the list does not know drops the view */
-            keepFolder(folder)
-            loadFolders(folder.workspaceId)
             if (!nameFolder.folder) setScope(`ws:${folder.workspaceId}/${folder.id}`)
           }}
         />
@@ -170,7 +162,6 @@ export function HomeDialogs({
           folder={open.shareFolder}
           parent={open.shareFolder.parentId ? path[0] : undefined}
           onClose={() => show({ shareFolder: null })}
-          onChanged={() => loadFolders(currentWorkspace.id)}
         />
       )}
       {moveToFolder && moveWorkspace && (
@@ -181,8 +172,6 @@ export function HomeDialogs({
           onMoved={(folder) => {
             show({ moveToFolder: null })
             showToast(folder ? t('folders.movedTo', { name: folder.name }) : t('folders.movedToTop'))
-            reload()
-            loadFolders(moveWorkspace.id)
           }}
         />
       )}
@@ -194,7 +183,7 @@ export function HomeDialogs({
         confirmLabel={t('folders.deleteConfirm')}
         destructive
         onConfirm={() => {
-          if (open.deleteFolder) void removeFolder(open.deleteFolder)
+          if (open.deleteFolder) removeFolder.mutate(open.deleteFolder)
           show({ deleteFolder: null })
         }}
       />
@@ -206,7 +195,7 @@ export function HomeDialogs({
         confirmLabel={t('home.deleteConfirm')}
         destructive
         onConfirm={() => {
-          if (open.deleteCanvas) void removeCanvas(open.deleteCanvas.id)
+          if (open.deleteCanvas) removeCanvas.mutate(open.deleteCanvas)
           show({ deleteCanvas: null })
         }}
       />

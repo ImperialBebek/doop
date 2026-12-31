@@ -4,6 +4,7 @@ export const rail: Catalog['rail'] = {
   navigation: 'Navegação',
   showSidebar: 'Mostrar barra lateral',
   hideSidebar: 'Ocultar barra lateral',
+  loadFailed: 'Não foi possível carregar a barra lateral.',
   searchCanvasesShortcut: 'Buscar canvases (⌘K)',
   allCanvases: 'Todos os canvases',
   ownedByMe: 'Meus canvases',

@@ -14,6 +14,7 @@ export const home: Catalog['home'] = {
   startCanvasFailed: '无法打开画布',
   startImportFailed: '无法启动导入',
   briefNotQueued: '需求未能加入队列——请重试发送',
+  loadFailed: '无法加载你的画布和工作区。',
   duplicateFailed: '无法复制画布',
   shareFailed: '无法打开分享窗口',
   linkCopied: '画布链接已复制',
@@ -65,6 +66,7 @@ export const home: Catalog['home'] = {
   /* tile meta */
   claimTitle: '此画布创建于账号系统之前，所有人可见。认领后即可归属于你。',
   claimBadge: '未认领——归入我的名下',
+  claimFailed: '无法认领画布',
   sharedByTitle: '你受邀协作编辑此画布',
   sharedBy: '由 {name} 共享',
   edited: '编辑于 {time}',

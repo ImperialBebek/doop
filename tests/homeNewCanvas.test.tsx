@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { FolderSummary } from '../shared/folders'
 import type { CanvasMeta, WorkspaceSummary } from '../shared/types'
 
-const mocks = vi.hoisted(() => ({ createCanvas: vi.fn(), listFolders: vi.fn(), navigate: vi.fn() }))
+const mocks = vi.hoisted(() => ({ createCanvas: vi.fn(), navigate: vi.fn() }))
 
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
 vi.mock('../src/lib/navigate', () => ({ navigate: mocks.navigate }))
@@ -14,13 +14,10 @@ vi.mock('../src/hooks/use-onboarding', () => ({ useOnboardingAsk: () => ({ pendi
 vi.mock('../src/hooks/use-user-events', () => ({ useUserEvents: () => {} }))
 vi.mock('../src/lib/api', () => ({
   api: {
-    listCanvases: async () => canvases,
-    listWorkspaces: async () => ({ workspaces }),
-    listFolders: mocks.listFolders,
     createCanvas: mocks.createCanvas,
     addCard: async () => ({}),
   },
-  call: async () => ({}),
+  call: async (key: string) => answers[key] ?? {},
   errorMessage: (_: unknown, fallback: string) => fallback,
   paywalledWorkspace: (error: Error) => (error.message === 'no plan' ? 'ws1' : null),
 }))
@@ -56,7 +53,11 @@ const folder = (id: string, role: FolderSummary['role']) =>
   ({ id, workspaceId: 'ws1', name: id, access: 'edit', role, canvasCount: 1 }) as FolderSummary
 const canvas = (name: string, folderId?: string) =>
   ({ id: name, name, workspaceId: 'ws1', folderId, shared: true, createdAt: 1, updatedAt: 1 }) as CanvasMeta
-const canvases = [canvas('Loose'), canvas('Filed', 'mine'), canvas('Invited', 'closed')]
+const answers: Record<string, unknown> = {
+  'GET /api/canvases': [canvas('Loose'), canvas('Filed', 'mine'), canvas('Invited', 'closed')],
+  'GET /api/workspaces': { workspaces },
+  'GET /api/workspaces/:id/folders': { folders: [folder('mine', 'edit'), folder('look', 'view')] },
+}
 
 let host: HTMLDivElement
 let root: Root
@@ -68,7 +69,6 @@ async function openHome(search: string) {
 }
 
 beforeEach(() => {
-  mocks.listFolders.mockResolvedValue({ folders: [folder('mine', 'edit'), folder('look', 'view')] })
   mocks.createCanvas.mockResolvedValue({ id: 'new', name: 'New' })
   host = document.createElement('div')
   document.body.append(host)

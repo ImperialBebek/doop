@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import type { CanvasMeta, WorkspaceSummary } from '../../shared/types'
 import type { FolderSummary } from '../../shared/folders'
-import { api } from '../lib/api'
 import { authClient } from '../lib/auth'
 import { navigate } from '../lib/navigate'
 import type { HomeScope } from '../../shared/homeScope'
+import { routeQuery } from '../lib/queries'
 import { useRailDrawer } from '../lib/railDrawer'
 import { timeAgo } from '../lib/time'
 import { openCanvasTab } from '../lib/desktop'
@@ -18,6 +19,7 @@ import { openUpgrade } from '../lib/upgrade'
 import { offersFeedback, openFeedback } from '../lib/feedback'
 import { CanvasSearchModal } from './CanvasSearchModal'
 import { ConnectModal } from './ConnectModal'
+import { LoadFailed } from './LoadFailed'
 import { NativeAppCard } from './NativeAppPromo'
 import { DashNavItem, DashSection, DashSidebar, DashSidebarBrand } from './ui/dash'
 import { Dot } from './ui/dot'
@@ -78,17 +80,13 @@ export function workspacePanesFor(role: WorkspaceSummary['role'] | undefined): W
   return WORKSPACE_PANES.filter((p) => role !== 'member' || (p !== 'billing' && p !== 'general' && p !== 'groups'))
 }
 
-/* the open workspace's folders the last rail drew: a remount starts from them */
-const lastFolders = new Map<string, FolderSummary[]>()
-
 /** an agent that worked this recently is treated as still at the desk */
 const LIVE_WINDOW = 5 * 60 * 1000
 const RAIL_STORAGE_KEY = 'doop-rail'
 
-type RailLists = { canvases: CanvasMeta[]; workspaces: WorkspaceSummary[] }
-
-/* Keep lists across rail remounts to avoid flashing an empty navigation panel. */
-let lastLists: RailLists | null = null
+const NO_CANVASES: CanvasMeta[] = []
+const NO_WORKSPACES: WorkspaceSummary[] = []
+const NO_FOLDERS: FolderSummary[] = []
 
 function readRailOpen(): boolean {
   try {
@@ -100,9 +98,6 @@ function readRailOpen(): boolean {
 
 export function AppRail({
   active,
-  canvases,
-  workspaces,
-  folders,
   onScope,
   onCreateWorkspace,
   workspacePane,
@@ -111,12 +106,6 @@ export function AppRail({
   children,
 }: {
   active: RailActive
-  /** the lists the rail reads agents and the search palette from: fetched here when a page passes none
-   *  (undefined); null while the page is still loading its own, which shows the last lists drawn */
-  canvases?: CanvasMeta[] | null
-  workspaces?: WorkspaceSummary[] | null
-  /** the open workspace's folders, when the page has them (Home); fetched here otherwise */
-  folders?: FolderSummary[] | null
   /** Home filters in place; any other page goes home with the scope in the URL */
   onScope?: (scope: HomeScope) => void
   onCreateWorkspace?: () => void
@@ -130,21 +119,17 @@ export function AppRail({
 }) {
   const t = useT()
   const { feedback, upgrade } = useRailOffers()
-  const [own, setOwn] = useState<RailLists | null>(() => lastLists)
-  const needsOwn = canvases === undefined || workspaces === undefined
-  useEffect(() => {
-    if (!needsOwn) return
-    Promise.all([api.listCanvases(), api.listWorkspaces()])
-      .then(([c, w]) => setOwn({ canvases: c, workspaces: w.workspaces }))
-      .catch(console.error)
-  }, [needsOwn])
-  const list = useMemo(() => canvases ?? own?.canvases ?? [], [canvases, own])
-  const spaces = useMemo(() => workspaces ?? own?.workspaces ?? [], [workspaces, own])
-  /* only real lists are kept: a page still loading passes null, never an empty stand-in */
-  useEffect(() => {
-    if ((canvases ?? own?.canvases) && (workspaces ?? own?.workspaces))
-      lastLists = { canvases: list, workspaces: spaces }
-  }, [canvases, workspaces, own, list, spaces])
+  /* the workspace in view, which opens its rows under its own */
+  const { workspaceId: openWorkspace, folderId: activeFolder } = scopeParts(active)
+  const canvases = useQuery(routeQuery('GET /api/canvases'))
+  const workspaces = useQuery(routeQuery('GET /api/workspaces'))
+  const folders = useQuery({
+    ...routeQuery('GET /api/workspaces/:id/folders', { id: openWorkspace ?? '' }),
+    enabled: !!openWorkspace,
+  })
+  const list = canvases.data ?? NO_CANVASES
+  const spaces = workspaces.data?.workspaces ?? NO_WORKSPACES
+  const openFolders = folders.data?.folders ?? NO_FOLDERS
 
   const [open, setOpen] = useState(readRailOpen)
   const drawer = useRailDrawer((s) => s.open)
@@ -229,29 +214,6 @@ export function AppRail({
     else navigate(`/w/${workspaceId}?pane=${pane}`)
   }
 
-  /* the workspace in view, which opens its rows under its own */
-  const { workspaceId: openWorkspace = null, folderId: activeFolder } = scopeParts(active)
-  const [fetchedFolders, setFetchedFolders] = useState<FolderSummary[] | null>(() =>
-    openWorkspace ? (lastFolders.get(openWorkspace) ?? null) : null,
-  )
-  useEffect(() => {
-    if (folders !== undefined || !openWorkspace) return
-    let live = true
-    api
-      .listFolders(openWorkspace)
-      .then((res) => {
-        lastFolders.set(openWorkspace, res.folders)
-        if (live) setFetchedFolders(res.folders)
-      })
-      .catch(() => {})
-    return () => {
-      live = false
-    }
-  }, [folders, openWorkspace])
-  const openFolders = useMemo(() => folders ?? fetchedFolders ?? [], [folders, fetchedFolders])
-  useEffect(() => {
-    if (openWorkspace && folders) lastFolders.set(openWorkspace, folders)
-  }, [openWorkspace, folders])
   /* the top-level folder the folder in view sits under, lit in the rail */
   const activeTop = useMemo(() => {
     let folder = openFolders.find((f) => f.id === activeFolder)
@@ -471,6 +433,7 @@ export function AppRail({
       </nav>
 
       <DashSection id="workspaces" label={t('rail.workspaces')}>
+        <LoadFailed queries={[workspaces, folders, canvases]} fallback={t('rail.loadFailed')} className="mb-1" />
         <nav className="flex flex-col gap-0.5">
           {spaces.map((w) => (
             <div key={w.id} className="contents">

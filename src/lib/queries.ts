@@ -11,6 +11,9 @@ type ReadKey = Extract<ApiRouteKey, `GET ${string}`>
 export const routeQuery = <Key extends ReadKey>(key: Key, ...input: CallArgs<Key>) =>
   queryOptions({ queryKey: [key, ...input], queryFn: () => call(key, ...input) })
 
+/** Whether a list can say that something is not there: one kept from an earlier visit, or that failed to load, cannot. */
+export const justRead = (query: { isSuccess: boolean; isFetching: boolean }) => query.isSuccess && !query.isFetching
+
 /** One of several writes that share a `useMutation`, and so its busy flag and error. */
 export interface Change {
   /** answers what to tell the person once the change shows, if anything */
@@ -34,8 +37,9 @@ export function createQueryClient(): QueryClient {
     mutationCache: new MutationCache({ onSuccess: readAgain, onError: readAgain }),
     defaultOptions: {
       /* 'always': the server may be on this machine, which a browser that is offline still reaches. A load that fails
-         says so at once, and the person tries again. */
-      queries: { networkMode: 'always', retry: false, refetchOnWindowFocus: false },
+         says so at once, and the person tries again. An answer is kept while the page is open: whoever comes back to a
+         screen sees it at once, and it is read again. */
+      queries: { networkMode: 'always', retry: false, refetchOnWindowFocus: false, gcTime: Infinity },
       mutations: { networkMode: 'always' },
     },
   })

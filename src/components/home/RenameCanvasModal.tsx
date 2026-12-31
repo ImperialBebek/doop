@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useMutation } from '@tanstack/react-query'
 import { MAX_CANVAS_NAME } from '../../../shared/pages'
 import type { CanvasMeta } from '../../../shared/types'
 import { api, errorMessage } from '../../lib/api'
@@ -19,24 +20,21 @@ export function RenameCanvasModal({
   onRenamed: (id: string, name: string) => void
 }) {
   const [name, setName] = useState(canvas.name)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const t = useT()
   const clean = name.trim()
-
-  async function save() {
-    if (!clean || busy) return
-    if (clean === canvas.name) return onClose()
-    setBusy(true)
-    setError(null)
-    try {
-      await api.renameCanvas(canvas.id, clean)
+  const rename = useMutation({
+    mutationFn: () => api.renameCanvas(canvas.id, clean),
+    onSuccess: () => {
       posthog.capture('canvas_renamed', { source: 'home' })
       onRenamed(canvas.id, clean)
-    } catch (caught) {
-      setError(errorMessage(caught, t('home.renameFailed')))
-      setBusy(false)
-    }
+    },
+  })
+  const busy = rename.isPending
+
+  function save() {
+    if (!clean || busy) return
+    if (clean === canvas.name) onClose()
+    else rename.mutate()
   }
 
   return (
@@ -52,15 +50,17 @@ export function RenameCanvasModal({
         maxLength={MAX_CANVAS_NAME}
         disabled={busy}
         onChange={(event) => setName(event.target.value)}
-        onKeyDown={(event) => event.key === 'Enter' && !event.nativeEvent.isComposing && void save()}
+        onKeyDown={(event) => event.key === 'Enter' && !event.nativeEvent.isComposing && save()}
         aria-label={t('home.canvasNameAria')}
       />
-      {error && <p className="mt-2 text-label text-accent-ink">{error}</p>}
+      {rename.error && (
+        <p className="mt-2 text-label text-accent-ink">{errorMessage(rename.error, t('home.renameFailed'))}</p>
+      )}
       <ModalActions>
         <Button onClick={onClose} disabled={busy}>
           {t('common.cancel')}
         </Button>
-        <Button variant="primary" onClick={() => void save()} disabled={busy || !clean}>
+        <Button variant="primary" onClick={save} disabled={busy || !clean}>
           {busy ? t('home.renaming') : t('common.save')}
         </Button>
       </ModalActions>

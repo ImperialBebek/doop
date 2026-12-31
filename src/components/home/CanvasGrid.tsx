@@ -1,5 +1,4 @@
 import type { CanvasMeta } from '../../../shared/types'
-import { api } from '../../lib/api'
 import { useT } from '../../lib/i18n'
 import { timeAgo } from '../../lib/time'
 import { AgentTile } from '../AgentIcon'
@@ -26,7 +25,7 @@ export function CanvasGrid({
   actionsOf: (canvas: CanvasMeta) => CanvasActions
   /** the workspace a tile names; none while that workspace is the one in view */
   workspaceName: (canvas: CanvasMeta) => string | undefined
-  onClaim: () => void
+  onClaim: (canvas: CanvasMeta) => void
   onCreate: () => void
 }) {
   const t = useT()
@@ -43,7 +42,7 @@ export function CanvasGrid({
             <TileBody className="flex items-center gap-2.5">
               <div className="min-w-0 flex-1">
                 <div className="truncate text-body font-medium">{c.name}</div>
-                <Meta canvas={c} onClaim={onClaim} workspace={workspaceName(c)} />
+                <Meta canvas={c} onClaim={() => onClaim(c)} workspace={workspaceName(c)} />
               </div>
               <PeopleStack canvas={c} />
             </TileBody>
@@ -94,9 +93,8 @@ function Meta({ canvas: c, onClaim, workspace }: { canvas: CanvasMeta; onClaim: 
             tone="accent"
             interactive
             title={t('home.claimTitle')}
-            onClick={async (e) => {
+            onClick={(e) => {
               e.stopPropagation()
-              await api.claimCanvas(c.id).catch(console.error)
               onClaim()
             }}
           >

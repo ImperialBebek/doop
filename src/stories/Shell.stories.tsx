@@ -1,4 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite'
+import type { Decorator, Meta, StoryObj } from '@storybook/react-vite'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { CanvasMeta, WorkspaceSummary } from '../../shared/types'
 import { AppRail, railLayout } from '@/components/AppRail'
 import { CanvasSearchModal } from '@/components/CanvasSearchModal'
@@ -15,6 +16,7 @@ import {
   DashTitle,
 } from '@/components/ui/dash'
 import { CreditCardIcon, GearIcon, UsersIcon } from '@/components/ui/icons'
+import { routeQuery } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 
 const railIcon = { width: 14, height: 14, 'aria-hidden': true } as const
@@ -66,17 +68,26 @@ const workspaces: WorkspaceSummary[] = [
   { id: 'w1', name: 'Doop UI', role: 'owner', active: true, plan: 'team', memberCount: 3 } as WorkspaceSummary,
 ]
 
+/* what the rail reads, answered here: a story has no server */
+const answers = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } })
+answers.setQueryData(
+  routeQuery('GET /api/canvases').queryKey,
+  canvases.map((c) => ({ ...c, activeTasks: [] })),
+)
+answers.setQueryData(routeQuery('GET /api/workspaces').queryKey, { workspaces, billing: { enabled: true } })
+answers.setQueryData(routeQuery('GET /api/workspaces/:id/folders', { id: 'w1' }).queryKey, { folders: [] })
+const withLists: Decorator = (Story) => (
+  <QueryClientProvider client={answers}>
+    <Story />
+  </QueryClientProvider>
+)
+
 export const Rail: Story = {
+  decorators: [withLists],
   render: () => (
     <div className="h-[720px] overflow-hidden rounded-panel shadow-ring">
       <DashLayout className={cn(railLayout, 'h-full')}>
-        <AppRail
-          active="all"
-          canvases={canvases}
-          workspaces={workspaces}
-          onScope={() => {}}
-          onCreateWorkspace={() => {}}
-        />
+        <AppRail active="all" onScope={() => {}} onCreateWorkspace={() => {}} />
         <DashMain className="[background:var(--paper)]">
           <DashHeader variant="bare" />
           <DashContent className="pt-2 md:pt-3">
@@ -91,10 +102,11 @@ export const Rail: Story = {
 /** A page's own group (Workspace's panes, Admin's indexes) goes in as children, after Resources. */
 export const RailWithGroup: Story = {
   name: 'Rail with a page group',
+  decorators: [withLists],
   render: () => (
     <div className="h-[820px] overflow-hidden rounded-panel shadow-ring">
       <DashLayout className={cn(railLayout, 'h-full')}>
-        <AppRail active="ws:w1" canvases={canvases} workspaces={workspaces} onScope={() => {}}>
+        <AppRail active="ws:w1" onScope={() => {}}>
           <DashSectionLabel density="rail">Doop UI</DashSectionLabel>
           <nav className="flex flex-col gap-0.5">
             <DashNavItem density="rail" icon={<UsersIcon {...railIcon} />} active>

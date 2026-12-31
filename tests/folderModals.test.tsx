@@ -48,7 +48,7 @@ const move = (folderId?: string) => (
   />
 )
 const share = (role: 'owner' | 'member') => (
-  <FolderShareModal workspace={workspace(role)} folder={folder} onClose={onClose} onChanged={done} />
+  <FolderShareModal workspace={workspace(role)} folder={folder} onClose={onClose} />
 )
 
 beforeEach(() => {
@@ -129,7 +129,6 @@ it('shows whom a folder is shared with once it was read again', async () => {
     role: 'edit',
   })
   expect(text()).toContain('ada@example.com')
-  expect(done).toHaveBeenCalledOnce()
 })
 
 it('says that who sees a folder could not be loaded', async () => {
@@ -147,14 +146,7 @@ it('says nothing of groups that failed to load elsewhere on a subfolder, which d
   expect(alertText()).toContain('Could not load who sees this folder.')
   const inside = { ...folder, id: 'f2', name: 'Icons', parentId: 'f1' }
   await show(
-    <FolderShareModal
-      key="f2"
-      workspace={workspace('owner')}
-      folder={inside}
-      parent={folder}
-      onClose={onClose}
-      onChanged={done}
-    />,
+    <FolderShareModal key="f2" workspace={workspace('owner')} folder={inside} parent={folder} onClose={onClose} />,
   )
   expect(text()).toContain('Share “Icons”')
   expect(alertText()).toBeUndefined()

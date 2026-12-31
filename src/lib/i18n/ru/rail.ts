@@ -4,6 +4,7 @@ export const rail: Catalog['rail'] = {
   navigation: 'Навигация',
   showSidebar: 'Показать боковую панель',
   hideSidebar: 'Скрыть боковую панель',
+  loadFailed: 'Не удалось загрузить боковую панель.',
   searchCanvasesShortcut: 'Поиск холстов (⌘K)',
   allCanvases: 'Все холсты',
   ownedByMe: 'Мои',

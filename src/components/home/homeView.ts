@@ -17,7 +17,7 @@ export const isSort = (value: string): value is Sort => Object.hasOwn(SORT_LABEL
 export function canvasesInView(
   canvases: CanvasMeta[],
   scope: HomeScope,
-  folders: FolderSummary[] | null,
+  folders: FolderSummary[] | undefined,
   sort: Sort,
 ): CanvasMeta[] {
   const { workspaceId: ws, folderId } = scopeParts(scope)

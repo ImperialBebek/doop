@@ -3,6 +3,7 @@ export const rail = {
   navigation: 'Navigation',
   showSidebar: 'Show sidebar',
   hideSidebar: 'Hide sidebar',
+  loadFailed: 'Could not load the sidebar.',
   searchCanvasesShortcut: 'Search canvases (⌘K)',
   allCanvases: 'All canvases',
   ownedByMe: 'Owned by me',

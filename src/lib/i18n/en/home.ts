@@ -14,6 +14,7 @@ export const home = {
   startCanvasFailed: 'Couldn’t start the canvas',
   startImportFailed: 'Couldn’t start the import',
   briefNotQueued: 'The brief didn’t queue — try sending it again',
+  loadFailed: 'Could not load your canvases and workspaces.',
   duplicateFailed: 'Couldn’t duplicate canvas',
   shareFailed: 'Couldn’t open sharing',
   linkCopied: 'Canvas link copied',
@@ -65,6 +66,7 @@ export const home = {
   /* tile meta */
   claimTitle: 'This canvas predates accounts and is visible to everyone. Claim it to make it yours.',
   claimBadge: 'unclaimed — make mine',
+  claimFailed: 'Couldn’t claim the canvas',
   sharedByTitle: 'You were invited to collaborate on this canvas',
   sharedBy: 'Shared by {name}',
   edited: 'Edited {time}',
