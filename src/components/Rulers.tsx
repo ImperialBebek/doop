@@ -2,7 +2,7 @@ import { memo, useEffect, useRef, type PointerEvent as ReactPointerEvent, type R
 import { create } from 'zustand'
 import { useStoreWithEqualityFn } from 'zustand/traditional'
 import { boundsOf } from '../../shared/bounds'
-import { ownGuide, roundGuidePosition, type PlacedGuide } from '../../shared/guides'
+import { ownGuide, roundGuidePosition, sameGuide, type PlacedGuide } from '../../shared/guides'
 import type { CanvasGuide } from '../../shared/types'
 import { frameAtPoint } from '../lib/commentMove'
 import { snapBoxes } from '../lib/frameBridge'
@@ -71,6 +71,12 @@ function dragGuide(e: ReactPointerEvent<HTMLElement>, stage: HTMLElement, axis: 
   if (canvas && activePageId && e.button === 0) trackGuide(e, stage, axis, before, canvas.id, activePageId)
 }
 
+function sameSnapLine(a: SnapGuide | null, b: SnapGuide | null): boolean {
+  if (a === b) return true
+  if (!a || !b) return false
+  return a.axis === b.axis && a.at === b.at && a.from === b.from && a.to === b.to
+}
+
 function trackGuide(
   e: ReactPointerEvent<HTMLElement>,
   stage: HTMLElement,
@@ -87,10 +93,26 @@ function trackGuide(
   const id = before?.id ?? newGuide(pageId, axis, 0).id
   const start = { x: e.clientX, y: e.clientY }
   let current: CanvasGuide | null = before
+  let lastLocal: CanvasGuide | null = before
+  let lastSnapLine: SnapGuide | null = null
   let moved = false
   let ended = false
   let lastEvent: PointerEvent | null = null
-  const frameBoxes = new Map<string, Rect[] | null>()
+  const frameBoxes = new Map<string, { x: number; y: number; raw: Rect[]; world: Rect[] } | null>()
+
+  function boxesForFrame(frame: Rect & { id: string }): Rect[] {
+    const cached = frameBoxes.get(frame.id)
+    if (!cached) return [frame]
+    if (cached.x !== frame.x || cached.y !== frame.y) {
+      cached.x = frame.x
+      cached.y = frame.y
+      cached.world = [
+        frame,
+        ...cached.raw.map((b) => ({ x: frame.x + b.x, y: frame.y + b.y, width: b.width, height: b.height })),
+      ]
+    }
+    return cached.world
+  }
 
   function pointerWorld(ev: PointerEvent) {
     const box = stage.getBoundingClientRect()
@@ -111,39 +133,66 @@ function trackGuide(
     if (overUnrotated && !frameBoxes.has(overUnrotated.id)) {
       frameBoxes.set(overUnrotated.id, null)
       const frameId = overUnrotated.id
-      void snapBoxes(frameId).then((boxes) => {
+      void snapBoxes(frameId).then((raw) => {
         if (ended) return
-        frameBoxes.set(frameId, boxes)
+        const live = useStore.getState().canvas?.frames.find((f) => f.id === frameId)
+        frameBoxes.set(
+          frameId,
+          live
+            ? {
+                x: live.x,
+                y: live.y,
+                raw,
+                world: [
+                  live,
+                  ...raw.map((b) => ({ x: live.x + b.x, y: live.y + b.y, width: b.width, height: b.height })),
+                ],
+              }
+            : null,
+        )
         if (lastEvent) place(lastEvent)
       })
     }
-    let at = Math.round(axis === 'v' ? world.x : world.y)
+    let at = axis === 'v' ? world.x : world.y
+    let snappedHit = false
     let snapLine: SnapGuide | null = null
     const removing = overRuler(axis, ev.clientX, ev.clientY)
     if (useStore.getState().viewOptions.canvasSnapping && !ev.altKey && !removing) {
       const boxes: Rect[] = overUnrotated
-        ? [
-            overUnrotated,
-            ...(frameBoxes.get(overUnrotated.id) ?? []).map((b) => ({
-              x: overUnrotated.x + b.x,
-              y: overUnrotated.y + b.y,
-              width: b.width,
-              height: b.height,
-            })),
-          ]
+        ? boxesForFrame(overUnrotated)
         : canvasSnapTargets().all
-      const snapped = snapGuideAt(axis === 'v' ? world.x : world.y, axis, boxes, vp.zoom)
+      const snapped = snapGuideAt(at, axis, boxes, vp.zoom)
+      at = snapped.at
       if (snapped.box) {
-        at = roundGuidePosition(snapped.at)
+        snappedHit = true
+        const lineAt = roundGuidePosition(snapped.at)
+        at = lineAt
         snapLine =
           axis === 'v'
             ? { axis: 'v', at, from: snapped.box.y, to: snapped.box.y + snapped.box.height }
             : { axis: 'h', at, from: snapped.box.x, to: snapped.box.x + snapped.box.width }
       }
     }
-    useStore.getState().setSnapGuides(snapLine ? [snapLine] : [])
-    current = { id, pageId, axis, at }
-    useStore.getState().setGuideLocal(id, current)
+    let nextAt: number
+    if (snappedHit) {
+      nextAt = at
+    } else if (overUnrotated) {
+      const [origin, size] =
+        axis === 'v' ? [overUnrotated.x, overUnrotated.width] : [overUnrotated.y, overUnrotated.height]
+      nextAt = roundGuidePosition(origin + Math.max(0, Math.min(size, Math.round(at - origin))))
+    } else {
+      nextAt = Math.round(at)
+    }
+    if (!sameSnapLine(lastSnapLine, snapLine)) {
+      lastSnapLine = snapLine
+      useStore.getState().setSnapGuides(snapLine ? [snapLine] : [])
+    }
+    const next: CanvasGuide = { id, pageId, axis, at: nextAt }
+    current = next
+    if (!sameGuide(lastLocal, next)) {
+      lastLocal = next
+      useStore.getState().setGuideLocal(id, next)
+    }
     const origin = overUnrotated ?? rulerSelection()
     useGuideDrag.setState({
       drag: {
@@ -168,7 +217,10 @@ function trackGuide(
     window.removeEventListener('pointercancel', onCancel)
     window.removeEventListener('keydown', onKey, true)
     if (el.hasPointerCapture(pointerId)) el.releasePointerCapture(pointerId)
-    useStore.getState().setSnapGuides([])
+    if (lastSnapLine !== null) {
+      lastSnapLine = null
+      useStore.getState().setSnapGuides([])
+    }
     useGuideDrag.setState({ drag: null })
   }
   function onUp(ev: PointerEvent) {
@@ -500,6 +552,7 @@ export const GuideLines = memo(function GuideLines({ stage }: { stage: RefObject
       if (!id || isTypingTarget(e.target)) return
       if (e.key === 'Escape') return s.selectGuide(null)
       if ((e.key !== 'Delete' && e.key !== 'Backspace') || e.repeat) return
+      if (!canEditOpenCanvas(s)) return s.selectGuide(null)
       /* a guide out of sight (rulers off, chrome hidden, another page, a
          phone) is not there to delete: let go of it and leave the key be */
       const placed = visibleGuides(s).find((g) => g.guide.id === id)

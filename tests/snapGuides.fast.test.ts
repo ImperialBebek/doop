@@ -187,6 +187,25 @@ describe('frame guide placement', () => {
     expect(ownGuide(outside, host).frameId).toBeUndefined()
   })
 
+  it('keeps a guide snapped to a fractional frame edge as a frame guide', () => {
+    const frac = { id: 'f', x: 100.4, y: 200.6, width: 300.3, height: 150.7 }
+    const left = ownGuide(guide('v', 100.4), frac)
+    const right = ownGuide(guide('v', 400.7), frac)
+    expect(left).toEqual({ id: 'v100.4', pageId: 'p', axis: 'v', at: 0, frameId: 'f' })
+    expect(right).toEqual({ id: 'v400.7', pageId: 'p', axis: 'v', at: 300.3, frameId: 'f' })
+    expect(placeGuides([left, right], 'p', [frac])).toEqual([
+      { guide: left, axis: 'v', at: 100.4, span: { from: 200.6, to: 200.6 + 150.7 } },
+      { guide: right, axis: 'v', at: 400.7, span: { from: 200.6, to: 200.6 + 150.7 } },
+    ])
+
+    const frac3 = { id: 'f3', x: 100.444, y: 200.666, width: 300.336, height: 150.774 }
+    const left3 = ownGuide(guide('v', 100.44), frac3)
+    const right3 = ownGuide(guide('v', 400.78), frac3)
+    expect(left3).toEqual({ id: 'v100.44', pageId: 'p', axis: 'v', at: 0, frameId: 'f3' })
+    expect(right3).toEqual({ id: 'v400.78', pageId: 'p', axis: 'v', at: 300.34, frameId: 'f3' })
+    expect(placeGuides([left3, right3], 'p', [frac3]).map((p) => p.guide.id)).toEqual(['v100.44', 'v400.78'])
+  })
+
   it('computes frameOffset for canvas and frame guides', () => {
     expect(frameOffset(guide('v', 148), host)).toBe(48)
     expect(frameOffset(guide('v', 50), host)).toBeNull()

@@ -23,7 +23,8 @@ export function isGuideId(value: string): boolean {
 /** A guide position is kept to a hundredth of a world px: finer than any
  *  zoom can show, coarse enough that a round trip compares equal. */
 export function roundGuidePosition(at: number): number {
-  return Math.round(at * 100) / 100
+  const rounded = Math.round(at * 100) / 100
+  return rounded === 0 ? 0 : rounded
 }
 
 export function sameGuide(a: CanvasGuide | null | undefined, b: CanvasGuide | null | undefined): boolean {
@@ -36,13 +37,16 @@ export function frameOffset(guide: CanvasGuide, frame: GuideFrame): number | nul
   if (guide.frameId !== undefined && guide.frameId !== frame.id) return null
   const [origin, size] = guide.axis === 'v' ? [frame.x, frame.width] : [frame.y, frame.height]
   const offset = roundGuidePosition(guide.frameId !== undefined ? guide.at : guide.at - origin)
-  return offset >= 0 && offset <= size ? offset : null
+  return offset >= 0 && offset <= roundGuidePosition(size) ? offset : null
 }
 
 export function ownGuide(guide: CanvasGuide, under: GuideFrame | undefined): CanvasGuide {
-  if (!under) return guide
-  const at = frameOffset({ ...guide, frameId: undefined }, under)
-  return at === null ? guide : { ...guide, at, frameId: under.id }
+  if (!under || under.rotation) return guide
+  const [origin, size] = guide.axis === 'v' ? [under.x, under.width] : [under.y, under.height]
+  const raw = guide.at - origin
+  if (raw < -0.01 || raw > size + 0.01) return guide
+  const at = roundGuidePosition(Math.max(0, Math.min(size, raw)))
+  return { ...guide, at, frameId: under.id }
 }
 
 export function placeGuides(

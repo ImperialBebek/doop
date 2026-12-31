@@ -308,8 +308,9 @@ page: [INDEX.md](INDEX.md).
   distance from the frame's top-left; one left outside the frame is hidden and stops snapping until
   the frame grows again. While a frame is rotated, its guides are hidden. Duplicating a frame, page
   or canvas copies its guides (within `MAX_GUIDES`). Deleting a frame removes its guides, and undo
-  puts them back on the recreated frame's new id; deleting a page drops its canvas guides and the
-  guides of its frames, and page undo/redo puts them back. Writes to one guide run in order, and a
+  puts them back on the recreated frame's new id; deleting an empty page drops its canvas guides
+  (a page with frames cannot be deleted, and `setPages` keeps frame guides), and page undo/redo
+  puts them back. Writes to one guide run in order, and a
   failed one (including when a teammate deletes the frame mid-drag) rolls back only when no newer
   edit follows. While dragging a guide over a frame, it snaps to the frame's and its elements'
   edges and centres with a snap line, and elsewhere to frame and section edges and centres; Alt drags
