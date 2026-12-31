@@ -132,6 +132,22 @@ describe.skipIf(!findBrowserPath())('zooming over a frame being edited', { timeo
     expect(await frame.$('style[data-v-edit]')).not.toBeNull()
   })
 
+  it('keeps panning when a design replaces the event and port methods', async () => {
+    const at = await editText()
+    const frame = await editingFrame(page)
+    await frame.evaluate(() => {
+      Event.prototype.composedPath = () => {
+        throw new Error('unexpected path lookup')
+      }
+      MessagePort.prototype.postMessage = () => {
+        throw new Error('unexpected port lookup')
+      }
+    })
+    const before = await surface()
+    await plainWheel(at, 100)
+    expect(before.top - (await surface()).top).toBeCloseTo(100, 0)
+  })
+
   /** load a frame of `body` markup (with the #copy text first) and start editing it */
   async function editDesign(body: string, bodyStyle = 'margin:0') {
     const html = `<body style="${bodyStyle}"><p id="copy" style="font:32px/1.4 Arial;margin:40px">Edit me</p>${body}</body>`

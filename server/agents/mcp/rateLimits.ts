@@ -35,7 +35,7 @@ export function startUpload(key: string) {
     throw new UploadLimitError(`at most ${UPLOAD_CONCURRENCY} simultaneous uploads per account`, 1)
   active.set(key, running + 1)
   return {
-    charge(size: number) {
+    charge: (size: number) => {
       if (!size) return
       if (size > byteLimit)
         throw new InputError(`file exceeds the upload budget of ${env.MCP_UPLOAD_MIB_PER_MIN} MiB per minute`)

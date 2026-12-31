@@ -48,7 +48,7 @@ const modifiers = (() => {
     document.removeEventListener('visibilitychange', reset)
   }
   return {
-    subscribe(listener: () => void) {
+    subscribe: (listener: () => void) => {
       if (!listeners.size) attach()
       listeners.add(listener)
       return () => {

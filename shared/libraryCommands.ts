@@ -477,7 +477,7 @@ export const newImportProgress = (): ImportProgress => ({ seen: new Set(), pendi
  */
 function refuseSiblings(store: ComponentCommandStore, source: CopySource, origin: ComponentDef) {
   const local = store.components()
-  for (const def of reachableFrom(origin, source.find)) {
+  for (const def of reachableFrom(origin, (ref) => source.find(ref))) {
     const existing = local.find((candidate) => candidate.id === def.id)
     if (existing && existing.source?.canvasId !== source.canvasId)
       fail(

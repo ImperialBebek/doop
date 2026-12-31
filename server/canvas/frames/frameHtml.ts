@@ -56,8 +56,13 @@ interface Resident {
 }
 const readers = new WeakMap<() => string, Resident>()
 
+function htmlGetter(frame: Pick<WireFrame, 'html'>) {
+  const descriptor: { get?: () => string } | undefined = Object.getOwnPropertyDescriptor(frame, 'html')
+  return descriptor?.get
+}
+
 export function resident(frame: Pick<WireFrame, 'html'>) {
-  const get = Object.getOwnPropertyDescriptor(frame, 'html')?.get
+  const get = htmlGetter(frame)
   return get && readers.get(get)
 }
 
@@ -208,7 +213,7 @@ export function setRenderedHtml(frame: Frame, html: string, render: () => string
 }
 
 function largeReader(frame: Pick<WireFrame, 'html'>) {
-  const get = Object.getOwnPropertyDescriptor(frame, 'html')?.get
+  const get = htmlGetter(frame)
   return get && largeReaders.get(get)
 }
 
@@ -216,7 +221,7 @@ function largeReader(frame: Pick<WireFrame, 'html'>) {
 export function htmlAtHand(frame: Frame, longest: number): boolean {
   if (loadedHtmlLength(frame) <= longest) return true
   const compact = resident(frame)
-  return compact ? views.has(compact.key) : renderedAtHand(Object.getOwnPropertyDescriptor(frame, 'html')?.get, longest)
+  return compact ? views.has(compact.key) : renderedAtHand(htmlGetter(frame), longest)
 }
 
 /** The same of what `read` writes out (`setRenderedHtml`), which its frame may have moved on from. */
@@ -242,7 +247,7 @@ export function instancesShown(frame: Frame): ReadonlyMap<string, number> {
 
 /** Is the frame's HTML what `read` writes out (`setRenderedHtml`)? */
 export function readsThrough(frame: Frame, read: () => string): boolean {
-  return Object.getOwnPropertyDescriptor(frame, 'html')?.get === read
+  return htmlGetter(frame) === read
 }
 
 export function setHtml(frame: Frame, html: string) {

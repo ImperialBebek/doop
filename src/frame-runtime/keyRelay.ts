@@ -66,7 +66,7 @@ function relayKey(ev: KeyboardEvent): void {
     if (editing) return
     const t = apply(readTarget, ev, []) as EventTarget | null
     if (t && apply(readNodeType, t, []) === 1) {
-      if (apply(elementMatches, t, ['input, textarea, select'])) return
+      if (elementMatches(t as Element, 'input, textarea, select')) return
       if (t instanceof HTMLElement && apply(readEditable, t, [])) return
     }
   }

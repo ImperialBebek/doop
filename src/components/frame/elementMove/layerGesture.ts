@@ -186,7 +186,7 @@ export function layerGesture(
       })
     },
     /** Finishes after the asynchronous begin, even if a flick or Escape beat it. */
-    end(commit: boolean): Promise<void> | undefined {
+    end: (commit: boolean): Promise<void> | undefined => {
       const { copying } = drag
       return begun?.then((info) => settle(info, commit, copying))
     },

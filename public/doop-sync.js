@@ -568,20 +568,17 @@
   }
   if (document.readyState === 'complete') onLoad()
   else window.addEventListener('load', onLoad)
-  var push = history.pushState
-  history.pushState = function () {
-    var out = push.apply(this, arguments)
-    recordNav()
-    schedule()
-    return out
+  function recordAfter(method) {
+    var original = history[method]
+    history[method] = function () {
+      var out = original.apply(this, arguments)
+      recordNav()
+      schedule()
+      return out
+    }
   }
-  var replace = history.replaceState
-  history.replaceState = function () {
-    var out = replace.apply(this, arguments)
-    recordNav()
-    schedule()
-    return out
-  }
+  recordAfter('pushState')
+  recordAfter('replaceState')
   window.addEventListener('popstate', function () {
     recordNav()
     schedule()

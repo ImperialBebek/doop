@@ -61,7 +61,7 @@ export interface SeedApi {
   url: string
   email: string
   /** a signed-in call to the API; the parsed JSON body, or throws on an error status */
-  api<T = unknown>(method: string, apiPath: string, body?: unknown): Promise<T>
+  api: <T = unknown>(method: string, apiPath: string, body?: unknown) => Promise<T>
 }
 
 const appDir = (name: string) => path.join(ROOT, name)

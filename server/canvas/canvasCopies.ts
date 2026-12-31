@@ -195,8 +195,14 @@ export async function copyPage(canvasId: string, pageId: string, by: string): Pr
 }
 
 function sourcesOf(canvas: Canvas, select: () => readonly Frame[], readStored?: Parameters<typeof copySources>[4]) {
-  const { isStored } = backendFor(canvas)
-  return copySources(canvas.id, select, isStored, () => store.getComponents(canvas.id), readStored)
+  const backend = backendFor(canvas)
+  return copySources(
+    canvas.id,
+    select,
+    (def) => backend.isStored(def),
+    () => store.getComponents(canvas.id),
+    readStored,
+  )
 }
 
 /** Respect concurrent edits to page names, order and guides. Trim only the copied guides to fit the limit. */

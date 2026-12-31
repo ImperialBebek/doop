@@ -17,7 +17,7 @@ import type { Actor, Frame } from '../../../shared/types.ts'
 import { prepareWrite, recordPrepared } from './components.ts'
 import { detailsStoreOf } from './frameDetails.ts'
 import { fileNewFrame, type FrameFiling } from './frameFiling.ts'
-import { memoryStreams } from './playback.ts'
+import { streamState } from './playback.ts'
 import { propagateFromFrameWrite } from './propagation.ts'
 
 /** An edit prepared ahead, on a worker or from what it changes, to be committed as it stands. */
@@ -46,7 +46,7 @@ function documentStoreOf(canvasId: string, how: FrameFiling, edit: PreparedEdit 
     /* frame ids are global on the server */
     frameIdTaken: (frameId) => !!store.getFrame(frameId),
     supplies: () => canvasSupplies(store.getCanvas(canvasId)!),
-    stream: memoryStreams.stream,
+    stream: streamState,
     prepareWhole: (frameId, html, prior, by, carried, options) =>
       edit
         ? takePrepared(canvasId, frameId, by, edit)

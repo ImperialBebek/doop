@@ -33,7 +33,6 @@ export default defineConfig({
   ],
   rules: {
     'bensandee/max-comment-lines': ['error', { maxLines: 9 }],
-    'typescript/unbound-method': 'off',
     // A spread can snapshot a live DOM collection before the loop edits it.
     'unicorn/no-useless-spread': 'off',
     'typescript/no-meaningless-void-operator': 'off',

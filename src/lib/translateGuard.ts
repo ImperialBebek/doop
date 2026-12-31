@@ -1,3 +1,5 @@
+import { captureMethod } from './captureMethod'
+
 /* Browser page translation (Chrome's Google Translate, Edge's translator)
    swaps the text nodes React rendered for <font> wrappers of its own. React
    still holds the old nodes, so its next update calls removeChild or
@@ -9,16 +11,16 @@
    reference node, or at the end when the reference left the parent. */
 export function installTranslateGuard() {
   const proto = Node.prototype
-  const removeChild = proto.removeChild
-  const insertBefore = proto.insertBefore
+  const removeChild = captureMethod(proto, 'removeChild')
+  const insertBefore = captureMethod(proto, 'insertBefore')
 
   proto.removeChild = function <T extends Node>(this: Node, child: T): T {
     if (child.parentNode !== this) return child
-    return removeChild.call(this, child) as T
+    return removeChild(this, child) as T
   }
 
   proto.insertBefore = function <T extends Node>(this: Node, node: T, ref: Node | null): T {
-    return insertBefore.call(this, node, ref && childHolding(this, ref)) as T
+    return insertBefore(this, node, ref && childHolding(this, ref)) as T
   }
 }
 

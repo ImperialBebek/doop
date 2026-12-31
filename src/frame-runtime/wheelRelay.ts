@@ -1,3 +1,4 @@
+import { captureMethod } from '../lib/captureMethod'
 import { bleed } from './bleed'
 import { apply, getter, isTrusted, postToEditor, readNodeType, runtimePort, sendToEditor } from './channel'
 import { editing } from './textSelection'
@@ -18,8 +19,8 @@ const readCtrlKey = getter(MouseEvent.prototype, 'ctrlKey')!
 const readMetaKey = getter(MouseEvent.prototype, 'metaKey')!
 const readShiftKey = getter(MouseEvent.prototype, 'shiftKey')!
 const readDefaultPrevented = getter(Event.prototype, 'defaultPrevented')!
-const composedPath = Event.prototype.composedPath
-const preventDefault = Event.prototype.preventDefault
+const composedPath = captureMethod(Event.prototype, 'composedPath')
+const preventDefault = captureMethod(Event.prototype, 'preventDefault')
 const readComputedStyle = window.getComputedStyle
 
 function wheelListening(ev: WheelEvent): boolean {
@@ -32,7 +33,7 @@ function wheelPx(delta: number, mode: number, page: number): number {
 }
 
 function sendWheel(ev: WheelEvent, ctrlKey: boolean, metaKey: boolean): void {
-  apply(preventDefault, ev, [])
+  preventDefault(ev)
   const mode = apply(readDeltaMode, ev, []) as number
   sendToEditor({
     event: 'wheel',
@@ -67,7 +68,7 @@ function wheelScrolls(ev: WheelEvent, dx: number, dy: number, bounded: boolean):
   const body = document.body
   const rootStyle = apply(readComputedStyle, window, [document.documentElement])
   const bodyRules = rootStyle.overflowX === 'visible' && rootStyle.overflowY === 'visible' && body
-  const path = apply(composedPath, ev, [])
+  const path = composedPath(ev)
   /* indexed, not for…of: the array iterator is the design's to patch */
   for (let i = 0; i < path.length; i++) {
     const el = path[i]
@@ -118,7 +119,7 @@ export function installWheelRelay(): void {
       }
       if ((dy && wheelScrolls(ev, 0, dy, played)) || (dx && wheelScrolls(ev, dx, 0, played))) return
       if (!played) return sendWheel(ev, false, false)
-      apply(preventDefault, ev, [])
+      preventDefault(ev)
       const mode = apply(readDeltaMode, ev, []) as number
       postToEditor({
         type: 'doop:proto-wheel',

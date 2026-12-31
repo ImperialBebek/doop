@@ -174,16 +174,16 @@ export interface State {
   pendingFrames: Record<string, true>
   /** `keepFollow`: the follow loop itself moving to its leader's page, so the
    *  follow stays on (any other page switch lets go, as a camera move does) */
-  setActivePage(id: string, opts?: { keepFollow?: boolean }): void
+  setActivePage: (id: string, opts?: { keepFollow?: boolean }) => void
   setPages(pages: import('../../shared/types').CanvasPageInfo[], canvasId?: string): void
   setPageBackgroundLocal(pageId: string, background: string | null): void
   pageBackgroundPreview: { canvasId: string; pageId: string; color: string } | null
-  setPageBackgroundPreview(preview: State['pageBackgroundPreview']): void
+  setPageBackgroundPreview: (preview: State['pageBackgroundPreview']) => void
   /** An omitted loadedPageIds preserves stale pages on rejoin. Deferred frames can still lack HTML. */
   setCanvas(c: ClientCanvas | WireCanvas | null, loadedPageIds?: readonly string[], deferred?: boolean): void
   setPageFrames(pageId: string, frames: Frame[]): void
   /** the room stopped keeping this page current here (`page:dropped`): read it again before it shows */
-  setPageStale(pageId: string): void
+  setPageStale: (pageId: string) => void
   setConnected(v: boolean): void
   setCanvasNotFound(v: boolean): void
   setSignInRequired(v: boolean): void
@@ -194,7 +194,7 @@ export interface State {
   setCursor(clientId: string, x: number, y: number): void
   setEditing(clientId: string, frameId: string | null): void
   setPeerViewport(clientId: string, viewport: PeerViewport): void
-  setFollowing(clientId: string | null): void
+  setFollowing: (clientId: string | null) => void
   /** camera write that keeps the follow alive — only the follow loop uses it */
   setViewportFollowing(v: Viewport): void
   setStatus(clientId: string, status: string | null): void
@@ -244,10 +244,10 @@ export interface State {
   setDecisionCaptureLocal(enabled: boolean): void
   setDecisions(decisions: DesignDecision[]): void
   pushDecision(decision: DesignDecision): void
-  setPanelTab(tab: PanelTab): void
+  setPanelTab: (tab: PanelTab) => void
   /** show `text` as a toast for a few seconds — or, with `busy`, with a
    *  spinner until the next notice replaces it */
-  pushNotice(text: string, options?: { busy?: boolean; details?: NoticeDetails }): void
+  pushNotice: (text: string, options?: { busy?: boolean; details?: NoticeDetails }) => void
   setLimitWall(v: boolean): void
   allowanceChanged(): void
   requestFlyTo(frameId: string): void
@@ -256,50 +256,50 @@ export interface State {
   requestImageCrop(frameId: string, selector: string): void
   clearCropRequest(): void
   requestComposerFocus(): void
-  setComposerDraft(canvasId: string, text: string): void
+  setComposerDraft: (canvasId: string, text: string) => void
   setComposerSend(send: ComposerSend | null): void
-  select(id: string | null, opts?: SelectionOptions): void
+  select: (id: string | null, opts?: SelectionOptions) => void
   toggleSelect(id: string, opts?: SelectionOptions): void
   selectMany(ids: string[], opts?: SelectionOptions): void
   /** picks a tool the caller's role allows; drawing needs edit, the
    *  Comment tool needs comment — anything else is ignored */
-  setTool(tool: Tool): void
+  setTool: (tool: Tool) => void
   /** the share link, a folder or a setting changed under an open canvas: the
    *  caller's role now, and whether they may approve frames */
   setRole(role: CanvasRole, approver: boolean): void
   setPanMode(v: boolean): void
-  setFileDragging(v: boolean): void
+  setFileDragging: (v: boolean) => void
   setInspectorOpen(v: boolean): void
   showInspector(): void
-  setPagePanelOpen(v: boolean): void
+  setPagePanelOpen: (v: boolean) => void
   openCtxMenu(menu: { frameId: string; deferPanel: boolean }): void
   closeCtxMenu(): void
   setSelectedElement(el: { frameId: string; selector: string } | null): void
   setHoveredLayer(el: { frameId: string; selector: string } | null): void
   setCommentDrag(drag: { id: string; x: number; y: number } | null): void
-  pickElement(el: { frameId: string; selector: string } | null, only?: boolean): void
+  pickElement: (el: { frameId: string; selector: string } | null, only?: boolean) => void
   toggleElement(el: { frameId: string; selector: string }): void
   /** replace the picked set with these elements of one frame, the last
    *  the primary (⌘A inside a frame, a keyboard walk of the tree) */
-  pickElements(frameId: string, selectors: string[]): void
+  pickElements: (frameId: string, selectors: string[]) => void
   setElementPanelOpen(v: boolean): void
   closeProperties(): void
   openElementPanel(): void
   openInspector(): void
   setLayersOpen(v: boolean): void
-  resetLayersOpen(): void
-  setAgentsOpen(v: boolean): void
-  setLayersTab(tab: 'layers' | 'components' | 'tokens'): void
+  resetLayersOpen: () => void
+  setAgentsOpen: (v: boolean) => void
+  setLayersTab: (tab: 'layers' | 'components' | 'tokens') => void
   openFind(mode: 'find' | 'replace'): void
-  closeFind(): void
-  setFindQuery(query: string): void
+  closeFind: () => void
+  setFindQuery: (query: string) => void
   requestFindStep(dir: 1 | -1): void
   toggleUiHidden(): void
   setPrototypeMode(on: boolean): void
-  setViewport(v: Viewport): void
+  setViewport: (v: Viewport) => void
   setSnapGuides(guides: SnapGuide[]): void
-  toggleRulers(): void
-  toggleViewOption(name: ViewOption): void
+  toggleRulers: () => void
+  toggleViewOption: (name: ViewOption) => void
   /** Switch hidden comment pins (⇧C) back on: someone is about to comment, and must keep seeing what they post */
   showCommentPins(): void
   toggleOutlines(): void

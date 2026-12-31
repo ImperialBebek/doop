@@ -16,7 +16,7 @@ export function usePlayerComments() {
     canComment,
     /* a viewer who loses comment access mid-way leaves comment mode with it */
     on: commenting && canComment,
-    toggle() {
+    toggle: () => {
       if (canComment) setCommenting(!commentingRef.current)
     },
     /** Leaves comment mode; false when it was not on. */

@@ -56,14 +56,14 @@ export function useChecklist(
   return {
     selected: picked.selected,
     capped: picked.capped,
-    set(ids: Iterable<string>) {
+    set: (ids: Iterable<string>) => {
       setPicked({ selected: new Set(ids), capped: false })
     },
-    add(ids: readonly string[]) {
+    add: (ids: readonly string[]) => {
       setPicked((current) => addInOrder(current.selected, ids, limit))
     },
     /** what a row's checkbox needs: its state, and a click that reads the shift key */
-    checkbox(id: string) {
+    checkbox: (id: string) => {
       return {
         checked: picked.selected.has(id),
         /* the click, not the change, carries the shift key; the change is the click's own */

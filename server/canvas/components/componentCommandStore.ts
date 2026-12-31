@@ -43,8 +43,8 @@ export function componentStoreFor(canvasId: string, actor: Actor, ids?: CommandI
     get compactFrames() {
       return pipeline.compactFrames
     },
-    missingComponent: pipeline.missingComponent,
-    noteWork: pipeline.noteWork,
+    missingComponent: pipeline.missingComponent?.bind(pipeline),
+    noteWork: pipeline.noteWork?.bind(pipeline),
     frame: own,
     readHtml: (frameId) => own(frameId)?.html,
     frameIds: () => (store.getCanvas(canvasId)?.frames ?? []).map((frame) => frame.id),

@@ -19,7 +19,7 @@ interface Callback {
   port: number
   account: string
   company: string
-  complete(userId: string, redirect: string): Promise<void>
+  complete: (userId: string, redirect: string) => Promise<void>
 }
 
 /** Bind only to loopback. If another sign-in owns the port, fall back to pasting the redirect URL. */

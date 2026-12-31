@@ -149,7 +149,7 @@ function start(req: Request, res: Response) {
     registered,
     toolName,
     requestFailed,
-    grantFailed(error: unknown) {
+    grantFailed: (error: unknown) => {
       authFailed = true
       failure('mcp.auth', error, target())
       return null

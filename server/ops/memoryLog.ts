@@ -30,7 +30,7 @@ const POOL_SAMPLE_MS = 1000
 const DELAY_RESOLUTION_MS = 20
 
 /* One long stall contributes just one sample, so it can disappear from the 99th percentile. */
-export function loadMeter(sources: LoadSources): { sample(): void; read(): string } {
+export function loadMeter(sources: LoadSources): { sample: () => void; read: () => string } {
   const delay = monitorEventLoopDelay({ resolution: DELAY_RESOLUTION_MS })
   delay.enable()
   let utilisedSince = performance.eventLoopUtilization()

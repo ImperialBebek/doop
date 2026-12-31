@@ -183,7 +183,7 @@ export function legacyRestyles<V extends { sent: SentFrames }>(delivery: Deliver
           canvas.frames.forEach((frame, index) => pending.set(frame.id, index))
           revision = job.revision
         }
-        const batch = takeBatch(canvas, pending, viewers, delivery.streaming)
+        const batch = takeBatch(canvas, pending, viewers, (id) => delivery.streaming(id))
         if (!batch.length) continue
         const input = { jobId, canvasId: id, documents: batch.map((item) => item.document) }
         // The first batch of a revision carries the styles. Later batches

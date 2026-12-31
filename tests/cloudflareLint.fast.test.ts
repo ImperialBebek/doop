@@ -16,6 +16,10 @@ it('runs Cloudflare and type-aware rules while keeping Doop’s null checks and 
     ['shared/name.ts', 'export const name = (text: string) => decodeURIComponent(JSON.parse(text))'],
     ['actors/cache.ts', 'const cache = JSON.parse("{}")\nexport const found = cache.has("id")'],
     ['server/label.ts', 'export const label = (item: { title: string }) => String(item)'],
+    [
+      'shared/counter.ts',
+      'class Counter { n = 0; next() { return ++this.n } }\nexport const next = new Counter().next',
+    ],
     ['server/body.ts', 'export const body = (text: string): string => JSON.parse(text)'],
     ['src/lib/saved.ts', 'export const saved = (text: string) => JSON.parse(text).name'],
     ['shared/write.ts', 'export function read() { let n = 0; n = 1; return n }'],
@@ -38,6 +42,7 @@ it('runs Cloudflare and type-aware rules while keeping Doop’s null checks and 
         expect.objectContaining({ filename: 'actors/cache.ts', code: 'typescript(no-unsafe-member-access)' }),
         expect.objectContaining({ filename: 'actors/cache.ts', code: 'typescript(no-unsafe-call)' }),
         expect.objectContaining({ filename: 'server/label.ts', code: 'typescript(no-base-to-string)' }),
+        expect.objectContaining({ filename: 'shared/counter.ts', code: 'typescript(unbound-method)' }),
         expect.objectContaining({ filename: 'server/body.ts', code: 'typescript(no-unsafe-return)' }),
         expect.objectContaining({ filename: 'src/lib/saved.ts', code: 'typescript(no-unsafe-member-access)' }),
         expect.objectContaining({ filename: 'shared/write.ts', code: 'eslint(no-useless-assignment)' }),

@@ -72,7 +72,7 @@ export function useBrowserSignIn(
           onConnected()
         },
       ),
-    cancel() {
+    cancel: () => {
       page.clearError()
       reset()
     },

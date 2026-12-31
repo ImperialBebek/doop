@@ -33,7 +33,7 @@ export interface DragMarks {
   copies(items: OriginCopy[] | null): void
   /** where in the document's layout a drop would go */
   drop(drop: LayoutDrop | null): void
-  end(): void
+  end: () => void
 }
 
 interface Shown {
