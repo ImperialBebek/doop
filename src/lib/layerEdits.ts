@@ -1,11 +1,4 @@
-import {
-  linkedLayers,
-  linkedDrop,
-  isLayerLocked,
-  isStandalonePick,
-  standaloneDocument,
-  standaloneSelector,
-} from './layerTargets'
+import { linkedLayers, linkedDrop, isLayerLocked, isStandalonePick, standaloneDocument } from './layerTargets'
 import type { StackRoom } from './layerTransfers'
 import { beginMutation } from './editorMutation'
 import { editorSession } from './editorSession'
@@ -54,6 +47,7 @@ import {
   setElementsHidden,
   reorderElements,
   shiftElement,
+  standaloneSelector,
   uniqueIdsIn,
   type DropTarget,
   type FlowPlacement,
@@ -61,14 +55,8 @@ import {
 } from './layers'
 import { DOOP_ATTR } from '../../shared/doopAttrs'
 
-export {
-  linkedLayers,
-  isLayerLocked,
-  isStandalonePick,
-  standaloneDocument,
-  standaloneSelector,
-  takesLayers,
-} from './layerTargets'
+export { linkedLayers, isLayerLocked, isStandalonePick, standaloneDocument, takesLayers } from './layerTargets'
+export { standaloneSelector } from './layers'
 export { detachLayer, transferLayer, transferLayers, type StackRoom } from './layerTransfers'
 
 /* Serializing renames gives each save a confirmed predecessor. A second

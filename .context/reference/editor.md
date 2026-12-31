@@ -327,6 +327,17 @@ page: [INDEX.md](INDEX.md).
   not got opens the frame's Inspector and says so. A chunk of a stream that was sent before the server had a change made
   here (the copy ⌘D made) does not take the pick away. Tests: `changedMeanwhile.browser.test.ts`,
   `frameHover.browser.test.ts`, `drawingMove.browser.test.ts`, `elementContextMenu.browser.test.ts`.
+- Picks after somebody else's change: a pick is a path that counts elements, so another version of the frame can have
+  another layer there. Where one comes into the store (`pickAfter` in `store.ts`: the room, a page or actor read, a
+  rejoin, a refused save's answer) `src/lib/followPicks.ts` says where each picked layer is now. Only ids tell: the
+  layer's own (`data-doop-id`, its author's `id`, or a part's key in its instance), or that of the nearest layer around
+  it (else the body) while what that holds is the same. An id that is gone took its layer with it. Nothing is matched
+  by content, tag or place. A layer nobody can follow is let go of; with the last one the frame is deselected too, or ⌫
+  would delete it, except while a text or a comment is being written there (`writingIn`). A comment being written goes
+  with its layer, or on to the frame. Markup waiting to be saved from the HTML tab follows the same way or is dropped
+  with a notice, and an open Layers menu offers nothing once its frame has changed. Changes made here, undo and redo
+  leave the pick as it is. Tests: `followPicks.test.ts`, `overlappingEdits.browser.test.ts`,
+  `elementPanel.browser.test.ts`.
 - Each canvas visit owns an editor session (`src/lib/editorSession.ts`). `useCanvasVisit` (`src/components/canvas/`) opens it
   before connecting and disposes it on exit, including when returning to the same canvas.
   Start an async command with `beginMutation` in `src/lib/editorMutation.ts`. Its `submit`

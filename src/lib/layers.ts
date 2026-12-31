@@ -1,6 +1,7 @@
 import type { WireComponentDef } from '../../shared/components'
 import { elementIdSelector, newElementId } from '../../shared/elementId'
 import { childPaths, elementPath } from '../../shared/elementPath'
+import { isCanvasElementHtml } from '../../shared/canvasPreview'
 import { holdsPlaced } from './groupLayout'
 import { markupOf, takeMarks } from './markup'
 import { DOOP_ATTR } from '../../shared/doopAttrs'
@@ -177,6 +178,15 @@ export function buildLayerTree(html: string): LayerNode[] {
   return layerChildren(body, elementPath(body))
 }
 
+/** A standalone element is a frame holding one top-level layer with the
+ *  canvas-element marker: the Layers rail shows it as that layer, at the
+ *  root. Its selector, when the frame is one. */
+export function standaloneSelector(frame: { html: string }): string | null {
+  if (!isCanvasElementHtml(frame.html)) return null
+  const [only, ...more] = buildLayerTree(frame.html)
+  return only && !more.length ? only.selector : null
+}
+
 /* Share immutable trees across views. Apply the HTML budget only to trees no view holds. */
 const TREE_HTML_BUDGET = 4 * 1024 * 1024
 const trees = new Map<string, { html: string; tree: LayerNode[] }>()
@@ -247,7 +257,7 @@ function serialize(doc: Document): string {
 }
 
 /* a selector from a stale tree may no longer parse or resolve — both are "gone" */
-function find(doc: Document, selector: string): Element | null {
+export function find(doc: Document, selector: string): Element | null {
   try {
     return doc.querySelector(selector)
   } catch {

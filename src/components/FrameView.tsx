@@ -1,4 +1,4 @@
-import { memo, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import type { Frame } from '../../shared/types'
 import { canEditOpenCanvas, useStore } from '../lib/store'
 import { isCanvasElement } from '../lib/drawing'
@@ -88,6 +88,12 @@ export const FrameView = memo(function FrameView({
     clearHover: () => clearHover(),
   })
   const { editing, shape } = edit
+  const isWriting = editing || !!composer
+  useEffect(() => {
+    if (!isWriting) return
+    useStore.setState({ writingIn: frame.id })
+    return () => useStore.setState((s) => (s.writingIn === frame.id ? { writingIn: null } : s))
+  }, [isWriting, frame.id])
   const inspection = useFrameHover({
     frame,
     session,

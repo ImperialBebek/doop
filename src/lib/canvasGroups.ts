@@ -204,7 +204,7 @@ async function saveGroup(
     dropEntry(entry)
     const s = useStore.getState()
     const remote = frameConflict(err)
-    if (remote?.id === host.id) s.upsertFrame(remote)
+    if (remote?.id === host.id) s.upsertFrame(remote, { theirs: true })
     else restore(host)
     for (const f of others) restore(f)
     tellEditFailed('Couldn’t group the shapes', { error: err, frameId: host.id, canvasId: host.canvasId })
@@ -544,7 +544,7 @@ async function splitGroup(
         dropEntry(entry)
         const s = useStore.getState()
         const remote = frameConflict(err)
-        if (remote?.id === host.id) s.upsertFrame(remote)
+        if (remote?.id === host.id) s.upsertFrame(remote, { theirs: true })
         else restore(host)
         for (const f of created) {
           s.removeFrame(f.id)

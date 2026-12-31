@@ -2049,4 +2049,35 @@ describe.skipIf(!findBrowserPath())('element design controls', () => {
       () => !(document.querySelector('#scrub') as HTMLElement).style.getPropertyValue('border-radius').includes('var('),
     )
   }, 20_000)
+
+  it.each([
+    ['lands on its layer when that has an id', ' data-doop-id="head01"', ['Above', 'Sale', 'Price 10']],
+    ['is not saved when nobody can say where its layer is', '', null],
+  ])('markup typed as somebody else adds a layer above %s', async (_what, id, all) => {
+    const frame = (above: string, updatedAt: number): Frame => ({
+      ...saved,
+      updatedAt,
+      html: `<!doctype html><html><body>${above}<p${id}>Headline</p><p>Price 10</p></body></html>`,
+    })
+    saved = frame('', 1)
+    await page.evaluate((mine) => {
+      window.elementPanelHarness.seed(mine)
+      window.elementPanelHarness.select('body:nth-of-type(1) > p:nth-of-type(1)')
+    }, saved)
+    await page.click('[role="tab"][id$="-trigger-html"]')
+    await page.waitForFunction(() => document.querySelector('textarea')?.value.includes('Headline'))
+    /* the next test starts on the Design tab */
+    await page.evaluate(() => localStorage.removeItem('doop:element-panel-tab'))
+    framePatches = []
+    saved = frame('<p>Above</p>', 2)
+    await page.evaluate((theirs) => {
+      const field = document.querySelector('textarea')!
+      field.select()
+      document.execCommand('insertText', false, field.value.replace('Headline', 'Sale'))
+      window.elementPanelHarness.remote(theirs)
+    }, saved)
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+    const texts = framePatches.map(({ html }) => Array.from(html!.matchAll(/<p[^>]*>(.*?)<\/p>/g), ([, text]) => text))
+    expect(texts).toEqual(all ? [all] : [])
+  })
 })

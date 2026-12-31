@@ -13,8 +13,8 @@ const DROPPED_MS = 10_000
 const unsaved = new Map<string, ReturnType<typeof setTimeout>>()
 /** saves on their way, counted */
 const saving = new Map<string, number>()
-/** the newest version a save of this page has made of each frame it saved */
-const saved = new Map<string, number>()
+/** the versions that saves of this page have made of each frame it saved */
+const saved = new Map<string, Set<number>>()
 const settledListeners = new Set<(frameId: string) => void>()
 const answerListeners = new Set<(frameId: string, versions: readonly number[]) => void>()
 
@@ -55,14 +55,17 @@ export function beginLocalEdit(frameId: string): (...versions: number[]) => void
     const left = (saving.get(frameId) ?? 1) - 1
     if (left > 0) saving.set(frameId, left)
     else saving.delete(frameId)
-    if (versions.length) saved.set(frameId, Math.max(lastSavedHere(frameId), ...versions))
+    if (versions.length) saved.set(frameId, new Set([...(saved.get(frameId) ?? []), ...versions]))
     for (const run of answerListeners) run(frameId, versions)
     if (left <= 0) settled(frameId)
   }
 }
 
 /** The newest version that a save of this page has made of the frame, 0 if none has. */
-export const lastSavedHere = (frameId: string) => saved.get(frameId) ?? 0
+export const lastSavedHere = (frameId: string) => Math.max(0, ...(saved.get(frameId) ?? []))
+
+/** Whether a save of this page has made this version of the frame. */
+export const isSavedHere = (frameId: string, version: number) => !!saved.get(frameId)?.has(version)
 
 /** Whether a save of this frame is on its way. */
 export function isSaving(frameId: string): boolean {

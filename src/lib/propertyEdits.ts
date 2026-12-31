@@ -21,6 +21,7 @@ import { frameHtmlReady } from './pages'
 import { loadFramePages } from './ws'
 import { canEditOpenCanvas, useStore } from './store'
 import { tellEditFailed } from './tellEditFailed'
+import { savedByOthersSince } from './theirSaves'
 
 type SetProperty = Extract<PropertyCommand, { type: 'set-component-property' }>
 type EditOverrides = Extract<PropertyCommand, { type: 'edit-component-overrides' }>
@@ -289,7 +290,7 @@ async function dispatch(
         (held.updatedAt < result.version || !actorHtmlCurrent(held))
       ) {
         noteRoomHtml(next)
-        useStore.getState().upsertFrame(next)
+        useStore.getState().upsertFrame(next, { theirs: savedByOthersSince(frameId, frame.updatedAt) })
       }
       return result.changed
     } catch (error) {

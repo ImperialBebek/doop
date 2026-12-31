@@ -398,7 +398,7 @@ export function changeInstance(frame: Frame, change: InstanceChange) {
       // discard their work. Only take the newly acknowledged frame.
       noteRoomHtml(next)
       if (!ready || different || savedByOthersSince(frame.id, before.updatedAt)) {
-        useStore.getState().upsertFrame(next)
+        useStore.getState().upsertFrame(next, { theirs: true })
         return
       }
       adopt(before, next)

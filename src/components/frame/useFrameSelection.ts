@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Frame } from '../../../shared/types'
 import type { HitInfo } from '../../frame-runtime/hit'
+import { followPicks } from '../../lib/followPicks'
 import type { FrameSession } from '../../lib/frameSession'
 import { t as translate } from '../../lib/i18n'
-import { isLayerLocked, standaloneSelector } from '../../lib/layerEdits'
+import { isLayerLocked } from '../../lib/layerEdits'
+import { standaloneSelector } from '../../lib/layers'
 import { hasLocalEdit } from '../../lib/localEdits'
 import { holdSelection, pickedIn, pickedSelectors, useStore } from '../../lib/store'
 import { tellEditFailed } from '../../lib/tellEditFailed'
@@ -24,6 +26,18 @@ const FRAME_NAME_COMMENT_AT = 12
 export interface Composer {
   at: Point
   hit: HitInfo | null
+}
+
+/** The composer by what is picked now. Somebody else's change of the document it was `shown` in can have moved the layer
+ *  it was opened on, or have left nobody knowing where that is: what is written is about the frame then. Another pick
+ *  closes it. */
+function recomposed(composer: Composer, shown: string, html: string, primary: string | null): Composer | null {
+  const { at, hit } = composer
+  if (primary === (hit?.selector ?? null)) return composer
+  if (!hit) return null
+  if (!primary) return { at, hit: null }
+  const isMoved = shown !== html && followPicks(shown, html, [hit.selector])[0] === primary
+  return isMoved ? { at, hit: { ...hit, selector: primary } } : null
 }
 
 interface SelectionOptions {
@@ -74,17 +88,17 @@ export function useFrameSelection({ frame, session, selected, openThread }: Sele
   const [composer, setComposer] = useState<Composer | null>(null)
   const [seenThread, setSeenThread] = useState(openThread)
   if (seenThread !== openThread) setSeenThread(openThread)
-  if (
-    composer &&
-    (!selected || primary !== (composer.hit?.selector ?? null) || (openThread && seenThread !== openThread))
-  )
-    setComposer(null)
+  const [seenHtml, setSeenHtml] = useState(frame.html)
+  if (seenHtml !== frame.html) setSeenHtml(frame.html)
+  const isLeft = !selected || (openThread && seenThread !== openThread)
+  const standing = composer && !isLeft ? recomposed(composer, seenHtml, frame.html, primary) : null
+  if (standing !== composer) setComposer(standing)
 
   /** Drop the click still waiting for its answer, and the composer. */
   const dismiss = useCallback(() => {
     session.cancel('click')
     setComposer(null)
-  }, [session])
+  }, [session, setComposer])
   /** And the pick. */
   const dropPick = useCallback(() => {
     dismiss()

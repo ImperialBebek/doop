@@ -171,7 +171,7 @@ export async function commitVersionedFrame(
     const remote = frameConflict(error)
     const local = current()
     if (remote?.id === frame.id && remote.canvasId === frame.canvasId && local && remote.updatedAt > local.updatedAt)
-      useStore.getState().upsertFrame(remote)
+      useStore.getState().upsertFrame(remote, { theirs: true })
     throw error
   }
   const local = current()

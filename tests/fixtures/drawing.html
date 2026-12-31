@@ -43,7 +43,7 @@
               resolve()
             })
           })
-          useStore.getState().upsertFrame(frame)
+          useStore.getState().upsertFrame(frame, { theirs: true })
           return shown
         },
         page: (id) => useStore.getState().setActivePage(id),

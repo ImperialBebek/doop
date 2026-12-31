@@ -9,7 +9,7 @@ import { useFrameSaves } from './frameSaves'
 import { readWindow, viewportOrder } from './frameWindow'
 import { getIdentity } from './identity'
 import { hasLocalEdit, isSaving, onLocalEditSettled, onSaveAnswered } from './localEdits'
-import { useStore } from './store'
+import { pickAfter, useStore } from './store'
 
 type Demand = {
   pages: ReadonlyMap<string, number>
@@ -247,7 +247,9 @@ export function startViewportReads(canvasId: string, demand: Demand, failed: () 
       })
       if (accepted) {
         misses = roomWaits = 0
-        useStore.setState({ canvas: { ...canvas, frames }, pendingFrames })
+        /* a frame that waited may be somebody else's version; one read again after a save made here is not */
+        const theirs = frames.filter(({ id }) => waiting[id])
+        useStore.setState((s) => ({ ...pickAfter(s, theirs), canvas: { ...canvas, frames }, pendingFrames }))
       } else if (ahead.size ? ++roomWaits >= MAX_ROOM_WAITS : !overtaken && ++misses >= 3) return failed()
       if (ahead.size) waitForRoom()
     } catch {

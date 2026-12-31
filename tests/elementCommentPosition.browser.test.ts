@@ -154,4 +154,37 @@ describe.skipIf(!findBrowserPath())('element comment pin placement', () => {
     })
     await expect.poll(position).toEqual({ x: 0, y: 10 })
   })
+
+  it('keeps the comment being written on a part of a component that somebody else moves', async () => {
+    const show = (added: string, updatedAt: number) =>
+      page.evaluate(
+        (frame) => {
+          const useStore = window.commentPositionStore
+          useStore.getState().setCanvas({ ...useStore.getState().canvas!, frames: [frame] })
+          useStore.getState().select('f')
+        },
+        {
+          ...frame,
+          html: `<body style="margin:0"><section data-doop-instance="card" data-doop-id="use001" data-doop-rev="1">${added}<p data-doop-part="label" style="margin:0;height:100px">Buy</p></section></body>`,
+          updatedAt,
+        },
+      )
+    const picked = () => page.evaluate(() => window.commentPositionStore.getState().selectedElement?.selector)
+    await show('', 1)
+    const design = await (await page.$('iframe'))!.contentFrame()
+    await design.waitForSelector('p')
+    await frameBarrier(page)
+    await page.evaluate(() => window.commentPositionStore.getState().setTool('comment'))
+    const box = (await (await page.$('iframe'))!.boundingBox())!
+    await page.mouse.click(box.x + 20, box.y + 50)
+    const field = '[placeholder="Leave a comment on this element…"]'
+    await page.waitForSelector(field)
+    expect(await picked()).toMatch(/> p:nth-of-type\(1\)$/)
+    await page.type(field, 'Shorter')
+    await show('<p data-doop-part="badge" style="margin:0;height:40px">New</p>', 2)
+    await design.waitForFunction(() => document.querySelectorAll('p').length === 2)
+    await frameBarrier(page)
+    expect(await picked()).toMatch(/> p:nth-of-type\(2\)$/)
+    expect(await page.$eval(field, (el) => (el as HTMLTextAreaElement).value)).toBe('Shorter')
+  })
 })

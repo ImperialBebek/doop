@@ -1,20 +1,29 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Frame } from '../../../shared/types'
 import { componentContextOf } from '../../lib/components'
+import { followPicks } from '../../lib/followPicks'
+import { useT } from '../../lib/i18n'
 import { replaceLayerHtml } from '../../lib/layerEdits'
 import { elementHtml } from '../../lib/layers'
 import { useStore } from '../../lib/store'
+import { tellEditFailed } from '../../lib/tellEditFailed'
 import { Textarea } from '../ui/textarea'
 
 const HTML_SAVE_DELAY_MS = 700
 
 export function HtmlTab({ frame, selector, readOnly }: { frame: Frame; selector: string; readOnly: boolean }) {
+  const t = useT()
   const source = useMemo(() => elementHtml(frame.html, selector) ?? '', [frame.html, selector])
   const [draft, setDraft] = useState(source)
   const [typing, setTyping] = useState(false)
   /* the save waiting for the typing to pause; flushed when the editor goes
      away so a quick switch to another row neither loses nor delays the edit */
   const pendingSave = useRef<{ timer: number; run: () => void } | null>(null)
+  /* the document `selector` is a path in: this goes away once somebody else's version has the layer elsewhere */
+  const shownHtml = useRef(frame.html)
+  useEffect(() => {
+    shownHtml.current = frame.html
+  }, [frame.html])
   useEffect(
     () => () => {
       if (!pendingSave.current) return
@@ -37,12 +46,12 @@ export function HtmlTab({ frame, selector, readOnly }: { frame: Frame; selector:
       pendingSave.current = null
       const live = useStore.getState().canvas?.frames.find((f) => f.id === frame.id) ?? frame
       const canvas = useStore.getState().canvas
-      if (
-        canvas?.propertyWriter &&
-        componentContextOf(live.html, selector, canvas.components ?? [])?.kind === 'instance'
-      )
+      const [layer] =
+        live.html === shownHtml.current ? [selector] : followPicks(shownHtml.current, live.html, [selector])
+      if (!layer) return tellEditFailed(t('stage.editNotSaved'), { frameId: frame.id })
+      if (canvas?.propertyWriter && componentContextOf(live.html, layer, canvas.components ?? [])?.kind === 'instance')
         return
-      replaceLayerHtml(live, selector, value)
+      replaceLayerHtml(live, layer, value)
     }
     pendingSave.current = { timer: window.setTimeout(run, HTML_SAVE_DELAY_MS), run }
   }

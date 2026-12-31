@@ -270,6 +270,7 @@ function PickedElements({ frame, session, picked, shellSel, editing, resizable, 
       })}
       {grips && primary !== undefined && (
         <ElementResizeHandles
+          key={primary}
           frame={frame}
           selector={primary}
           geometry={box}

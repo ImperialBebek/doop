@@ -148,7 +148,7 @@ describe('nativeStates', () => {
 
   it('keeps standalone placement commands that only change frame fields', async () => {
     const { actionById, isEnabled } = await import('../src/lib/actions/registry')
-    const { standaloneSelector } = await import('../src/lib/layerTargets')
+    const { standaloneSelector } = await import('../src/lib/layers')
     const prior = useStore.getState()
     const shape = {
       id: 'f1',

@@ -13,14 +13,7 @@ import {
   recordLayersTransfer,
   recordStack,
 } from './history'
-import {
-  linkedLayers,
-  linkedDrop,
-  isLayerLocked,
-  standaloneDocument,
-  standaloneSelector,
-  takesLayers,
-} from './layerTargets'
+import { linkedLayers, linkedDrop, isLayerLocked, standaloneDocument, takesLayers } from './layerTargets'
 import {
   buildLayerTree,
   elementFate,
@@ -28,6 +21,7 @@ import {
   outermostSelectors,
   placeElement,
   removeElements,
+  standaloneSelector,
   type DropTarget,
 } from './layers'
 import { useStore } from './store'
@@ -196,7 +190,7 @@ function restore(before: Frame, expected: string | null, remote?: Frame) {
   const live = state.canvas?.frames.find((frame) => frame.id === before.id)
   if (expected === null ? !!live : live?.html !== expected) return
   if (remote?.id === before.id) {
-    if (!live || live.updatedAt <= remote.updatedAt) state.upsertFrame(remote)
+    if (!live || live.updatedAt <= remote.updatedAt) state.upsertFrame(remote, { theirs: true })
   } else if (expected === null) state.upsertFrame(before)
   else state.patchFrameLocal(before.id, { html: before.html })
 }
@@ -346,7 +340,7 @@ function dropCreated(created: Frame, current: () => boolean): Promise<void> {
     () => undefined,
     (err: unknown) => {
       const remote = frameConflict(err)
-      if (current()) useStore.getState().upsertFrame(remote?.id === created.id ? remote : created)
+      if (current()) useStore.getState().upsertFrame(remote?.id === created.id ? remote : created, { theirs: true })
     },
   )
 }

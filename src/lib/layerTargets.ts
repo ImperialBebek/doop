@@ -1,7 +1,7 @@
 import type { Frame } from '../../shared/types'
 import { isCanvasElementHtml } from '../../shared/canvasPreview'
 import { DOOP_ATTR } from '../../shared/doopAttrs'
-import { buildLayerTree, isElementLocked, readDocument, type DropTarget } from './layers'
+import { isElementLocked, readDocument, standaloneSelector, type DropTarget } from './layers'
 import { useStore } from './store'
 
 /** A placement can move or be deleted as a whole. A layer inside one,
@@ -43,15 +43,6 @@ export function isLayerLocked(frame: Frame, selector: string): boolean {
  *  dragged out is left behind empty, and takes a layer back. */
 export function takesLayers(frame: Frame, hasLayers: boolean): boolean {
   return !frame.locked && !(hasLayers && isCanvasElementHtml(frame.html))
-}
-
-/** A standalone element is a frame holding one top-level layer with the
- *  canvas-element marker: the Layers rail shows it as that layer, at the
- *  root. Its selector, when the frame is one. */
-export function standaloneSelector(frame: Pick<Frame, 'html'>): string | null {
-  if (!isCanvasElementHtml(frame.html)) return null
-  const [only, ...more] = buildLayerTree(frame.html)
-  return only && !more.length ? only.selector : null
 }
 
 /** The pick is a standalone element's one shape, and nothing else. */

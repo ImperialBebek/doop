@@ -242,3 +242,37 @@ it('keeps a whole linked placement movable without treating nested references as
     useStore.setState(prior, true)
   }
 })
+
+it('offers nothing any more once its frame has changed, when the layer may be another', async () => {
+  const { useStore } = await import('../src/lib/store')
+  const frame = { id: 'f', canvasId: 'c', html: '<body><p>Headline</p><p>Price 10</p></body>', updatedAt: 1 } as Frame
+  useStore.getState().setCanvas({ id: 'c', name: 'Canvas', frames: [frame], createdAt: 0, updatedAt: 0 })
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  const items = () => [...document.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent)
+  try {
+    act(() =>
+      root.render(
+        <ContextMenu>
+          <ContextMenuTrigger asChild>
+            <div data-layer>Layer</div>
+          </ContextMenuTrigger>
+          <ElementContextMenu frame={frame} selector="body > p:nth-of-type(1)" />
+        </ContextMenu>,
+      ),
+    )
+    await act(async () => {
+      container
+        .querySelector('[data-layer]')!
+        .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }))
+    })
+    expect(items().some((item) => item?.startsWith('Delete element'))).toBe(true)
+    const html = '<body><p>Above</p><p>Headline</p><p>Price 10</p></body>'
+    act(() => useStore.getState().upsertFrame({ ...frame, html, updatedAt: 2 }, { theirs: true }))
+    expect(items()).toEqual(['Frame changed. Right-click again.'])
+  } finally {
+    await act(async () => root.unmount())
+    container.remove()
+  }
+})

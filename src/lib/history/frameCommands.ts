@@ -274,7 +274,7 @@ export async function applyUpdate(e: Command<'update'>, direction: Direction, gu
     const current = s.canvas?.frames.find((f) => f.id === e.frameId)
     const newer = (than: Frame | undefined) => !!current && !!than && current.updatedAt > than.updatedAt
     if (remote?.id === e.frameId) {
-      if (!newer(remote)) s.upsertFrame(remote)
+      if (!newer(remote)) s.upsertFrame(remote, { theirs: true })
     } else if (!newer(frame)) s.patchFrameLocal(e.frameId, rollback)
     throw err
   }

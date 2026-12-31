@@ -7,8 +7,7 @@ import { readingOrder } from '../../shared/frameOrder'
 import { canvasPages, framePageId } from '../../shared/pages'
 import type { Canvas, CanvasPageInfo, Frame } from '../../shared/types'
 import { findInRuns, queryPattern, textRuns, type FindOptions, type TextMatch, type TextRun } from './actions/findText'
-import { standaloneSelector } from './layerTargets'
-import { componentRowName, layerTreeOf, rootPartKey, type LayerNode } from './layers'
+import { componentRowName, layerTreeOf, rootPartKey, standaloneSelector, type LayerNode } from './layers'
 
 /** The kinds of thing the results can be narrowed to. */
 export const FIND_TYPES = ['text', 'frame', 'component', 'instance', 'image', 'shape'] as const

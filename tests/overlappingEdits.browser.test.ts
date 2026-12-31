@@ -3,7 +3,7 @@ import type { HTTPRequest, Page } from 'puppeteer-core'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { findBrowserPath } from '../server/render/screenshot'
 import { canvasPages } from '../shared/pages'
-import type { Frame } from '../shared/types'
+import type { ElementComment, Frame } from '../shared/types'
 import { editingFrame, pagePerTest, serveBuilt, type BuiltServer } from './browser'
 import { pageOpened } from './canvasPageFixture'
 import { Client, freePort, startServer, type Server } from './harness'
@@ -148,7 +148,7 @@ describe.skipIf(!findBrowserPath())('a person and an agent in one frame', { time
     )
   }
 
-  async function chord(key: 'z' | 'b' | 'i') {
+  async function chord(key: 'z' | 'b' | 'i' | 'Enter') {
     await page.keyboard.down('Control')
     await page.keyboard.press(key)
     await page.keyboard.up('Control')
@@ -633,6 +633,166 @@ describe.skipIf(!findBrowserPath())('a person and an agent in one frame', { time
     await refused
     await meanwhile()
     await expect.poll(saved).toEqual(['Summer sale', 'Price 10'])
+  })
+
+  describe('a layer picked while an agent changes the frame', () => {
+    const paragraph = (text: string, id = '') => `<p${id && ` data-doop-id="${id}"`} style="${TEXT}">${text}</p>`
+    const HEADLINE = paragraph('Headline')
+    const WITH_ID = HTML.replace(HEADLINE, paragraph('Headline', 'head01'))
+
+    async function click(x: number, y: number) {
+      const point = await at(x, y)
+      await page.mouse.click(point.x, point.y)
+    }
+    const outlines = () => page.$$eval('[data-element-outline],[data-picked-element]', (marks) => marks.length)
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 1000))
+    /** picks the headline, the first text of the frame; a click has picked once it can be no double-click any more */
+    async function pickHeadline() {
+      await click(70, 62)
+      await page.waitForSelector('[data-element-outline]')
+      await pause()
+    }
+    async function edit(old_str: string, new_str: string) {
+      expect(await agent('edit_frame_html', { old_str, new_str })).not.toContain('"isError":true')
+    }
+    const COMMANDS: [string, () => Promise<unknown>][] = [
+      ['Delete', () => page.keyboard.press('Delete')],
+      ['Ctrl+B', () => chord('b')],
+    ]
+
+    it.each(COMMANDS)('is let go of when another is added above it, and %s changes nothing', async (_name, command) => {
+      await openCanvas()
+      await pickHeadline()
+      await edit(HEADLINE, paragraph('Above') + HEADLINE)
+      await shown('Above')
+      await expect.poll(outlines).toBe(0)
+      await command()
+      await pause()
+      expect(await saved()).toEqual(['Above', 'Headline', 'Price 10'])
+    })
+
+    it.each(COMMANDS)('is let go of when it is removed, and %s changes nothing', async (_name, command) => {
+      await openCanvas()
+      await pickHeadline()
+      await edit(HEADLINE, '')
+      await expect.poll(outlines).toBe(0)
+      expect(await page.$('[data-frame-selection]')).toBeNull()
+      await command()
+      await pause()
+      expect(await saved()).toEqual(['Price 10'])
+    })
+
+    it('is the only one Delete can take when it is pressed as soon as the frame shows that it is removed', async () => {
+      await openCanvas()
+      await pickHeadline()
+      const doc = await card()
+      await edit(HEADLINE, '')
+      await doc.waitForFunction(() => !document.body.textContent.includes('Headline'))
+      await page.keyboard.press('Delete')
+      await pause()
+      expect(await saved()).toEqual(['Price 10'])
+    })
+
+    it.each([
+      ['removed', '', ['Price 10']],
+      ['given one above it', paragraph('Above') + HEADLINE, ['Above', 'Price 10']],
+    ])(
+      'is the only one Delete can take when it is %s and the browser has not read that yet',
+      async (_what, now, others) => {
+        await openCanvas()
+        await pickHeadline()
+        const arrive = hold(READS)
+        const reading = page.waitForRequest((request) => request.url().includes(READS))
+        await edit(HEADLINE, now)
+        await reading
+        await page.keyboard.press('Delete')
+        arrive()
+        await pause()
+        expect((await saved()).filter((text) => text !== 'Headline')).toEqual(others)
+      },
+    )
+
+    it('is followed by its id, and takes the commands', async () => {
+      await openCanvas(WITH_ID)
+      await pickHeadline()
+      await edit('<p data-doop-id="head01"', `${paragraph('Above')}<p data-doop-id="head01"`)
+      await shown('Above')
+      await pause()
+      expect(await outlines()).toBe(1)
+      await chord('b')
+      await expect.poll(saved).toEqual(['Above', '<b>Headline</b>', 'Price 10'])
+      await edit(paragraph('Above'), paragraph('Above') + paragraph('Second'))
+      await shown('Second')
+      await pause()
+      await page.keyboard.press('Delete')
+      await expect.poll(saved).toEqual(['Above', 'Second', 'Price 10'])
+    })
+
+    it('is let go of when it is removed though it has an id', async () => {
+      await openCanvas(WITH_ID)
+      await pickHeadline()
+      await edit(paragraph('Headline', 'head01'), '')
+      await expect.poll(outlines).toBe(0)
+      await page.keyboard.press('Delete')
+      await pause()
+      expect(await saved()).toEqual(['Price 10'])
+    })
+
+    it('is let go of alone when several are picked and the others can be followed', async () => {
+      await openCanvas(WITH_ID)
+      await pickHeadline()
+      await page.keyboard.down('Shift')
+      await click(70, 145)
+      await page.keyboard.up('Shift')
+      await expect.poll(outlines).toBe(2)
+      await edit('<p data-doop-id="head01"', `${paragraph('Above')}<p data-doop-id="head01"`)
+      await expect.poll(outlines).toBe(1)
+      await page.keyboard.press('Delete')
+      await expect.poll(saved).toEqual(['Above', 'Price 10'])
+    })
+
+    it('stays picked through edits made here, their undo and redo, and a comment of somebody else', async () => {
+      await openCanvas()
+      await pickHeadline()
+      await chord('b')
+      await expect.poll(saved).toEqual(['<b>Headline</b>', 'Price 10'])
+      await pause()
+      await undo()
+      await expect.poll(saved).toEqual(['Headline', 'Price 10'])
+      await page.keyboard.down('Shift')
+      await undo()
+      await page.keyboard.up('Shift')
+      await expect.poll(saved).toEqual(['<b>Headline</b>', 'Price 10'])
+      const about = { selector: 'body > p:nth-of-type(2)', snippet: '', text: 'Too much?', x: 70, y: 145 }
+      expect((await owner.post(`/api/frames/${frameId}/comments`, about)).status).toBe(200)
+      await page.waitForSelector('[data-comment-pin]')
+      await expect.poll(heldHtml).toContain('data-doop-id')
+      await pause()
+      expect(await outlines()).toBe(1)
+      await page.keyboard.press('Delete')
+      await expect.poll(saved).toEqual(['Price 10'])
+    })
+
+    it.each([
+      ['on the layer when that has an id', WITH_ID, 'head01'],
+      ['on the frame when nobody can say where the layer is', HTML, undefined],
+    ])('keeps the comment that is being written, %s', async (_where, html, elementId) => {
+      const headline = paragraph('Headline', elementId)
+      await openCanvas(html)
+      await page.keyboard.press('c')
+      await click(70, 62)
+      await page.waitForSelector('textarea[placeholder="Leave a comment on this element…"]')
+      await page.keyboard.type('Shorter')
+      await edit(headline, paragraph('Above') + headline)
+      await shown('Above')
+      await pause()
+      await page.keyboard.type(' please')
+      const posted = page.waitForResponse((response) => response.url().endsWith(`/frames/${frameId}/comments`))
+      await chord('Enter')
+      const comment = (await (await posted).json()) as ElementComment
+      expect(comment.text).toBe('Shorter please')
+      expect(comment.elementId).toBe(elementId)
+    })
   })
 
   const PRICE = `<p style="${TEXT}">Price 10</p>`

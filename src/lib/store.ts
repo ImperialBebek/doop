@@ -1,5 +1,6 @@
 import { create } from 'zustand'
-import { noteLocalHtml } from './localEdits'
+import { followPicks } from './followPicks'
+import { hasLocalEdit, noteLocalHtml } from './localEdits'
 import type { FrameStatus } from '../../shared/frameStatuses'
 import { canvasPages, framePageId } from '../../shared/pages'
 import { openingPageId } from './pageLink'
@@ -109,6 +110,8 @@ export interface State {
   hoveredLayer: { frameId: string; selector: string } | null
   /** Pointer position is in world pixels. */
   commentDrag: { id: string; x: number; y: number } | null
+  /** the frame a text or a comment is being written in: it stays selected without a layer of it */
+  writingIn: string | null
   elementPanelOpen: boolean
   /** A manual close suppresses automatic reopening across visits. */
   propertiesClosed: boolean
@@ -209,8 +212,9 @@ export interface State {
     update: (draft: CommentReplyDraft) => CommentReplyDraft,
   ): void
   /** a frame from the room; one without `html` keeps what is here, and a
-   *  loaded page it lands on is loaded no more until it is read again */
-  upsertFrame(f: Frame | WireFrame): void
+   *  loaded page it lands on is loaded no more until it is read again.
+   *  `theirs`: it may be as somebody else has made it, and what is picked in it another layer */
+  upsertFrame(f: Frame | WireFrame, by?: { theirs: boolean }): void
   /** Room metadata can arrive ahead of the HTML. Mark only the affected frames pending. */
   upsertFrameMeta(f: WireFrame): void
   /** Accept HTML without rolling back newer fields received from the room. */
@@ -415,6 +419,7 @@ export const useStore = create<State>((set, get) => ({
   ctxMenu: null,
   selectedElement: null,
   selectedElements: [],
+  writingIn: null,
   hoveredLayer: null,
   commentDrag: null,
   elementPanelOpen: false,
@@ -447,6 +452,7 @@ export const useStore = create<State>((set, get) => ({
         frames: wire.frames.map((f) => withHtml(asSource(f, wire.components), s.canvas)),
       }
       return {
+        ...pickAfter(s, canvas?.frames),
         /* the stage paints frames in array order: back to front */
         canvas: canvas && { ...canvas, frames: sortByStack(canvas.frames) },
         pendingFrames:
@@ -511,7 +517,7 @@ export const useStore = create<State>((set, get) => ({
           })
           .map((id) => [id, true as const]),
       )
-      return { canvas, stalePages: withoutPage(s.stalePages, pageId), pendingFrames }
+      return { ...pickAfter(s, canvas.frames), canvas, stalePages: withoutPage(s.stalePages, pageId), pendingFrames }
     }),
   setPageStale: (pageId) =>
     set((s) => {
@@ -677,7 +683,7 @@ export const useStore = create<State>((set, get) => ({
         : [c, ...s.comments].slice(0, 100)
       return withComments(s, comments)
     }),
-  upsertFrame: (wire) =>
+  upsertFrame: (wire, by) =>
     set((s) => {
       if (!s.canvas || wire.canvasId !== s.canvas.id) return {}
       const f = newestRendering(
@@ -696,6 +702,7 @@ export const useStore = create<State>((set, get) => ({
       /* the room sent the HTML (a stream's chunk): nothing waits for it from the actor */
       const { [f.id]: _arrived, ...pendingFrames } = s.pendingFrames
       return {
+        ...(by?.theirs && pickAfter(s, frames)),
         canvas: { ...s.canvas, frames },
         ...(stale ? { stalePages: { ...s.stalePages, [pageId]: true as const } } : {}),
         ...(wire.html !== undefined && s.pendingFrames[f.id] ? { pendingFrames } : {}),
@@ -737,7 +744,7 @@ export const useStore = create<State>((set, get) => ({
         /* fields as new as the copy here; the HTML is the read's either way */
         return f.updatedAt >= held.updatedAt ? mergeRead(held, f) : { ...held, html: f.html }
       })
-      return { canvas: { ...s.canvas, frames: sortByStack(frames) }, pendingFrames }
+      return { ...pickAfter(s, frames), canvas: { ...s.canvas, frames: sortByStack(frames) }, pendingFrames }
     }),
   markPageRead: (pageId, asked) =>
     set((s) => {
@@ -1100,6 +1107,26 @@ function frameSelection(s: State, selectedIds: string[], opts?: SelectionOptions
 }
 
 const NO_PICK: Partial<State> = { selectedElement: null, selectedElements: [], elementPanelOpen: false }
+
+/** The pick once somebody else's version of its frame is among `frames`. With no layer left the frame is let go of too,
+ *  or the next ⌫ would take all of it. */
+export function pickAfter(s: State, frames: readonly Frame[] = []): Partial<State> {
+  if (!s.selectedElement) return {}
+  const { frameId } = s.selectedElement
+  const htmlIn = (list: readonly Frame[] = []) => list.find((f) => f.id === frameId)?.html
+  const [before, after] = [htmlIn(s.canvas?.frames), htmlIn(frames)]
+  if (!before || after === undefined || before === after) return {}
+  const picked = pickedSelectors(s)
+  const selectors = followPicks(before, after, picked, hasLocalEdit(frameId))
+  const primary = selectors.at(-1)
+  if (primary) {
+    if (selectors.join() === picked.join()) return {}
+    return { selectedElement: { frameId, selector: primary }, selectedElements: selectors }
+  }
+  if (s.writingIn === frameId) return NO_PICK
+  const others = s.selectedIds.filter((id) => id !== frameId)
+  return { ...frameSelection(s, others), ...NO_PICK }
+}
 
 /** Use the primary pick when there is no explicit multi-selection. */
 export function pickedSelectors(s: Pick<State, 'selectedElement' | 'selectedElements'>): string[] {
