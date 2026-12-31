@@ -469,4 +469,35 @@ describe.skipIf(!findBrowserPath())('rulers and guides', { timeout: 30_000 }, ()
     await page.evaluate(() => window.rulersHarness.undo())
     await expect.poll(lastGuideRequest).toMatchObject({ method: 'PUT', id, body: { frameId: 'f', at: 70 } })
   })
+
+  it('measures from the selected frame to a canvas guide while Alt is held', async () => {
+    const other: Frame = { ...FRAME, id: 'g', name: 'Other', x: 350, y: 50, width: 100, height: 150 }
+    await page.evaluate(
+      (f, o) => {
+        window.rulersHarness.seed({
+          id: 'c',
+          name: 'Rulers',
+          frames: [f, o],
+          pages: [{ id: 'first', name: 'Main' }],
+          guides: [{ id: 'vg', pageId: 'first', axis: 'v', at: 300 }],
+          createdAt: 0,
+          updatedAt: 0,
+        })
+      },
+      FRAME,
+      other,
+    )
+    await showRulers()
+    await page.waitForSelector('[data-guide="vg"]')
+    await page.evaluate(() => window.rulersHarness.select(['f']))
+
+    await page.keyboard.down('Alt')
+    await page.mouse.move(...screen(300, 300))
+    await page.waitForSelector('[data-measure-distance="x"]')
+    expect(await page.$eval('[data-measure-distance="x"]', (el) => el.textContent)).toBe('50')
+
+    await page.mouse.move(...screen(400, 120))
+    await expect.poll(() => page.$eval('[data-measure-distance="x"]', (el) => el.textContent)).toBe('100')
+    await page.keyboard.up('Alt')
+  })
 })

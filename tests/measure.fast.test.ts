@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatDistance, lineLength, measureBetween } from '../src/lib/measure'
+import { formatDistance, lineLength, measureBetween, measureToGuide } from '../src/lib/measure'
 
 const rect = (x: number, y: number, width: number, height: number) => ({ x, y, width, height })
 
@@ -73,6 +73,48 @@ describe('measureBetween', () => {
 
   it('shows nothing between boxes that touch', () => {
     expect(measureBetween(rect(0, 0, 100, 100), rect(100, 0, 50, 100)).lines).toEqual([])
+  })
+})
+
+describe('measureToGuide', () => {
+  const selection = rect(100, 100, 200, 100)
+
+  it('measures from a vertical guide left of the selection', () => {
+    expect(measureToGuide(selection, { axis: 'v', at: 40 })).toEqual({
+      lines: [{ axis: 'x', from: 40, to: 100, at: 150 }],
+      guides: [],
+    })
+  })
+
+  it('measures from a vertical guide right of the selection', () => {
+    expect(measureToGuide(selection, { axis: 'v', at: 360 })).toEqual({
+      lines: [{ axis: 'x', from: 300, to: 360, at: 150 }],
+      guides: [],
+    })
+  })
+
+  it('splits the measurement when a vertical guide crosses inside the selection', () => {
+    expect(measureToGuide(selection, { axis: 'v', at: 150 })).toEqual({
+      lines: [
+        { axis: 'x', from: 100, to: 150, at: 150 },
+        { axis: 'x', from: 150, to: 300, at: 150 },
+      ],
+      guides: [],
+    })
+  })
+
+  it('omits the zero-length side when a guide lies on the selection edge', () => {
+    expect(measureToGuide(selection, { axis: 'v', at: 100 })).toEqual({
+      lines: [{ axis: 'x', from: 100, to: 300, at: 150 }],
+      guides: [],
+    })
+  })
+
+  it('measures from a horizontal guide below the selection', () => {
+    expect(measureToGuide(selection, { axis: 'h', at: 260 })).toEqual({
+      lines: [{ axis: 'y', from: 200, to: 260, at: 200 }],
+      guides: [],
+    })
   })
 })
 

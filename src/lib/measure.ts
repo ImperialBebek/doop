@@ -92,6 +92,21 @@ export function measureBetween(selection: MeasureRect, target: MeasureRect): Mea
   return { lines: lines.filter((l) => lineLength(l) > EPSILON), guides }
 }
 
+export function measureToGuide(selection: MeasureRect, guide: { axis: 'v' | 'h'; at: number }): Measurement {
+  const axis = guide.axis === 'v' ? 'x' : 'y'
+  const cross = axis === 'x' ? 'y' : 'x'
+  const span = spanOf(selection, axis)
+  const crossSpan = spanOf(selection, cross)
+  const at = (crossSpan.start + crossSpan.end) / 2
+  const candidates =
+    guide.at < span.start
+      ? [line(axis, guide.at, span.start, at)]
+      : guide.at > span.end
+        ? [line(axis, span.end, guide.at, at)]
+        : [line(axis, span.start, guide.at, at), line(axis, guide.at, span.end, at)]
+  return { lines: candidates.filter((l) => lineLength(l) > EPSILON), guides: [] }
+}
+
 /** A distance as the label shows it: at most two decimals, none it does not need. */
 export function formatDistance(px: number): string {
   return String(Math.round(px * 100) / 100)
