@@ -530,6 +530,9 @@ ${FRAME_STYLES}
 - Rearranging: update_frame is one call for a frame's name, x/y, size, lock, or its page
   (pageId; it keeps its x/y unless you pass new ones). Move a frame with it; never recreate
   or copy a frame's HTML to move it, which loses its comments, versions and approval.
+- Ruler guides people placed show as \`rulerGuides\`: \`x\` is a vertical line, \`y\` a
+  horizontal one, from the frame's top-left on a frame and in canvas coordinates at the top
+  level. Align to them when asked; you cannot move them.
 
 ## Images — real imagery, never placeholders
 

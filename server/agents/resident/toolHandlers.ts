@@ -55,6 +55,7 @@ import {
   inspirationSearchEnabled,
   searchInspiration,
 } from '../inspiration.ts'
+import { frameRulerGuides } from '../../../shared/guides.ts'
 import { canvasPages, framePageId } from '../../../shared/pages.ts'
 import { frameMetaError } from '../../canvas/pageTools.ts'
 import { listedFrameVersions, sharedToolHandler } from '../sharedToolHandlers.ts'
@@ -196,12 +197,17 @@ export async function runResidentTool(
         const selectors = Array.isArray(asked) ? asked.filter((x): x is string => typeof x === 'string') : undefined
         const version = versionRead(f)
         const inspection = await inspectFrame({ ...f }, { selectors })
+        const canvas = store.getCanvas(f.canvasId)
+        const rulerGuides = canvas
+          ? frameRulerGuides(canvas.guides ?? [], { ...f, pageId: framePageId(canvas, f) })
+          : []
         return ok(
           JSON.stringify({
             ...inspection,
             version,
             ...actions.frameStatusView(f),
             approval: f.approval ?? null,
+            ...(rulerGuides.length ? { rulerGuides } : {}),
           }),
         )
       }
@@ -218,7 +224,12 @@ export async function runResidentTool(
         const status = JSON.stringify({ ...actions.frameStatusView(f), approval: f.approval ?? null })
         /* instances read as <doop-use>: a long way down from their full markup */
         const { version, html: source } = await readDesign(f)
-        const state = `Status: ${status}\nVersion: ${version}`
+        const canvas = store.getCanvas(f.canvasId)
+        const rulerGuides = canvas
+          ? frameRulerGuides(canvas.guides ?? [], { ...f, pageId: framePageId(canvas, f) })
+          : []
+        const guidesLine = rulerGuides.length ? `\nRuler guides: ${JSON.stringify(rulerGuides)}` : ''
+        const state = `Status: ${status}\nVersion: ${version}${guidesLine}`
         const part = htmlPortion(source, raw)
         if (part.error !== undefined) return fail(part.error)
         if (part.matches) {

@@ -16,6 +16,7 @@ import { describeTokens, NO_TOKENS_BRIEF, tokensBrief } from '../../shared/desig
 import { describeLibrary, libraryBrief } from '../../shared/fonts.ts'
 import type { FrameImage } from '../../shared/imageDescriptions.ts'
 import type { Surface } from '../../shared/inlineData.ts'
+import { canvasRulerGuides, frameRulerGuides } from '../../shared/guides.ts'
 import { canvasPages, framePageId } from '../../shared/pages.ts'
 import { DECISION_CAPTURE_OFF } from '../../shared/designDecisions.ts'
 import type { Canvas, Frame, FrameApproval } from '../../shared/types.ts'
@@ -133,6 +134,9 @@ export async function canvasOverview(
       (!wanted || wanted(f.approval)) &&
       (!approval_status || actions.frameStatusView(f).approvalStatus === approval_status),
   )
+  const guides = c.guides ?? []
+  const topGuides = canvasRulerGuides(page_id ? guides.filter((g) => g.pageId === page_id) : guides)
+  const frameGuidesOf = (f: Frame) => frameRulerGuides(guides, { ...f, pageId: framePageId(c, f) })
   if (isCompactCanvasView(view)) {
     const selected = page_id ? pages.filter((page) => page.id === page_id) : pages
     if (view === 'pages') {
@@ -149,17 +153,25 @@ export async function canvasOverview(
       }))
       return { ok: true, shown, data: { pages: summaries } }
     }
-    const frames = shown.map((f) => ({
-      id: f.id,
-      name: f.name,
-      pageId: framePageId(c, f),
-      x: f.x,
-      y: f.y,
-      width: f.width,
-      height: f.height,
-      ...(f.rotation ? { rotation: f.rotation } : {}),
-    }))
-    return { ok: true, shown, data: { pages: selected, frames } }
+    const frames = shown.map((f) => {
+      const rulerGuides = frameGuidesOf(f)
+      return {
+        id: f.id,
+        name: f.name,
+        pageId: framePageId(c, f),
+        x: f.x,
+        y: f.y,
+        width: f.width,
+        height: f.height,
+        ...(f.rotation ? { rotation: f.rotation } : {}),
+        ...(rulerGuides.length ? { rulerGuides } : {}),
+      }
+    })
+    return {
+      ok: true,
+      shown,
+      data: { pages: selected, frames, ...(topGuides.length ? { rulerGuides: topGuides } : {}) },
+    }
   }
   const docs = store.getGuidelines(c.id)
   const library = fontsForCanvas(c)
@@ -215,7 +227,14 @@ export async function canvasOverview(
       pages,
       frameStatuses: statusesForAgents(frameStatuses),
       ...(c.thumbnailFrameId ? { thumbnailFrameId: c.thumbnailFrameId } : {}),
-      frames: shown.map((f) => frameSummary(f, images.get(f.id))),
+      frames: shown.map((f) => {
+        const rulerGuides = frameGuidesOf(f)
+        return {
+          ...frameSummary(f, images.get(f.id)),
+          ...(rulerGuides.length ? { rulerGuides } : {}),
+        }
+      }),
+      ...(topGuides.length ? { rulerGuides: topGuides } : {}),
       guidelines: docs.map((d) => ({
         name: d.name,
         title: actions.guidelineTitle(d),

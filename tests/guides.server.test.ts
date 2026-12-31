@@ -270,3 +270,79 @@ it('keeps a frame guide when its frame has left the page the guide was made on',
   const after: ClientCanvas = await (await owner.get(`/api/canvases/${canvas.id}`)).json()
   expect(after.guides).toEqual([{ id: 'fg', pageId: first.id, axis: 'v', at: 48, frameId: frame.id }])
 }, 60_000)
+
+it('reports ruler guides to MCP agents on get_canvas and get_frame', async () => {
+  const { secret } = await (await owner.post('/api/agent-keys', { name: 'Guides MCP' })).json()
+  const mcp = async (name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> => {
+    const res = await fetch(`http://localhost:${server.port}/mcp`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${secret}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name, arguments: args },
+      }),
+    })
+    const body = (await res.json()) as { result: { content: { text: string }[] } }
+    return JSON.parse(body.result.content[0]!.text) as Record<string, unknown>
+  }
+
+  const canvas: ClientCanvas = await (await owner.post('/api/canvases', { name: 'MCP guides' })).json()
+  const first = canvas.pages![0]!
+  const second = { id: 'second', name: 'Second' }
+  expect(
+    (
+      await owner.req(`/api/canvases/${canvas.id}/pages`, {
+        method: 'PUT',
+        body: JSON.stringify({ pages: [first, second], expectedPages: canvas.pages }),
+      })
+    ).status,
+  ).toBe(200)
+
+  const frame = await (
+    await owner.post(`/api/canvases/${canvas.id}/frames`, {
+      name: 'Card',
+      pageId: first.id,
+      x: 100,
+      y: 50,
+      width: 400,
+      height: 300,
+      html: '<!doctype html><html><body><p>Hello guides</p></body></html>',
+    })
+  ).json()
+
+  const empty = await mcp('get_canvas', { canvas_id: canvas.id })
+  expect('rulerGuides' in empty).toBe(false)
+  expect('rulerGuides' in (empty.frames as Record<string, unknown>[])[0]!).toBe(false)
+
+  expect(
+    (await put(owner, canvas.id, { id: 'fg', pageId: first.id, axis: 'v', at: 48, frameId: frame.id })).status,
+  ).toBe(200)
+  expect((await put(owner, canvas.id, { id: 'cg', pageId: first.id, axis: 'h', at: 90 })).status).toBe(200)
+  expect((await put(owner, canvas.id, { id: 'cg2', pageId: second.id, axis: 'v', at: 300 })).status).toBe(200)
+
+  const full = await mcp('get_canvas', { canvas_id: canvas.id })
+  expect(full.rulerGuides).toEqual([
+    { y: 90, pageId: first.id },
+    { x: 300, pageId: second.id },
+  ])
+  expect((full.frames as Record<string, unknown>[])[0]!.rulerGuides).toEqual([{ x: 48 }, { y: 40, canvas: true }])
+
+  const layout = await mcp('get_canvas', { canvas_id: canvas.id, view: 'layout', page_id: first.id })
+  expect(layout.rulerGuides).toEqual([{ y: 90, pageId: first.id }])
+  expect((layout.frames as Record<string, unknown>[])[0]!.rulerGuides).toEqual([{ x: 48 }, { y: 40, canvas: true }])
+
+  const pages = await mcp('get_canvas', { canvas_id: canvas.id, view: 'pages' })
+  expect('rulerGuides' in pages).toBe(false)
+
+  const frameFull = await mcp('get_frame', { frame_id: frame.id })
+  expect(frameFull.rulerGuides).toEqual([{ x: 48 }, { y: 40, canvas: true }])
+
+  const frameQuery = await mcp('get_frame', { frame_id: frame.id, query: 'Hello' })
+  expect(frameQuery.rulerGuides).toEqual([{ x: 48 }, { y: 40, canvas: true }])
+}, 60_000)

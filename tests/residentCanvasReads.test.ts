@@ -157,6 +157,79 @@ describe('the Doop Agent reads another canvas', () => {
     expect((await call('get_canvas', { canvas_id: sharedId }, {})).error).toBe(true)
   })
 
+  it('lists ruler guides on get_canvas views and frame reads without emitting empty keys', async () => {
+    const canvas = store.getCanvas(workId)!
+    const frame = canvas.frames[0]!
+    const page1 = canvas.pages?.[0]?.id ?? `${workId}:page1`
+    const page2 = 'page-two'
+    canvas.pages = [
+      { id: page1, name: 'Page 1' },
+      { id: page2, name: 'Page 2' },
+    ]
+    frame.pageId = page1
+    frame.x = 100
+    frame.y = 50
+    frame.width = 390
+    frame.height = 844
+
+    const plainFull = JSON.parse((await call('get_canvas', {})).text) as Record<string, unknown>
+    expect('rulerGuides' in plainFull).toBe(false)
+    expect('rulerGuides' in (plainFull.frames as Record<string, unknown>[])[0]!).toBe(false)
+
+    const plainLayout = JSON.parse((await call('get_canvas', { view: 'layout' })).text) as Record<string, unknown>
+    expect('rulerGuides' in plainLayout).toBe(false)
+    expect('rulerGuides' in (plainLayout.frames as Record<string, unknown>[])[0]!).toBe(false)
+
+    canvas.guides = [
+      { id: 'fg-v', pageId: page2, axis: 'v', at: 48, frameId: frame.id },
+      { id: 'cg-h-cross', pageId: page1, axis: 'h', at: 90 },
+      { id: 'cg-v-miss', pageId: page1, axis: 'v', at: 900 },
+      { id: 'cg-p2', pageId: page2, axis: 'v', at: 200 },
+    ]
+
+    const full = JSON.parse((await call('get_canvas', {})).text) as {
+      rulerGuides?: unknown[]
+      frames: Array<{ id: string; rulerGuides?: unknown[] }>
+    }
+    expect(full.rulerGuides).toEqual([
+      { y: 90, pageId: page1 },
+      { x: 900, pageId: page1 },
+      { x: 200, pageId: page2 },
+    ])
+    expect(full.frames[0]!.rulerGuides).toEqual([{ x: 48 }, { y: 40, canvas: true }])
+
+    const fullPage1 = JSON.parse((await call('get_canvas', { page_id: page1 })).text) as {
+      rulerGuides?: unknown[]
+      frames: Array<{ id: string; rulerGuides?: unknown[] }>
+    }
+    expect(fullPage1.rulerGuides).toEqual([
+      { y: 90, pageId: page1 },
+      { x: 900, pageId: page1 },
+    ])
+    expect(fullPage1.frames[0]!.rulerGuides).toEqual([{ x: 48 }, { y: 40, canvas: true }])
+
+    const layout = JSON.parse((await call('get_canvas', { view: 'layout', page_id: page1 })).text) as {
+      rulerGuides?: unknown[]
+      frames: Array<{ id: string; rulerGuides?: unknown[] }>
+    }
+    expect(layout.rulerGuides).toEqual([
+      { y: 90, pageId: page1 },
+      { x: 900, pageId: page1 },
+    ])
+    expect(layout.frames[0]!.rulerGuides).toEqual([{ x: 48 }, { y: 40, canvas: true }])
+
+    const pages = JSON.parse((await call('get_canvas', { view: 'pages' })).text) as Record<string, unknown>
+    expect('rulerGuides' in pages).toBe(false)
+
+    const htmlFull = await call('get_frame_html', { frame_id: frame.id })
+    expect(htmlFull.error).toBe(false)
+    expect(htmlFull.text).toContain('[{"x":48},{"y":40,"canvas":true}]')
+
+    const htmlQuery = await call('get_frame_html', { frame_id: frame.id, query: 'work' })
+    expect(htmlQuery.error).toBe(false)
+    expect(htmlQuery.text).toContain('[{"x":48},{"y":40,"canvas":true}]')
+  })
+
   it('never writes to the other canvas', async () => {
     const edit = await call('edit_frame_html', { frame_id: sharedFrameId, old_str: 'Ana brand', new_str: 'Kevin' })
     expect(edit.error).toBe(true)

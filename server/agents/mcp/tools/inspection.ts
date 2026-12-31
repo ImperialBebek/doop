@@ -1,4 +1,7 @@
 import * as actions from '../../../canvas/actions.ts'
+import { store } from '../../../canvas/store.ts'
+import { frameRulerGuides } from '../../../../shared/guides.ts'
+import { framePageId } from '../../../../shared/pages.ts'
 import { reportCaughtToolError } from '../diagnostics.ts'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
@@ -41,7 +44,19 @@ export function registerInspectionTools(server: McpServer, ctx: ToolContext): vo
       try {
         const version = versionRead(f)
         const inspection = await inspectFrame({ ...f }, { selectors })
-        return await withRepoCardsNotice(text({ ...inspection, version, ...actions.frameStatusView(f) }), f.canvasId)
+        const canvas = store.getCanvas(f.canvasId)
+        const rulerGuides = canvas
+          ? frameRulerGuides(canvas.guides ?? [], { ...f, pageId: framePageId(canvas, f) })
+          : []
+        return await withRepoCardsNotice(
+          text({
+            ...inspection,
+            version,
+            ...actions.frameStatusView(f),
+            ...(rulerGuides.length ? { rulerGuides } : {}),
+          }),
+          f.canvasId,
+        )
       } catch (e) {
         reportCaughtToolError(e)
         return err(e instanceof Error ? e.message : 'inspection failed')

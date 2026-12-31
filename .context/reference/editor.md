@@ -289,28 +289,45 @@ page: [INDEX.md](INDEX.md).
   drafts belong to their frame for this canvas visit. Returning to a frame restores its draft,
   and streamed HTML waits until the field loses focus and the draft has saved.
   Tests in `inspectorAutosave.test.tsx` and `inspectorPageLoading.test.tsx`.
-- Rulers and guides (`src/components/Rulers.tsx`, math in `src/lib/rulers.ts`): ⇧R or the zoom menu
-  toggles `<canvas>` rulers docked on the stage's top and left edges (the top bar and the floating
-  chrome step in by `RULER_PX`) (remembered under
-  `doop:rulers`, hidden on phones and under ⌘.). Ticks step 1/2/5×10ⁿ by zoom. The rulers highlight
-  the selected section or frames and count from the selection's top left. Drag out a guide to snap
-  it to a frame or section edge or center. Alt places it freely. Drop it back on its ruler or
-  press Delete to remove it. Guide edits support undo and redo (`history.ts` `guide` entries).
-  Guides live in `canvases.guides` (jsonb, per page, client-generated ids), written one
-  at a time through `PUT`/`DELETE /api/canvases/:id/guides/:guideId` behind `requireCanvas` and
-  broadcast as `guide` room messages; page copies and canvas copies take them along (within
-  `MAX_GUIDES`), a deleted page drops its guides and page undo/redo puts them back. Writes to
-  one guide run in order, and a failed one rolls back only when no newer edit follows. Visible
-  guides join `snapFrame` (frame and section moves and resizes, element moves), element resize
-  and drawing points at the same 8-screen-px tolerance. Hold Ctrl (⌃ on a Mac too) to move freely.
-  Pressing or releasing Ctrl mid-drag drops or restores the snap and its guide immediately. Alt
-  bypasses snapping on a resize or drawing point. Frame and section resizes take either key.
-  A print frame's trim and safe lines join them for
-  what is moved, resized or drawn inside it, rulers on or off (`printSnapGuides`, Print PDF export). Tests: `rulers.fast.test.ts`, `snapGuides.fast.test.ts`,
-  `guides.server.test.ts`, `guideEdits.test.ts`, `rulers.browser.test.ts`.
+- Rulers and guides (`src/components/Rulers.tsx`, math in `src/lib/rulers.ts`, placement in
+  `shared/guides.ts`): ⇧R or the zoom menu toggles `<canvas>` rulers docked on the stage's top and
+  left edges (the top bar and the floating chrome step in by `RULER_PX`) (remembered under
+  `doop:rulers`, hidden on phones and under ⌘.). Ticks step 1/2/5×10ⁿ by zoom; labels count from the
+  selected section's or frames' top-left, whose extent is highlighted. Dragging out of a ruler adds a guide;
+  guides drag, drop back on their ruler or Delete to remove, and undo/redo (`history.ts` `guide`
+  entries). Guides live in `canvases.guides` (jsonb, client-generated ids), written one at a time
+  through `PUT`/`DELETE /api/canvases/:id/guides/:guideId` behind `requireCanvas` and broadcast as
+  `guide` room messages; a guide write is not a canvas or frame edit and leaves `updatedAt`,
+  activity and sign-off unchanged. A guide released over a non-rotated frame belongs to the topmost
+  frame under the pointer (`frameId` set, `at` counted from that frame's top-left); released
+  anywhere else, including over a rotated frame, it is a canvas guide (`frameId` omitted, `at` in
+  canvas coordinates with `pageId`). Dragging a guide reassigns ownership by the same rule, and
+  while dragged it runs the full length with its badge counting from the frame under the pointer.
+  Frame guides are drawn only inside their frame and move with it (across pages too; a frame's page
+  always comes from the frame, never the guide's own `pageId`). On resize, a frame guide keeps its
+  distance from the frame's top-left; one left outside the frame is hidden and stops snapping until
+  the frame grows again. While a frame is rotated, its guides are hidden. Duplicating a frame, page
+  or canvas copies its guides (within `MAX_GUIDES`). Deleting a frame removes its guides, and undo
+  puts them back on the recreated frame's new id; deleting a page drops its canvas guides and the
+  guides of its frames, and page undo/redo puts them back. Writes to one guide run in order, and a
+  failed one (including when a teammate deletes the frame mid-drag) rolls back only when no newer
+  edit follows. While dragging a guide over a frame, it snaps to the frame's and its elements'
+  edges and centres with a snap line, and elsewhere to frame and section edges and centres; Alt drags
+  freely. Canvas guides join `snapFrame` (frame and
+  section moves and resizes, element moves), element resize and drawing points at the same 8-screen-px tolerance.
+  Frame guides snap only what is moved, resized or drawn inside their own frame, never other frames.
+  Ctrl (⌃ on a Mac too) bypasses snapping on a move, and pressed or let go mid-drag drops or
+  restores the snap and its guide at once; Alt bypasses it on a resize or a drawing point (frame and
+  section resizes take either). A print frame's trim and safe lines join them for what is moved, resized or
+  drawn inside it, rulers on or off (`printSnapGuides`, Print PDF export). Agents read them as
+  `rulerGuides` regardless of whether rulers are switched on ([agents.md](agents.md)). Tests:
+  `rulers.fast.test.ts`, `snapGuides.fast.test.ts`, `guides.server.test.ts`, `guideEdits.test.ts`,
+  `rulers.browser.test.ts`.
 - Distances (`src/lib/measure.ts`, `src/lib/measureKey.ts`, `src/components/MeasureOverlay.tsx`): holding ⌥
   with the Select tool and something selected shows, as Figma does, red lines labelled with the distance
-  from the selection to what the pointer is over. The picked elements are measured, as one box, to the
+  from the selection to what the pointer is over. A ruler guide under the pointer wins over the frame or
+  element behind it, measuring from the nearest edge (or both edges when the guide runs through the
+  selection). The picked elements are measured, as one box, to the
   element under the pointer in their frame (the runtime's `doop:measure`, `measureElement` in
   `frameBridge.ts`), or to the box around the primary one (its parent, the frame for a root layer) when
   the pointer is on one of them; selected frames are measured, as one box, to another frame under the

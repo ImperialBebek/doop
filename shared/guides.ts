@@ -71,3 +71,28 @@ export function placeGuides(
   }
   return placed
 }
+
+export type AgentGuide = ({ x: number } | { y: number }) & { canvas?: true }
+
+export function frameRulerGuides(guides: readonly CanvasGuide[], frame: GuideFrame & { pageId: string }): AgentGuide[] {
+  const result: AgentGuide[] = []
+  for (const guide of guides) {
+    if (guide.frameId === undefined && guide.pageId !== frame.pageId) continue
+    const offset = frameOffset(guide, frame)
+    if (offset === null) continue
+    const position = guide.axis === 'v' ? { x: offset } : { y: offset }
+    result.push(guide.frameId === undefined ? { ...position, canvas: true } : position)
+  }
+  return result
+}
+
+export function canvasRulerGuides(
+  guides: readonly CanvasGuide[],
+): (({ x: number } | { y: number }) & { pageId: string })[] {
+  const result: (({ x: number } | { y: number }) & { pageId: string })[] = []
+  for (const guide of guides) {
+    if (guide.frameId !== undefined) continue
+    result.push(guide.axis === 'v' ? { x: guide.at, pageId: guide.pageId } : { y: guide.at, pageId: guide.pageId })
+  }
+  return result
+}

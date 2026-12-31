@@ -1,5 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
+import { frameRulerGuides } from '../../../../shared/guides.ts'
+import { framePageId } from '../../../../shared/pages.ts'
 import { store } from '../../../canvas/store.ts'
 import { inspectFrameInstances } from '../../../canvas/frames/frameRead.ts'
 import { frameHtmlParameters, hasHtmlRange, htmlPortion, INSPECTION_CONFLICT } from '../../frameHtmlRead.ts'
@@ -123,11 +125,16 @@ export function registerFrameTools(server: McpServer, ctx: ToolContext): void {
         if (read.error) return err(read.error)
         return withRepoCardsNotice(text(read), f.canvasId)
       }
+      const canvas = store.getCanvas(f.canvasId)
+      const rulerGuides = canvas ? frameRulerGuides(canvas.guides ?? [], { ...f, pageId: framePageId(canvas, f) }) : []
       if (hasHtmlRange(range)) {
         const { version, html } = await readDesign(f, { rendered: expand_components })
         const part = htmlPortion(html, range)
         if (part.error) return err(part.error)
-        return withRepoCardsNotice(text({ version, ...part }), f.canvasId)
+        return withRepoCardsNotice(
+          text({ version, ...part, ...(rulerGuides.length ? { rulerGuides } : {}) }),
+          f.canvasId,
+        )
       }
       const images = (await imagesForFrames([f.id])).get(f.id)
       const summary = frameSummary(f, images)
@@ -140,6 +147,7 @@ export function registerFrameTools(server: McpServer, ctx: ToolContext): void {
           version,
           html,
           ...(instances?.length ? { instances } : {}),
+          ...(rulerGuides.length ? { rulerGuides } : {}),
         }),
         f.canvasId,
       )
