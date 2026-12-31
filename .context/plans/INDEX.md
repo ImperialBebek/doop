@@ -6,6 +6,8 @@ lists every file in this folder.
 
 ## Active
 
+- [ruler-guides.md](ruler-guides.md) - Ruler guides that belong to a frame, Alt distances to a guide, and agents
+  reading guides. Design approved, not built. [Tasks](ruler-guides-tasks.md).
 - [database-first.md](database-first.md) - Changes are stored before they are answered and read from Postgres. Left: the
   retired columns to drop, after the next release.
 - [canvas-performance.md](canvas-performance.md) - Smooth big canvases in the browser: a two-build benchmark in a
