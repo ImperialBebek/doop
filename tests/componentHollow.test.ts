@@ -10,16 +10,7 @@ import type { Actor } from '../shared/types.ts'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
 import { DOOP_ATTR } from '../shared/doopAttrs.ts'
 
-/*
- * A hollow definition: the row lost its markup (an older write landed last, 2026-11-11)
- * while its main and its instances still hold the design. Nothing may be rendered from it:
- * its instances keep their markup and their stylesheet whatever is written, until a write of
- * the main gives the definition its markup back.
- *
- * The frames here are stored as they were when that happened, with their components'
- * stylesheets written into them (DOOP_LEAN_FRAME_STORAGE=false while they are made): the
- * copy in the frame is the only one left, and lean storage has to keep it there too.
- */
+// A stale write erased the definition. The copies stored in the frames are the only surviving design.
 const actor = { name: 'Tester', kind: 'user', color: '#000', clientId: 'x' } as unknown as Actor
 
 const doc = (body: string, css = '') =>

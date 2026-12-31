@@ -15,18 +15,7 @@ const { parse, runOperation, usage } = await import('../server/canvas/workBudget
 const { stubEnv, unstubAllEnvs } = await import('./envStub.ts')
 type Actor = import('../shared/types.ts').Actor
 
-/**
- * What compact storage costs on a heavy page: 40 frames of 150 instances each (a row of
- * cards with a nested button and slot content, plain buttons, some with overrides), about
- * as dense as the densest pages in production. Before this change a page load did no work
- * on a frame's HTML (it was stored rendered) and a save none either; these are the two new
- * costs, with the one document parse a save adds shown beside them. The numbers are
- * printed; the bounds are loose, there to catch a change that makes them many times worse.
- *
- * Every run checks the same round trips on a small page of the same shape (4 frames of 25
- * instances), in well under a second; the heavy page is the bench, run on purpose with
- * `RUN_BENCH=1 bun run test -- tests/frameRestBench.test.ts`.
- */
+// RUN_BENCH=1 runs the full workload. Keep the smaller round trip in the regular test suite.
 
 const human: Actor = { name: 'Kevin', kind: 'user', color: '#2743ee' }
 const BENCH = process.env.RUN_BENCH === '1'

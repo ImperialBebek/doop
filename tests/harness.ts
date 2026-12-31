@@ -92,19 +92,8 @@ export function startServer(env: Record<string, string> = {}, reuseDir?: string)
 /** Where a server lent to a test file lives: what a lend answers, and enough to reach it. */
 export type ServerAddress = Pick<Server, 'base' | 'port' | 'startupUrl' | 'dataDir'>
 
-/**
- * A default-env server lent to this file alone while it runs, instead of one booted for it: the
- * run keeps a pool of them in its main process (servePool in tests/globalSetup.server.ts), and a
- * file that finishes hands its server to the next. So the files of a run share a few servers,
- * one per file running at a time, rather than booting one each. Call it in beforeAll, and
- * `stop()` in afterAll gives the server back.
- *
- * The server is not reset between files: it holds the earlier files' accounts, canvases and
- * rate-limit budgets. A file that uses one makes its own accounts under addresses no other file
- * uses, asserts nothing about the server as a whole, and never reboots it. A file that fails here
- * and passes with `DOOP_TEST_OWN_SERVER=1` (a server of its own, booted as startServer() does) was
- * broken by what ran before it; the run's end names those files (reportSharedFailures).
- */
+// Files borrow the server exclusively but inherit its state. Use unique accounts and return it in teardown.
+// Set DOOP_TEST_OWN_SERVER=1 to diagnose interference from an earlier file.
 export async function sharedServer(): Promise<Server> {
   if (process.env.DOOP_TEST_OWN_SERVER === '1') return startServer()
   const pool = inject('serverPool')

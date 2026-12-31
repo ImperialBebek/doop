@@ -1,18 +1,6 @@
 import { isAgentsTask } from '../../shared/agentIdentity.ts'
 import type { ActivityItem, AgentTask, DesignDecision, ElementComment, FrameVersion } from '../../shared/types.ts'
 
-/*
- * server/db/persist.ts for a test that runs without a database: one that takes every write and
- * holds nothing to read. Activity lines, tasks, comments, decisions and frame versions are remembered, since the
- * server keeps none of them in memory: it lists them from here as it would from Postgres, and a test reads
- * them with `activityOf`, `storedComments`, `decisionsOf` and `filedVersions`.
- *
- *   vi.mock('../server/db/persist.ts', async () => (await import('./support/persistStandIn.ts')).persistStandIn())
- *
- * A test about one call replaces just that one, `persistStandIn({ saveActivity: (_rows, _canvasId, item) => … })`,
- * or watches it with `vi.spyOn(persist, 'changeWork')`.
- */
-
 type Persist = typeof import('../../server/db/persist.ts')
 type ChangedWork = import('../../server/db/persist.ts').ChangedWork
 

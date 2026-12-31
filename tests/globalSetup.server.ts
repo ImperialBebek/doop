@@ -107,18 +107,7 @@ interface PooledServer {
   lent: boolean
 }
 
-/**
- * The run's shared servers (sharedServer() in tests/harness.ts): default-env servers lent to one
- * test file at a time over a small HTTP service on loopback, whose address the projects provide.
- * They live here, in vitest's main process, because a test file runs in a worker of its own that
- * ends with it.
- *
- * A lend takes a server no file holds, or boots one when every server is held, so a run boots
- * about as many as it runs such files at once. It skips one that no longer answers, so a file that
- * brings its server down fails alone. Each server is this process's child, so a run that is killed
- * takes them with it (server/shutdown.ts shuts down when its IPC channel closes), and leaves their
- * data directories to tests/leftovers.ts.
- */
+// The pool outlives individual test workers, so its servers must be children of the main Vitest process.
 async function servePool(templateDir: string, compileCache: string, vitest: Vitest): Promise<ServerPool> {
   let servers: PooledServer[] = []
   let boots = 0
@@ -198,23 +187,7 @@ function reportSharedFailures(servers: PooledServer[], vitest: Vitest): void {
     })
 }
 
-/**
- * A build kept between local runs (the database template, the built fixtures): a folder in the
- * temp directory named by a hash of everything the build is made from (`key`), so a run whose
- * inputs are the last one's starts on its output, and a change to any of them makes a new one.
- * Every run that uses one touches it, and tests/leftovers.ts deletes it once no run has for three
- * hours. It is built under another name and renamed into place, so no run reads half a build;
- * runs that miss together each build one, and the first rename wins.
- *
- * A run that finds one copies it into a folder of its own (a second, against the seconds a build
- * takes) and runs on the copy: another run's sweep may have judged it unused a moment before this
- * run touched it, and a run never depends on a folder a sweep can take. The sweep renames a kept
- * build aside before deleting it, so a copy either finds the whole build or fails, and a failed
- * copy builds afresh.
- *
- * CI builds afresh every time, as does DOOP_TEST_FRESH_BUILDS=1 or a checkout without git (the key
- * comes from git), into a folder of the run's own that its end removes.
- */
+// Concurrent runs may build the same key. Publish by renaming a complete directory so readers never copy a partial build.
 export async function keptBuild(
   name: string,
   key: () => string | undefined,
@@ -270,19 +243,6 @@ function freshBuilds(): boolean {
   return !!process.env.CI || process.env.DOOP_TEST_FRESH_BUILDS === '1'
 }
 
-/**
- * NODE_COMPILE_CACHE for the run's servers, kept between local runs under the template's key (the
- * server's code and Node's version): a run that reuses the kept template boots its servers on the
- * code compiled by the run that built it, instead of every server of its first wave compiling the
- * server from source. A server writes what it compiled as its process exits, a few seconds for the
- * whole server and over ten with several writing at once, which outlasts stop()'s force-kill. The
- * shared servers, all booted at the start and stopped together at the end, paid that in full.
- *
- * Servers use it in place, without a copy: Node checks each entry against its source and drops
- * one that does not match, so a half-written entry or another run's is recompiled, never run. A
- * fresh build (CI, DOOP_TEST_FRESH_BUILDS=1, no git) gets one of the run's own, which the
- * template's boot fills before any test server starts.
- */
 function keptCompileCache(hash: string | undefined): string {
   if (!hash) {
     const dir = mkdtempSync(path.join(tmpdir(), 'doop-test-compile-cache-'))

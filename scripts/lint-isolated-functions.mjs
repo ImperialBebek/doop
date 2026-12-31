@@ -1,23 +1,7 @@
 import globals from 'globals'
 
-/* Isolated functions, as an oxlint JS plugin (`jsPlugins` in oxlint.config.ts; .context/CODESTYLE.md#isolated-functions).
-   A function handed to a browser page is sent as its source text and runs there alone, so it may use what it
-   declares itself, its arguments, the language's globals and the browser's, and nothing else from its file.
-
-   This is eslint-plugin-unicorn's `isolated-functions` (MIT, Sindre Sorhus), which ESLint ran here until it was
-   removed, written out for the one configuration this repo used and with its messages kept. The package itself
-   cannot be loaded: it needs ESLint beside it, and reads the allowed globals from ESLint's `languageOptions`, which
-   oxlint leaves empty. A function is isolated when it
-
-   - follows a comment that opens with `@isolated`, alone or as `@isolated - why`
-   - is written at a call of `evaluate`, `evaluateHandle`, `evaluateOnNewDocument`, `waitForFunction`, `$eval` or
-     `$$eval`, on anything
-   - is the first argument of `page.evaluate` or `browser.execute`, an argument of `makeSynchronous` or `workerize`,
-     or the `func` of `chrome.scripting.executeScript` / `browser.scripting.executeScript`
-
-   One thing is left out: a `global` comment declares nothing here, as in oxlint's `no-undef`.
-
-   tests/portedLintRules.fast.test.ts runs it through oxlint. */
+// Adapted from eslint-plugin-unicorn's isolated-functions rule (MIT, Sindre Sorhus).
+// Browser callbacks travel as source text and lose the surrounding module's bindings.
 
 const FUNCTION_TYPES = ['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']
 const MARKER = '@isolated'

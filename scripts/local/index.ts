@@ -1,21 +1,5 @@
-/* `bun run local`: a running copy of the app to try a change in, signed in and seeded, several side by side.
-
-     bun run local up [name] [--seed small|none|<file.ts>] [--user <email>]… [--prod] [--fresh]
-                             [--onboarding] [--no-sign-in] [--no-open]
-     bun run local sign-in [name] [--user <email>] [--no-open]
-     bun run local status
-     bun run local down [name] [--all] [--delete]
-
-   Each app has a name (default: the checkout's branch) and lives at http://<name>.doop.localhost:<port>. Chrome
-   resolves every *.localhost name to this machine and keeps cookies per name, so apps on other names never sign
-   each other out. Its database and uploads are its own, in ~/.doop-local/<name>/ (the server keeps them under
-   its working directory), never the checkout's data/; `down` keeps them for the next `up`, `--fresh` starts over.
-
-   Dev mode (the default) runs the checkout's server with --watch and Vite, as `bun run dev` does; --prod builds
-   the web app and serves it from the server in production mode, for performance work. Accounts are made over
-   REST with one password, the sign-in link redeems a one-time token from that session in the browser
-   (src/lib/localSignIn.ts), and a seed is a module whose default export gets the signed-in API. How agents use
-   it: .claude/skills/local-app/SKILL.md. */
+// See .claude/skills/local-app/SKILL.md for commands. Each app keeps its data under ~/.doop-local/<name>/.
+// `up --fresh` discards the previous data for that name.
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'

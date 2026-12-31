@@ -1,27 +1,6 @@
-/**
- * Per-user feature flags (server/accounts/featureFlags.ts), by account email.
- *
- * Runs against the database this process is configured for: DATABASE_URL, or
- * the local PGlite under ./data when unset (stop `bun run dev` first: PGlite
- * takes one process at a time). A running server picks changes up within 30
- * seconds.
- *
- *   bun run flags list      [flag]
- *   bun run flags enable    <flag> <email>...
- *   bun run flags disable   <flag> <email>...
- *   bun run flags move-back <email>...
- *
- * canvas-actors: canvases these people make from now on (new ones and their
- * copies of any canvas) keep their frames in a canvas actor; it needs
- * DURABLE_ACTORS_CONTROL_PLANE_URL and DURABLE_ACTORS_API_KEY on the server. Canvases that already
- * exist never move. Turning the flag off moves nothing back.
- *
- * move-back turns canvas-actors off for these people and copies every canvas
- * they made on an actor back into the Postgres frames table, as the actor
- * holds it now (it needs the Durable Actors variables too). Stop the server first and
- * start it afterwards: a running one keeps writing those canvases to their
- * actors, and it reads where each canvas lives only at boot.
- */
+// Stop the server before using local PGlite or running `bun run flags move-back <email>...`.
+// Disabling canvas-actors alone leaves existing canvases on their actors.
+// Restart after moving them back so writes go to Postgres.
 
 import { actorCanvasesOf, moveCanvasToPostgres } from '../server/canvas/canvasMoves.ts'
 import { initDb } from '../server/db/index.ts'

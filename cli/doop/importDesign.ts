@@ -11,20 +11,6 @@ import { paperLogin, paperLogout, paperSignedInTo, paperToken } from './paperAut
 import { readPaperCache, writePaperCache, type PaperArtboard, type PaperCache, type PaperToken } from './paperCache.ts'
 import { slugOf } from './project.ts'
 
-/**
- * `doop import`: designs made elsewhere onto the canvas as frames, converted by rule and not by
- * a model. `import jsx` takes files of static JSX; `import paper` reads the artboards of a Paper
- * file through Paper's own MCP server (`get_basic_info`, then `get_jsx` per artboard, then
- * `get_tokens` for the tokens they name). Either way the JSX becomes the HTML React would render
- * for it (shared/jsxToHtml.ts), its pictures go into Doop's asset store, and each design lands as
- * one frame at its own size.
- *
- * Paper's answers are read as its remote server (mcp.paper.design) gave them on 2026-12-07: two
- * text blocks, one naming the file and one with the answer; `get_basic_info` lists at most 100
- * artboards (`truncated`); `get_jsx` needs the file's id and answers `( <div style={{…}}>… )`
- * with colors and sizes as `var(--token)`. An answer that cannot be read is shown as it came.
- */
-
 const USAGE = [
   'doop import paper --id <artboard id>… --file <name, id or link> [--name "Hero"] [--page <page>] [-o <dir>]',
   'doop import paper <artboard name>… --file <…>    by name, which takes the artboard list first',

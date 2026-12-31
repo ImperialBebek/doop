@@ -3,22 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { AREAS, LOOSE, POINTING_UP, TOP } from './lint-server-areas.mjs'
 
-/* The layer boundaries between shared/, src/, actors/ and server/, as an oxlint JS plugin
-   (`jsPlugins` in oxlint.config.ts; .context/CODESTYLE.md#layer-boundaries). Each import is
-   resolved to the file it names, both ends are put in a layer (the top folder), and an import the
-   importing layer may not make is reported with what to do instead: ONLY lists all that shared/
-   and actors/ may import, FORBIDDEN what src/ and server/ may not. It resolves paths, so an import is judged
-   by the file it names, however many `../` or which alias spell it: oxlint's own
-   no-restricted-imports only matches the import string.
-
-   It checks `import` and `export … from` (type-only when written `import type` / `export type`:
-   `import { type X }` stays a runtime import under verbatimModuleSyntax), `import()`, the type
-   `import('…').T` and `require()`, through relative paths and the `@/` alias. Packages are not
-   its concern, nor `import.meta.glob`; `import x = require()` cannot occur (erasableSyntaxOnly).
-   `server-areas` does the same inside server/, where each area has a folder and the areas stand in
-   an order (scripts/lint-server-areas.mjs): a file imports from its own area and those below it.
-
-   tests/importBoundariesLint.fast.test.ts runs both through oxlint. */
+// Resolve imports before checking boundaries so aliases and relative paths get the same verdict.
 
 /** The real path, so a checkout opened through a symlink or junction is still inside ROOT. */
 function real(file) {

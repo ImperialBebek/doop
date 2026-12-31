@@ -7,21 +7,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-/**
- * An in-memory PGlite with the whole migration journal applied, for the unit files that stand an
- * embedded Postgres in for `server/db`. Replaying the journal takes seconds per file; loading the
- * data directory it leaves takes a fraction of that. So the first file to ask migrates a fresh
- * PGlite exactly as those files did (`migrate` over `server/db/migrations`, no extensions), dumps
- * its data directory into the system temp folder, and every later file loads that dump.
- *
- * The dump's name carries a hash of every file under the migrations folder (names and contents),
- * the PGlite and drizzle-orm versions and this file's own source, so a new or edited migration, a
- * PGlite whose data directory differs, or a change to how the dump is made is never served an old
- * one. It is written to a temp name and renamed into place, so a file never reads half a dump;
- * workers that miss it at the same time each build one, and the rename that lands last wins (they
- * are the same). A miss also deletes the dumps made over a day ago, so the ones other migration
- * sets left do not pile up (one still in use is made again on its next miss).
- */
+// Multiple workers can build the same snapshot. Only publish a complete dump by renaming it into place.
 
 const MIGRATIONS = fileURLToPath(new URL('../../server/db/migrations', import.meta.url))
 const PREFIX = 'doop-pglite-unit-'

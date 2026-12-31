@@ -1,15 +1,4 @@
-/**
- * doop-storybook: a Storybook only this machine reaches (localhost, behind a VPN) into Doop
- * components. It renders the stories here, with the Playwright or Puppeteer the project already
- * has, captures them the way Doop's server does, and sends the captures to Doop's
- * `import_storybook` over MCP with an agent key. See .context/reference/storybook.md.
- *
- *   node doop-storybook.mjs list <storybook url>
- *   DOOP_KEY=… node doop-storybook.mjs push <storybook url> --canvas <id> [--server <origin>]
- *       [--only "Components/Button,Components/Card"] [--match <regex>]
- *
- * Built to public/cli/doop-storybook.mjs by scripts/build-storybook-cli.mjs; served by Doop.
- */
+// Render locally so the Storybook URL can stay behind a VPN.
 import { createRequire } from 'node:module'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'

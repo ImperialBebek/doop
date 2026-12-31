@@ -1,18 +1,5 @@
 #!/usr/bin/env node
-/**
- * `bun run teardown`: run in a core WORKTREE before removing it (`git worktree remove <path>`).
- *
- * Removes the add-on worktree at addons/ from the shared add-on clone, then deletes its local
- * branch if nothing was committed on it that isn't on the add-on's remote. Refuses when addons/
- * has uncommitted changes (pass --force to drop them), and keeps a branch with unpushed commits.
- *
- * A detached worktree with unpushed commits must be switched to a local branch first.
- * In the main checkout addons/ is the shared clone itself; teardown leaves it alone.
- *
- * Forgot to run it? Removing the core worktree still works (addons/ is gitignored),
- * and the next `bun run setup` in any worktree prunes the stale entry; the local branch stays until
- * you delete it.
- */
+// Run `bun run teardown` before removing a core worktree. A detached add-on with unpushed commits needs a branch first.
 import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'

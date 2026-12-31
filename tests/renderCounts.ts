@@ -7,17 +7,7 @@ declare global {
   }
 }
 
-/**
- * Counts the renders of components in the page's production build through
- * React's devtools hook, which React calls on every commit there too. The
- * build minifies component names away, so each component is named here by a
- * selector for an element it draws: the counted component is the one whose
- * hooks hold a ref to that element, else the nearest component above it.
- * Each render gives a component a fresh list of hooks, so a list not seen
- * before is a render (a component without hooks is never counted). Call it
- * before the page loads; `renderCount` reads a count and
- * `resetRenderCounts` starts them again, after the setup a test measures past.
- */
+// Production builds minify component names. Identify each component by a ref to an element it renders.
 export async function countRenders(page: Page, components: Record<string, string>): Promise<void> {
   await page.evaluateOnNewDocument((targets: Record<string, string>) => {
     type Hook = { memoizedState?: { current?: unknown } | null; next: Hook } | null

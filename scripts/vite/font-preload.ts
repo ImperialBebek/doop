@@ -1,17 +1,6 @@
 import type { Plugin } from 'vite'
 
-/**
- * Preloads the one font file every page draws its first text in, Inter's latin
- * cut (src/fonts.css), from the built index.html. Without it the browser learns
- * of the file only once the stylesheet is parsed and a rule matches, a round
- * trip later, and the page paints its first text in the fallback face.
- *
- * The file is a Vite asset with a content hash in its name, so the link is
- * written into the HTML after the bundle exists, pointing at the name the build
- * gave it. A build whose index.html cannot find the file fails rather than
- * shipping without the preload. The dev server is left alone: it serves the
- * file from node_modules and nothing there is measured.
- */
+// The hashed font URL is only available after bundling. Preload it before the browser discovers it through CSS.
 
 const PRELOADED_FONT = 'inter-latin-wght-normal.woff2'
 

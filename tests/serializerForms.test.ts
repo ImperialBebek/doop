@@ -22,22 +22,8 @@ const { forgetKeptTemplates } = await import('../server/canvas/components/compon
 const { libraryChanges, publishLibrary } = await import('../server/canvas/components/componentLibrary.ts')
 const { transaction } = await import('../server/db/writes/journal.ts')
 
-/**
- * Markup the server wrote before parse5 8.1, read and written by a server on 8.1.
- *
- * parse5 up to 8.0 left `<` and `>` in attribute values as they are; 8.1 writes `&lt;` and
- * `&gt;`, as the HTML Standard's serializer and current browsers do. Frames, component
- * templates and kept revisions stored before the change hold the old text, and nothing
- * rewrites them: each is read as the markup it is, compared as markup (shared/attrAngles.ts),
- * and takes the new form when its element is next serialized.
- *
- * Two sources of the old text. `tests/fixtures/parse5-8.0/canvas.json` is a canvas a server on
- * parse5 8.0.1 really wrote (components and frames like this file's, made with that package
- * installed): its definitions, each frame's HTML, the row it was stored as (`rest`) and what
- * agents read (`compact`). And `asStoredBefore` turns a canvas made here into that state, for
- * tests that need one canvas both ways: `comparableMarkup` of 8.1's templates and frames is
- * 8.0's text for them, which was checked against that fixture's run with the ids held equal.
- */
+// The fixture came from a server running parse5 8.0.1. It preserves literal angle brackets in attributes.
+// Regenerating it with a newer serializer would erase the compatibility case.
 
 const human: Actor = { name: 'Kevin', kind: 'user', color: '#2743ee' }
 actions.wire(

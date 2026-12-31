@@ -1,25 +1,6 @@
 #!/usr/bin/env node
-/**
- * One command for a team member's checkout: `bun run setup`.
- *
- * 1. Puts the private add-on at addons/ (gitignored):
- *    - in the main checkout: clones it, on the branch with the same name as the core's branch
- *      when the add-on has one, else on main;
- *    - in a git worktree of the core (parallel agent sessions): adds a git WORKTREE of the main
- *      checkout's add-on clone at addons/. It is a real folder (Node needs that: a link would make
- *      the add-on's `../../server/...` imports point outside this worktree), it shares the clone's
- *      history (no second clone), and it has its own branch: the add-on branch named like this
- *      core worktree's branch when one exists, else a new LOCAL branch of that name started from
- *      add-on main. The new branch is never pushed by this script; if nothing is committed on it,
- *      `bun run teardown` deletes it again.
- * 2. Installs dependencies (the add-on has none of its own: they live in the core's package.json).
- *
- * With no add-on configured, setup only installs the dependencies.
- *
- * Env: DOOP_ADDONS_REPO overrides the add-on's git URL; DOOP_ADDONS_CLONE overrides the shared
- * add-on clone that worktrees come from (default: <main checkout>/addons); DOOP_ADDONS=off skips
- * step 1.
- */
+// Use a real add-on worktree. A symlink would resolve relative imports against the wrong core checkout.
+// DOOP_ADDONS_REPO selects the remote, DOOP_ADDONS_CLONE the shared clone, and DOOP_ADDONS=off skips setup of add-ons.
 import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'

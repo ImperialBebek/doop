@@ -23,16 +23,6 @@ import { createComponentFromHtml } from '../server/canvas/frames/frameComponents
    database): only their pages leave when idle */
 store.setRoomOpen(() => true)
 
-/*
- * Instances a propagation never reached (the queue lives in memory, so a restart
- * mid-drain dropped it) used to be found by a query over every stored frame at boot
- * and rewritten, a canvas at a time (`catchUpComponentsBehind`). Nothing is left for
- * that to do: a frame is brought up to its components when it is read
- * (server/canvas/frames/frameRest.ts), whichever form it was stored in, and no frame is written
- * for it. What these cases keep from the old ones: such a frame ends up current, and
- * its sign-off stands. What went with the catch-up itself: its count of what it
- * queued, and its taking one canvas at a time (it loads no canvas now).
- */
 const actor = { name: 'Tester', kind: 'agent', color: '#000', clientId: 'x' } as unknown as Actor
 const doc = (body: string) => `<!doctype html><html><head></head><body>${body}</body></html>`
 

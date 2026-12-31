@@ -1,31 +1,9 @@
 /**
- * doop design sync — one tag in your app, your live screens on a doop canvas.
- *
- *   <script async src="https://yourdoop.example/doop-sync.js?key=dk_…"></script>
- *
- * Runs in the USER'S browser, so it captures apps no crawler can reach
- * (SSO, VPN, localhost) exactly as the signed-in user sees them. Each
- * distinct route becomes one frame, imported once — a short grace window
- * lets the first capture settle, then the screen freezes on the canvas.
- *
- * Options (attributes on the script tag):
- *   data-key   required — a canvas sync key from doop's share dialog
- *   data-host  override the doop origin (defaults to where this file loaded from)
- *   data-mask  extra CSS selector whose text is redacted before upload
- *
- * The key can also ride in the URL itself — the form that survives every
- * tag manager, since src is the one attribute injectors never strip:
- *   <script async src="https://yourdoop.example/doop-sync.js?key=dk_…"></script>
- * Last resort (injector rewrites the src too): set globals in the same tag:
- *   <script>window.doopSyncKey = 'dk_…'; window.doopSyncHost = 'https://yourdoop.example'</script>
- *
- * Privacy: input values are always dropped, [data-doop-mask] subtrees are
- * redacted, scripts never leave the page. `window.doopSync.capture()` forces
- * a capture; add data-doop-sync-ignore to elements that should never upload.
- *
- * Frames show each screen as it GREETS the user: after the first hover over
- * a menu, click, or keypress, the poked-at DOM (open dropdowns, modals,
- * moved focus) never replaces a copy the canvas already has.
+ * <script async src="https://yourdoop.example/doop-sync.js?key=dk_…"></script>
+ * The script also accepts data-key and data-host, or window.doopSyncKey and window.doopSyncHost.
+ * Mark elements with data-doop-sync-ignore to exclude them from uploads.
+ * data-doop-mask replaces an element's contents. Use data-mask on the script for an extra CSS selector.
+ * Call window.doopSync.capture() to request a fresh capture.
  */
 ;(function () {
   'use strict'

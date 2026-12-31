@@ -1,13 +1,4 @@
-/**
- * Announces a release in Discord: the release's section of a CHANGELOG.md that release-please wrote, shortened to fit
- * one embed and posted to a channel webhook. release-please.yml runs it when it cuts a web release, and
- * desktop-release.yml once a desktop release has its installers.
- *
- * DISCORD_RELEASE_WEBHOOK_URL is the channel's webhook (Discord: the channel's settings, Integrations, Webhooks).
- * Without it the message is printed and nothing is posted, so a fork or a dry run needs no secret.
- *
- * Usage: node scripts/discord-release.ts --title 'Doop v0.16.0' --url <release page> --changelog CHANGELOG.md --version 0.16.0
- */
+// Leave DISCORD_RELEASE_WEBHOOK_URL unset to preview the announcement without posting it.
 
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'

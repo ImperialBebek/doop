@@ -8,7 +8,7 @@ const long = `${short}  // tenth line\n`
 const block = `/*\n${' * note\n'.repeat(8)} */\n`
 const required = '/* oxlint-disable-next-line bensandee/max-comment-lines -- required license */\n'
 
-it('reports each long comment once at its first line in core code', async () => {
+it('reports each long comment once at its first line across the repository', async () => {
   const probes: [string, string, number[]][] = [
     ['src/view.tsx', `export const view = <div>{${block}}</div>`, [1]],
     ['server/http/route.ts', `export {}\n${long}${short}`, [2]],
@@ -20,7 +20,12 @@ it('reports each long comment once at its first line in core code', async () => 
     ['src/directive.ts', `${short}// @ts-expect-error missing type\nunknownName()`, [1]],
     ['src/license.ts', required + block.replace('/*', '/**\n * @license MIT'), []],
     ['src/notice.ts', `${required}// Copyright 2026 Example\n${long}`, []],
-    ['tests/example.ts', long, []],
+    ['tests/example.test.ts', long, [1]],
+    ['scripts/example.mjs', `#!/usr/bin/env node\n${long}`, [2]],
+    ['cli/example.ts', block, [1]],
+    ['public/example.js', block, [1]],
+    ['vscode-extension/src/example.ts', long, [1]],
+    ['example.config.ts', block, [1]],
   ]
   const scratch = await scratchRepo(probes)
   try {

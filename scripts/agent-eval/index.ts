@@ -1,30 +1,5 @@
-/* `bun run agent-eval [--tasks a,b] [--agents x,y] [--repeat n]`: real agents doing real requests on a canvas with
-   components, scored by what the canvas holds afterwards. Not part of `bun run test` or CI: it runs models, costs
-   their subscriptions and takes a while (about an hour for every task and agent once).
-
-   Compare changes to component editing by tracking which tasks succeed, whether references survive
-   and how often agents send expanded markup back to the server.
-
-   What a run does: starts a disposable local app through `bun run local`, in production mode and afresh (a new
-   build of this checkout on a new database: a running one would serve the server code it started with), signs in
-   its default account and makes it an agent key, then for each task and agent seeds a canvas of its own
-   (canvas.ts), hands the agent the request through its own CLI, headless, with the doop MCP server as its only
-   tools (agents.ts), and checks the canvas afterwards (tasks.ts). Every tool call goes through a recording proxy
-   (proxy.ts), so the counts mean the same for every agent. Agents run side by side, each through its tasks in turn.
-
-   Before a run: Claude Code, Codex and Antigravity's CLI (`agy`) installed and signed in as you use them, no MCP
-   server in agy's global config, Chrome installed (or CHROME_PATH set) for the checks, and no bench running
-   (`bun run local` would disturb its numbers).
-
-   The table, per task and agent (means over the repeats):
-     done         runs where the change asked for is there and nothing else moved (tasks.ts says what each checks)
-     written out  writes that sent a component copy as markup rather than <doop-use> (proxy.ts)
-     refused      written-out writes the server refused
-     retries      failed tool calls the agent then called again
-     tool calls   every MCP tool call of the run
-     time, cost   wall time; cost where the CLI reports it (Claude Code, an estimate on a subscription)
-   Under it, why each run that was not done failed. Every run keeps its transcript, its tool calls and the canvas
-   before and after in ~/.doop-agent-eval/<time>/<task>-<agent>-<n>/, with the table as table.md. */
+// bun run agent-eval [--tasks a,b] [--agents x,y] [--repeat n]
+// This uses signed-in agent CLIs and can incur charges. See .context/TESTING.md for run options and cleanup.
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'

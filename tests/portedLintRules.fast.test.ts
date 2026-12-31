@@ -3,20 +3,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { type Diagnostic, lint, reportsIn, scratchRepo } from './lintHarness.ts'
 import { ISOLATED_PROBES, NO_UNDEF_PROBES, PROCESS_ENV_PROBES } from './lintProbes.ts'
 
-/**
- * The rules ESLint ran until it was removed, now oxlint's (.context/LINT.md), run the way
- * `bun run lint` runs them over the probes in tests/lintProbes.ts:
- *
- * - `no-undef` on plain JavaScript: oxlint's own rule, still in its nursery, so nothing but this repo's config
- *   switches it on
- * - `eslint-js/no-restricted-syntax` banning `process.env` in the server: ESLint's rule from oxlint-plugin-eslint,
- *   a JS plugin
- * - `doop/isolated-functions` (scripts/lint-isolated-functions.mjs), a JS plugin of this repo
- *
- * The component layer, the other `no-restricted-syntax` list, is in componentLayerLint.fast.test.ts. Every report is
- * checked by file, line and message, and so is every file that must stay quiet.
- */
-
 const NO_UNDEF = ['eslint(no-undef)']
 const PROCESS_ENV = ['eslint-js(no-restricted-syntax)']
 const ISOLATED = ['doop(isolated-functions)']

@@ -1,22 +1,3 @@
-/**
- * doop: Doop from a shell, for coding agents and scripts.
- *
- * Shaped for a process that has a filesystem: frames and components are pulled to local files
- * and pushed back, screenshots and exports land on disk and only their path is printed, and
- * `doop wait` blocks until a person on the canvas asks for something. Frame HTML travels as
- * files over the agent API (`/api/v1`, cli/doop/api.ts); everything else calls the MCP tools
- * over plain HTTP (`/mcp`, cli/doop/client.ts), and any tool is reachable as `doop call <tool>`.
- * Both take an agent key.
- *
- *   doop login --key dpk_…        (or DOOP_API_KEY)
- *   doop link <canvas>            writes .doop/config.json
- *   doop pull                     frames -> designs/*.html
- *   doop push                     changed files -> the canvas
- *   doop screenshot designs/hero.html
- *
- * Built to public/cli/doop.mjs by scripts/build-doop-cli.mjs and served by Doop, so a server
- * always hands out the CLI that matches its tools. Behaviour: .context/reference/agents.md.
- */
 import { parseCommandLine } from './doop/args.ts'
 import { asset } from './doop/assets.ts'
 import { createContext, type Context, type Flags, type Outcome } from './doop/context.ts'

@@ -3,6 +3,7 @@ import { defineConfig } from 'oxlint'
 
 export default defineConfig({
   extends: [cloudflare],
+  jsPlugins: ['@bensandee/eslint-plugin'],
   categories: {
     correctness: 'error',
   },
@@ -31,6 +32,7 @@ export default defineConfig({
     'data/',
   ],
   rules: {
+    'bensandee/max-comment-lines': ['error', { maxLines: 9 }],
     'typescript/no-base-to-string': 'off',
     'typescript/unbound-method': 'off',
     // A spread can snapshot a live DOM collection before the loop edits it.
@@ -193,9 +195,8 @@ export default defineConfig({
         'actors/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}',
         'server/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}',
       ],
-      jsPlugins: ['./scripts/lint-import-boundaries.mjs', '@bensandee/eslint-plugin'],
+      jsPlugins: ['./scripts/lint-import-boundaries.mjs'],
       rules: {
-        'bensandee/max-comment-lines': ['error', { maxLines: 9 }],
         'boundaries/layers': 'error',
         'boundaries/server-areas': 'error',
         'import/no-cycle': 'error',
@@ -259,18 +260,8 @@ export default defineConfig({
       },
     },
     {
-      // The component layer: a screen under src/pages, src/components or src/integrations uses the ui primitives, not
-      // <button>/<input>/<select>/<textarea> or a role="button" div, sizes type and corners with the named steps (no
-      // text-[Npx] / rounded-[Npx], no stock text-sm / rounded-lg, no leading-[…] / tracking-[…]), stops at
-      // font-semibold, and colors with tokens, not hex. The primitives themselves (src/components/ui) are where raw
-      // elements and exact values belong. Stories (src/stories) are the catalogue, not screens.
-      //
-      // Each class-name pattern is matched in string literals and in template-literal chunks alike (className
-      // strings, cn() and cva() arguments), so it is listed twice. Its prefix `(^|[\s:!])` lets a variant (`md:`,
-      // `hover:`, `[&>svg]:`) or Tailwind's `!` sit before the utility, and a stock name ends at `($|[^\w-])`:
-      // whitespace, a modifier slash, a quote or the end of the string, so `text-smoke` and `rounded-full` never
-      // match. esquery reads a regex up to the next slash, so the patterns avoid `/`. `text-[#…]` is a color, which
-      // the hex selector reports instead of the type-scale one.
+      // Match both literals and template chunks. Avoid slashes in selector patterns
+      // because esquery treats the next slash as the end of the regex.
       files: ['src/pages/**/*.tsx', 'src/components/**/*.tsx', 'src/integrations/**/*.tsx'],
       excludeFiles: ['src/components/ui/**'],
       jsPlugins: [{ name: 'eslint-js', specifier: 'oxlint-plugin-eslint' }],

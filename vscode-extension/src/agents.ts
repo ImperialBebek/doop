@@ -8,16 +8,7 @@ import type { Auth } from './auth.ts'
 import { withoutTable } from './toml.ts'
 import { canvasUrl, serverUrl } from './server.ts'
 
-/* Coding agents get Doop the way they get any MCP server: the remote /mcp
-   endpoint, signed in with the extension's agent key, so there is no OAuth
-   round trip per agent and the agent designs as the person signed in here.
-
-   - This editor's own agent mode (Copilot and anything reading VS Code's MCP
-     servers) gets it through the MCP server definition provider, live: it
-     follows sign-in, sign-out and the server setting.
-   - Other agents (Claude Code, Codex, Cursor, Gemini CLI, Windsurf) read
-     their own config files. "Connect Coding Agents…" writes the `doop` entry
-     into the ones the person picks, and nothing else in those files. */
+// External agents store the extension's bearer key in their own config files. Only update the agents the user selects.
 
 const SERVER_NAME = 'doop'
 

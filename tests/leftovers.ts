@@ -4,27 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 
-/* What killed test runs leave behind. A run that ends normally removes its folders and closes its
-   Chromium, but one that is killed (a stopped session, a command timeout, Ctrl+C) never reaches its
-   teardown, and killing node does not kill the Chromium it launched. This sweeps them at the start of
-   the next run and from `bun run test:clean`:
-
-   - a headless Chromium on a puppeteer profile whose parent is not a node (or bun) process is ended.
-     Every Chromium the suite or the app launches is launched by node, and keeps that parent while the
-     launcher lives; once it dies the parent is gone (Windows) or whatever took the orphan in: pid 1,
-     or a subreaper such as a user's systemd or a container's tini (Linux, macOS);
-   - a `doop-test-*` folder in the temp directory older than FOLDER_MIN_AGE_MS is deleted: no run
-     lasts that long, so a live run's server data, template, compile cache or fixtures are never hit.
-     The builds kept between runs (`doop-test-cache-*`, tests/globalSetup.server.ts) are touched by
-     every run that uses one, so they go once no run has used them for that long;
-   - a pre-migrated PGlite dump of the unit tests (`doop-pglite-unit-*.tar`, and a `.tmp` a killed
-     write left) unchanged for SNAPSHOT_MIN_AGE_MS is deleted; one still in use is made again;
-   - a puppeteer profile no running process names is deleted once it is PROFILE_MIN_AGE_MS old (the
-     age covers a Chromium that is being launched and has not shown up in the process list yet).
-
-   Listing the processes is the slow part (a PowerShell on Windows, most of a second), so a run
-   sweeps the temp folders at its start (tests/globalSetup.ts), and only a run that starts servers
-   or Chromium sweeps the Chromiums and their profiles (runSetup() in tests/globalSetup.server.ts). */
+// A killed run skips teardown. Its Chromium children can survive under a system subreaper instead of PID 1.
 
 const FOLDER_MIN_AGE_MS = 3 * 60 * 60_000
 const SNAPSHOT_MIN_AGE_MS = 24 * 60 * 60_000

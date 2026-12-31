@@ -36,18 +36,6 @@ const { ComponentError, checkComponentCommand, runComponentCommand } = await imp
 const { InvalidCommandError } = await import('../shared/frameCommands.ts')
 const { checkDryRun } = await import('../actors/actorCommandStore.ts')
 
-/* The component commands of the canvas write entry, run twice from the same state: by the
-   server's local host (its actions over shared/componentCommands.ts, as every component write
-   runs today) and by a canvas actor's dry run (the same commands over
-   actors/actorComponentStore.ts, on a SQLite with the actor's schema holding what the server would
-   have saved there), rolled back as `CanvasActor.dryRun` rolls it back. Both must save the same
-   definitions with the same revisions, write the same frames (fields, the HTML memory holds and
-   the form it is stored in), say the same about them, add the same page, answer the same and
-   refuse alike; and the dry run must leave the actor's rows and the definitions it holds as they
-   were. No canvas here takes a component up from a library: the commands say so
-   (`libraryChecked`), but for the one that asks what the actor answers without it.
-   tests/actorPreparedWrite.test.ts runs a component dry run inside a real actor. */
-
 if (sqliteUnavailable) console.warn(`[skipped] ${sqliteUnavailable}`)
 
 const human: Actor = { name: 'Ada', kind: 'user', color: '#2743ee' }

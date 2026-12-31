@@ -1,16 +1,5 @@
 #!/usr/bin/env node
-/**
- * One-shot Stripe setup for doop's Team plan: creates the product and its
- * two per-seat prices ($20/seat/month, $192/seat/year) and prints the env
- * lines the server needs. Idempotent by lookup key — run it again and it
- * finds the prices it made last time.
- *
- *   STRIPE_SECRET_KEY=sk_test_… node scripts/stripe-setup.mjs
- *
- * Then set STRIPE_WEBHOOK_SECRET from a webhook endpoint pointed at
- * <your origin>/stripe/webhook listening for checkout.session.completed and
- * customer.subscription.{created,updated,deleted}.
- */
+// Run with STRIPE_SECRET_KEY set. See README.md for the webhook setup after creating prices.
 import Stripe from 'stripe'
 
 const key = process.env.STRIPE_SECRET_KEY

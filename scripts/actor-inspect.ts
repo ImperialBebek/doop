@@ -1,16 +1,3 @@
-/**
- * What a canvas's actor holds, read-only: each frame's version, the size of its
- * HTML and the form it is stored in (component instances as references, or written out),
- * and how many components, revisions and tokens it keeps.
- *
- * Runs against the Durable Actors project this process is configured for (DURABLE_ACTORS_CONTROL_PLANE_URL and
- * DURABLE_ACTORS_API_KEY, from the environment or .env) and asks only the actor's read operations
- * (`index`, `frames`), the ones the server itself uses; nothing is written.
- *
- *   bun run actors:inspect <canvasId>             the frames, one line each
- *   bun run actors:inspect <canvasId> <frameId>   one frame's HTML as stored
- */
-
 import { actors } from '../server/canvas/actor/actorClient.ts'
 import type { ActorFrame, FramesIndex } from '../actors/actor.ts'
 

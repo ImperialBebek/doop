@@ -63,17 +63,6 @@ const { withIdStream } = await import('../shared/elementId.ts')
 const { communityPicker } = await import('../server/canvas/components/communityComponents.ts')
 const { MAX_COMPONENTS } = await import('../shared/components.ts')
 
-/* What a canvas takes from its workspace library, run twice from the same state: by the
-   server's local host (its own writes, which resolve the library themselves) and by a canvas
-   actor's dry run (shared/libraryCommands.ts over actors/actorCommandStore.ts and
-   actors/actorComponentStore.ts, on a SQLite with the actor's schema holding what the server would
-   have saved there), rolled back as `CanvasActor.dryRun` rolls it back. The actor cannot read
-   the libraries: it answers the names it lacks (`needs`), the server attaches what they resolve
-   to (server/canvas/components/libraryAttachment.ts) and the actor applies it. Both must save the same
-   definitions, linked the same way, create the same tokens, write the same frames and say the
-   same about them; and the dry run must leave the actor's rows and the definitions it holds as
-   they were. tests/actorPreparedWrite.test.ts runs the round trip inside a real actor. */
-
 if (sqliteUnavailable) console.warn(`[skipped] ${sqliteUnavailable}`)
 
 const OWNER = 'owner-1'

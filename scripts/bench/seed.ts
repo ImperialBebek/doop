@@ -1,15 +1,3 @@
-/* The bench's database: a synthetic data set, built once per scale and kept in the
-   temp directory (`doop-bench-seed-*`), so a run only copies it.
-
-   Two steps. First a real server on an empty database: the bench account signs up, takes an agent
-   key, and an agent builds the "model" canvas over MCP (tokens, 20 components, 60 frames that use
-   them), so its rows are exactly what the server writes, and the component-heavy canvas
-   (component-canvas.ts) the same way. Then, with the server stopped, plain SQL on the same PGlite
-   directory fans the model out: probe canvases (exact copies, opened by the scenarios), a few very
-   large ones, and thousands of background canvases whose counts of frames, components, revisions,
-   tokens, guidelines, activity, tasks, comments and decisions follow the distributions below.
-   Each round that opens or changes a component-heavy canvas gets a separate copy. Scale changes the count but
-   the per-canvas shape is the same at every scale. */
 import { PGlite } from '@electric-sql/pglite'
 import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

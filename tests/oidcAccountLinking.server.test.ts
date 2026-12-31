@@ -4,25 +4,6 @@ import { generateKeyPairSync, sign as cryptoSign, type KeyObject } from 'node:cr
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Client, startServer, type Server } from './harness.ts'
 
-/**
- * Drives the real callback leg of an OIDC sign-in against better-auth's
- * actual code (no mocking of doop or better-auth) - only the third-party
- * IdP is faked, which is unavoidable without a real Zitadel/Okta/etc to
- * point at. The fake IdP signs its ID tokens (RS256) and publishes a
- * jwks_uri, matching what a spec-compliant OIDC discovery document always
- * includes - so this exercises the same shape of token a real IdP produces,
- * rather than the unsigned `alg: none` case that better-auth's own
- * decodeJwt-based getUserInfo (see node_modules/better-auth/dist/plugins/
- * generic-oauth/routes.mjs) currently accepts either way.
- *
- * This exists to prove server/accounts/auth.ts's linkVerifiedProviderEmail: better-auth's
- * own account-linking gate requires the LOCAL user to already be
- * emailVerified before it will link an incoming OAuth sign-in to them, which
- * an SMTP-less instance (the default in this test harness, and a supported
- * self-host mode) can never satisfy on its own. Without the fix, the second
- * test below fails with an "account_not_linked" redirect.
- */
-
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
 const jwk = publicKey.export({ format: 'jwk' }) as Record<string, unknown>
 const KID = 'test-key-1'

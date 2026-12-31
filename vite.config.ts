@@ -13,19 +13,6 @@ const apiPort = Number(process.env.PORT || 4400)
 const webPort = Number(process.env.VITE_PORT || 4300)
 const api = `http://localhost:${apiPort}`
 
-/* Test files are sorted into projects by name, and each project starts only what its files need:
-   a run of unit files starts no server template and no Chromium. A file that starts a server is
-   named *.server.test.ts, one that drives Chromium *.browser.test.ts (a browser file may start a
-   server too); tests/harness.ts and tests/browser.ts refuse a file in the wrong project.
-   Every other file is a unit file, run isolated (project unit): a fresh module graph per file, and
-   where a new file starts. Two names opt out of that:
-   - *.fast.test.ts (unit-fast) runs without isolation: a worker imports the modules once and runs
-     file after file on them. Such a file runs in Node and mocks, stubs and fakes nothing (vi.mock
-     binds a mock into modules a later file would import as they are); lint holds it to that
-     (scripts/lint-fast-tests.mjs).
-   - *.chrome.test.ts (chrome-unit) starts Chromium through the server's renderer
-     (server/render/screenshot.ts), in the test's own process. Their own project, so a run (or a CI shard)
-     of the other unit projects needs no browser installed. */
 const notTests = ['**/node_modules/**', '**/.claude/**']
 const serverTests = '{tests,addons/tests}/**/*.server.test.{ts,tsx}'
 const browserTests = '{tests,addons/tests}/**/*.browser.test.{ts,tsx}'

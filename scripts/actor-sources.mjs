@@ -145,16 +145,7 @@ export function packageCopy(file) {
   return { copy: parts.slice(0, last + (scoped ? 3 : 2)).join('/'), name }
 }
 
-/**
- * The third-party code in the actor's bundle, as the bundler found it (esbuild's record of
- * the files it took and what each imports), not a walk of declared dependencies: which
- * packages the project's own files import (`roots`), and for each copy of a package in the
- * bundle its name and the copies it imports in turn (`packages`). A package that is only
- * imported for its types, or that a dependency lists and never loads on the actor's path
- * (most of what the SDK depends on), is not in the bundle and not here. `durable-actors` is
- * left out as the runtime leaves it out: it supplies that package itself (its compiler's
- * `external`). Needs the project installed.
- */
+// The actor runtime supplies durable-actors, so keep it external when tracing the bundle.
 export async function bundledGraph() {
   let esbuild
   try {
@@ -196,21 +187,7 @@ export async function bundledGraph() {
   return { roots: [...roots].sort(byCodeUnit), packages }
 }
 
-/**
- * The bundle's packages as a lockfile resolves them: `name@version`, sorted, each once.
- * Read from the lock's own entries by its own rule (bun.lock: one entry a package,
- * `parent/child` for a copy nested under a parent): a package the project imports is its
- * top entry, and one a package imports is the entry nested nearest to that package, walking
- * up a whole package name at a time (a name may hold a slash, `@scope/name`, and half of
- * one is never taken for a parent). So an entry that appears or goes between two lockfiles
- * changes which version a package gets here, as it does in an install.
- *
- * A package the bundle holds and the lockfile does not have is an error for the lockfile
- * the bundle was made with: that tree cannot be what it says it is. For any other lockfile
- * (`missing: 'differs'`, an earlier or a later commit's) it only means the actor is not
- * bundled from the same code there: the one line `not the same bundle: …` is answered,
- * which equals no resolution.
- */
+// A missing entry is expected when comparing against an older lockfile, but fails the current build.
 export function resolveBundled(lockText, { roots, packages }, { missing = 'throw' } = {}) {
   try {
     return resolveAll(lockText, roots, packages)

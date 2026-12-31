@@ -19,16 +19,7 @@ import {
 } from '../../shared/cliConnect.ts'
 import { CliError, EXIT } from './errors.ts'
 
-/**
- * `doop login` without a key: the person approves this CLI in their browser, and the server
- * hands it an agent key named after this machine (shared/cliConnect.ts has the whole flow).
- * The CLI listens on a port of the loopback address for the browser to come back to; with
- * `--no-browser`, or where it cannot listen, the person pastes the code the page shows. With
- * `--device` it listens for nothing: it prints a code to type on the approval page on any
- * device and polls until the person approves. In CI it refuses at once: nobody is there to
- * approve.
- * Everything said along the way goes to stderr, so stdout stays the command's answer.
- */
+// Keep approval prompts on stderr so scripts can read the command result from stdout.
 
 const APPROVAL_TIMEOUT_MS = 5 * 60_000
 

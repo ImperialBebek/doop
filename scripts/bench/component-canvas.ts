@@ -1,13 +1,4 @@
-/* Both benches use this canvas to time changes that affect many component copies.
-
-   Three components, made by an agent over MCP: `Icon`, an icon sprite (one <svg>
-   holding 105 <g class="g-NAME"> glyphs of three paths each, about 85 KB, and a stylesheet that shows
-   only the glyph its `name` prop picks, so every copy carries all 105); `Button`; and `Card`, which
-   nests a Button and an Icon (copies inside copies). One page holds a frame with 84 Icons (about
-   8 MB with its copies written out) and 20 screens of cards, buttons and icons.
-
-   The server bench (scripts/bench/seed.ts) builds it once and copies it by SQL, as it does the model
-   canvas. The browser bench (scripts/bench-canvas/) builds the same canvas from this module. */
+// Keep the same component workload in the server and browser benchmarks.
 import type { Server } from '../../tests/harness.ts'
 import { mcpCall } from './server.ts'
 

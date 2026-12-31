@@ -1,14 +1,4 @@
-/* Ship the pinned proxy and its runtime dependencies inside the MCPB: Claude's
-   bundled Node runs it without npx, a terminal or an install-time download.
-   Preserve the installed dependency layout, including nested version conflicts.
-
-   What a package carries for its authors stays out: type declarations, source maps,
-   Markdown, tests, docs, examples and dotfiles (.github, .eslintrc, …). The proxy never
-   loads them. Licence and notice files stay in, whatever their name ends with.
-
-   The archive's comment is a hash of everything it is built from: each file's path,
-   mode and bytes, this script and the JSZip version. When the archive on disk already
-   carries the hash of the inputs, nothing is written (`--force` builds it anyway). */
+// Keep nested dependencies and license files intact. Claude runs the bundled proxy without an install step.
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'

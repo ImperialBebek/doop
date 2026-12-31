@@ -1,23 +1,10 @@
 #!/usr/bin/env node
-/**
- * server/ went from one flat folder to one folder per area. The commit of that move is what this script makes of main,
- * so a branch started before it can run the same script on its own files and then meets main without a conflict in every
- * import it touched:
- *
- *   git fetch origin
- *   git show origin/main:scripts/move-server-files.mjs > /tmp/move.mjs
- *   node /tmp/move.mjs            one merge commit: main up to the move, with this branch's changes in the new folders
- *   git merge origin/main         whatever main has got since, as usual
- *
- * In a fork, fetch this repository under a name of its own and give it: `node /tmp/move.mjs upstream/main`.
- *
- * `--here` only moves and rewrites the files of this checkout, and commits nothing. It takes files that are not in the
- * tables below too, `node /tmp/move.mjs --here server/new.ts=canvas/frames`, and it can be run again: what is in its
- * place stays there. In addons/ it rewrites the paths of the core's files.
- *
- * It renames files, rewrites the paths that name them (imports, and paths written out in docs, comments and config) and
- * formats what it changed. Delete it once no open branch is older than the move.
- */
+// For branches predating the server move, run these from the branch to merge the move first.
+//   git fetch origin
+//   git show origin/main:scripts/move-server-files.mjs > /tmp/move.mjs
+//   node /tmp/move.mjs
+//   git merge origin/main
+// Use --here to rewrite the checkout without committing. Pass server/new.ts=canvas/frames to place a new file.
 import { execFileSync, spawnSync } from 'node:child_process'
 import {
   existsSync,
