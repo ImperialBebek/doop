@@ -1,3 +1,4 @@
+import { socketText } from '../server/lib/socketText.ts'
 import type { RouteAnswer } from '../shared/api'
 import type { ClientCanvas } from '../shared/types'
 import WebSocket from 'ws'
@@ -48,12 +49,12 @@ it('creates, reorders and copies pages while preserving frame membership and acc
       ),
     )
     socket.on('message', (data) => {
-      if (JSON.parse(String(data)).type === 'init') resolve()
+      if (JSON.parse(socketText(data)).type === 'init') resolve()
     })
   })
   const broadcast = new Promise<unknown>((resolve) =>
     socket.on('message', (data) => {
-      const message = JSON.parse(String(data))
+      const message = JSON.parse(socketText(data))
       if (message.type === 'canvas:pages') resolve(message.pages)
     }),
   )
@@ -155,7 +156,7 @@ it('duplicates a page with its frames right after the source, numbering the name
       ),
     )
     socket.on('message', (data) => {
-      const message = JSON.parse(String(data))
+      const message = JSON.parse(socketText(data))
       if (message.type === 'init') resolve()
       else seen.push(message)
     })

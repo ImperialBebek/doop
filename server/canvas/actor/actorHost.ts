@@ -130,8 +130,10 @@ function isTransient(error: unknown): boolean {
   // A lost response body arrives without the underlying transport error.
   // Reads can be repeated and run reuses its application request id.
   if (error.name === 'ActorInvocationError' && 'code' in error && error.code === 'outcome_unknown') return true
+  const cause = error.cause
+  const reason = cause instanceof Error || typeof cause === 'string' || typeof cause === 'number' ? String(cause) : ''
   return /ECONNRESET|ECONNREFUSED|EPIPE|ETIMEDOUT|fetch failed|socket hang up|network|terminated|\b50[234]\b/i.test(
-    `${error.name} ${error.message} ${String((error as { cause?: unknown }).cause ?? '')}`,
+    `${error.name} ${error.message} ${reason}`,
   )
 }
 

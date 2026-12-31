@@ -1,3 +1,4 @@
+import { socketText } from '../server/lib/socketText.ts'
 import type { RouteAnswer } from '../shared/api'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
@@ -39,7 +40,7 @@ function listen(client: Client): Promise<{ messages: Record<string, unknown>[]; 
       ws.send(JSON.stringify({ type: 'join', canvasId, clientId: 'listener', name: 'Owner', kind: 'user' })),
     )
     ws.on('message', (d) => {
-      const msg = JSON.parse(String(d))
+      const msg = JSON.parse(socketText(d))
       if (msg.type === 'init') {
         clearTimeout(timer)
         resolve({ messages, close: () => ws.close() })
@@ -101,7 +102,7 @@ describe('POST /api/canvases/:id/comments', () => {
         ws.send(JSON.stringify({ type: 'join', canvasId, clientId: 'again', name: 'Owner', kind: 'user' })),
       )
       ws.on('message', (d) => {
-        const msg = JSON.parse(String(d))
+        const msg = JSON.parse(socketText(d))
         if (msg.type !== 'init') return
         clearTimeout(timer)
         resolve(msg)

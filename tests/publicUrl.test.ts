@@ -60,7 +60,8 @@ describe('public webpage URL validation', () => {
     const result = await new Promise<{ address: string; family?: number }>((resolve, reject) => {
       lookup('rebind.example', { all: false }, (error, address, family) => {
         if (error) reject(error)
-        else resolve({ address: String(address), family })
+        else if (typeof address === 'string') resolve({ address, family })
+        else reject(new Error('Expected a single address'))
       })
     })
 

@@ -692,7 +692,7 @@ export async function runResidentTool(
         const days = typeof raw.days === 'number' ? raw.days : undefined
         const result = await withPostHog<unknown>(runState.requesterId, (connection) =>
           block.name === 'get_page_insights'
-            ? pageInsights(connection, { url: String(raw.url ?? ''), days })
+            ? pageInsights(connection, { url: typeof raw.url === 'string' ? raw.url : '', days })
             : topPages(connection, { days, limit: typeof raw.limit === 'number' ? raw.limit : undefined }),
         )
         return result.ok ? ok(JSON.stringify(result.data)) : fail(result.error)

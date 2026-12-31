@@ -493,6 +493,7 @@ describe('the feeder of an actor canvas', () => {
 
   it.each([
     new Error('fetch failed: ECONNRESET'),
+    new Error('reading response', { cause: new Error('ECONNRESET') }),
     Object.assign(new Error('HTTP 200 response body could not be read'), {
       name: 'ActorInvocationError',
       code: 'outcome_unknown',

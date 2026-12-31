@@ -1,3 +1,4 @@
+import { requestUrl } from './support/requestUrl.ts'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -275,7 +276,7 @@ describe('fetchThumb', () => {
     stubEnv('BACKGROUNDS_ORIGIN', 'https://doop.example/')
     const seen: string[] = []
     globalThis.fetch = async (input: string | URL | Request) => {
-      seen.push(String(input))
+      seen.push(requestUrl(input))
       return new Response(Buffer.from('webp-bytes'), { status: 200 })
     }
     const thumb = await fetchThumb('abc')

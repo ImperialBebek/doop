@@ -1,3 +1,4 @@
+import { socketText } from '../server/lib/socketText.ts'
 import sharp from 'sharp'
 import WebSocket from 'ws'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -60,7 +61,7 @@ describe.each([
         ),
       )
       this.socket.on('message', (data) => {
-        this.messages.push(JSON.parse(String(data)) as ServerMessage)
+        this.messages.push(JSON.parse(socketText(data)) as ServerMessage)
         for (const wake of this.waiters.splice(0)) wake()
       })
     }

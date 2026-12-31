@@ -1,3 +1,5 @@
+import { expectText } from './support/expectText.ts'
+import { requestUrl } from './support/requestUrl.ts'
 import { randomUUID, createHmac } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
@@ -147,7 +149,7 @@ beforeEach(async () => {
           bot_user_id: botUserId,
           team: { id: teamId, name: 'Design workspace' },
         })
-      const body = JSON.parse(String(options?.body)) as Record<string, unknown>
+      const body = JSON.parse(expectText(options?.body)) as Record<string, unknown>
       const method = target.slice(target.lastIndexOf('/') + 1)
       sent.push({
         method,
@@ -309,7 +311,7 @@ describe('design jobs', () => {
     const fetcher = vi.mocked(fetch)
     const working = fetcher.getMockImplementation()!
     fetcher.mockImplementation(async (url, options) => {
-      if (String(url).endsWith('/chat.update')) return Response.json({ ok: false, error: 'message_not_found' })
+      if (requestUrl(url).endsWith('/chat.update')) return Response.json({ ok: false, error: 'message_not_found' })
       return working(url, options)
     })
     await tickSlack()
@@ -322,7 +324,7 @@ describe('design jobs', () => {
     await receiveRequest(mention({ threadTs: '1700000000.000200' }))
     await tickSlack()
     fetcher.mockImplementation(async (url, options) => {
-      if (String(url).endsWith('/chat.update')) return Response.json({ ok: false, error: 'fatal_error' })
+      if (requestUrl(url).endsWith('/chat.update')) return Response.json({ ok: false, error: 'fatal_error' })
       return working(url, options)
     })
     const second = await session()
@@ -494,7 +496,7 @@ describe('design jobs', () => {
     const fetcher = vi.mocked(fetch)
     const working = fetcher.getMockImplementation()!
     fetcher.mockImplementation(async (url, options) => {
-      if (String(url).endsWith('/chat.postMessage')) return Response.json({ ok: false, error: 'not_in_channel' })
+      if (requestUrl(url).endsWith('/chat.postMessage')) return Response.json({ ok: false, error: 'not_in_channel' })
       return working(url, options)
     })
     await receiveRequest(

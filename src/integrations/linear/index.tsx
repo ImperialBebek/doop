@@ -2,7 +2,7 @@ import { connectIntegration } from '../../lib/integrationConnect'
 import { useState } from 'react'
 import type { ClientIntegration, SettingsCardProps } from '../index'
 import type { IntegrationsStatus } from '../../../shared/api/integrations'
-import { ApiError, call } from '../../lib/api'
+import { call, errorMessage } from '../../lib/api'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { Modal, ModalActions, ModalLede, ModalTitle } from '../../components/ui/modal'
@@ -52,11 +52,7 @@ function LinearSettingsCard({ status, busy, setBusy, setStatus, requestDisconnec
     try {
       if ((await connectIntegration('linear')) === 'browser') setBusy(false)
     } catch (error) {
-      setError(
-        error instanceof ApiError
-          ? String(error.body.error ?? t('automations.installFailed'))
-          : t('automations.installFailed'),
-      )
+      setError(errorMessage(error, t('automations.installFailed')))
       setBusy(false)
     }
   }
@@ -72,11 +68,7 @@ function LinearSettingsCard({ status, busy, setBusy, setStatus, requestDisconnec
       setOpen(false)
       showToast(hasKey ? t('automations.linearKeyReplaced') : t('automations.linearConnected'))
     } catch (error) {
-      setError(
-        error instanceof ApiError
-          ? String(error.body.error ?? t('automations.linearConnectFailed'))
-          : t('automations.linearConnectFailed'),
-      )
+      setError(errorMessage(error, t('automations.linearConnectFailed')))
     } finally {
       setBusy(false)
     }

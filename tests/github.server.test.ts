@@ -155,6 +155,7 @@ describe('selection matching', () => {
   it('dedupes repeated picks and enforces bounds', () => {
     const pick = { kind: 'page', route: '/', sourcePath: 'pages/index.tsx' }
     expect(matchSelection(manifest, [pick, pick]).screens).toHaveLength(1)
+    expect(matchSelection(manifest, [{ ...pick, route: ['/'] }]).screens).toEqual([])
     expect(() => matchSelection(manifest, [])).toThrow(/at least one/)
     expect(() => matchSelection(manifest, 'nope')).toThrow(/array/)
   })

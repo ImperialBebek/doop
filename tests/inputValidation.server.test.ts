@@ -1,3 +1,4 @@
+import { socketText } from '../server/lib/socketText.ts'
 import type { Frame } from '../shared/types'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
@@ -157,7 +158,7 @@ class Room {
 
   private constructor(ws: WebSocket) {
     this.ws = ws
-    ws.on('message', (raw) => this.messages.push(JSON.parse(String(raw)) as RoomMessage))
+    ws.on('message', (raw) => this.messages.push(JSON.parse(socketText(raw)) as RoomMessage))
     ws.on('error', () => {})
   }
 

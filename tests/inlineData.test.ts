@@ -771,7 +771,7 @@ describe('the resident agent', () => {
       state,
     )
     expect(created.is_error).toBe(true)
-    expect(String(created.content)).toContain('upload_font')
+    expect(created.content).toContain('upload_font')
 
     const frameId = actions.createFrame(canvasId, { name: 'Hero', html: doc(''), width: 400, height: 300 }, actor())!.id
     for (const [name, input] of [
@@ -819,7 +819,7 @@ describe('the resident agent', () => {
       state,
     )
     expect(created.is_error).toBe(true)
-    expect(String(created.content)).toContain('<doop-use component="Card"> is opened and never closed')
+    expect(created.content).toContain('<doop-use component="Card"> is opened and never closed')
     expect(store.getCanvas(canvasId)!.frames).toHaveLength(0)
 
     const frameId = actions.createFrame(canvasId, { name: 'Hero', html: doc(''), width: 400, height: 300 }, actor())!.id
@@ -842,7 +842,7 @@ describe('the resident agent', () => {
     expect(chunk.is_error).toBeUndefined()
     const commit = await execTool(call('commit_frame_rewrite', { frame_id: frameId }), canvasId, actor(), state)
     expect(commit.is_error).toBe(true)
-    expect(String(commit.content)).toContain('never closed')
+    expect(commit.content).toContain('never closed')
     expect(store.getFrame(frameId)!.html).toBe(before)
   })
 })

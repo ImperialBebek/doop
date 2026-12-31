@@ -1,3 +1,4 @@
+import { socketText } from '../server/lib/socketText.ts'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import { Client, sharedServer, type Server } from './harness.ts'
@@ -40,7 +41,7 @@ function join(asks: { signedIn?: boolean }, headers: Record<string, string> = {}
       ws.send(JSON.stringify({ type: 'join', canvasId, clientId: 'tab', name: 'Owner', kind: 'user', ...asks })),
     )
     ws.on('message', (raw) => {
-      const message = JSON.parse(String(raw)) as { type: string; canvas: { role: string } }
+      const message = JSON.parse(socketText(raw)) as { type: string; canvas: { role: string } }
       if (message.type !== 'init') return
       resolve(message.canvas.role)
       ws.close()

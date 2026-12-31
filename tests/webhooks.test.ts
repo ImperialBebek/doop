@@ -1,3 +1,4 @@
+import { expectText } from './support/expectText.ts'
 import { createHmac } from 'node:crypto'
 import dns from 'node:dns'
 import { createServer, type IncomingMessage } from 'node:http'
@@ -273,7 +274,7 @@ describe('delivery', () => {
     expect(url).toBe('https://hooks.example.com/doop')
     expect(init.redirect).toBe('manual')
     expect(headers['x-doop-event']).toBe('comment.created')
-    const body = String(init.body)
+    const body = expectText(init.body)
     const expected =
       'sha256=' + createHmac('sha256', secret).update(`${headers['x-doop-timestamp']}.${body}`).digest('hex')
     expect(headers['x-doop-signature']).toBe(expected)

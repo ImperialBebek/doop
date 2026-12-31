@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isRecord, scalarText } from '../../../shared/isRecord.ts'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { McpToolHelpers } from '../../extensions.ts'
 import { MAX_STORYBOOK_COMPONENTS } from '../../../shared/storybookSource.ts'
@@ -19,8 +20,6 @@ import { storybookPicks } from '../../../shared/api/storybook.ts'
 const WAIT_MS = 50_000
 const MAX_SCREENSHOT_CHARS = 1_000_000
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  !!value && typeof value === 'object' && !Array.isArray(value)
 const strings = (value: unknown) => isRecord(value) && Object.values(value).every((entry) => typeof entry === 'string')
 
 function asStory(raw: unknown): StoryCapture | null {
@@ -57,28 +56,31 @@ function asCaptures(raw: unknown): ComponentCapture[] | string {
       storyId: typeof entry.storyId === 'string' ? entry.storyId : '',
       ...(typeof entry.codePath === 'string' ? { codePath: entry.codePath } : {}),
       ...(typeof entry.description === 'string' ? { description: entry.description } : {}),
-      props: props
-        .filter(
-          (prop) => typeof prop.name === 'string' && Array.isArray(prop.options) && typeof prop.default === 'string',
-        )
-        .map((prop) => ({
-          name: String(prop.name),
-          arg: String(prop.arg ?? prop.name),
-          kind: prop.kind === 'boolean' ? ('boolean' as const) : ('enum' as const),
-          options: (prop.options as unknown[]).map(String),
-          values: (prop.options as unknown[]).map(String),
-          default: String(prop.default),
-        })),
-      texts: (Array.isArray(entry.texts) ? entry.texts.filter(isRecord) : [])
-        .filter((text) => typeof text.name === 'string' && typeof text.value === 'string')
-        .map((text) => ({ name: String(text.name), arg: String(text.arg ?? text.name), value: String(text.value) })),
+      props: props.flatMap((prop) => {
+        if (typeof prop.name !== 'string' || !Array.isArray(prop.options) || typeof prop.default !== 'string') return []
+        const options = prop.options.map(scalarText)
+        return [
+          {
+            name: prop.name,
+            arg: typeof prop.arg === 'string' ? prop.arg : prop.name,
+            kind: prop.kind === 'boolean' ? ('boolean' as const) : ('enum' as const),
+            options,
+            values: [...options],
+            default: prop.default,
+          },
+        ]
+      }),
+      texts: (Array.isArray(entry.texts) ? entry.texts.filter(isRecord) : []).flatMap((text) => {
+        if (typeof text.name !== 'string' || typeof text.value !== 'string') return []
+        return [{ name: text.name, arg: typeof text.arg === 'string' ? text.arg : text.name, value: text.value }]
+      }),
       base,
       variants: (Array.isArray(entry.variants) ? entry.variants.filter(isRecord) : []).map((variant) => {
         const capture = asStory(variant.capture)
         return {
-          prop: String(variant.prop ?? ''),
-          value: String(variant.value ?? ''),
-          ...(capture ? { capture } : { error: String(variant.error ?? 'not rendered') }),
+          prop: typeof variant.prop === 'string' ? variant.prop : '',
+          value: scalarText(variant.value),
+          ...(capture ? { capture } : { error: typeof variant.error === 'string' ? variant.error : 'not rendered' }),
         }
       }),
       ...(strings(entry.darkVars) ? { darkVars: entry.darkVars as Record<string, string> } : {}),

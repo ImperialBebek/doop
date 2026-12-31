@@ -39,8 +39,10 @@ export async function readRecentActivity(
 ): Promise<(ActivityItem & { canvasId: string })[]> {
   if (!canvasIds.length) return []
   /* each canvas's newest few through (canvas_id, at), then the newest of those: never every row */
-  const result = await db.execute(sql`
-    select a.id, a.canvas_id, a.actor_name, a.actor_kind, a.actor_color, a.message, a.frame_id, a.at
+  type ActivityRow = Omit<typeof t.activity.$inferSelect, 'at'> & { at: number | string }
+  const result = await db.execute<ActivityRow>(sql`
+    select a.id, a.canvas_id as "canvasId", a.actor_name as "actorName", a.actor_kind as "actorKind",
+      a.actor_color as "actorColor", a.message, a.frame_id as "frameId", a.at
     from canvases c
     cross join lateral (
       select * from activity where activity.canvas_id = c.id order by activity.at desc limit ${limit}
@@ -51,19 +53,9 @@ export async function readRecentActivity(
     )})
     order by a.at desc
     limit ${limit}`)
-  const rows = (result as unknown as { rows: Record<string, unknown>[] }).rows
-  return rows.map((row) => ({
-    ...activityItem({
-      id: String(row.id),
-      canvasId: String(row.canvas_id),
-      actorName: String(row.actor_name),
-      actorKind: String(row.actor_kind),
-      actorColor: String(row.actor_color),
-      message: String(row.message),
-      frameId: row.frame_id == null ? null : String(row.frame_id),
-      at: Number(row.at),
-    }),
-    canvasId: String(row.canvas_id),
+  return result.rows.map((row) => ({
+    ...activityItem({ ...row, at: Number(row.at) }),
+    canvasId: row.canvasId,
   }))
 }
 

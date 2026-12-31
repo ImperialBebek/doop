@@ -1,3 +1,4 @@
+import { expectText } from './support/expectText.ts'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { filedVersions } from './support/persistStandIn.ts'
 
@@ -27,7 +28,7 @@ interface Listed {
 async function listVersions(): Promise<Listed> {
   const result = await execTool(call('list_frame_versions', { frame_id: frameId }), canvasId, agent(), newRunState())
   expect(result.is_error).toBeUndefined()
-  return JSON.parse(String(result.content)) as Listed
+  return JSON.parse(expectText(result.content)) as Listed
 }
 
 beforeEach(async () => {
@@ -69,7 +70,7 @@ describe('the Doop Agent goes back to an earlier version of a frame', () => {
       runState,
     )
     expect(result.is_error).toBeUndefined()
-    expect(String(result.content)).toContain('can be undone')
+    expect(result.content).toContain('can be undone')
 
     const frame = store.getFrame(frameId)!
     expect(frame.html).toContain('<h1>Alpha</h1>')
@@ -94,7 +95,7 @@ describe('the Doop Agent goes back to an earlier version of a frame', () => {
       newRunState(),
     )
     expect(result.is_error).toBe(true)
-    expect(String(result.content)).toContain('list_frame_versions')
+    expect(result.content).toContain('list_frame_versions')
     expect(store.getFrame(frameId)!.html).toContain('Beta')
   })
 
@@ -107,7 +108,7 @@ describe('the Doop Agent goes back to an earlier version of a frame', () => {
     ] as const) {
       const result = await execTool(call(name, input), canvasId, agent(), newRunState())
       expect(result.is_error).toBe(true)
-      expect(String(result.content)).toBe('frame not found on this canvas')
+      expect(result.content).toBe('frame not found on this canvas')
     }
   })
 
@@ -119,6 +120,6 @@ describe('the Doop Agent goes back to an earlier version of a frame', () => {
       newRunState(),
     )
     expect(result.is_error).toBe(true)
-    expect(String(result.content)).toContain('version_id')
+    expect(result.content).toContain('version_id')
   })
 })

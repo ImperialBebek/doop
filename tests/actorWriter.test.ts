@@ -1,3 +1,4 @@
+import { socketText } from '../server/lib/socketText.ts'
 import { blankComponent } from '../shared/framePipeline.ts'
 import { randomUUID } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
@@ -283,7 +284,7 @@ async function openSocket(canvasId: string) {
   const socket = new WebSocket(grant.websocketUrl)
   const messages: { type: string; requestId?: string; changes?: { committed?: { requestId?: string } } }[] = []
   let closedWith: number | undefined
-  socket.on('message', (data) => messages.push(JSON.parse(String(data))))
+  socket.on('message', (data) => messages.push(JSON.parse(socketText(data))))
   socket.on('error', () => {})
   socket.on('close', (code) => (closedWith = code))
   await new Promise<void>((resolve) => socket.once('open', () => resolve()))

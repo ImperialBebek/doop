@@ -1,3 +1,4 @@
+import { socketText } from '../server/lib/socketText.ts'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { WebSocket } from 'ws'
 import type { AgentTask } from '../shared/types'
@@ -19,7 +20,7 @@ function join(server: Server, client: Client, canvasId: string) {
     const ws = new WebSocket(`ws://localhost:${server.port}/ws`, { headers: { Cookie: client.header() } })
     ws.on('open', () => ws.send(JSON.stringify({ type: 'join', canvasId, clientId: 'tasks', name: 'o', kind: 'user' })))
     ws.on('message', (data) => {
-      const message = JSON.parse(String(data)) as { type: string; tasks: AgentTask[] }
+      const message = JSON.parse(socketText(data)) as { type: string; tasks: AgentTask[] }
       if (message.type === 'init') resolve({ ws, tasks: message.tasks })
     })
     ws.on('error', reject)

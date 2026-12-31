@@ -100,8 +100,10 @@ export async function createCanvasBeside(workspaceId: string | undefined): Promi
 }
 
 export function errorMessage(err: unknown, fallback: string): string {
-  if (err instanceof ApiError) return String(err.body.error ?? err.body.message ?? fallback)
-  return fallback
+  if (!(err instanceof ApiError)) return fallback
+  const { error, message } = err.body
+  if (typeof error === 'string') return error
+  return typeof message === 'string' ? message : fallback
 }
 
 /** A `.catch` for a canvas action whose success shows itself (a broadcast, the list it changes):

@@ -1,3 +1,4 @@
+import { expectText } from './support/expectText.ts'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { db } from '../server/db/index.ts'
 import { modelAccounts as accounts } from '../server/db/schema.ts'
@@ -99,7 +100,7 @@ it('loads a cold catalog before choosing background work and preserves the saved
   expect(model?.label).toContain('hosted-text')
   expect(model?.vision).toBe(false)
   await model!.run(request)
-  const sent = JSON.parse(String(calls.find((call) => call.url.includes('chat/completions'))?.init?.body))
+  const sent = JSON.parse(expectText(calls.find((call) => call.url.includes('chat/completions'))?.init?.body))
   expect(sent.model).toBe('hosted-text')
   expect(JSON.stringify(sent.messages)).not.toContain('image_url')
   expect(JSON.stringify(sent.messages)).toContain('image omitted')
@@ -111,7 +112,7 @@ it('reloads an expired catalog before validating a task-specific hosted model', 
   vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 31 * 60_000)
   const model = await pickModel('alice', { provider: 'mistral-sub', model: 'hosted-text', effort: 'none' })
   await model!.run(request)
-  const sent = JSON.parse(String(calls.find((call) => call.url.includes('chat/completions'))?.init?.body))
+  const sent = JSON.parse(expectText(calls.find((call) => call.url.includes('chat/completions'))?.init?.body))
   expect(sent).toMatchObject({ model: 'hosted-text', reasoning_effort: 'none' })
   expect(calls.filter((call) => call.url.includes('model-catalog'))).toHaveLength(2)
 })
@@ -141,14 +142,14 @@ it('stores none, reports model-specific choices, and sends none unchanged', asyn
   await expect(setAccountEffort('alice', 'mistral-sub', 'medium')).rejects.toThrow('unsupported')
   const model = await pickModel('alice')
   await model!.run(request)
-  const sent = JSON.parse(String(calls.find((call) => call.url.includes('chat/completions'))?.init?.body))
+  const sent = JSON.parse(expectText(calls.find((call) => call.url.includes('chat/completions'))?.init?.body))
   expect(sent.reasoning_effort).toBe('none')
 })
 
 it('omits reasoning_effort for models whose catalog does not offer it', async () => {
   const model = await pickModel('alice', { provider: 'mistral-sub', model: 'plain-model', effort: 'high' })
   await model!.run(request)
-  const sent = JSON.parse(String(calls.find((call) => call.url.includes('chat/completions'))?.init?.body))
+  const sent = JSON.parse(expectText(calls.find((call) => call.url.includes('chat/completions'))?.init?.body))
   expect(sent).not.toHaveProperty('reasoning_effort')
 })
 

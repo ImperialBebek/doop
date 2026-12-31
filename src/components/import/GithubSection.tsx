@@ -70,7 +70,7 @@ export function GithubSection({
   }, [canvasId, installPass])
 
   function failed(caught: unknown, fallback: string) {
-    setError(caught instanceof ApiError ? String(caught.body.error ?? fallback) : fallback)
+    setError(errorMessage(caught, fallback))
     setBusy(null)
   }
 

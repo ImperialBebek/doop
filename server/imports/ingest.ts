@@ -287,7 +287,7 @@ export async function handleIngest(req: express.Request, res: express.Response) 
 
   let baseUrl: string | undefined
   try {
-    const url = new URL(String(body.url ?? ''))
+    const url = new URL(typeof body.url === 'string' ? body.url : '')
     if (url.protocol === 'http:' || url.protocol === 'https:') baseUrl = url.href
   } catch {
     /* no usable base — same-origin assets just won't resolve */

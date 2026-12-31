@@ -44,7 +44,7 @@ it('an empty frame search answers the model with an error and a later search sti
   const runState = newRunState()
   const miss = await execTool(call('get_frame_html', { frame_id: frameId, query: 'tabs' }), canvasId, actor(), runState)
   expect(miss.is_error).toBe(true)
-  expect(String(miss.content)).toContain('query not found in frame HTML: tabs')
+  expect(miss.content).toContain('query not found in frame HTML: tabs')
   const hit = await execTool(
     call('get_frame_html', { frame_id: frameId, query: 'Pricing' }),
     canvasId,

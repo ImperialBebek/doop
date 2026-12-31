@@ -1,3 +1,4 @@
+import { socketText } from '../server/lib/socketText.ts'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import type { Frame } from '../shared/types.ts'
@@ -142,7 +143,7 @@ describe('a text opened to type in it', () => {
     const messages: { type: string; actor?: { name: string; clientId?: string } }[] = []
     const room = new WebSocket(`ws://localhost:${server.port}/ws`, { headers: { Cookie: bob.header() } })
     try {
-      room.on('message', (raw) => messages.push(JSON.parse(String(raw)) as (typeof messages)[number]))
+      room.on('message', (raw) => messages.push(JSON.parse(socketText(raw)) as (typeof messages)[number]))
       room.on('open', () =>
         room.send(JSON.stringify({ type: 'join', canvasId, clientId: 'bobs-tab', name: 'Bob', kind: 'user' })),
       )

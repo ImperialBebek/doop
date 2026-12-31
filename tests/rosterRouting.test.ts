@@ -1,3 +1,5 @@
+import { expectText } from './support/expectText.ts'
+import { requestUrl } from './support/requestUrl.ts'
 import { afterEach, expect, it, vi } from 'vitest'
 
 /**
@@ -51,7 +53,7 @@ it('routes an OpenRouter account through the Chat Completions transport with its
     label: 'OpenRouter (moonshotai/kimi-k2.6)',
   })
   expect(await model!.run(request)).toMatchObject({ stop_reason: 'end_turn' })
-  expect(String(fetchSpy.mock.calls[0]![0])).toContain('openrouter.ai')
+  expect(requestUrl(fetchSpy.mock.calls[0]![0])).toContain('openrouter.ai')
 })
 
 it('marks a text-only roster pick as vision: false', async () => {
@@ -82,7 +84,7 @@ it('routes a Gemini account with its default model and vision intact', async () 
   const model = await pickModel('bob')
   expect(model).toMatchObject({ provider: 'gemini-key', vision: true, label: 'Gemini (gemini-4-hydrogen)' })
   expect(await model!.run(request)).toMatchObject({ stop_reason: 'end_turn' })
-  expect(String(fetchSpy.mock.calls[0]![0])).toContain('generativelanguage.googleapis.com')
+  expect(requestUrl(fetchSpy.mock.calls[0]![0])).toContain('generativelanguage.googleapis.com')
 })
 
 it('routes a DeepSeek account to DeepSeek, Pro as text-only', async () => {
@@ -93,7 +95,7 @@ it('routes a DeepSeek account to DeepSeek, Pro as text-only', async () => {
   const model = await pickModel('c')
   expect(model).toMatchObject({ provider: 'deepseek-key', vision: true, label: 'DeepSeek (deepseek-flash)' })
   expect(await model!.run(request)).toMatchObject({ stop_reason: 'end_turn' })
-  expect(String(fetchSpy.mock.calls[0]![0])).toContain('api.deepseek.com')
+  expect(requestUrl(fetchSpy.mock.calls[0]![0])).toContain('api.deepseek.com')
 
   mocks.account.mockResolvedValue({ kind: 'deepseek-key', userId: 'c', apiKey: 'sk-d', model: 'deepseek-v4-pro' })
   expect(await pickModel('c')).toMatchObject({ vision: false })
@@ -109,7 +111,7 @@ it('routes a Kimi account to Moonshot with vision', async () => {
   const model = await pickModel('d')
   expect(model).toMatchObject({ provider: 'kimi-key', vision: true, label: 'Kimi (kimi-k3.1-pro)' })
   expect(await model!.run(request)).toMatchObject({ stop_reason: 'end_turn' })
-  expect(String(fetchSpy.mock.calls[0]![0])).toContain('api.moonshot.ai')
+  expect(requestUrl(fetchSpy.mock.calls[0]![0])).toContain('api.moonshot.ai')
 })
 
 it('routes a Kimi Code plan to the membership endpoint, naming Doop as the client', async () => {
@@ -121,7 +123,7 @@ it('routes a Kimi Code plan to the membership endpoint, naming Doop as the clien
   expect(model).toMatchObject({ provider: 'kimi-code', vision: true, label: 'Kimi Code (k3.1-pro)' })
   expect(await model!.run(request)).toMatchObject({ stop_reason: 'end_turn' })
   const [url, init] = fetchSpy.mock.calls[0]!
-  expect(String(url)).toBe('https://api.kimi.ai/coding/v1/chat/completions')
+  expect(requestUrl(url)).toBe('https://api.kimi.ai/coding/v1/chat/completions')
   expect((init!.headers as Record<string, string>)['User-Agent']).toMatch(/^Doop\/\d+\.\d+\.\d+/)
-  expect(JSON.parse(String(init!.body))).toMatchObject({ model: 'k3.1-pro' })
+  expect(JSON.parse(expectText(init!.body))).toMatchObject({ model: 'k3.1-pro' })
 })

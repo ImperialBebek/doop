@@ -141,8 +141,8 @@ export async function frameAnchor(frame: Frame, input: FrameAnchorInput, by: str
       ? { x: Number(origin.x), y: Number(origin.y) }
       : undefined
   const placement = { ...(point ? { point } : {}), ...(elementOrigin ? { elementOrigin } : {}) }
-  const snippet = String(input.snippet ?? '').slice(0, 400)
-  const selector = String(input.selector ?? '').trim()
+  const snippet = typeof input.snippet === 'string' ? input.snippet.slice(0, 400) : ''
+  const selector = typeof input.selector === 'string' ? input.selector.trim() : ''
   const onElement = selector !== '' && selector !== FRAME_COMMENT_SELECTOR
   if (
     isElementId(input.elementId) &&

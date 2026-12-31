@@ -1,3 +1,4 @@
+import { expectText } from './support/expectText.ts'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 /* Page and frame writes persist and broadcast like any canvas change; these
@@ -29,7 +30,7 @@ const pages = () => canvasPages(canvas()).map(({ id, name }) => ({ id, name }))
 async function addPage(name: string) {
   const result = await execTool(call('create_canvas_page', { name }), canvasId, actor(), newRunState())
   expect(result.is_error).toBeUndefined()
-  return (JSON.parse(String(result.content)) as { page: { id: string } }).page.id
+  return (JSON.parse(expectText(result.content)) as { page: { id: string } }).page.id
 }
 
 beforeEach(() => {
@@ -62,8 +63,8 @@ describe('the resident agent reorganizes pages', () => {
       newRunState(),
     )
     expect(result.is_error).toBe(true)
-    expect(String(result.content)).toContain('no page nope')
-    expect(String(result.content)).toContain(pages()[0]!.id)
+    expect(result.content).toContain('no page nope')
+    expect(result.content).toContain(pages()[0]!.id)
   })
 
   it('counts a resize as a design change to verify', async () => {
@@ -97,7 +98,7 @@ describe('the resident agent reorganizes pages', () => {
       newRunState(),
     )
     expect(result.is_error).toBe(true)
-    expect(String(result.content)).toContain('Mobile')
+    expect(result.content).toContain('Mobile')
     expect(pages()).toHaveLength(2)
   })
 
@@ -156,7 +157,7 @@ describe('the resident agent reorganizes pages', () => {
       newRunState(),
     )
     expect(result.is_error).toBe(true)
-    expect(String(result.content)).toContain('Home')
+    expect(result.content).toContain('Home')
     expect(pages()).toHaveLength(2)
   })
 })
@@ -258,8 +259,8 @@ describe('the resident agent takes what an MCP agent takes', () => {
       newRunState(),
     )
     expect(result.is_error).toBe(true)
-    expect(String(result.content)).toContain('no page nope')
-    expect(String(result.content)).toContain(pages()[0]!.id)
+    expect(result.content).toContain('no page nope')
+    expect(result.content).toContain(pages()[0]!.id)
     expect(canvas().frames.map((f) => f.name)).toEqual(['Home'])
   })
 
@@ -273,7 +274,7 @@ describe('the resident agent takes what an MCP agent takes', () => {
     )
     expect(result.is_error).toBeUndefined()
     expect(store.getFrame(frameId)!.rotation).toBe(30)
-    expect(String(result.content)).toContain('turned 30°')
+    expect(result.content).toContain('turned 30°')
     expect(deliveredWork(runState)).toBe(true)
 
     await execTool(call('update_frame', { frame_id: frameId, rotation: 0 }), canvasId, actor(), newRunState())
@@ -337,7 +338,7 @@ describe('the resident agent takes what an MCP agent takes', () => {
       newRunState(),
     )
     expect(missing.is_error).toBe(true)
-    expect(String(missing.content)).toContain('old_str')
+    expect(missing.content).toContain('old_str')
   })
 
   it('filters tokens by a name glob and writes them as markdown', async () => {
@@ -351,11 +352,11 @@ describe('the resident agent takes what an MCP agent takes', () => {
       actor(),
     )
     const named = await execTool(call('get_tokens', { name_pattern: '--COLOR-*' }), canvasId, actor(), newRunState())
-    const names = (JSON.parse(String(named.content)) as { tokens: { name: string }[] }).tokens.map((t) => t.name)
+    const names = (JSON.parse(expectText(named.content)) as { tokens: { name: string }[] }).tokens.map((t) => t.name)
     expect(names.sort()).toEqual(['--color-brand', '--color-ink'])
 
     const none = await execTool(call('get_tokens', { name_pattern: '*shadow*' }), canvasId, actor(), newRunState())
-    expect(JSON.parse(String(none.content))).toMatchObject({
+    expect(JSON.parse(expectText(none.content))).toMatchObject({
       tokens: [],
       note: expect.stringContaining('No design tokens match'),
     })
@@ -366,8 +367,8 @@ describe('the resident agent takes what an MCP agent takes', () => {
       actor(),
       newRunState(),
     )
-    expect(String(markdown.content)).toContain('| `--radius-card` |')
-    expect(String(markdown.content)).not.toContain('--color-brand')
+    expect(markdown.content).toContain('| `--radius-card` |')
+    expect(markdown.content).not.toContain('--color-brand')
   })
 
   it('clears a prototype start and a thumbnail with null, and still with the empty string it used to take', async () => {
@@ -417,7 +418,7 @@ describe("the resident agent's calls are checked against the parameters it was s
   it('refuses a value past its bound before the tool runs, naming the parameter', async () => {
     const result = await run('set_status', { status: 'x'.repeat(141) })
     expect(result.is_error).toBe(true)
-    expect(String(result.content)).toContain('status')
+    expect(result.content).toContain('status')
     expect((await persist.readTasks(canvasId)).some((task) => task.status?.startsWith('xxx'))).toBe(false)
   })
 
@@ -425,19 +426,19 @@ describe("the resident agent's calls are checked against the parameters it was s
     const before = pages()
     const result = await run('create_canvas_page', { name: 5 })
     expect(result.is_error).toBe(true)
-    expect(String(result.content)).toContain('name')
+    expect(result.content).toContain('name')
     expect(pages()).toEqual(before)
   })
 
   it('refuses a call without a parameter the run must pass', async () => {
     const result = await run('create_frame', { name: 'Hero', html, height: 600 })
     expect(result.is_error).toBe(true)
-    expect(String(result.content)).toContain('width')
+    expect(result.content).toContain('width')
     expect(store.getCanvas(canvasId)!.frames).toHaveLength(1)
   })
 
   it('says what is wrong in the words it always has', async () => {
-    const said = async (name: string, input: unknown) => String((await run(name, input)).content)
+    const said = async (name: string, input: unknown) => expectText((await run(name, input)).content)
     expect(await said('set_status', { status: 'x'.repeat(141) })).toContain(
       'Invalid arguments for set_status: status: String must contain at most 140 character(s)',
     )
@@ -450,13 +451,13 @@ describe("the resident agent's calls are checked against the parameters it was s
 
   it('says a wrong type once, without the bounds of the type it is not', async () => {
     const result = await run('update_canvas', { name: [] })
-    expect(String(result.content)).toMatch(/update_canvas: name: Expected string, received array$/)
+    expect(result.content).toMatch(/update_canvas: name: Expected string, received array$/)
   })
 
   it('checks a component tool too', async () => {
     const result = await run('get_component', {})
     expect(result.is_error).toBe(true)
-    expect(String(result.content)).toContain('component')
+    expect(result.content).toContain('component')
   })
 
   it('hands the tool what the check made of the input: trimmed text', async () => {
@@ -497,7 +498,7 @@ describe.skipIf(!findBrowserPath())('fit_to_content', () => {
       newRunState(),
     )
     expect(invalid.is_error).toBe(true)
-    expect(String(invalid.content)).toContain("fit_to_content: Expected 'height' | 'width' | 'both'")
+    expect(invalid.content).toContain("fit_to_content: Expected 'height' | 'width' | 'both'")
     const runState = newRunState()
     const result = await execTool(
       call('update_frame', { frame_id: frameId, fit_to_content: 'height' }),
@@ -507,7 +508,7 @@ describe.skipIf(!findBrowserPath())('fit_to_content', () => {
     )
     expect(result.is_error).toBeUndefined()
     expect(store.getFrame(frameId)!.height).toBe(640)
-    expect(String(result.content)).toContain('now 640px tall')
+    expect(result.content).toContain('now 640px tall')
     expect(runState.mutatedFrames.has(frameId)).toBe(true)
   }, 60_000)
 
@@ -518,7 +519,7 @@ describe.skipIf(!findBrowserPath())('fit_to_content', () => {
       actor(),
       newRunState(),
     )
-    expect(String(created.content)).toMatch(/390x640/)
+    expect(created.content).toMatch(/390x640/)
     const set = await execTool(
       call('set_frame_html', { frame_id: frameId, html: tall.replace('640px', '420px'), fit_to_content: 'height' }),
       canvasId,
@@ -541,6 +542,6 @@ describe.skipIf(!findBrowserPath())('fit_to_content', () => {
     actions.deleteFrame(frameId, actor())
     measuring.release()
     const result = await pending
-    expect(String(result.content)).toContain('fit_to_content was not applied')
+    expect(result.content).toContain('fit_to_content was not applied')
   }, 60_000)
 })

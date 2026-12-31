@@ -594,7 +594,7 @@ export function normalizeTags(input: unknown): BackgroundTags {
     tags: [...new Set(words(raw.tags))].slice(0, 12),
     slots,
     text_zone: oneOf(TEXT_ZONES, raw.text_zone, 'text_zone'),
-    description: String(raw.description ?? '').trim(),
+    description: typeof raw.description === 'string' ? raw.description.trim() : '',
   }
 }
 

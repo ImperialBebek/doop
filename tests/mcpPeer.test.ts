@@ -1,3 +1,4 @@
+import { expectText } from './support/expectText.ts'
 import { afterEach, expect, it, vi } from 'vitest'
 import { connectPeer } from '../cli/doop/mcpPeer.ts'
 import { CliError } from '../cli/doop/errors.ts'
@@ -7,7 +8,7 @@ afterEach(() => vi.unstubAllGlobals())
 function fixture(selections: Record<string, unknown>) {
   const calls: unknown[] = []
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
-    const { id, method, params } = JSON.parse(String(init.body))
+    const { id, method, params } = JSON.parse(expectText(init.body))
     const headers = new Headers(init.headers)
     const host = new URL(url).hostname
     calls.push([host, method, id, headers.get('MCP-Protocol-Version'), headers.get('Mcp-Session-Id')])

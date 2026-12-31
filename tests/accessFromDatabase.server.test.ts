@@ -1,3 +1,4 @@
+import { socketText } from '../server/lib/socketText.ts'
 import type { RouteAnswer } from '../shared/api'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import WebSocket from 'ws'
@@ -121,7 +122,7 @@ function stayIn(client: Client, canvas: string): Promise<{ closed: Promise<numbe
       ws.send(JSON.stringify({ type: 'join', canvasId: canvas, clientId: 'stay', name: 's', kind: 'user' })),
     )
     ws.on('message', (data) => {
-      if (JSON.parse(String(data)).type === 'init') resolve({ closed })
+      if (JSON.parse(socketText(data)).type === 'init') resolve({ closed })
     })
     ws.on('error', reject)
   })

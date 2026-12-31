@@ -1,3 +1,4 @@
+import { socketText } from '../server/lib/socketText.ts'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import { Client, sharedServer, type Server } from './harness.ts'
@@ -26,13 +27,13 @@ async function json<T>(res: Response): Promise<T> {
 function joinRoom(client: Client, canvasId: string) {
   const ws = new WebSocket(`ws://localhost:${server.port}/ws`, { headers: { Cookie: client.header() } })
   const types: string[] = []
-  ws.on('message', (raw) => types.push((JSON.parse(String(raw)) as { type: string }).type))
+  ws.on('message', (raw) => types.push((JSON.parse(socketText(raw)) as { type: string }).type))
   let closedWith: number | null = null
   ws.on('close', (code) => (closedWith = code))
   ws.on('error', () => {})
   const joined = new Promise<void>((resolve, reject) => {
     ws.on('message', (raw) => {
-      if ((JSON.parse(String(raw)) as { type: string }).type === 'init') resolve()
+      if ((JSON.parse(socketText(raw)) as { type: string }).type === 'init') resolve()
     })
     ws.on('close', (code) => reject(new Error(`closed with ${code} before init`)))
   })

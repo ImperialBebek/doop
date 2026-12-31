@@ -1,3 +1,4 @@
+import { expectText } from './support/expectText.ts'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 /* The reads only look; the writes these tests make are stubbed out of the database. */
@@ -30,7 +31,7 @@ type RunOverrides = Parameters<typeof newRunState>[0]
 
 async function call(name: string, input: Record<string, unknown>, state: RunOverrides = { requesterId: KEVIN }) {
   const result = await execTool({ type: 'tool_use', id: 't1', name, input }, workId, actor(), newRunState(state))
-  return { error: result.is_error === true, text: String(result.content) }
+  return { error: result.is_error === true, text: expectText(result.content) }
 }
 
 beforeEach(async () => {

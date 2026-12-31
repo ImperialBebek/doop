@@ -1,3 +1,4 @@
+import { socketText } from '../server/lib/socketText.ts'
 import WebSocket from 'ws'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { Canvas, Frame, ServerMessage } from '../shared/types.ts'
@@ -40,7 +41,7 @@ afterAll(() => server?.stop())
 async function joinWhile(meanwhile: () => Promise<void>): Promise<Extract<ServerMessage, { type: 'init' }>> {
   const messages: ServerMessage[] = []
   const socket = new WebSocket(`ws://localhost:${server.port}/ws`, { headers: { Cookie: owner.header() } })
-  socket.on('message', (data) => messages.push(JSON.parse(String(data)) as ServerMessage))
+  socket.on('message', (data) => messages.push(JSON.parse(socketText(data)) as ServerMessage))
   await new Promise((resolve) => socket.once('open', resolve))
   try {
     socket.send(

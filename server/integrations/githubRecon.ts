@@ -934,8 +934,9 @@ async function runRepoCardsOnHarness(
       isCanceled: done,
       execute: async (block) => {
         const input = (block.input ?? {}) as Record<string, unknown>
-        const card = open.get(String(input.card_id ?? ''))
-        if (!card || isOver(card)) return reply(block, `No open card ${String(input.card_id)}.`, true)
+        const cardId = typeof input.card_id === 'string' ? input.card_id : ''
+        const card = open.get(cardId)
+        if (!card || isOver(card)) return reply(block, `No open card ${cardId}.`, true)
         try {
           if (block.name === 'read_repo_files') {
             const paths = Array.isArray(input.paths) ? input.paths.map(String) : []

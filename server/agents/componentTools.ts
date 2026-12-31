@@ -150,6 +150,11 @@ function viewOr(canvas: Canvas, def: ComponentDef, view: ComponentView | undefin
 export const COPIES_STAY_PLAIN =
   'Only this element became the component: copies of it elsewhere on the canvas stay plain markup. To make one an instance, read its frame with get_frame and replace the copy with the <doop-use> above in edit_frame_html, its own text and links as props.'
 
+function textField(value: unknown, field: string): string {
+  if (typeof value !== 'string') throw new ComponentError(`${field} must be a string`)
+  return value
+}
+
 const asProps = (value: unknown) => value as Record<string, string> | undefined
 
 const inferredProps = (names: string[]) => (names.length ? { inferred_props: names } : {})
@@ -236,8 +241,9 @@ export const COMPONENT_TOOLS: ComponentTool[] = [
     async run({ component }, { canvas }) {
       /* its earlier revisions are listed with it */
       await store.revisions.load(canvas.id)
-      const def = findComponent(canvas.id, String(component))
-      if (!def) throw new ComponentError(`no component “${String(component)}” on this canvas`)
+      const ref = textField(component, 'component')
+      const def = findComponent(canvas.id, ref)
+      if (!def) throw new ComponentError(`no component “${ref}” on this canvas`)
       return { data: componentDetail(canvas, def) }
     },
   },
@@ -262,7 +268,7 @@ export const COMPONENT_TOOLS: ComponentTool[] = [
     },
     async run(input, { canvas, actor }) {
       const shared = {
-        name: String(input.name ?? ''),
+        name: textField(input.name ?? '', 'name'),
         description: input.description as string | undefined,
         props: input.props as never,
         code: input.code as never,
@@ -359,12 +365,12 @@ export const COMPONENT_TOOLS: ComponentTool[] = [
       const created = await runCanvasWrite(canvas.id, {
         type: 'create-components',
         entries: entries.map((entry) => ({
-          name: String(entry.name ?? ''),
+          name: typeof entry.name === 'string' ? entry.name : '',
           description: entry.description as string | undefined,
           props: entry.props as never,
           code: entry.code as never,
           autoProps: entry.auto_props as boolean | undefined,
-          html: String(entry.html ?? ''),
+          html: typeof entry.html === 'string' ? entry.html : '',
           css: entry.css as string | undefined,
           width: entry.width as number | undefined,
           height: entry.height as number | undefined,
@@ -444,19 +450,23 @@ export const COMPONENT_TOOLS: ComponentTool[] = [
       const followers = isLibrary(canvas.id) ? await readableConsumers(canvas, canRead) : undefined
       const result = await runCanvasWrite(canvas.id, {
         type: 'update-component',
-        component: String(input.component),
+        component: textField(input.component, 'component'),
         input: {
-          ...(input.find !== undefined ? { find: String(input.find), replace: String(input.replace ?? '') } : {}),
-          ...(html !== undefined ? { html: String(html) } : {}),
-          ...(input.css !== undefined ? { css: String(input.css) } : {}),
-          ...(input.name !== undefined ? { name: String(input.name) } : {}),
-          ...(input.description !== undefined ? { description: String(input.description) } : {}),
+          ...(input.find !== undefined
+            ? { find: textField(input.find, 'find'), replace: textField(input.replace ?? '', 'replace') }
+            : {}),
+          ...(html !== undefined ? { html: textField(html, 'html') } : {}),
+          ...(input.css !== undefined ? { css: textField(input.css, 'css') } : {}),
+          ...(input.name !== undefined ? { name: textField(input.name, 'name') } : {}),
+          ...(input.description !== undefined ? { description: textField(input.description, 'description') } : {}),
           ...(input.props !== undefined ? { props: input.props as never } : {}),
           ...(input.code !== undefined ? { code: input.code as never } : {}),
           ...(input.expected_rev !== undefined ? { expectedRev: Number(input.expected_rev) } : {}),
-          ...(input.expected_name !== undefined ? { expectedName: String(input.expected_name) } : {}),
+          ...(input.expected_name !== undefined
+            ? { expectedName: textField(input.expected_name, 'expected_name') }
+            : {}),
           ...(input.expected_description !== undefined
-            ? { expectedDescription: String(input.expected_description) }
+            ? { expectedDescription: textField(input.expected_description, 'expected_description') }
             : {}),
         },
         actor,
@@ -503,8 +513,8 @@ export const COMPONENT_TOOLS: ComponentTool[] = [
       const { frame, instanceId } = await runCanvasWrite(canvas.id, {
         type: 'insert-instance',
         input: {
-          frameId: String(input.frame_id),
-          component: String(input.component),
+          frameId: textField(input.frame_id, 'frame_id'),
+          component: textField(input.component, 'component'),
           props: asProps(input.props),
           target: input.target as string | undefined,
           position: input.position as never,
@@ -555,11 +565,12 @@ export const COMPONENT_TOOLS: ComponentTool[] = [
         reset?: boolean | string[]
         detach?: boolean
       }[]
-      if (hasGuardedEdit(list)) return editAgentProperty(canvas.id, String(input.frame_id), list, actor, userId)
+      if (hasGuardedEdit(list))
+        return editAgentProperty(canvas.id, textField(input.frame_id, 'frame_id'), list, actor, userId)
       /* the instances are read back in the write's own step; a courtesy the budget may not cover */
       const { frame, missing, instances } = await runCanvasWrite(canvas.id, {
         type: 'change-instances',
-        frameId: String(input.frame_id),
+        frameId: textField(input.frame_id, 'frame_id'),
         changes: list.map((entry) => ({
           instanceId: entry.instance_id,
           props: entry.props,
@@ -592,7 +603,7 @@ export const COMPONENT_TOOLS: ComponentTool[] = [
         .describe('Also turn every instance into plain markup, in the background. Not undone by restore_component'),
     },
     async run({ component, detach_instances }, { canvas, actor }) {
-      const ref = String(component)
+      const ref = textField(component, 'component')
       const pending = findDeletedComponent(canvas.id, ref)
       /* detaching what an earlier delete left behind is the same call again */
       const result =
@@ -632,7 +643,7 @@ export const COMPONENT_TOOLS: ComponentTool[] = [
     async run({ component }, { canvas, actor }) {
       const restored = await runCanvasWrite(canvas.id, {
         type: 'restore-component',
-        component: String(component),
+        component: textField(component, 'component'),
         actor,
         view: true,
       })
@@ -660,7 +671,7 @@ export const COMPONENT_TOOLS: ComponentTool[] = [
     async run({ component, rev }, { canvas, actor }) {
       const { view: written, ...result } = await runCanvasWrite(canvas.id, {
         type: 'restore-component-version',
-        component: String(component),
+        component: textField(component, 'component'),
         rev: Number(rev),
         actor,
         view: true,
@@ -686,7 +697,7 @@ export const COMPONENT_TOOLS: ComponentTool[] = [
       component: COMPONENT_REF,
     },
     async run({ source_canvas_id, component }, { canvas, actor, canRead }) {
-      const source = String(source_canvas_id)
+      const source = textField(source_canvas_id, 'source_canvas_id')
       /* a workspace library goes by the canvas, like its fonts: whoever may edit here may use it */
       const shared = librariesForCanvas(canvas).some((library) => library.canvasId === source)
       if (!shared && !(await canRead(source))) throw new ComponentError('this account cannot read that canvas')
@@ -694,7 +705,7 @@ export const COMPONENT_TOOLS: ComponentTool[] = [
       const { component: def, view } = await runCanvasWrite(canvas.id, {
         type: 'import-component',
         from: source,
-        component: String(component),
+        component: textField(component, 'component'),
         actor,
         view: true,
       })
@@ -733,7 +744,7 @@ export const COMPONENT_TOOLS: ComponentTool[] = [
           changed: result.updated.map((def) => changeOf(def, outcomeFrames({ canvas } as ToolContext, def))),
         }
       }
-      const ref = String(component)
+      const ref = textField(component, 'component')
       const { view, ...result } = await runCanvasWrite(canvas.id, {
         type: 'sync-component',
         component: ref,
@@ -761,7 +772,8 @@ export const COMPONENT_TOOLS: ComponentTool[] = [
       unpublish: z.boolean().optional().describe('Stop sharing instead of publishing'),
     },
     async run({ components, unpublish }, { canvas, actor, canRead, userId }) {
-      const refs = Array.isArray(components) && components.length ? components.map(String) : undefined
+      const refs =
+        Array.isArray(components) && components.length ? components.map((id) => textField(id, 'component')) : undefined
       if (unpublish === true) {
         const result = await unpublishFromLibrary(canvas.id, refs, actor, userId)
         return { data: { ok: true, unpublished: result.unpublished, is_library: result.library.library } }

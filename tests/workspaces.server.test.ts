@@ -1,3 +1,4 @@
+import { socketText } from '../server/lib/socketText.ts'
 import type { RouteAnswer } from '../shared/api'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
@@ -331,7 +332,7 @@ describe('workspaces (self-hosted, billing off)', () => {
         room.send(JSON.stringify({ type: 'join', canvasId, clientId: 'mate', name: 'Mate', kind: 'user' })),
       )
       room.on('message', (data) => {
-        const type = (JSON.parse(String(data)) as { type: string }).type
+        const type = (JSON.parse(socketText(data)) as { type: string }).type
         if (type === 'init') joined()
         else heard.push(type)
       })

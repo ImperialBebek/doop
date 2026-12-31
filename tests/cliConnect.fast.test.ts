@@ -34,6 +34,7 @@ describe('parseCliConnect', () => {
       { challenge: CHALLENGE, name: 'mac' },
       { state: 'short', challenge: CHALLENGE },
       { state: STATE, challenge: 'not-a-hash' },
+      { state: STATE, challenge: CHALLENGE, port: [53124] },
       { state: STATE, challenge: CHALLENGE, port: 80 },
       { state: STATE, challenge: CHALLENGE, port: 70000 },
       { state: STATE, challenge: CHALLENGE, port: '8080@evil.test' },

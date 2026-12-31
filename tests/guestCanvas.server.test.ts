@@ -1,3 +1,4 @@
+import { socketText } from '../server/lib/socketText.ts'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import { Client, sharedServer, type Server } from './harness.ts'
@@ -29,7 +30,7 @@ class Room {
   private constructor(ws: WebSocket) {
     this.ws = ws
 
-    ws.on('message', (raw) => this.messages.push(JSON.parse(String(raw)) as RoomMessage))
+    ws.on('message', (raw) => this.messages.push(JSON.parse(socketText(raw)) as RoomMessage))
     ws.on('close', (code) => (this.closedWith = code))
     ws.on('error', () => {}) // the close code carries the verdict
   }

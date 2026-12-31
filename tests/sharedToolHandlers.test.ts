@@ -1,3 +1,4 @@
+import { expectText } from './support/expectText.ts'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -51,7 +52,7 @@ async function overMcp(name: string, args: Record<string, unknown>): Promise<Ans
 
 async function inRun(name: string, input: Record<string, unknown>): Promise<Answer> {
   const result = await execTool({ type: 'tool_use', id: 't1', name, input }, canvasId, actor(), newRunState())
-  return { error: result.is_error === true, body: body(String(result.content)) }
+  return { error: result.is_error === true, body: body(expectText(result.content)) }
 }
 
 /** Each surface's answer to the same call, made on the canvas as the other left it. */

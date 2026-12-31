@@ -1,3 +1,4 @@
+import { socketText } from '../server/lib/socketText.ts'
 import WebSocket from 'ws'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { FrameViewPage } from '../shared/frameViews.ts'
@@ -42,7 +43,7 @@ afterAll(() => server?.stop())
 async function join(composesFrames: boolean) {
   const messages: ServerMessage[] = []
   const socket = new WebSocket(`ws://localhost:${server.port}/ws`, { headers: { Cookie: owner.header() } })
-  socket.on('message', (data) => messages.push(JSON.parse(String(data)) as ServerMessage))
+  socket.on('message', (data) => messages.push(JSON.parse(socketText(data)) as ServerMessage))
   await new Promise((resolve) => socket.once('open', resolve))
   const who = { clientId: `room-${Math.random()}`, name: 'Ada', kind: 'user' }
   socket.send(JSON.stringify({ type: 'join', canvasId: canvas.id, ...who, composesFrames }))

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { scalarText } from '../../../shared/isRecord.ts'
 import { hogql, PostHogError } from './client.ts'
 import type { PostHogConnection } from './connection.ts'
 
@@ -51,7 +52,6 @@ export function pageAddress(raw: string) {
 }
 
 const num = (value: unknown) => (value === null || value === undefined ? 0 : Number(value) || 0)
-const str = (value: unknown) => (typeof value === 'string' ? value : value == null ? '' : String(value))
 const pct = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 1000) / 10 : 0)
 
 const SINCE = 'timestamp > now() - toIntervalDay({days})'
@@ -75,7 +75,7 @@ export async function topPages(connection: PostHogConnection, input: z.input<typ
   return {
     project: connection.projectName,
     days,
-    pages: rows.map(([url, views, visitors]) => ({ url: str(url), views: num(views), visitors: num(visitors) })),
+    pages: rows.map(([url, views, visitors]) => ({ url: scalarText(url), views: num(views), visitors: num(visitors) })),
   }
 }
 
@@ -177,7 +177,7 @@ export async function pageInsights(connection: PostHogConnection, input: z.input
     clicks
       .filter((row) => row[0] === event)
       .map(([, label, href, count, people]) => ({
-        label: str(label) || '(no text)',
+        label: scalarText(label) || '(no text)',
         href: clickHref(href, page.url),
         clicks: num(count),
         people: num(people),
@@ -209,10 +209,10 @@ export async function pageInsights(connection: PostHogConnection, input: z.input
     totals: { rage_clicks: rageTotal ?? 0, dead_clicks: deadTotal ?? 0 },
     rage_clicks: byEvent('$rageclick'),
     dead_clicks: byEvent('$dead_click'),
-    next_pages: next.map(([path, count]) => ({ path: str(path), views: num(count) })),
+    next_pages: next.map(([path, count]) => ({ path: scalarText(path), views: num(count) })),
     recordings: replays.map(([sessionId, started, activeMs, clickCount, errors, raged]) => ({
-      url: replayUrl(connection, str(sessionId)),
-      started: str(started),
+      url: replayUrl(connection, scalarText(sessionId)),
+      started: scalarText(started),
       active_seconds: Math.round(num(activeMs) / 1000),
       clicks: num(clickCount),
       console_errors: num(errors),

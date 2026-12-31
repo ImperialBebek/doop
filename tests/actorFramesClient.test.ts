@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { expectText } from './support/expectText.ts'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Canvas, Frame } from '../shared/types'
 import { ApiError, api } from '../src/lib/api'
@@ -69,7 +70,7 @@ beforeEach(() => {
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
       if (url.includes('/actor?')) return Response.json({ websocketUrl: 'ws://actor' })
-      const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
+      const body = JSON.parse(expectText(init?.body ?? '{}')) as Record<string, unknown>
       saves.push({ url, body })
       if (busy > 0) {
         busy--

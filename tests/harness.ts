@@ -1,3 +1,4 @@
+import { socketText } from '../server/lib/socketText.ts'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { request as httpRequest } from 'node:http'
@@ -440,7 +441,7 @@ export class Client {
         ws.send(JSON.stringify({ type: 'join', canvasId, clientId: `t-${Math.random()}`, name: 't', kind: 'user' })),
       )
       ws.on('message', (d) => {
-        const message: unknown = JSON.parse(String(d))
+        const message: unknown = JSON.parse(socketText(d))
         if (isRecord(message) && message.type === 'init') {
           clearTimeout(timer)
           ws.close()

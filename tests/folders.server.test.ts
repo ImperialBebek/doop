@@ -1,3 +1,4 @@
+import { socketText } from '../server/lib/socketText.ts'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import { Client, startServer, type Server } from './harness.ts'
@@ -30,7 +31,7 @@ function joinRoom(client: Client, canvasId: string): Promise<{ role?: unknown; a
       ws.send(JSON.stringify({ type: 'join', canvasId, clientId: `t-${Math.random()}`, name: 't', kind: 'user' })),
     )
     ws.on('message', (raw) => {
-      const message = JSON.parse(String(raw)) as RoomMessage
+      const message = JSON.parse(socketText(raw)) as RoomMessage
       if (message.type !== 'init') return
       clearTimeout(timer)
       const canvas = message.canvas as { role?: unknown; approver?: unknown }
@@ -52,7 +53,7 @@ function closedBy(client: Client, canvasId: string): Promise<{ joined: Promise<v
     ws.send(JSON.stringify({ type: 'join', canvasId, clientId: `t-${Math.random()}`, name: 't', kind: 'user' })),
   )
   const joined = new Promise<void>((resolve, reject) => {
-    ws.on('message', (raw) => (JSON.parse(String(raw)) as RoomMessage).type === 'init' && resolve())
+    ws.on('message', (raw) => (JSON.parse(socketText(raw)) as RoomMessage).type === 'init' && resolve())
     ws.on('close', (code) => reject(new Error(`closed before init: ${code}`)))
   })
   const closed = new Promise<number>((resolve) => ws.on('close', (code) => resolve(code)))

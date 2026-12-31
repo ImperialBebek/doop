@@ -1,3 +1,4 @@
+import { socketText } from '../server/lib/socketText.ts'
 import WebSocket from 'ws'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { Canvas, Frame, ServerMessage } from '../shared/types.ts'
@@ -56,7 +57,7 @@ async function join(as: object) {
   const messages: ServerMessage[] = []
   const all = <Type extends ServerMessage['type']>(type: Type) =>
     messages.filter((message): message is Extract<ServerMessage, { type: Type }> => message.type === type)
-  socket.on('message', (data) => messages.push(JSON.parse(String(data)) as ServerMessage))
+  socket.on('message', (data) => messages.push(JSON.parse(socketText(data)) as ServerMessage))
   await new Promise((resolve) => socket.once('open', resolve))
   const who = { clientId: `large-${Math.random()}`, name: 'Ada', kind: 'user' }
   socket.send(JSON.stringify({ type: 'join', canvasId: canvas.id, ...who, ...as }))

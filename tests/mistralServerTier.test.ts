@@ -1,3 +1,4 @@
+import { expectText } from './support/expectText.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { stubEnv, unstubAllEnvs } from './envStub'
 
@@ -74,7 +75,7 @@ describe('the mistral server tier', () => {
     const [url, init] = mocks.fetch.mock.calls[0] as [string, RequestInit]
     expect(url).toBe('https://api.mistral.ai/v1/chat/completions')
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer mistral-server-key-test')
-    const body = JSON.parse(String(init.body))
+    const body = JSON.parse(expectText(init.body))
     expect(body.model).toBe('mistral-large-4')
     expect(body.max_tokens).toBe(1024)
     /* the system blocks join into one string on this transport */
@@ -88,7 +89,7 @@ describe('the mistral server tier', () => {
     const model = await pickModel(undefined)
     expect(model?.label).toBe('Doop (mistral-small-4)')
     await model!.run(request)
-    expect(JSON.parse(String((mocks.fetch.mock.calls[0] as [string, RequestInit])[1].body)).model).toBe(
+    expect(JSON.parse(expectText((mocks.fetch.mock.calls[0] as [string, RequestInit])[1].body)).model).toBe(
       'mistral-small-4',
     )
   })

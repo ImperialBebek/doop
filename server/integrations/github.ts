@@ -445,16 +445,17 @@ export function matchSelection(manifest: RepoScreen[], raw: unknown): { screens:
   const seen = new Set<string>()
   for (const item of raw) {
     const { kind, route, sourcePath } = (item ?? {}) as Record<string, unknown>
-    const identity = screenIdentity({
-      kind: String(kind ?? ''),
-      route: String(route ?? ''),
-      sourcePath: String(sourcePath ?? ''),
-    })
+    const label = typeof route === 'string' ? route : typeof sourcePath === 'string' ? sourcePath : 'unknown'
+    if (typeof kind !== 'string' || typeof route !== 'string' || typeof sourcePath !== 'string') {
+      rejected.push(label)
+      continue
+    }
+    const identity = screenIdentity({ kind, route, sourcePath })
     if (seen.has(identity)) continue
     seen.add(identity)
     const screen = byIdentity.get(identity)
     if (screen) screens.push(screen)
-    else rejected.push(String(route ?? sourcePath ?? 'unknown'))
+    else rejected.push(label)
   }
   return { screens, rejected }
 }

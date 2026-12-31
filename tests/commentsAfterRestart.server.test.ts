@@ -1,3 +1,4 @@
+import { socketText } from '../server/lib/socketText.ts'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { WebSocket } from 'ws'
 import { Client, startServer, type Server } from './harness'
@@ -59,7 +60,7 @@ describe('comments after a restart', () => {
     const messages: { type: string; comments?: ElementComment[] }[] = []
     const ws = new WebSocket(`ws://localhost:${server.port}/ws`, { headers: { Cookie: owner.header() } })
     ws.on('open', () => ws.send(JSON.stringify({ type: 'join', canvasId, clientId: 'pins', name: 'o', kind: 'user' })))
-    ws.on('message', (data) => messages.push(JSON.parse(String(data)) as (typeof messages)[number]))
+    ws.on('message', (data) => messages.push(JSON.parse(socketText(data)) as (typeof messages)[number]))
     ws.on('error', () => {})
     const init = await until(() => messages.find((message) => message.type === 'init'))
     expect(init.comments?.map((c) => c.id).sort()).toEqual([note.id, request.id].sort())

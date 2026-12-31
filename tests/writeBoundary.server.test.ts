@@ -1,3 +1,4 @@
+import { socketText } from '../server/lib/socketText.ts'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import { Client, startServer, type Server } from './harness.ts'
@@ -58,7 +59,7 @@ function joined(): Promise<Joined> {
     ws.on('open', () => ws.send(JSON.stringify({ type: 'join', canvasId, clientId, name: 'watcher', kind: 'user' })))
     ws.on('error', reject)
     ws.on('message', (data) => {
-      const message = JSON.parse(String(data)) as {
+      const message = JSON.parse(socketText(data)) as {
         type: string
         clientId?: string
         canvas?: Partial<Pick<Seen, 'pages' | 'components' | 'tokens' | 'guidelines'>>

@@ -162,7 +162,7 @@ export async function serveMcpRequest(
             agent_client: agentClient,
             agent_client_version: version,
           },
-          String(agentClient ?? ''),
+          typeof agentClient === 'string' ? agentClient : '',
         )
       } else if (method === 'tools/call') {
         firstTool ??= recordOf(params).name ?? 'unknown'

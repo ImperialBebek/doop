@@ -475,13 +475,13 @@ describe('a run on the Claude Plan', () => {
 
 describe('a run through the API', () => {
   it('explains how to get a frame ID after a truncated edit without duplicating existing frames', async () => {
-    const prompts: string[] = []
+    const prompts: (Anthropic.MessageParam['content'] | undefined)[] = []
     await runCard({
       provider: 'anthropic-key',
       label: 'Claude (sonnet)',
       userId: OWNER,
       run: async (req: AgentTurnRequest) => {
-        prompts.push(String(req.messages.at(-1)?.content))
+        prompts.push(req.messages.at(-1)?.content)
         if (prompts.length === 1) return { stop_reason: 'tool_use', content: [editNotes()] }
         if (prompts.length === 2) return { stop_reason: 'max_tokens', content: [] }
         if (prompts.length === 3) return { stop_reason: 'tool_use', content: [shot(notesId)] }

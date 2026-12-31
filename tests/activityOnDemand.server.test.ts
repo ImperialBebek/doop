@@ -1,3 +1,4 @@
+import { socketText } from '../server/lib/socketText.ts'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { WebSocket } from 'ws'
 import { Client, startServer, type Server } from './harness'
@@ -63,7 +64,7 @@ describe('activity, read from the table when shown', () => {
     const messages: { type: string; activity?: unknown[]; item?: Line }[] = []
     const ws = new WebSocket(`ws://localhost:${server.port}/ws`, { headers: { Cookie: owner.header() } })
     ws.on('open', () => ws.send(JSON.stringify({ type: 'join', canvasId, clientId: 'feed', name: 'o', kind: 'user' })))
-    ws.on('message', (data) => messages.push(JSON.parse(String(data)) as (typeof messages)[number]))
+    ws.on('message', (data) => messages.push(JSON.parse(socketText(data)) as (typeof messages)[number]))
     ws.on('error', () => {})
     const init = await until(() => messages.find((message) => message.type === 'init'))
     expect(init.activity).toEqual([])

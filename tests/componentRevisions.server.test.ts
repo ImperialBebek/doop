@@ -1,3 +1,4 @@
+import { socketText } from '../server/lib/socketText.ts'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { WebSocket } from 'ws'
 import { Client, startServer, type Server } from './harness'
@@ -30,7 +31,7 @@ function joinRoom(server: Server, client: Client, canvasId: string) {
   ws.on('open', () =>
     ws.send(JSON.stringify({ type: 'join', canvasId, clientId: `t-${Math.random()}`, name: 't', kind: 'user' })),
   )
-  ws.on('message', (data) => messages.push(JSON.parse(String(data)) as WireMessage))
+  ws.on('message', (data) => messages.push(JSON.parse(socketText(data)) as WireMessage))
   ws.on('error', () => {})
   return { messages, close: () => ws.close() }
 }

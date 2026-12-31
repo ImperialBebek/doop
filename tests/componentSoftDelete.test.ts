@@ -580,7 +580,7 @@ describe('agents', () => {
 
     const deleted = await execTool(call('delete_component', { component: 'Button' }), canvas.id, resident, runState)
     expect(deleted.is_error).toBeUndefined()
-    expect(String(deleted.content)).toContain('"instances_kept":7')
+    expect(deleted.content).toContain('"instances_kept":7')
     expect(current(canvas.id, button.id).status).toBe('deleted')
     expect(allHtml(canvas.id)).toEqual(before)
 

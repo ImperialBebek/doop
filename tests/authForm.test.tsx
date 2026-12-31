@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { expectText } from './support/expectText.ts'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -52,7 +53,7 @@ beforeEach(() => {
     if (url.includes('/api/oidc-config')) return Response.json(loginConfig)
     if (url.includes('/api/auth/sign-up/email')) return Response.json(signUpResponse.body, signUpResponse)
     if (url.includes('/api/auth/sign-in/social')) {
-      oauthStarts.push(JSON.parse(String(init?.body)) as { provider: string })
+      oauthStarts.push(JSON.parse(expectText(init?.body)) as { provider: string })
       /* the "provider" is this page's #idp */
       return Response.json({ url: `${location.pathname}${location.search}#idp`, redirect: true })
     }

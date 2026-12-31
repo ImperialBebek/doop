@@ -1,3 +1,4 @@
+import { socketText } from '../server/lib/socketText.ts'
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -241,7 +242,7 @@ describe.skipIf(!ACTORS)('browser edits on a canvas its actor writes', { timeout
     )
     const ws = new WebSocket(websocketUrl)
     const messages: Record<string, unknown>[] = []
-    ws.on('message', (data) => messages.push(JSON.parse(String(data)) as Record<string, unknown>))
+    ws.on('message', (data) => messages.push(JSON.parse(socketText(data)) as Record<string, unknown>))
     ws.on('error', () => {})
     await new Promise<void>((resolve) => ws.once('open', () => resolve()))
     return {
@@ -270,7 +271,7 @@ describe.skipIf(!ACTORS)('browser edits on a canvas its actor writes', { timeout
   async function joinRoom() {
     const socket = new WebSocket(`ws://localhost:${server.port}/ws`, { headers: { Cookie: ada.header() } })
     const messages: ServerMessage[] = []
-    socket.on('message', (data) => messages.push(JSON.parse(String(data)) as ServerMessage))
+    socket.on('message', (data) => messages.push(JSON.parse(socketText(data)) as ServerMessage))
     socket.on('error', () => {})
     await new Promise<void>((resolve) => socket.once('open', () => resolve()))
     socket.send(JSON.stringify({ type: 'join', canvasId: canvas.id, clientId: 'room', name: 'Room', kind: 'user' }))

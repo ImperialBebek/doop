@@ -1,3 +1,4 @@
+import { expectText } from './support/expectText.ts'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Actor, Frame } from '../shared/types.ts'
 import { activityOf, filedVersions } from './support/persistStandIn.ts'
@@ -394,7 +395,8 @@ describe.skipIf(!ACTORS)('the actor host of an actor canvas', { timeout: 120_000
       )
       expect(redesign.is_error).toBeUndefined()
       const listed = await execTool(call('list_frame_versions', { frame_id: frameId }), canvasId, doop, newRunState())
-      const [before] = (JSON.parse(String(listed.content)) as { versions: { id: string; savedBy: string }[] }).versions
+      const [before] = (JSON.parse(expectText(listed.content)) as { versions: { id: string; savedBy: string }[] })
+        .versions
       expect(before!.savedBy).toBe('Ada')
       const restored = await execTool(
         call('restore_frame_version', { frame_id: frameId, version_id: before!.id }),
@@ -403,7 +405,7 @@ describe.skipIf(!ACTORS)('the actor host of an actor canvas', { timeout: 120_000
         newRunState(),
       )
       expect(restored.is_error).toBeUndefined()
-      answers[side] = String(restored.content).replaceAll(frameId, 'F').replaceAll(before!.id, 'V')
+      answers[side] = expectText(restored.content).replaceAll(frameId, 'F').replaceAll(before!.id, 'V')
     }
     expect(answers.actor).toBe(answers.local)
     expect(frameOf('actor', 'Versioned')!.html).toContain('<h1>Before</h1>')

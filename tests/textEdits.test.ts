@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { expectText } from './support/expectText.ts'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Canvas, Frame } from '../shared/types'
 import { settleSaves } from '../src/lib/editorMutation'
@@ -81,7 +82,7 @@ beforeEach(() => {
   for (const spy of [sent, reread]) spy.mockClear()
   resetLocalEdits()
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
-    const save = JSON.parse(String(init.body)) as ElementSave
+    const save = JSON.parse(expectText(init.body)) as ElementSave
     sentInits.push(init)
     const call = requests.push(asked(url, save)) - 1
     await held
@@ -423,7 +424,7 @@ it('sends a text that was not stored again at once when the page is left', async
   const [first, last] = sentInits.slice(-2)
   expect([first, last]).toMatchObject([{ keepalive: true }, { keepalive: true }])
   /* the older one says what it was typed over, and is refused where it comes in last */
-  expect(JSON.parse(String(first!.body))).toMatchObject({ was: '<h1 data-doop-id="head01">Launch</h1>' })
+  expect(JSON.parse(expectText(first!.body))).toMatchObject({ was: '<h1 data-doop-id="head01">Launch</h1>' })
   await settled()
   expect(body(server.html)).toBe('<h1>Summer sale</h1><p>From $10</p>')
 })
@@ -439,7 +440,7 @@ it('sends the document of a text just opened when the page is left before a chan
   window.dispatchEvent(new Event('pageshow'))
   /* one document with all of it: two sent at once could arrive in the other order */
   await vi.waitFor(() => expect(requests).toEqual(['document', 'document']))
-  const last = JSON.parse(String(sentInits.at(-1)!.body)) as { html: string }
+  const last = JSON.parse(expectText(sentInits.at(-1)!.body)) as { html: string }
   expect(body(last.html)).toBe('<p>From $20</p>')
   release()
   await settled()

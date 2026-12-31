@@ -1,3 +1,4 @@
+import { expectText } from './support/expectText.ts'
 import type express from 'express'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
@@ -52,7 +53,7 @@ beforeEach(() => {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (_url: string, init: RequestInit) => {
-      posted.push(JSON.parse(String(init.body)) as Sent)
+      posted.push(JSON.parse(expectText(init.body)) as Sent)
       return new Response('{}')
     }),
   )

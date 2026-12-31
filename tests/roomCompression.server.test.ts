@@ -1,3 +1,4 @@
+import { socketText } from '../server/lib/socketText.ts'
 import type { RouteAnswer } from '../shared/api'
 import type { ClientCanvas } from '../shared/types'
 import { once } from 'node:events'
@@ -111,10 +112,10 @@ it('limits later updates by UTF-8 bytes only for the client that requested it', 
     expect(await Promise.all(inits)).toEqual(['init', 'init'])
     const closed = once(phone, 'close')
     const received: string[] = []
-    phone.on('message', (raw) => received.push(JSON.parse(String(raw)).type))
+    phone.on('message', (raw) => received.push(JSON.parse(socketText(raw)).type))
     const updated = new Promise<string>((resolve) => {
       desktop.on('message', (raw) => {
-        const event = JSON.parse(String(raw))
+        const event = JSON.parse(socketText(raw))
         if (event.type === 'frame:updated') resolve(event.frame.html)
       })
     })
@@ -206,7 +207,7 @@ it.each([
       ...(expected === 'fallback' ? { readOnly: true } : {}),
     })
     const events: { type: string; id?: string; componentId?: string; frame?: { html?: string } }[] = []
-    ws.on('message', (data) => events.push(JSON.parse(String(data))))
+    ws.on('message', (data) => events.push(JSON.parse(socketText(data))))
     const name = 'View' + mode + version
     const created = await (
       await owner.post('/api/canvases/' + canvasId + '/components', { name, html: '<b>New</b>' })

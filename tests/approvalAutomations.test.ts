@@ -1,3 +1,4 @@
+import { expectText } from './support/expectText.ts'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { db } from '../server/db/index.ts'
@@ -97,7 +98,7 @@ beforeEach(async () => {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
-      const body = JSON.parse(String(init?.body ?? '{}'))
+      const body = JSON.parse(expectText(init?.body ?? '{}'))
       sent.push({ url: String(url), body, auth: String((init?.headers as Record<string, string>)?.Authorization) })
       if (String(url).endsWith('/chat.postMessage')) return Response.json({ ok: true, channel: 'C123', ts: '1.2' })
       return Response.json({
@@ -434,7 +435,7 @@ it('keeps advancing other workflows while one integration request is slow', asyn
     release = resolve
   })
   vi.mocked(fetch).mockImplementation(async (url, init) => {
-    if (JSON.parse(String(init?.body ?? '{}')).channel === 'C111') await blocked
+    if (JSON.parse(expectText(init?.body ?? '{}')).channel === 'C111') await blocked
     return respond(url, init)
   })
   const firstTick = tickWorkflows()

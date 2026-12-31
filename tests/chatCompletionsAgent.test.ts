@@ -1,3 +1,5 @@
+import { expectText } from './support/expectText.ts'
+import { requestUrl } from './support/requestUrl.ts'
 import { describe, expect, it, vi, afterEach } from 'vitest'
 import type Anthropic from '@anthropic-ai/sdk'
 import {
@@ -218,12 +220,12 @@ describe('the request', () => {
       .mockResolvedValue(new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }), { status: 200 }))
     await runChatCompletionsTurn(openrouterConfig('sk-or-abc', 'moonshotai/kimi-k2.6', true), req)
     const [url, init] = fetchSpy.mock.calls[0]!
-    expect(String(url)).toBe('https://openrouter.ai/api/v1/chat/completions')
+    expect(requestUrl(url)).toBe('https://openrouter.ai/api/v1/chat/completions')
     const headers = init!.headers as Record<string, string>
     expect(headers.Authorization).toBe('Bearer sk-or-abc')
     expect(headers['X-Title']).toBe('Doop')
     expect(headers['HTTP-Referer']).toBeTruthy()
-    const body = JSON.parse(String(init!.body)) as Record<string, unknown>
+    const body = JSON.parse(expectText(init!.body)) as Record<string, unknown>
     expect(body.model).toBe('moonshotai/kimi-k2.6')
     expect(body.max_tokens).toBe(16000)
     expect(body.tool_choice).toBe('auto')
@@ -235,12 +237,12 @@ describe('the request', () => {
       .mockResolvedValue(new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }), { status: 200 }))
     await runChatCompletionsTurn(lechatConfig('id-token', 'org-1', 'ws-1', 'glm-5.3', false, 'high'), req)
     const [url, init] = fetchSpy.mock.calls[0]!
-    expect(String(url)).toBe('https://api.mistral.ai/v1/chat/completions')
+    expect(requestUrl(url)).toBe('https://api.mistral.ai/v1/chat/completions')
     const headers = init!.headers as Record<string, string>
     expect(headers.Authorization).toBe('Bearer id-token')
     expect(headers['x-external-organization-id']).toBe('org-1')
     expect(headers['x-external-workspace-id']).toBe('ws-1')
-    const body = JSON.parse(String(init!.body)) as Record<string, unknown>
+    const body = JSON.parse(expectText(init!.body)) as Record<string, unknown>
     expect(body.model).toBe('glm-5.3')
     expect(body.reasoning_effort).toBe('high')
   })
@@ -251,7 +253,7 @@ describe('the request', () => {
       .mockResolvedValue(new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }), { status: 200 }))
     await runChatCompletionsTurn(geminiConfig('AIzaKey', 'gemini-3.7-flash', true), req)
     const [url, init] = fetchSpy.mock.calls[0]!
-    expect(String(url)).toBe('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions')
+    expect(requestUrl(url)).toBe('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions')
     expect((init!.headers as Record<string, string>).Authorization).toBe('Bearer AIzaKey')
   })
 
@@ -270,7 +272,7 @@ describe('the request', () => {
     expect(String(kimiUrl)).toBe('https://api.moonshot.ai/v1/chat/completions')
     expect((kimiInit.headers as Record<string, string>).Authorization).toBe('Bearer sk-kimi')
     /* Kimi refuses a temperature other than its own; the transport sends none */
-    expect(JSON.parse(String(kimiInit.body))).not.toHaveProperty('temperature')
+    expect(JSON.parse(expectText(kimiInit.body))).not.toHaveProperty('temperature')
   })
 
   it('classifies a 401 as a dead credential and a missing model as unavailable', async () => {
@@ -333,7 +335,7 @@ describe('reasoning_content', () => {
     messages.push({ role: 'assistant', content: first.content })
     messages.push({ role: 'user', content: [{ type: 'tool_result', tool_use_id: 'call_1', content: 'created' }] })
     await runChatCompletionsTurn(config, { system: 'sys', tools: [TOOL], messages, maxTokens: 16000 })
-    const second = JSON.parse(String(fetchSpy.mock.calls[1]![1]!.body)) as { messages: Record<string, unknown>[] }
+    const second = JSON.parse(expectText(fetchSpy.mock.calls[1]![1]!.body)) as { messages: Record<string, unknown>[] }
     expect(second.messages[2]).toMatchObject({ role: 'assistant', reasoning_content: 'A hero needs a headline first.' })
   })
 
@@ -384,7 +386,7 @@ describe('Gemini thought signatures', () => {
       ],
     })
     await runChatCompletionsTurn(config, { system: 'sys', tools: [TOOL], messages, maxTokens: 16000 })
-    const second = JSON.parse(String(fetchSpy.mock.calls[1]![1]!.body)) as {
+    const second = JSON.parse(expectText(fetchSpy.mock.calls[1]![1]!.body)) as {
       messages: { tool_calls?: Record<string, unknown>[] }[]
     }
     const [signedCall, plainCall] = second.messages[2]!.tool_calls!
@@ -443,7 +445,7 @@ it('replays native Mistral thinking chunks and signatures on the next tool turn'
     messages: [{ role: 'assistant', content: first.content }, toolResultWithImage()],
     maxTokens: 1024,
   })
-  const sent = JSON.parse(String(fetch.mock.calls[1]?.[1]?.body))
+  const sent = JSON.parse(expectText(fetch.mock.calls[1]?.[1]?.body))
   expect(sent.messages[1].content).toEqual(native)
   expect(sent.messages[1].tool_calls[0].id).toBe('toolu_1')
   expect(sent.messages[1]).not.toHaveProperty('reasoning_content')

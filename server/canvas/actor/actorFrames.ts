@@ -1,3 +1,4 @@
+import { socketText } from '../../lib/socketText.ts'
 import { randomUUID } from 'node:crypto'
 import WebSocket from 'ws'
 import { actors, type SocketGrant } from './actorClient.ts'
@@ -468,7 +469,7 @@ async function connect(state: Followed) {
     state.socket = socket
     socket.on('open', () => (state.attempts = 0))
     socket.on('message', (data) => {
-      if (state.socket === socket) receive(state, JSON.parse(String(data)) as Received)
+      if (state.socket === socket) receive(state, JSON.parse(socketText(data)) as Received)
     })
     socket.on('error', () => socket.close())
     // An access change closes actor sockets; reconnecting takes a fresh grant.

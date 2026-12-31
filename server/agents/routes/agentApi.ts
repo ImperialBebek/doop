@@ -142,8 +142,9 @@ export function mountAgentApi(app: express.Express): void {
         brand: resolveAgentBrand(CLIENT_NAME, name),
       })
       res.locals.agent = { userId: key.userId, actor: { ...actor, agentKey: mcpAgentKey(key.userId, actor.name) } }
+      const route = recordOf(req.route).path
       captureThrottled(key.userId, 'custom_agent_used', {
-        first_tool: `api ${req.method} ${String(recordOf(req.route).path ?? req.path)}`,
+        first_tool: `api ${req.method} ${typeof route === 'string' ? route : req.path}`,
       })
       next()
     } catch (error) {

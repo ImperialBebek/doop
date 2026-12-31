@@ -1,3 +1,4 @@
+import { expectText } from './support/expectText.ts'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ApiError, createCanvasBeside } from '../src/lib/api'
 
@@ -7,7 +8,7 @@ function answerCreates(...answers: { status: number; body: object }[]) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (_url: string, init: RequestInit) => {
-      asked.push((JSON.parse(String(init.body)) as { workspaceId?: string }).workspaceId)
+      asked.push((JSON.parse(expectText(init.body)) as { workspaceId?: string }).workspaceId)
       const answer = answers[asked.length - 1]!
       return new Response(JSON.stringify(answer.body), { status: answer.status })
     }),

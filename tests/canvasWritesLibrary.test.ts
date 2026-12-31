@@ -276,7 +276,7 @@ describe('the workspace library through the canvas write entry', () => {
     )
     refused.mockRestore()
     expect(result.is_error).toBe(true)
-    expect(String(result.content)).toContain('storage refused')
+    expect(result.content).toContain('storage refused')
     /* the Chip was saved before its token failed: it went with the call */
     expect(componentsOn(consumerId)).toEqual([])
     expect(sent).toEqual([])

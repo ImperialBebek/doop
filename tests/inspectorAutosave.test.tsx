@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { expectText } from './support/expectText.ts'
+import { requestUrl } from './support/requestUrl.ts'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -145,8 +147,8 @@ it('orders slow writes within one frame and keeps their original destination aft
   let release!: (response: Response) => void
   const calls: [string, string][] = []
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
-    const { html } = JSON.parse(String(init?.body ?? '{}')) as { html: string }
-    calls.push([String(url), html])
+    const { html } = JSON.parse(expectText(init?.body ?? '{}')) as { html: string }
+    calls.push([requestUrl(url), html])
     if (html === 'A1')
       return new Promise<Response>((resolve) => {
         release = resolve

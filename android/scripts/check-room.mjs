@@ -35,7 +35,8 @@ socket.once('open', () => {
 })
 socket.once('message', (data) => {
   try {
-    const message = JSON.parse(data.toString())
+    if (!Buffer.isBuffer(data)) return finish(false, 'Expected a text message')
+    const message = JSON.parse(data.toString('utf8'))
     if (message.type === 'room:limits' && message.version === 1) return finish(true, 'Confirmed room:limits v1')
   } catch {
     return finish(false, 'Invalid room limits response')

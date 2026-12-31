@@ -1,3 +1,4 @@
+import { socketText } from '../server/lib/socketText.ts'
 import type { ElementComment, ClientCanvas } from '../shared/types'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
@@ -151,7 +152,7 @@ describe('workspace custom agents', () => {
         ws.send(JSON.stringify({ type: 'join', canvasId: shared.id, clientId: 'agents', name: 'Owner', kind: 'user' })),
       )
       ws.on('message', (d) => {
-        const msg = JSON.parse(String(d))
+        const msg = JSON.parse(socketText(d))
         if (msg.type === 'init')
           void mate.post(`/api/agents?workspace=${workspaceId}`, { ...SEO, handle: 'legal', name: 'Legal' })
         if (msg.type === 'team') {
@@ -173,7 +174,7 @@ describe('workspace custom agents', () => {
         ws.send(JSON.stringify({ type: 'join', canvasId: shared.id, clientId: 'move', name: 'Owner', kind: 'user' })),
       )
       ws.on('message', (d) => {
-        const msg = JSON.parse(String(d))
+        const msg = JSON.parse(socketText(d))
         if (msg.type === 'init') void owner.put(`/api/canvases/${shared.id}/workspace`, { workspaceId: null })
         if (msg.type === 'team') {
           clearTimeout(timer)

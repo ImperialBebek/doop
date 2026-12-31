@@ -1,3 +1,4 @@
+import { expectText } from './support/expectText.ts'
 import { afterAll, beforeEach, expect, it, vi } from 'vitest'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
 
@@ -11,7 +12,9 @@ vi.stubGlobal('fetch', fetchMock)
 
 type SentEvent = { event: string; distinct_id: string; properties: Record<string, unknown> }
 function sent(): SentEvent[] {
-  return fetchMock.mock.calls.map((call: unknown[]) => JSON.parse(String((call[1] as RequestInit).body)) as SentEvent)
+  return fetchMock.mock.calls.map(
+    (call: unknown[]) => JSON.parse(expectText((call[1] as RequestInit).body)) as SentEvent,
+  )
 }
 
 /** lets a send's answer reach captureDaily */

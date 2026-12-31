@@ -462,7 +462,10 @@ describe.skipIf(!findBrowserPath() || !CLIPBOARD_IS_RELIABLE)('canvas clipboard 
         resolveStyles = resolve
       })
       const fetch = window.fetch.bind(window)
-      window.fetch = (input, init) => (String(input).endsWith('/a/quick-cut.css') ? css : fetch(input, init))
+      window.fetch = (input, init) =>
+        (input instanceof Request ? input.url : input.toString()).endsWith('/a/quick-cut.css')
+          ? css
+          : fetch(input, init)
       const html = frame.html
         .replace('<html>', '<html><head><link rel="stylesheet" href="/a/quick-cut.css"></head>')
         .replace('<section id="card"', '<section data-capture-style="a" id="card"')

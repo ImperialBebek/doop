@@ -1,3 +1,4 @@
+import { expectText } from './support/expectText.ts'
 import { afterEach, beforeAll, expect, it, vi } from 'vitest'
 
 /* The OAuth client id is read at module load, so set it before importing the
@@ -150,7 +151,7 @@ it('refreshes a mistral-sub account by its refresh token and stores the new id t
   const tokenCall = fetch.mock.calls.find(([url]) => String(url).includes('oauth2/token')) as
     | [string, RequestInit]
     | undefined
-  expect(String(tokenCall?.[1].body)).toContain('grant_type=refresh_token')
+  expect(expectText(tokenCall?.[1].body)).toContain('grant_type=refresh_token')
   expect(writes[0]).toMatchObject({ accessToken: fresh, refreshToken: 'rt-2' })
 })
 
@@ -470,7 +471,7 @@ it('keeps simultaneous ChatGPT and Le Chat sign-ins separate, including bare cod
   await modelAccounts.completeChatgptAuth(user, 'openai-code')
   await modelAccounts.completeMistralSubAuth(user, 'mistral-code')
   for (const [url, init] of fetch.mock.calls.filter(([url]) => /oauth2?\/token/.test(String(url)))) {
-    const form = new URLSearchParams(String(init?.body))
+    const form = new URLSearchParams(expectText(init?.body))
     const start = new URL(String(url).includes('oauth2') ? mistral.url : chatgpt.url)
     const { createHash } = await import('node:crypto')
     expect(createHash('sha256').update(form.get('code_verifier')!).digest('base64url')).toBe(

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { expectText } from './support/expectText.ts'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Canvas, ElementComment, Frame } from '../shared/types'
 import { api } from '../src/lib/api'
@@ -53,7 +54,7 @@ beforeEach(() => {
   resetLocalEdits()
   openEditorSession('canvas-1')
   vi.stubGlobal('fetch', (_url: string, init: RequestInit) => {
-    const body = JSON.parse(String(init.body ?? '{}')) as Record<string, unknown>
+    const body = JSON.parse(expectText(init.body ?? '{}')) as Record<string, unknown>
     return new Promise<Response>((resolve) => {
       requests.push({
         method: init.method!,

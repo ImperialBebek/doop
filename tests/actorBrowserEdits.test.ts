@@ -1,3 +1,4 @@
+import { socketText } from '../server/lib/socketText.ts'
 import { randomUUID } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
@@ -330,7 +331,7 @@ async function socket(canvasId: string, readOnly = false) {
   })
   const ws = new WebSocket(websocketUrl)
   const messages: Record<string, unknown>[] = []
-  ws.on('message', (data) => messages.push(JSON.parse(String(data)) as Record<string, unknown>))
+  ws.on('message', (data) => messages.push(JSON.parse(socketText(data)) as Record<string, unknown>))
   ws.on('error', () => {})
   await new Promise<void>((resolve) => ws.once('open', () => resolve()))
   const send = (

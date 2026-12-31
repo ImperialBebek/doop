@@ -1,3 +1,4 @@
+import { socketText } from '../server/lib/socketText.ts'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import { Client as McpClient } from '@modelcontextprotocol/sdk/client/index.js'
@@ -37,7 +38,7 @@ async function roomState(): Promise<{ agents: Presence[]; open: AgentTask[] }> {
       ws.send(JSON.stringify({ type: 'join', canvasId, clientId: `t-${Math.random()}`, name: 't', kind: 'user' })),
     )
     ws.on('message', (raw) => {
-      const msg = JSON.parse(String(raw)) as { type: string; presences: Presence[]; tasks: AgentTask[] }
+      const msg = JSON.parse(socketText(raw)) as { type: string; presences: Presence[]; tasks: AgentTask[] }
       if (msg.type === 'init') resolve(msg)
     })
     ws.on('error', reject)

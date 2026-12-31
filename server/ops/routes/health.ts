@@ -59,13 +59,15 @@ export function mountHealthRoutes(app: express.Express): void {
        production: reset and verification links are in it, so it would hand out any account */
     if (!env.isProduction)
       app.get('/test/mail', (req, res) => {
-        res.json(mailSentTo(String(req.query.to ?? '')))
+        res.json(mailSentTo(typeof req.query.to === 'string' ? req.query.to : ''))
       })
     /* one SQL statement on the server's own database, answered with its rows: a test stands in for
        someone changing the database by hand (an embedded PGlite has one writer, the server) */
     if (!env.isProduction)
       app.post('/test/sql', express.json(), async (req, res) => {
-        const result = await db.execute(sql.raw(String(recordOf(req.body).sql ?? '')))
+        const statement = recordOf(req.body).sql
+        if (typeof statement !== 'string') return res.status(400).json({ error: 'Expected a SQL string' })
+        const result = await db.execute(sql.raw(statement))
         res.json({ rows: result.rows })
       })
   }

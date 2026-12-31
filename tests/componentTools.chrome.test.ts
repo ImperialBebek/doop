@@ -184,14 +184,14 @@ describe('an agent working with components', () => {
     const capture = laidOutAt()
     const comparison = await shoot({ props: { tone: ['ghost', 'solid'] } })
     expect(comparison.is_error).toBeUndefined()
-    expect(String(comparison.content)).toContain('cannot view images')
+    expect(comparison.content).toContain('cannot view images')
     const wrong = await shoot({ props: { tone: 'outline' } })
     expect(wrong.is_error).toBe(true)
-    expect(String(wrong.content)).toContain('its values: solid, ghost')
+    expect(wrong.content).toContain('its values: solid, ghost')
     expect((await shoot({ props: { tone: [] } })).is_error).toBe(true)
     const huge = await shoot({ props: { tone: ['solid', 'ghost'], label: ['1', '2', '3', '4', '5', '6', '7'] } })
     expect(huge.is_error).toBe(true)
-    expect(String(huge.content)).toContain('Narrow the prop values')
+    expect(huge.content).toContain('Narrow the prop values')
     expect(capture).not.toHaveBeenCalled()
 
     runState.vision = true
@@ -373,8 +373,8 @@ describe('an agent working with components', () => {
       newRunState(),
     )
     expect(resident.is_error).toBe(true)
-    expect(String(resident.content)).toContain('get_frame_html with query')
-    expect(String(resident.content)).toContain(tag)
+    expect(resident.content).toContain('get_frame_html with query')
+    expect(resident.content).toContain(tag)
     expect(store.getFrame(frame_id)!.html).toBe(before)
 
     const new_str = tag.replace('Continue to Today', 'Next')

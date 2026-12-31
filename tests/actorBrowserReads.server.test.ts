@@ -1,3 +1,4 @@
+import { socketText } from '../server/lib/socketText.ts'
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -195,7 +196,7 @@ describe.skipIf(!ACTORS)('browsers that read frames from the actor', { timeout: 
     )
     const ws = new WebSocket(websocketUrl)
     const messages: Record<string, unknown>[] = []
-    ws.on('message', (data) => messages.push(JSON.parse(String(data)) as Record<string, unknown>))
+    ws.on('message', (data) => messages.push(JSON.parse(socketText(data)) as Record<string, unknown>))
     ws.on('error', () => {})
     await new Promise<void>((resolve) => ws.once('open', () => resolve()))
     const events = () =>
@@ -238,7 +239,7 @@ describe.skipIf(!ACTORS)('browsers that read frames from the actor', { timeout: 
   async function joinRoom(client: Client, join: { actorReads?: boolean }) {
     const socket = new WebSocket(`ws://localhost:${server.port}/ws`, { headers: { Cookie: client.header() } })
     const messages: ServerMessage[] = []
-    socket.on('message', (data) => messages.push(JSON.parse(String(data)) as ServerMessage))
+    socket.on('message', (data) => messages.push(JSON.parse(socketText(data)) as ServerMessage))
     socket.on('error', () => {})
     await new Promise<void>((resolve) => socket.once('open', () => resolve()))
     socket.send(

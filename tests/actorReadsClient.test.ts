@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { expectText } from './support/expectText.ts'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ActorFrame, CommittedWrite, FramesIndex, FramesRead } from '../actors/actor'
 import type { Frame, ServerMessage, WireCanvas, WireFrame } from '../shared/types'
@@ -659,7 +660,7 @@ it('keeps another tab’s instance edit out of undo when both room updates arriv
   const other = openEditorSession('c1')
   const theirs = frame('a', 'p1', '<h1>Theirs</h1><p>a</p>', 2) as Frame
   const both = frame('a', 'p1', '<h1>Theirs</h1><p>Mine</p>', 3) as Frame
-  const clientId = (init: RequestInit) => JSON.parse(String(init.body)).actor.clientId as string
+  const clientId = (init: RequestInit) => JSON.parse(expectText(init.body)).actor.clientId as string
   const save = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ frame: theirs, missing: [] }))
   vi.stubGlobal('fetch', save)
   await api.changeInstances('a', [{ instanceId: 'header', props: { label: 'Theirs' } }])

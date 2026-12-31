@@ -1,3 +1,4 @@
+import { expectText } from './support/expectText.ts'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { Piscina } from 'piscina'
@@ -477,7 +478,7 @@ describe('by the Doop Agent', () => {
       state,
       async run(name: string, input: Record<string, unknown>) {
         const result = await execTool({ type: 'tool_use', id: 't1', name, input }, canvasId, doop, state)
-        return { refused: !!result.is_error, text: String(result.content) }
+        return { refused: !!result.is_error, text: expectText(result.content) }
       },
     }
   }

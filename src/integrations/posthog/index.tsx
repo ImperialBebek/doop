@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { ClientIntegration, SettingsCardProps } from '../index'
 import type { IntegrationsStatus } from '../../../shared/api/integrations'
 import type { RouteAnswer } from '../../../shared/api'
-import { ApiError, call } from '../../lib/api'
+import { call, errorMessage } from '../../lib/api'
 import { Button } from '../../components/ui/button'
 import { Field } from '../../components/ui/field'
 import { Input } from '../../components/ui/input'
@@ -48,10 +48,6 @@ function keySettings(region: Region, address: string) {
   return undefined
 }
 
-function failure(error: unknown, fallback: string) {
-  return error instanceof ApiError ? String(error.body.error ?? fallback) : fallback
-}
-
 function PostHogSettingsCard({ status, busy, setBusy, setStatus, requestDisconnect, showToast }: SettingsCardProps) {
   const posthog = statusOf(status)
   const [open, setOpen] = useState(false)
@@ -93,7 +89,7 @@ function PostHogSettingsCard({ status, busy, setBusy, setStatus, requestDisconne
       setProjects(projects)
       setProjectId(projects.length === 1 ? (projects[0]?.id ?? '') : '')
     } catch (err) {
-      setError(failure(err, t('automations.posthogReachFailed')))
+      setError(errorMessage(err, t('automations.posthogReachFailed')))
     } finally {
       setBusy(false)
     }
@@ -110,7 +106,7 @@ function PostHogSettingsCard({ status, busy, setBusy, setStatus, requestDisconne
       setBusy(false)
       reset()
     } catch (err) {
-      setError(failure(err, t('automations.posthogConnectFailed')))
+      setError(errorMessage(err, t('automations.posthogConnectFailed')))
       setBusy(false)
     }
   }

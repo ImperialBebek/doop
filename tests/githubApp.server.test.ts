@@ -1,3 +1,4 @@
+import { requestUrl } from './support/requestUrl.ts'
 import { generateKeyPairSync, createVerify } from 'node:crypto'
 import { createServer, type Server as HttpServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -107,7 +108,7 @@ describe('install handoff signatures', () => {
 type Route = (url: URL, init?: RequestInit) => unknown
 function stubGithub(routes: Record<string, Route>) {
   return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-    const url = new URL(String(input))
+    const url = new URL(requestUrl(input))
     const route = routes[url.pathname]
     if (!route) return new Response('not found', { status: 404 })
     return Response.json(route(url, init))

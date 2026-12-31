@@ -1,3 +1,4 @@
+import { socketText } from '../lib/socketText.ts'
 import type http from 'node:http'
 import { WebSocketServer, WebSocket } from 'ws'
 import { store } from '../canvas/store.ts'
@@ -25,7 +26,7 @@ const loggedMalformed = new WeakSet<WebSocket>()
 function clientMessage(ws: WebSocket, raw: WebSocket.RawData): ClientMessage | undefined {
   let data: unknown
   try {
-    data = JSON.parse(String(raw))
+    data = JSON.parse(socketText(raw))
   } catch {
     return undefined
   }

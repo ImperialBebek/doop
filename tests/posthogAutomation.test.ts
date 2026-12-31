@@ -71,7 +71,8 @@ let denied = 0
 function answer(query: string, values: Record<string, unknown>): unknown[][] {
   if (query === 'SELECT 1') return [[1]]
   /* a page nobody visited: every read comes back empty */
-  if (String(values.u1 ?? '').endsWith('/empty')) return query.includes('$pageleave') ? [[0, null, 0, 0, 0, 0]] : []
+  if (typeof values.u1 === 'string' && values.u1.endsWith('/empty'))
+    return query.includes('$pageleave') ? [[0, null, 0, 0, 0, 0]] : []
   if (query.includes('count(DISTINCT $session_id)')) return [[1200, 800, 800]]
   if (query.includes('FROM sessions')) return [[400, 0.5, 20, 200]]
   if (query.includes('$pageleave')) return [[200, 0.4, 150, 80, 30, 10]]

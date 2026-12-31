@@ -1,3 +1,4 @@
+import { socketText } from '../server/lib/socketText.ts'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { Client as McpClient } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
@@ -70,7 +71,7 @@ it('attributes approvals to the signed-in person, broadcasts them and records ac
   const { canvas, frame } = await create()
   const ws = new WebSocket(`ws://localhost:${server.port}/ws`, { headers: { Cookie: owner.header() } })
   const messages: ServerMessage[] = []
-  ws.on('message', (data) => messages.push(JSON.parse(String(data))))
+  ws.on('message', (data) => messages.push(JSON.parse(socketText(data))))
   try {
     await new Promise<void>((resolve) => ws.once('open', resolve))
     ws.send(

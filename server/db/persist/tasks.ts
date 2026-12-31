@@ -194,7 +194,7 @@ export async function readAgentWork(
   )
   const [agentRows, openRows] = await Promise.all([
     /* each canvas's newest tasks through (canvas_id, started_at): never its whole history */
-    db.execute(sql`
+    db.execute<{ canvas_id: string; agent_name: string; owner: string | null; last_at: string | number }>(sql`
       select n.canvas_id, n.agent_name, n.owner, max(n.started_at) as last_at
       from canvases c
       cross join lateral (
@@ -212,12 +212,12 @@ export async function readAgentWork(
       .orderBy(desc(t.tasks.startedAt)),
   ])
   for (const row of openRows) work.get(row.canvasId)?.active.push(taskFromRow(row))
-  for (const row of (agentRows as unknown as { rows: Record<string, unknown>[] }).rows) {
-    const agents = work.get(String(row.canvas_id))?.agents
-    const name = String(row.agent_name)
+  for (const row of agentRows.rows) {
+    const agents = work.get(row.canvas_id)?.agents
+    const name = row.agent_name
     /* one entry per name, under the owner it last worked for */
     if (!agents || agents.some((seen) => seen.name === name)) continue
-    agents.push({ name, owner: row.owner == null ? undefined : String(row.owner), lastAt: Number(row.last_at) })
+    agents.push({ name, owner: row.owner ?? undefined, lastAt: Number(row.last_at) })
   }
   return work
 }

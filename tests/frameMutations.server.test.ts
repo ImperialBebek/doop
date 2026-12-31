@@ -1,3 +1,4 @@
+import { socketText } from '../server/lib/socketText.ts'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -155,7 +156,7 @@ describe('the actor of a REST write', () => {
     ).json()
     const ws = new WebSocket(`ws://localhost:${server.port}/ws`, { headers: { Cookie: owner.header() } })
     const messages: ServerMessage[] = []
-    ws.on('message', (data) => messages.push(JSON.parse(String(data))))
+    ws.on('message', (data) => messages.push(JSON.parse(socketText(data))))
     try {
       await new Promise<void>((resolve) => ws.once('open', resolve))
       ws.send(JSON.stringify({ type: 'join', canvasId: canvas.id, clientId: 'tab-a', name: 'Tab Owner', kind: 'user' }))

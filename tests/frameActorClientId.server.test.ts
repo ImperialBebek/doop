@@ -1,3 +1,4 @@
+import { socketText } from '../server/lib/socketText.ts'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import type { Canvas, Frame, ServerMessage } from '../shared/types'
@@ -24,7 +25,7 @@ it('keeps the tab client id on a REST write and takes the name from the account'
   ).json()
   const ws = new WebSocket(`ws://localhost:${server.port}/ws`, { headers: { Cookie: owner.header() } })
   const messages: ServerMessage[] = []
-  ws.on('message', (data) => messages.push(JSON.parse(String(data))))
+  ws.on('message', (data) => messages.push(JSON.parse(socketText(data))))
   try {
     await new Promise<void>((resolve) => ws.once('open', resolve))
     ws.send(JSON.stringify({ type: 'join', canvasId: canvas.id, clientId: 'tab-a', name: 'Tab Owner', kind: 'user' }))

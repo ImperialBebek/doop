@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { useStore } from '../../lib/store'
 import type { GithubConnectionInfo, RepoManifest, RepoScreen } from '../../../shared/api/github'
 import type { DiscoveredSite } from '../../../shared/api/imports'
-import { api, ApiError } from '../../lib/api'
+import { api, ApiError, errorMessage as apiErrorMessage } from '../../lib/api'
 import { isResidentLimit } from '../TeamAllowance'
 import { AppIcon } from '../ui/brand-mark'
 import { RepoAgentGuide, type RepoGuideState } from '../RepoAgentGuide'
@@ -77,7 +77,7 @@ export function ImportModal({
   const [repoGuide, setRepoGuide] = useState<RepoGuideState | null>(null)
 
   function errorMessage(caught: unknown, fallback: string) {
-    if (caught instanceof ApiError) return String(caught.body.error ?? fallback)
+    if (caught instanceof ApiError) return apiErrorMessage(caught, fallback)
     return caught instanceof Error ? caught.message.replace(/^\d+\s*/, '') : fallback
   }
 

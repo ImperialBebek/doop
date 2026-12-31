@@ -1697,9 +1697,10 @@ describe.skipIf(!findBrowserPath())('prototype player', { timeout: 30_000 }, () 
         window.posted = []
         const real = window.fetch.bind(window)
         window.fetch = (input, init) => {
-          const url = String(input)
+          const url = input instanceof Request ? input.url : input.toString()
           if (url.includes('/comments') && init?.method === 'POST') {
-            window.posted.push({ url, body: JSON.parse(String(init.body)) as Record<string, unknown> })
+            if (typeof init.body !== 'string') throw new Error('Expected a JSON comment body')
+            window.posted.push({ url, body: JSON.parse(init.body) as Record<string, unknown> })
             return Promise.resolve(new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }))
           }
           return real(input, init)

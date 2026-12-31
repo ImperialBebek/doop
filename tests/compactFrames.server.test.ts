@@ -1,3 +1,4 @@
+import { socketText } from '../server/lib/socketText.ts'
 import { exerciseFrameViews } from './support/frameViews.ts'
 import {
   agentEditedSource,
@@ -43,7 +44,10 @@ type Statement = [sql: string, params?: unknown[]]
 function inline([statement, params = []]: Statement): string {
   return statement.replace(/\$(\d+)/g, (_, at: string) => {
     const value = params[Number(at) - 1]
-    return value === null || value === undefined ? 'null' : `'${String(value).replaceAll("'", "''")}'`
+    if (value == null) return 'null'
+    if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean')
+      throw new TypeError('Expected a scalar SQL parameter')
+    return `'${String(value).replaceAll("'", "''")}'`
   })
 }
 
@@ -92,7 +96,7 @@ describe('compact storage', () => {
         ),
       )
       this.socket.on('message', (data) => {
-        this.messages.push(JSON.parse(String(data)) as ServerMessage)
+        this.messages.push(JSON.parse(socketText(data)) as ServerMessage)
         for (const wake of this.waiters.splice(0)) wake()
       })
     }

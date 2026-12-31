@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, call, reportedFetch, req } from '../src/lib/api'
+import { ApiError, call, errorMessage, reportedFetch, req } from '../src/lib/api'
 import { onApiFailure, type ApiFailure } from '../src/lib/apiFailures'
 
 /* src/lib/apiFailures.ts: the request helper reports a call the server failed, and the caller
@@ -25,6 +25,13 @@ afterEach(() => {
 })
 
 describe('a failed API call', () => {
+  it('only displays text from an error response', () => {
+    const message = (body: object) => errorMessage(new ApiError(400, JSON.stringify(body)), 'Try again')
+    expect(message({ error: 'Bad request', message: 'Details' })).toBe('Bad request')
+    expect(message({ error: { code: 400 }, message: 'Invalid input' })).toBe('Invalid input')
+    expect(message({ error: {}, message: [] })).toBe('Try again')
+  })
+
   it('passes a binary upload and its raw response through the same failure reporter', async () => {
     const upload = new Blob(['document'])
     const request = answer(503)

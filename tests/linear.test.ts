@@ -1,3 +1,4 @@
+import { expectText } from './support/expectText.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getIssue, linearQuery, listIssues } from '../server/integrations/linear/client.ts'
 import { z } from 'zod'
@@ -17,7 +18,7 @@ describe('Linear client', () => {
     expect(result.issues.pageInfo.endCursor).toBe('next')
     const init = fetcher.mock.calls[0]![1] as RequestInit
     expect(init.headers).toMatchObject({ Authorization: 'secret' })
-    expect(JSON.parse(String(init.body)).variables).toEqual({
+    expect(JSON.parse(expectText(init.body)).variables).toEqual({
       first: 10,
       after: 'previous',
       filter: {

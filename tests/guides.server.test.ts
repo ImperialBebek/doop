@@ -1,3 +1,4 @@
+import { socketText } from '../server/lib/socketText.ts'
 import type { RouteAnswer } from '../shared/api'
 import WebSocket from 'ws'
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -31,12 +32,12 @@ async function observe(canvasId: string) {
       ),
     )
     socket.on('message', (data) => {
-      if (JSON.parse(String(data)).type === 'init') resolve()
+      if (JSON.parse(socketText(data)).type === 'init') resolve()
     })
   })
   const messages: { id: string; guide: CanvasGuide | null }[] = []
   socket.on('message', (data) => {
-    const message = JSON.parse(String(data))
+    const message = JSON.parse(socketText(data))
     if (message.type === 'guide') messages.push(message)
   })
   return { socket, messages }

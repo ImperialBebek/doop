@@ -1,3 +1,5 @@
+import { expectText } from './support/expectText.ts'
+import { requestUrl } from './support/requestUrl.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
 
@@ -92,7 +94,7 @@ describe('who pays', () => {
     expect(image.width).toBe(8)
     expect(image.preview.mime).toBe('image/jpeg')
     const [url, init] = fetchSpy.mock.calls[0]!
-    expect(String(url)).toContain('chatgpt.com/backend-api/codex/responses')
+    expect(requestUrl(url)).toContain('chatgpt.com/backend-api/codex/responses')
     const headers = init!.headers as Record<string, string>
     expect(headers.Authorization).toBe('Bearer tok')
     expect(headers['chatgpt-account-id']).toBe('acct')
@@ -110,7 +112,7 @@ describe('who pays', () => {
     expect(image.billedTo).toBe('OpenAI')
     expect(image.mime).toBe('image/webp')
     const [url, init] = fetchSpy.mock.calls[0]!
-    expect(String(url)).toContain('api.openai.com')
+    expect(requestUrl(url)).toContain('api.openai.com')
     expect((init!.headers as Record<string, string>).Authorization).toBe('Bearer sk-user')
   })
 
@@ -193,10 +195,10 @@ describe('the image-model registry', () => {
     expect(image.billedTo).toBe('Gemini')
     expect(image.mime).toBe('image/webp')
     const [url, init] = fetchSpy.mock.calls[0]!
-    expect(String(url)).toContain('generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image')
+    expect(requestUrl(url)).toContain('generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image')
     const headers = init!.headers as Record<string, string>
     expect(headers['x-goog-api-key']).toBe('AIzaTestKey123')
-    const body = JSON.parse(String(init!.body)) as {
+    const body = JSON.parse(expectText(init!.body)) as {
       generationConfig: { imageConfig: { aspectRatio: string }; responseModalities: string[] }
     }
     expect(body.generationConfig.imageConfig.aspectRatio).toBe('3:2')
@@ -218,8 +220,8 @@ describe('the image-model registry', () => {
 
     expect(image.billedTo).toBe('server')
     const [url, init] = fetchSpy.mock.calls[0]!
-    expect(String(url)).toContain('bytepluses.com/api/v3/images/generations')
-    const body = JSON.parse(String(init!.body)) as Record<string, unknown>
+    expect(requestUrl(url)).toContain('bytepluses.com/api/v3/images/generations')
+    const body = JSON.parse(expectText(init!.body)) as Record<string, unknown>
     expect(body.model).toBe('seedream-5-0-pro')
     expect(body.size).toBe('1536x2304')
     expect(body.response_format).toBe('b64_json')
@@ -264,9 +266,9 @@ describe('the image-model registry', () => {
       expect(image.billedTo).toBe('OpenAI')
       expect(image.mime).toBe('image/webp')
       const [url, init] = fetchSpy.mock.calls[0]!
-      expect(String(url)).toBe('https://api.openai.com/v1/images/generations')
+      expect(requestUrl(url)).toBe('https://api.openai.com/v1/images/generations')
       expect((init!.headers as Record<string, string>).Authorization).toBe('Bearer sk-user')
-      expect(JSON.parse(String(init!.body))).toEqual({
+      expect(JSON.parse(expectText(init!.body))).toEqual({
         model,
         prompt: 'a red circle',
         n: 1,
@@ -310,7 +312,7 @@ describe('the image-model registry', () => {
 
     await generateImage('u1', { prompt: 'a red circle' })
 
-    expect(String(fetchSpy.mock.calls[0]![0])).toBe('https://api.openai.com/v1/images/generations')
+    expect(requestUrl(fetchSpy.mock.calls[0]![0])).toBe('https://api.openai.com/v1/images/generations')
   })
 
   it('refuses a GPT Image 2.5 pick on a ChatGPT subscription alone, since it cannot choose a model', async () => {
@@ -385,11 +387,11 @@ describe('catalogue models through a custom provider', () => {
 
     expect(image.billedTo).toBe('Acme Gateway')
     const [url, init] = fetchSpy.mock.calls[0]!
-    expect(String(url)).toBe('https://gw.acme.example/v1/images/generations')
+    expect(requestUrl(url)).toBe('https://gw.acme.example/v1/images/generations')
     const headers = init!.headers as Record<string, string>
     expect(headers.Authorization).toBe('Bearer gw-key')
     expect(headers['X-Tenant']).toBe('design')
-    const body = JSON.parse(String(init!.body)) as Record<string, unknown>
+    const body = JSON.parse(expectText(init!.body)) as Record<string, unknown>
     expect(body).toEqual({ model: 'google/nano-banana-2', prompt: 'a red circle', n: 1, size: '1536x1024' })
     const availability = await imageModelAvailability('u1')
     expect(availability.find((m) => m.id === 'gemini-3.1-flash-image')).toMatchObject({
@@ -413,9 +415,9 @@ describe('catalogue models through a custom provider', () => {
     const image = await generateImage('u1', { prompt: 'x', quality: 'high' })
 
     expect(image.width).toBe(8)
-    const body = JSON.parse(String(fetchSpy.mock.calls[0]![1]!.body)) as Record<string, unknown>
+    const body = JSON.parse(expectText(fetchSpy.mock.calls[0]![1]!.body)) as Record<string, unknown>
     expect(body).toMatchObject({ model: 'gpt-image-1.5', quality: 'high', size: '1024x1024' })
-    expect(String(fetchSpy.mock.calls[1]![0])).toBe('https://cdn.acme.example/out.png')
+    expect(requestUrl(fetchSpy.mock.calls[1]![0])).toBe('https://cdn.acme.example/out.png')
   })
 
   it('prefers the person’s own account of the model’s provider over the gateway', async () => {

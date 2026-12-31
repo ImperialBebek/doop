@@ -44,6 +44,24 @@ function write(canvasId: string, body: string, by: Actor = agent) {
   return { html: store.getFrame(frame.id)!.html, notes: componentWriteNotes(frame) }
 }
 
+it('rejects object-valued component text without changing the existing definition', async () => {
+  const canvasId = await canvasWith({ Card: '<article>Card</article>' })
+  const outcome = await runComponentTool(
+    'update_component',
+    { component: 'Card', name: { label: 'New' } },
+    {
+      canvas: store.getCanvas(canvasId)!,
+      actor: agent,
+      canRead: () => true,
+      canEdit: () => true,
+      userId: undefined,
+      readableCanvases: async () => [],
+    },
+  )
+  expect(outcome).toEqual({ ok: false, error: 'name must be a string' })
+  expect(store.getComponents(canvasId).map((component) => component.name)).toEqual(['Card'])
+})
+
 describe('an image prop bound by a bare name', () => {
   it('leaves a bare binding as text on a tag the table does not name, inherited names included', async () => {
     const { parseBindings } = await import('../shared/components')

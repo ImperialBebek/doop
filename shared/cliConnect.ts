@@ -50,8 +50,8 @@ export function parseCliConnect(input: {
   if (!STATE_PATTERN.test(state) || !CHALLENGE_PATTERN.test(challenge)) return null
   const name = cliMachineName(typeof input.name === 'string' ? input.name : '')
   if (input.port === undefined || input.port === null || input.port === '') return { state, challenge, name }
-  const port =
-    typeof input.port === 'number' ? input.port : /^\d{1,5}$/.test(String(input.port)) ? Number(input.port) : NaN
+  if (typeof input.port !== 'number' && (typeof input.port !== 'string' || !/^\d{1,5}$/.test(input.port))) return null
+  const port = Number(input.port)
   if (!Number.isInteger(port) || port < MIN_PORT || port > MAX_PORT) return null
   return { state, challenge, name, port }
 }

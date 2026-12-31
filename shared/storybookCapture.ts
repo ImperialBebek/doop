@@ -91,6 +91,7 @@ export async function storybookPage({
   const storyId = new URL(location.href).searchParams.get('id') ?? ''
   const record = (value: unknown): Record<string, unknown> =>
     value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
+  const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
   const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
   const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
   const storyRoot = () => document.querySelector('#storybook-root') ?? document.querySelector('#root')
@@ -135,7 +136,7 @@ export async function storybookPage({
       }
       const onRendered = () => finish()
       const onErrored = (detail: unknown) =>
-        finish(String(record(detail).message ?? record(detail).title ?? 'the story failed to render'))
+        finish(text(record(detail).message) ?? text(record(detail).title) ?? 'the story failed to render')
       channel.on('storyRendered', onRendered)
       channel.on('storyErrored', onErrored)
       channel.on('storyThrewException', onErrored)
@@ -191,7 +192,7 @@ export async function storybookPage({
     for (const [key, raw] of Object.entries(globalTypes)) {
       const items = record(raw.toolbar).items
       const values = (Array.isArray(items) ? items : []).map((item) =>
-        typeof item === 'string' ? item : String(record(item).value ?? ''),
+        typeof item === 'string' ? item : (text(record(item).value) ?? ''),
       )
       const value = values.find((item) => /dark/i.test(item))
       if (/theme|mode|scheme/i.test(key) && value) dark = { globals: { [key]: value } }
@@ -199,7 +200,7 @@ export async function storybookPage({
     if (!dark) {
       const backgrounds = record(parameters.backgrounds)
       const values = Array.isArray(backgrounds.values) ? backgrounds.values : []
-      const named = values.map((value) => String(record(value).name ?? '')).find((name) => /dark/i.test(name))
+      const named = values.map((value) => text(record(value).name) ?? '').find((name) => /dark/i.test(name))
       if (named) dark = { globals: { backgrounds: named } }
     }
     return {
@@ -527,7 +528,10 @@ export async function storybookPage({
           budget -= blob.size
           const data = await new Promise<string>((resolve, reject) => {
             const reader = new FileReader()
-            reader.onload = () => resolve(String(reader.result))
+            reader.onload = () => {
+              if (typeof reader.result === 'string') resolve(reader.result)
+              else reject(new Error('Expected a data URL'))
+            }
             reader.onerror = () => reject(reader.error)
             reader.readAsDataURL(blob)
           })

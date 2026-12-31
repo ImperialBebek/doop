@@ -1,3 +1,4 @@
+import { socketText } from '../server/lib/socketText.ts'
 import { exerciseFrameViews } from './support/frameViews.ts'
 import {
   agentEditedSource,
@@ -1593,7 +1594,7 @@ describe.skipIf(!ACTORS)('canvas-actors', { timeout: 60_000 }, () => {
     })
     const socket = new WebSocket(grant.websocketUrl)
     const messages: Answer[] = []
-    socket.on('message', (data) => messages.push(JSON.parse(String(data)) as Answer))
+    socket.on('message', (data) => messages.push(JSON.parse(socketText(data)) as Answer))
     socket.on('error', () => {})
     await new Promise<void>((resolve) => socket.once('open', () => resolve()))
     /* Durable Actors’ own messages (its state) come and go; ours are the frames ones */
@@ -1712,7 +1713,7 @@ describe.skipIf(!ACTORS)('canvas-actors', { timeout: 60_000 }, () => {
   async function openActorSocket(websocketUrl: string): Promise<ActorSocket> {
     const socket = new WebSocket(websocketUrl)
     const messages: unknown[] = []
-    socket.on('message', (data) => messages.push(JSON.parse(String(data))))
+    socket.on('message', (data) => messages.push(JSON.parse(socketText(data))))
     socket.on('error', () => {})
     const closed = new Promise<void>((resolve) => socket.once('close', () => resolve()))
     await new Promise<void>((resolve) => socket.once('open', () => resolve()))
@@ -1789,7 +1790,7 @@ describe.skipIf(!ACTORS)('canvas-actors', { timeout: 60_000 }, () => {
   ) {
     const socket = new WebSocket(`ws://localhost:${server.port}/ws`, { headers: { Cookie: client.header() } })
     const messages: ServerMessage[] = []
-    socket.on('message', (data) => messages.push(JSON.parse(String(data)) as ServerMessage))
+    socket.on('message', (data) => messages.push(JSON.parse(socketText(data)) as ServerMessage))
     socket.on('error', () => {})
     await new Promise<void>((resolve) => socket.once('open', () => resolve()))
     socket.send(JSON.stringify({ type: 'join', canvasId, clientId: 'room', name: 'Room', kind: 'user', ...opening }))

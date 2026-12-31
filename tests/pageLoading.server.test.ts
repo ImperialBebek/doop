@@ -1,3 +1,4 @@
+import { socketText } from '../server/lib/socketText.ts'
 import WebSocket from 'ws'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { Canvas, CanvasPageInfo, Frame, ServerMessage, WireFrame } from '../shared/types.ts'
@@ -71,7 +72,7 @@ class Room {
       }),
     )
     this.socket.on('message', (data) => {
-      this.messages.push(JSON.parse(String(data)) as ServerMessage)
+      this.messages.push(JSON.parse(socketText(data)) as ServerMessage)
       for (const wake of this.waiters.splice(0)) wake()
     })
   }

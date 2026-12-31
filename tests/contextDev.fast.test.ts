@@ -1,3 +1,4 @@
+import { requestUrl } from './support/requestUrl.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { stubEnv, unstubAllEnvs } from './envStub.ts'
 import {
@@ -40,7 +41,7 @@ describe('Context.dev rendered HTML client', () => {
 
     expect(request).toHaveBeenCalledOnce()
     const [input, init] = request.mock.calls[0]!
-    const endpoint = new URL(String(input))
+    const endpoint = new URL(requestUrl(input))
     expect(`${endpoint.origin}${endpoint.pathname}`).toBe('https://api.context.dev/v1/web/scrape/html')
     expect(Object.fromEntries(endpoint.searchParams)).toEqual({
       url: 'https://example.com/pricing',
@@ -166,7 +167,7 @@ describe('Context.dev rendered HTML client', () => {
     const urls = await scrapeContextSitemap('https://example.com/start', 2, request)
 
     const [input, init] = request.mock.calls[0]!
-    const endpoint = new URL(String(input))
+    const endpoint = new URL(requestUrl(input))
     expect(`${endpoint.origin}${endpoint.pathname}`).toBe('https://api.context.dev/v1/web/scrape/sitemap')
     expect(Object.fromEntries(endpoint.searchParams)).toEqual({
       domain: 'example.com',
