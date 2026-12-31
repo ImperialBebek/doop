@@ -130,6 +130,7 @@ export interface FrameRequests {
     send: { selector: string; x: number; y: number; selected: string[] }
     reply: { measure: ElementMeasure | null }
   }
+  'doop:snap-boxes': { send: NoFields; reply: { boxes: Rect[] } }
   /** the element behind a selector, as a click on it would pick it */
   'doop:select': { send: { selector: string }; reply: { hit: HitInfo | null } }
   /** where a selector's element is now, and its path: comment pins, outlines of a pick */

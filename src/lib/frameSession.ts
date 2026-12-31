@@ -146,6 +146,7 @@ const QUESTIONS: ReadonlySet<FrameRequestType> = new Set<FrameRequestType>([
   'doop:image-crop-target',
   'doop:hover',
   'doop:measure',
+  'doop:snap-boxes',
   'doop:select',
   'doop:locate',
   'doop:proto-scan',

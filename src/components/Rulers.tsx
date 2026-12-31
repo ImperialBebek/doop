@@ -5,6 +5,7 @@ import { boundsOf } from '../../shared/bounds'
 import { ownGuide, roundGuidePosition, type PlacedGuide } from '../../shared/guides'
 import type { CanvasGuide } from '../../shared/types'
 import { frameAtPoint } from '../lib/commentMove'
+import { snapBoxes } from '../lib/frameBridge'
 import { currentPageCanvas } from '../lib/pages'
 import { canvasSnapTargets } from '../lib/canvasSnap'
 import { pageSections, useSectionDraft } from '../lib/sectionEdits'
@@ -12,7 +13,7 @@ import { selectedSections } from '../lib/sections'
 import { commitGuide, newGuide, visibleGuides } from '../lib/guides'
 import { isTypingTarget } from '../lib/keys'
 import { formatRulerValue, rulerTicks } from '../lib/rulers'
-import { snapFrame } from '../lib/snap'
+import { snapGuideAt, type Rect, type SnapGuide } from '../lib/snap'
 import { canEditOpenCanvas, useStore } from '../lib/store'
 import { useCamera } from '../lib/camera'
 import { useCanvasLayout } from '../hooks/use-mobile'
@@ -87,6 +88,9 @@ function trackGuide(
   const start = { x: e.clientX, y: e.clientY }
   let current: CanvasGuide | null = before
   let moved = false
+  let ended = false
+  let lastEvent: PointerEvent | null = null
+  const frameBoxes = new Map<string, Rect[] | null>()
 
   function pointerWorld(ev: PointerEvent) {
     const box = stage.getBoundingClientRect()
@@ -99,25 +103,55 @@ function trackGuide(
   }
 
   function place(ev: PointerEvent) {
+    lastEvent = ev
     const { box, vp, world } = pointerWorld(ev)
-    let at = Math.round(axis === 'v' ? world.x : world.y)
-    if (useStore.getState().viewOptions.canvasSnapping && !ev.altKey) {
-      const snapped = snapFrame('move', { ...world, width: 0, height: 0 }, canvasSnapTargets().all, vp.zoom)
-      const target = snapped.guides.find((g) => g.axis === axis)
-      if (target) at = roundGuidePosition(target.at)
-    }
-    current = { id, pageId, axis, at }
-    useStore.getState().setGuideLocal(id, current)
     const canvas = useStore.getState().canvas
     const under = canvas ? frameAtPoint(canvas, pageId, world) : undefined
-    const origin = under && !under.rotation ? under : rulerSelection()
+    const overUnrotated = under && !under.rotation ? under : null
+    if (overUnrotated && !frameBoxes.has(overUnrotated.id)) {
+      frameBoxes.set(overUnrotated.id, null)
+      const frameId = overUnrotated.id
+      void snapBoxes(frameId).then((boxes) => {
+        if (ended) return
+        frameBoxes.set(frameId, boxes)
+        if (lastEvent) place(lastEvent)
+      })
+    }
+    let at = Math.round(axis === 'v' ? world.x : world.y)
+    let snapLine: SnapGuide | null = null
+    const removing = overRuler(axis, ev.clientX, ev.clientY)
+    if (useStore.getState().viewOptions.canvasSnapping && !ev.altKey && !removing) {
+      const boxes: Rect[] = overUnrotated
+        ? [
+            overUnrotated,
+            ...(frameBoxes.get(overUnrotated.id) ?? []).map((b) => ({
+              x: overUnrotated.x + b.x,
+              y: overUnrotated.y + b.y,
+              width: b.width,
+              height: b.height,
+            })),
+          ]
+        : canvasSnapTargets().all
+      const snapped = snapGuideAt(axis === 'v' ? world.x : world.y, axis, boxes, vp.zoom)
+      if (snapped.box) {
+        at = roundGuidePosition(snapped.at)
+        snapLine =
+          axis === 'v'
+            ? { axis: 'v', at, from: snapped.box.y, to: snapped.box.y + snapped.box.height }
+            : { axis: 'h', at, from: snapped.box.x, to: snapped.box.x + snapped.box.width }
+      }
+    }
+    useStore.getState().setSnapGuides(snapLine ? [snapLine] : [])
+    current = { id, pageId, axis, at }
+    useStore.getState().setGuideLocal(id, current)
+    const origin = overUnrotated ?? rulerSelection()
     useGuideDrag.setState({
       drag: {
         axis,
         value: current.at - (origin ? (axis === 'v' ? origin.x : origin.y) : 0),
         x: ev.clientX - box.left,
         y: ev.clientY - box.top,
-        removing: overRuler(axis, ev.clientX, ev.clientY),
+        removing,
       },
     })
   }
@@ -128,11 +162,13 @@ function trackGuide(
     place(ev)
   }
   function finish() {
+    ended = true
     window.removeEventListener('pointermove', onMove)
     window.removeEventListener('pointerup', onUp)
     window.removeEventListener('pointercancel', onCancel)
     window.removeEventListener('keydown', onKey, true)
     if (el.hasPointerCapture(pointerId)) el.releasePointerCapture(pointerId)
+    useStore.getState().setSnapGuides([])
     useGuideDrag.setState({ drag: null })
   }
   function onUp(ev: PointerEvent) {

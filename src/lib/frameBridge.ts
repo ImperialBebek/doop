@@ -1,4 +1,5 @@
 import type { DropTarget, FlowPlacement } from './layers'
+import type { MeasureRect } from './measure'
 import type { Interaction } from '../../shared/prototype'
 import type { TextFormatCommand } from './richText'
 import type {
@@ -442,6 +443,11 @@ export async function measureElement(
 ): Promise<ElementMeasure | null> {
   const reply = await requestFrame(frameId, 'doop:measure', { selector, x: at.x, y: at.y, selected })
   return reply?.measure ?? null
+}
+
+export async function snapBoxes(frameId: string): Promise<MeasureRect[]> {
+  const reply = await requestFrame(frameId, 'doop:snap-boxes', {})
+  return Array.isArray(reply?.boxes) ? reply.boxes : []
 }
 
 /** Computed properties of the element, or null when the selector no longer resolves. */

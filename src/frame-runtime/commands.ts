@@ -41,6 +41,7 @@ import {
   moveHit,
   probe,
   probeTarget,
+  snapBoxes,
 } from './hit'
 import { setCropEditing } from './cropVisibility'
 import { imageCropTarget, replaceImage } from './images'
@@ -459,6 +460,7 @@ const handlers: { [T in CommandType]: (d: EditorMessageOf<T>, ev: MessageEvent) 
   'doop:hover': (d) =>
     answer('doop:hover-result', d.reqId, { hit: d.text ? textHoverProbe(d.x, d.y) : hoverProbe(d.x, d.y, d.selected) }),
   'doop:measure': (d) => answer('doop:measure-result', d.reqId, { measure: measure(d.selector, d.x, d.y, d.selected) }),
+  'doop:snap-boxes': (d) => answer('doop:snap-boxes-result', d.reqId, { boxes: snapBoxes() }),
   'doop:select': (d) => answer('doop:select-result', d.reqId, { hit: describe(d.selector) }),
   'doop:snapshot': (d) => {
     /* the document as it stands, script-made elements included, for an

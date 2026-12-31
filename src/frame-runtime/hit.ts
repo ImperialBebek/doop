@@ -342,3 +342,18 @@ export function measure(selector: unknown, x: number, y: number, selected: Selec
     over: over && picked.indexOf(over) === -1 ? designRect(over) : null,
   }
 }
+
+const MAX_SNAP_BOXES = 500
+
+export function snapBoxes(): Rect[] {
+  if (!document.body) return []
+  const boxes: Rect[] = []
+  for (const el of document.body.querySelectorAll('*')) {
+    if (boxes.length >= MAX_SNAP_BOXES) break
+    if (el.hasAttribute(DOOP_ATTR.defs)) continue
+    if (getComputedStyle(el).visibility !== 'visible') continue
+    const rect = designRect(el)
+    if (rect.width > 0 && rect.height > 0) boxes.push(rect)
+  }
+  return boxes
+}

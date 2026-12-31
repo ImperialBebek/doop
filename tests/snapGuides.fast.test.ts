@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { guideDelta, snapFrame, snapPointToGuides } from '../src/lib/snap'
+import { guideDelta, snapFrame, snapGuideAt, snapPointToGuides } from '../src/lib/snap'
 import { printSnapGuides } from '../src/lib/printGuides'
 import { frameOffset, isGuideId, ownGuide, placeGuides, sameGuide } from '../shared/guides'
 import { pageRoutes } from '../shared/api/pages'
@@ -194,5 +194,21 @@ describe('frame guide placement', () => {
     expect(frameOffset(framed('v', 48), host)).toBe(48)
     expect(frameOffset(framed('v', 48, 'other'), host)).toBeNull()
     expect(frameOffset(framed('v', 401), host)).toBeNull()
+  })
+})
+
+describe('snapGuideAt', () => {
+  const box = { x: 48, y: 0, width: 100, height: 20 }
+
+  it('snaps to the nearest start, centre or end within tolerance', () => {
+    expect(snapGuideAt(45, 'v', [box], 1)).toEqual({ at: 48, box })
+    expect(snapGuideAt(96, 'v', [box], 1)).toEqual({ at: 98, box })
+    expect(snapGuideAt(150, 'v', [box], 1)).toEqual({ at: 148, box })
+    expect(snapGuideAt(30, 'v', [box], 1)).toEqual({ at: 30, box: null })
+  })
+
+  it('scales tolerance with zoom and snaps horizontal guides too', () => {
+    expect(snapGuideAt(45, 'v', [box], 4)).toEqual({ at: 45, box: null })
+    expect(snapGuideAt(8, 'h', [box], 1)).toEqual({ at: 10, box })
   })
 })

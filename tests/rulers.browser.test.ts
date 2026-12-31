@@ -500,4 +500,47 @@ describe.skipIf(!findBrowserPath())('rulers and guides', { timeout: 30_000 }, ()
     await expect.poll(() => page.$eval('[data-measure-distance="x"]', (el) => el.textContent)).toBe('100')
     await page.keyboard.up('Alt')
   })
+
+  it('snaps a dragged guide to an element edge in the frame and skips snap when Alt is held', async () => {
+    const withText: Frame = {
+      ...FRAME,
+      html: '<!doctype html><html><body style="margin:0;position:relative"><p style="position:absolute;left:48px;top:30px;width:100px;height:24px;margin:0">Hello</p></body></html>',
+    }
+    await page.evaluate((f) => {
+      window.rulersHarness.seed({
+        id: 'c',
+        name: 'Rulers',
+        frames: [f],
+        pages: [{ id: 'first', name: 'Main' }],
+        createdAt: 0,
+        updatedAt: 0,
+      })
+    }, withText)
+    await showRulers()
+
+    const nearLeft = screen(FRAME.x + 44, FRAME.y + 40)
+    await page.mouse.move(10, nearLeft[1])
+    await page.mouse.down()
+    await page.mouse.move(...nearLeft, { steps: 6 })
+    await page.waitForSelector('[data-snap-guide]')
+    await page.mouse.up()
+    await expect.poll(lastGuideRequest).toMatchObject({
+      method: 'PUT',
+      body: { pageId: 'first', axis: 'v', at: 48, frameId: 'f' },
+    })
+    await page.waitForFunction(() => !document.querySelector('[data-snap-guide]'))
+
+    const altAt = screen(FRAME.x + 44, FRAME.y + 60)
+    await page.keyboard.down('Alt')
+    await page.mouse.move(10, altAt[1])
+    await page.mouse.down()
+    await page.mouse.move(...altAt, { steps: 6 })
+    expect(await page.$('[data-snap-guide]')).toBeNull()
+    await page.mouse.up()
+    await page.keyboard.up('Alt')
+    await expect.poll(lastGuideRequest).toMatchObject({
+      method: 'PUT',
+      body: { pageId: 'first', axis: 'v', at: 44, frameId: 'f' },
+    })
+  })
 })

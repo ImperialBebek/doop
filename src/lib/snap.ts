@@ -171,3 +171,21 @@ export function snapPointToGuides(
     y: point.y + guideDelta(point.y, guides, 'h', zoom),
   }
 }
+
+export function snapGuideAt(
+  at: number,
+  axis: 'v' | 'h',
+  boxes: readonly Rect[],
+  zoom: number,
+): { at: number; box: Rect | null } {
+  const tol = SNAP_PX / zoom
+  let best: { at: number; dist: number; box: Rect } | null = null
+  for (const box of boxes) {
+    const [pos, size] = axis === 'v' ? [box.x, box.width] : [box.y, box.height]
+    for (const target of lines(pos, size)) {
+      const dist = Math.abs(target - at)
+      if (dist <= tol && (!best || dist < best.dist)) best = { at: target, dist, box }
+    }
+  }
+  return best ? { at: best.at, box: best.box } : { at, box: null }
+}
