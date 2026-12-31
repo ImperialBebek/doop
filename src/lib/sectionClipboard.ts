@@ -15,6 +15,7 @@ import { createFrameCopies, discardCopies } from './copiedFrames'
 import { beginMutation } from './editorMutation'
 import { isClipFrame, readFrameClip } from './frameClipboard'
 import { frameCenterPosition, stageViewportSize } from './framePlacement'
+import { copyFrameGuides } from './guides'
 import { dropEntry, recordCreates, recordSectionCopy } from './history'
 import type { Command, Entry } from './history/entries'
 import { t } from './i18n'
@@ -205,6 +206,14 @@ function createCopy(clip: Clip, at: Point | { inside: string }, explicitDrag = f
     const live = useStore.getState()
     const received = new Set(live.canvas?.frames.map((f) => f.id))
     for (const frame of created) if (!received.has(frame.id)) live.upsertFrame(frame)
+    void Promise.all(
+      results.flatMap((result, i) => {
+        const source = clip.frames[i]
+        return result.status === 'fulfilled' && source?.id
+          ? [copyFrameGuides(canvasId, source.id, result.value.id, false)]
+          : []
+      }),
+    )
     if (
       live.activePageId !== pageId ||
       live.selectedSectionIds !== initial.selectedSectionIds ||
