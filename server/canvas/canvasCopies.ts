@@ -52,6 +52,11 @@ export async function duplicateCanvas(
   const frameIds = new Map(copying.frames.map((frame) => [frame.id, nanoid(10)]))
   const guidelines = source.guidelines?.map((doc) => ({ ...doc, updatedAt: now, updatedBy: by }))
   const tokens = source.tokens?.map((token) => ({ ...token, updatedAt: now, updatedBy: by }))
+  const guides = source.guides?.flatMap((guide) => {
+    if (guide.frameId === undefined) return [{ ...guide }]
+    const mapped = frameIds.get(guide.frameId)
+    return mapped ? [{ ...guide, frameId: mapped }] : []
+  })
   const canvas: Canvas = {
     id: canvasId,
     name: options.name ?? `${source.name} copy`,
@@ -67,7 +72,7 @@ export async function duplicateCanvas(
         return start ? { ...page, startFrameId: start } : page
       },
     ),
-    ...(source.guides?.length ? { guides: source.guides.map((guide) => ({ ...guide })) } : {}),
+    ...(guides?.length ? { guides } : {}),
     ...(options.workspaceId ? { workspaceId: options.workspaceId } : {}),
     ...(options.workspaceId && options.folderId ? { folderId: options.folderId } : {}),
     ...copiedPreview(source, frameIds),
@@ -142,9 +147,13 @@ export function planPageCopy(canvasId: string, pageId: string, copied?: readonly
     ...(source.background ? { background: source.background } : {}),
     ...(source.sections ? { sections: source.sections.map((section) => ({ ...section })) } : {}),
   }
-  const guides: CanvasGuide[] = (canvas.guides ?? [])
-    .filter((guide) => guide.pageId === pageId)
-    .map((guide) => ({ ...guide, id: nanoid(10), pageId: page.id }))
+  const guides: CanvasGuide[] = (canvas.guides ?? []).flatMap((guide) => {
+    if (guide.frameId !== undefined) {
+      const mapped = frameIds.get(guide.frameId)
+      return mapped ? [{ ...guide, id: nanoid(10), pageId: page.id, frameId: mapped }] : []
+    }
+    return guide.pageId === pageId ? [{ ...guide, id: nanoid(10), pageId: page.id }] : []
+  })
   if ((canvas.guides?.length ?? 0) + guides.length > MAX_GUIDES) throw new GuideLimitError()
   return { source, page, frameIds, guides }
 }

@@ -151,3 +151,122 @@ it('refuses a page copy whose guides would pass the canvas limit', async () => {
   expect(after.pages).toHaveLength(1)
   expect(after.guides).toHaveLength(half)
 }, 60_000)
+
+it('keeps the frame a guide belongs to', async () => {
+  const canvas: ClientCanvas = await (await owner.post('/api/canvases', { name: 'Frame guides' })).json()
+  const first = canvas.pages![0]!
+  const frame = await (await owner.post(`/api/canvases/${canvas.id}/frames`, { name: 'Card', pageId: first.id })).json()
+
+  const framed = { id: 'fg', pageId: first.id, axis: 'v' as const, at: 48, frameId: frame.id }
+  expect((await put(owner, canvas.id, framed)).status).toBe(200)
+  const plain = { id: 'cg', pageId: first.id, axis: 'h' as const, at: 12 }
+  expect((await put(owner, canvas.id, plain)).status).toBe(200)
+
+  const reloaded: ClientCanvas = await (await owner.get(`/api/canvases/${canvas.id}`)).json()
+  expect(reloaded.guides![0]).toEqual(framed)
+  expect(reloaded.guides![1]).toEqual(plain)
+  expect('frameId' in reloaded.guides![1]!).toBe(false)
+}, 60_000)
+
+it('refuses a frame that is not on the canvas', async () => {
+  const canvas: ClientCanvas = await (await owner.post('/api/canvases', { name: 'Host canvas' })).json()
+  const other: ClientCanvas = await (await owner.post('/api/canvases', { name: 'Other canvas' })).json()
+  const first = canvas.pages![0]!
+  const otherFrame = await (await owner.post(`/api/canvases/${other.id}/frames`, { name: 'Foreign' })).json()
+
+  const missing = await put(owner, canvas.id, { id: 'g1', pageId: first.id, axis: 'v', at: 10, frameId: 'nope' })
+  expect(missing.status).toBe(400)
+  expect((await missing.json()).error).toBe('frame not found')
+
+  const foreign = await put(owner, canvas.id, {
+    id: 'g2',
+    pageId: first.id,
+    axis: 'v',
+    at: 10,
+    frameId: otherFrame.id,
+  })
+  expect(foreign.status).toBe(400)
+  expect((await foreign.json()).error).toBe('frame not found')
+}, 60_000)
+
+it("removes a deleted frame's guides", async () => {
+  const canvas: ClientCanvas = await (await owner.post('/api/canvases', { name: 'Delete frame guides' })).json()
+  const first = canvas.pages![0]!
+  const frame = await (await owner.post(`/api/canvases/${canvas.id}/frames`, { name: 'Card', pageId: first.id })).json()
+
+  expect(
+    (await put(owner, canvas.id, { id: 'fg', pageId: first.id, axis: 'v', at: 48, frameId: frame.id })).status,
+  ).toBe(200)
+  expect((await put(owner, canvas.id, { id: 'cg', pageId: first.id, axis: 'h', at: 20 })).status).toBe(200)
+
+  expect((await owner.delete(`/api/frames/${frame.id}`)).status).toBe(200)
+
+  const after: ClientCanvas = await (await owner.get(`/api/canvases/${canvas.id}`)).json()
+  expect(after.guides).toEqual([{ id: 'cg', pageId: first.id, axis: 'h', at: 20 }])
+}, 60_000)
+
+it('copies frame guides with a page and a canvas', async () => {
+  const canvas: ClientCanvas = await (await owner.post('/api/canvases', { name: 'Copy frame guides' })).json()
+  const first = canvas.pages![0]!
+  const frame = await (await owner.post(`/api/canvases/${canvas.id}/frames`, { name: 'Card', pageId: first.id })).json()
+  expect(
+    (await put(owner, canvas.id, { id: 'fg', pageId: first.id, axis: 'v', at: 48, frameId: frame.id })).status,
+  ).toBe(200)
+
+  const pageCopy: RouteAnswer<'POST /api/canvases/:id/pages/:pageId/duplicate'> = await (
+    await owner.post(`/api/canvases/${canvas.id}/pages/${first.id}/duplicate`)
+  ).json()
+  const copiedFrame = pageCopy.frames[0]!
+  const withPageCopy: ClientCanvas = await (await owner.get(`/api/canvases/${canvas.id}`)).json()
+  const copiedPageGuides = withPageCopy.guides!.filter((g) => g.pageId === pageCopy.page.id)
+  expect(copiedPageGuides).toEqual([
+    { id: expect.any(String), pageId: pageCopy.page.id, axis: 'v', at: 48, frameId: copiedFrame.id },
+  ])
+
+  const duplicate: ClientCanvas = await (await owner.post(`/api/canvases/${canvas.id}/duplicate`)).json()
+  const sourceFrameIds = new Set(withPageCopy.frames.map((f) => f.id))
+  const duplicateFrameIds = new Set(duplicate.frames.map((f) => f.id))
+  expect(duplicate.guides).toHaveLength(2)
+  for (const guide of duplicate.guides!) {
+    expect(guide.at).toBe(48)
+    expect(guide.frameId).toBeDefined()
+    expect(sourceFrameIds.has(guide.frameId!)).toBe(false)
+    expect(duplicateFrameIds.has(guide.frameId!)).toBe(true)
+  }
+}, 60_000)
+
+it('keeps a frame guide when its frame has left the page the guide was made on', async () => {
+  const canvas: ClientCanvas = await (await owner.post('/api/canvases', { name: 'Moved frame guide' })).json()
+  const first = canvas.pages![0]!
+  const second = { id: 'second', name: 'Second' }
+  expect(
+    (
+      await owner.req(`/api/canvases/${canvas.id}/pages`, {
+        method: 'PUT',
+        body: JSON.stringify({ pages: [first, second], expectedPages: canvas.pages }),
+      })
+    ).status,
+  ).toBe(200)
+
+  const frame = await (await owner.post(`/api/canvases/${canvas.id}/frames`, { name: 'Card', pageId: first.id })).json()
+  expect(
+    (await put(owner, canvas.id, { id: 'fg', pageId: first.id, axis: 'v', at: 48, frameId: frame.id })).status,
+  ).toBe(200)
+
+  expect(
+    (await owner.req(`/api/frames/${frame.id}`, { method: 'PATCH', body: JSON.stringify({ pageId: second.id }) }))
+      .status,
+  ).toBe(200)
+
+  expect(
+    (
+      await owner.req(`/api/canvases/${canvas.id}/pages`, {
+        method: 'PUT',
+        body: JSON.stringify({ pages: [second], expectedPages: [first, second] }),
+      })
+    ).status,
+  ).toBe(200)
+
+  const after: ClientCanvas = await (await owner.get(`/api/canvases/${canvas.id}`)).json()
+  expect(after.guides).toEqual([{ id: 'fg', pageId: first.id, axis: 'v', at: 48, frameId: frame.id }])
+}, 60_000)

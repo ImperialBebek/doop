@@ -19,5 +19,5 @@ export function roundGuidePosition(at: number): number {
 
 export function sameGuide(a: CanvasGuide | null | undefined, b: CanvasGuide | null | undefined): boolean {
   if (!a || !b) return !a && !b
-  return a.id === b.id && a.pageId === b.pageId && a.axis === b.axis && a.at === b.at
+  return a.id === b.id && a.pageId === b.pageId && a.axis === b.axis && a.at === b.at && a.frameId === b.frameId
 }

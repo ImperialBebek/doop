@@ -74,6 +74,7 @@ export const pageRoutes = {
         z.number().min(-MAX_GUIDE_POSITION).max(MAX_GUIDE_POSITION),
       ).transform(roundGuidePosition),
       pageId: z.string('page not found'),
+      frameId: z.string('frame not found').optional(),
     }),
     answer: json<CanvasGuide>(),
   },

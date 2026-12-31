@@ -108,10 +108,15 @@ export function mountPageRoutes(app: express.Express): void {
   })
 
   on('PUT /api/canvases/:id/guides/:guideId', editor, ({ canvas, params, body, actor }) => {
-    const { axis, at, pageId } = body
+    const { axis, at, pageId, frameId } = body
     if (!isGuideId(params.guideId)) return refuse(400, 'A guide id is 1–40 letters, digits, dashes or underscores.')
     if (!hasPage(canvas, pageId)) return refuse(400, 'page not found')
-    const guide = actions.setGuide(canvas.id, { id: params.guideId, pageId, axis, at }, actor)
+    if (frameId !== undefined && store.getFrame(frameId)?.canvasId !== canvas.id) return refuse(400, 'frame not found')
+    const guide = actions.setGuide(
+      canvas.id,
+      { id: params.guideId, pageId, axis, at, ...(frameId !== undefined ? { frameId } : {}) },
+      actor,
+    )
     return guide ?? refuse(404, 'canvas not found')
   })
 

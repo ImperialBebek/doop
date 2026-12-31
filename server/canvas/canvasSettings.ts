@@ -72,7 +72,7 @@ export function setPages(
     return markSectionRevision(sections?.length ? withSections(next, sections) : next, appliedRevision(canvasId))
   })
   canvas.pages = merged
-  const kept = (guide: CanvasGuide) => merged.some((page) => page.id === guide.pageId)
+  const kept = (guide: CanvasGuide) => guide.frameId !== undefined || merged.some((page) => page.id === guide.pageId)
   const dropped = (canvas.guides ?? []).filter((guide) => !kept(guide))
   if (dropped.length) canvas.guides = canvas.guides!.filter(kept)
   canvas.updatedAt = Date.now()

@@ -433,8 +433,12 @@ export const api = {
     call('PUT /api/canvases/:id/pages/:pageId/flow-start', { id: canvasId, pageId, body: { frameId } }),
   setPageBackground: (canvasId: string, pageId: string, color: string | null) =>
     call('PUT /api/canvases/:id/pages/:pageId/background', { id: canvasId, pageId, body: { color } }),
-  putGuide: (canvasId: string, { id: guideId, pageId, axis, at }: CanvasGuide) =>
-    call('PUT /api/canvases/:id/guides/:guideId', { id: canvasId, guideId, body: { pageId, axis, at } }),
+  putGuide: (canvasId: string, { id: guideId, pageId, axis, at, frameId }: CanvasGuide) =>
+    call('PUT /api/canvases/:id/guides/:guideId', {
+      id: canvasId,
+      guideId,
+      body: { pageId, axis, at, ...(frameId !== undefined ? { frameId } : {}) },
+    }),
   /* print: the canvas's color map, the colors frames use, the CMYK profiles */
   printColors: (canvasId: string, frameIds: readonly string[]) =>
     call('GET /api/canvases/:id/print-colors', { id: canvasId, query: { frames: frameIds.join(',') } }),

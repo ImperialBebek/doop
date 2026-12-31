@@ -152,12 +152,13 @@ export interface CanvasPageInfo {
   background?: string
 }
 
-/** World pixels on one page. Vertical guides use x and horizontal guides use y. */
+/** World pixels on one page, or from the frame's top-left when `frameId` is set. Vertical guides use x and horizontal guides use y. */
 export interface CanvasGuide {
   id: string
   pageId: string
   axis: 'v' | 'h'
   at: number
+  frameId?: string
 }
 
 export interface Canvas {

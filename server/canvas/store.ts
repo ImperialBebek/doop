@@ -842,6 +842,10 @@ class Store {
       if (!frame || this.canvases.get(canvasId) !== c || this.frameIndex.has(frameId)) return
       this.addFrames(c, [frame])
     })
+    if (c.guides?.some((guide) => guide.frameId === frameId)) {
+      this.remember(c, ['guides'])
+      c.guides = c.guides.filter((guide) => guide.frameId !== frameId)
+    }
     this.touchCanvas(c, Date.now())
     atCommit(() => (this.frameIndex.has(frameId) ? undefined : () => persist.deleteFrame(frameId, canvasId)))
     this.saveCanvasLater(c)
