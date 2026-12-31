@@ -178,11 +178,6 @@ export function recordPages(
   })
 }
 
-export function recordGuide(canvasId: string, before: CanvasGuide | null, after: CanvasGuide | null) {
-  if (!before && !after) return
-  push({ type: 'guide', canvasId, before, after })
-}
-
 export function recordPageBackground(canvasId: string, pageId: string, before: string | null, after: string | null) {
   if (before === after) return
   push({ type: 'page-background', canvasId, pageId, before, after })

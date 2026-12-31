@@ -11,7 +11,9 @@ import type { Command, Direction } from './entries'
 /** The guides on `canvas` that a page list of `next` would remove with
  *  their pages. */
 export function guidesLeaving(canvas: ClientCanvas, next: CanvasPageInfo[]): CanvasGuide[] {
-  return (canvas.guides ?? []).filter((g) => !next.some((page) => page.id === g.pageId)).map((g) => ({ ...g }))
+  return (canvas.guides ?? [])
+    .filter((g) => g.frameId === undefined && !next.some((page) => page.id === g.pageId))
+    .map((g) => ({ ...g }))
 }
 
 /* The departing pages' guides as they are now, replacing what was

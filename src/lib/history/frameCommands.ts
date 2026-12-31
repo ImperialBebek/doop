@@ -9,6 +9,7 @@ import { t } from '../i18n'
 import { editorSession } from '../editorSession'
 import { saveElement, type FrameElement } from '../elementSaves'
 import { requestFrame } from '../frameBridge'
+import { copyFrameGuides } from '../guides'
 import {
   clearElementId,
   elementIdAt,
@@ -100,8 +101,10 @@ function remapId(oldId: string, newId: string) {
       for (const frame of e.frames) if (frame.id === oldId) frame.id = newId
     } else if (e.type === 'stack') {
       for (const w of [...e.before, ...e.after]) if (w.id === oldId) w.id = newId
-    } else if (e.type !== 'pages' && e.type !== 'guide' && e.type !== 'page-background' && e.frameId === oldId)
-      e.frameId = newId
+    } else if (e.type === 'guide') {
+      if (e.before?.frameId === oldId) e.before = { ...e.before, frameId: newId }
+      if (e.after?.frameId === oldId) e.after = { ...e.after, frameId: newId }
+    } else if (e.type !== 'pages' && e.type !== 'page-background' && e.frameId === oldId) e.frameId = newId
   }
   const { undo, redo } = editorSession().history
   for (const e of [...undo, ...redo]) visit(e)
@@ -139,13 +142,15 @@ function createFromSnapshot(e: { snapshot: Snapshot }, requiredPage?: string) {
   return api.createFrame(canvasId, rest)
 }
 
-function acceptFrame(e: Command<'create' | 'delete'>, f: Frame) {
+async function acceptFrame(e: Command<'create' | 'delete'>, f: Frame) {
   const store = useStore.getState()
   const live = store.canvas?.frames.find((frame) => frame.id === f.id)
   if (!live || live.updatedAt <= f.updatedAt) store.upsertFrame(f)
+  const copied = copyFrameGuides(f.canvasId, e.frameId, f.id, true)
   remapId(e.frameId, f.id)
   e.frameId = f.id
   e.version = f.updatedAt
+  await copied
 }
 
 export async function recreateReplacements(
@@ -167,7 +172,7 @@ export async function recreateReplacements(
     await beforeAccept(copies.map((copy) => copy.frame))
     if (session.disposed) return
     for (const { entry, frame } of copies) {
-      acceptFrame(entry, frame)
+      await acceptFrame(entry, frame)
       entry.snapshot.html = frame.html
     }
     relinkHistory(ids)
@@ -298,7 +303,7 @@ export async function applyExistence(e: Command<'create' | 'delete'>, direction:
     /* deleted by someone else before undo could read it: there is nothing to make again */
     if (e.type === 'create' && e.unread) return e
     const frame = await createFromSnapshot(e)
-    if (!session.disposed) acceptFrame(e, frame)
+    if (!session.disposed) await acceptFrame(e, frame)
   } else {
     if (e.type === 'create' && e.unread) {
       await loadFramePages([e.frameId])

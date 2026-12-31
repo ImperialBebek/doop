@@ -11,6 +11,7 @@ import { frameHtmlReady } from './pages'
 import { t } from './i18n'
 import { posthog } from './posthog'
 import { recordCreates, replaceFramesTracked } from './history'
+import { copyFrameGuides } from './guides'
 import { ELEMENT_CLIP_KEY, FRAME_CLIP_KEY as CLIP_KEY, SECTION_CLIP_KEY } from './clipboardKeys'
 import { stageViewportSize } from './framePlacement'
 import { importSvgInBrowser, looksLikeSvg } from './svgImport'
@@ -501,6 +502,7 @@ function trackFileImports(landed: Landed, pdfPages: number, via: 'paste' | 'drop
  *  several frames land as one undo step and become the new selection. */
 export function duplicateFrames(frames: Frame[]) {
   if (!frames.length) return
+  const session = editorSession()
   const pending = settleFrames(
     frames.map((frame) => ({
       sourceId: frame.id,
@@ -515,8 +517,17 @@ export function duplicateFrames(frames: Frame[]) {
         ...(frame.rotation ? { rotation: frame.rotation } : {}),
       },
     })),
-  ).then(({ created }) => {
+  ).then(async ({ created, results }) => {
     if (created.length) posthog.capture('frame_duplicated', { count: created.length })
+    if (session.disposed) return
+    await Promise.all(
+      results.flatMap((result, i) => {
+        const source = frames[i]
+        return result.status === 'fulfilled' && source
+          ? [copyFrameGuides(source.canvasId, source.id, result.value.id, false)]
+          : []
+      }),
+    )
   })
   trackSave(pending)
 }

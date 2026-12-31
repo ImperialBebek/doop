@@ -5,7 +5,7 @@ import { placeGuides, roundGuidePosition, sameGuide, type PlacedGuide } from '..
 import { framePageId } from '../../shared/pages'
 import { readCanvasLayout } from '../hooks/use-mobile'
 import { api } from './api'
-import { recordGuide } from './history'
+import { push } from './history/push'
 import { useStore } from './store'
 import { tellEditFailed } from './tellEditFailed'
 
@@ -74,7 +74,7 @@ export function commitGuide(canvasId: string, before: CanvasGuide | null, after:
       () => {
         const from = queue.saved
         queue.saved = after
-        if (current()) recordGuide(canvasId, from, after)
+        if (current() && (from || after)) push({ type: 'guide', canvasId, before: from, after })
       },
       (err: unknown) => {
         const shown = current()
@@ -88,4 +88,44 @@ export function commitGuide(canvasId: string, before: CanvasGuide | null, after:
     })
   queue.tail = task
   return track(task)
+}
+
+export async function copyFrameGuides(
+  canvasId: string,
+  fromId: string,
+  toId: string,
+  reuseIds: boolean,
+): Promise<void> {
+  if (fromId === toId) return
+  const canvas = useStore.getState().canvas
+  if (!canvas || canvas.id !== canvasId) return
+  const source = (canvas.guides ?? []).filter((g) => g.frameId === fromId)
+  if (!source.length) return
+  const target = canvas.frames.find((f) => f.id === toId)
+  const pageId = target ? framePageId(canvas, target) : undefined
+  const copies = source.map((guide) => ({
+    ...guide,
+    id: reuseIds ? guide.id : nanoid(10),
+    ...(pageId ? { pageId } : {}),
+    frameId: toId,
+  }))
+  const { current } = beginMutation(canvasId)
+  const results = await Promise.allSettled(
+    copies.map(async (guide) => {
+      await api.putGuide(canvasId, guide)
+      if (current()) useStore.getState().setGuideLocal(guide.id, guide)
+    }),
+  )
+  const failed = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+  if (!failed.length) return
+  const reason: unknown = failed[0]!.reason
+  const what = reuseIds
+    ? `${failed.length === 1 ? 'A guide' : `${failed.length} guides`} could not be put back`
+    : `${failed.length === 1 ? 'A guide' : `${failed.length} guides`} could not be copied`
+  tellEditFailed(what, {
+    error: reason,
+    canvasId,
+    says: `${what}: ${reason instanceof Error ? reason.message : 'the save failed.'}`,
+    shown: current(),
+  })
 }
