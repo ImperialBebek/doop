@@ -113,7 +113,7 @@ export function startViewportReads(canvasId: string, demand: Demand, failed: () 
   }
 
   /** Take the frame's fields from the room, and read its HTML where it is not here. */
-  function adopt(frame: WireFrame) {
+  function adopt(frame: WireFrame, placement = false) {
     const { id, updatedAt } = frame
     const state = useStore.getState()
     const prior = state.canvas?.frames.find((f) => f.id === id)
@@ -128,6 +128,7 @@ export function startViewportReads(canvasId: string, demand: Demand, failed: () 
     const own = versions.has(updatedAt)
     for (const version of versions) if (version <= updatedAt) versions.delete(version)
     state.upsertFrameMeta(frame)
+    if (current && placement && !state.streams[id]) return
     if (current && own) refresh(id)
     else invalidate([id])
   }
@@ -167,6 +168,9 @@ export function startViewportReads(canvasId: string, demand: Demand, failed: () 
     } else {
       const order = viewportOrder(waiting, useCamera.getState().viewport, window.innerWidth, window.innerHeight)
       for (const id of order) keep.add(id)
+    }
+    if (waiting.length && canvas.pages?.find((p) => p.id === state.activePageId)?.sections?.length) {
+      for (const f of waiting) if (f.hidden) keep.add(f.id)
     }
     const drop = canvas.frames.filter((f) => !keep.has(f.id) && (!state.pendingFrames[f.id] || f.html !== ''))
     if (drop.length) {
@@ -275,6 +279,7 @@ export function startViewportReads(canvasId: string, demand: Demand, failed: () 
     useStore.subscribe((s, prev) => {
       if (
         s.activePageId !== prev.activePageId ||
+        s.canvas?.pages !== prev.canvas?.pages ||
         s.canvas?.frames !== prev.canvas?.frames ||
         s.selectedIds !== prev.selectedIds ||
         s.pendingFrames !== prev.pendingFrames
@@ -318,7 +323,7 @@ export function startViewportReads(canvasId: string, demand: Demand, failed: () 
         waiting.push(frame)
         return
       }
-      adopt(frame)
+      adopt(frame, clientId === session.sectionEditClientId)
     },
     stop() {
       stopped = true

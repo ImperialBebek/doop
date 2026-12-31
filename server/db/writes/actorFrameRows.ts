@@ -1,6 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm'
+import type { SectionCursor } from '../../../actors/actor.ts'
 import type { Frame } from '../../../shared/types.ts'
-import { openActorCanvas, readActorFrames } from '../../canvas/actor/actorFrames.ts'
+import { openActorCanvas, readActorFrames, type ActorOpen } from '../../canvas/actor/actorFrames.ts'
 import { htmlLoaded } from '../../canvas/frames/frameHtml.ts'
 import { frameRow } from '../contentRows.ts'
 import { db } from '../index.ts'
@@ -21,7 +22,8 @@ export async function openActorFrames(
   known: readonly Frame[],
   wanted: ReadonlySet<string>,
   metadataOnly = false,
-): Promise<{ frames: Frame[]; held: string[]; aligned: boolean }> {
+  pages?: SectionCursor[],
+): Promise<ActorOpen & { aligned: boolean }> {
   // A crash can separate a metadata-only row repair from its background
   // asset read. Force those versions through reconciliation again on open.
   const pending = await db
@@ -32,10 +34,11 @@ export async function openActorFrames(
   for (const { id } of pending) versions.delete(id)
   /* besides the frames asked for: any the rows lack or hold at another version,
      so memory's metadata (page, box, name) is the actor's for every frame */
-  const { frames, held } = await openActorCanvas(
+  const { frames, held, moves } = await openActorCanvas(
     canvasId,
     (entry) => wanted.has(entry.id) || versions.get(entry.id) !== entry.updatedAt,
     metadataOnly,
+    pages,
   )
   const aligned = await alignActorFrameRows(
     canvasId,
@@ -43,7 +46,7 @@ export async function openActorFrames(
     known.map((frame) => ({ id: frame.id, updatedAt: versions.get(frame.id) ?? -1 })),
     held,
   )
-  return { frames, held, aligned }
+  return { frames, held, aligned, moves }
 }
 
 /** A later page load of a canvas whose actor is open. */

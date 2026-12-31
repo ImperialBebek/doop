@@ -46,7 +46,7 @@ export function SideRail({
   /** the properties slot has something to show: a frame, or the page itself */
   inspectorAvailable: boolean
   /** what the slot would open: the picked element, the selected frame, or the page's settings */
-  inspectTarget?: 'element' | 'frame' | 'page'
+  inspectTarget?: 'element' | 'frame' | 'section' | 'page'
   onToggleInspector: () => void
 }) {
   const t = useT()
@@ -81,7 +81,9 @@ export function SideRail({
                 ? t('canvas.inspectElement')
                 : inspectTarget === 'frame'
                   ? t('canvas.inspectFrame')
-                  : t('canvas.pageSettings')
+                  : inspectTarget === 'section'
+                    ? t('stage.sectionProperties')
+                    : t('canvas.pageSettings')
             }
             onClick={onToggleInspector}
           >

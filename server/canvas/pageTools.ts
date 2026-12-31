@@ -41,9 +41,6 @@ export function addPage(
   }
 }
 
-/** Rename, reorder or delete pages by saving the whole ordered list. Refused when
- *  `expected` is not the list as it stands (a collaborator changed it since it
- *  was read) or when a dropped page still holds frames. */
 export function savePages(
   canvas: Canvas,
   expected: unknown,
@@ -52,12 +49,19 @@ export function savePages(
 ): PageToolResult<CanvasPageInfo[]> {
   if (!samePages(expected, canvasPages(canvas)))
     return { ok: false, error: `Pages changed. The pages are now: ${pageListText(canvas)}. Retry with that list.` }
-  if (new Set(pages.map((p) => p.id)).size !== pages.length) return { ok: false, error: 'Page IDs must be unique' }
-  const stranded = canvas.frames.find((f) => !pages.some((p) => p.id === framePageId(canvas, f)))
+  const retained = new Set(pages.map((page) => page.id))
+  if (retained.size !== pages.length) return { ok: false, error: 'Page IDs must be unique' }
+  const stranded = canvas.frames.find((f) => !retained.has(framePageId(canvas, f)))
   if (stranded)
     return {
       ok: false,
       error: `Move frames before deleting their page: "${stranded.name}" (${stranded.id}) is still on it — move it with update_frame's pageId`,
+    }
+  const occupied = canvasPages(canvas).find((page) => page.sections?.length && !retained.has(page.id))
+  if (occupied)
+    return {
+      ok: false,
+      error: `Remove the sections on "${occupied.name}" (${occupied.id}) with delete_section before deleting the page.`,
     }
   return { ok: true, value: actions.setCanvasPages(canvas.id, pages, actor) }
 }

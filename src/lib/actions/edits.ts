@@ -1,4 +1,7 @@
-import type { Frame } from '../../../shared/types'
+import { isRecord } from '../../../shared/isRecord'
+import type { CanvasSection, Frame } from '../../../shared/types'
+import { MAX_SECTION_RADIUS } from '../../../shared/sectionGeometry'
+import { sameSection } from '../../../shared/sectionWrites'
 import { BODY_PATH, elementPath } from '../../../shared/elementPath'
 import { canvasPages } from '../../../shared/pages'
 import { readingOrder } from '../../../shared/frameOrder'
@@ -8,6 +11,8 @@ import { t } from '../i18n'
 import { canEditOpenCanvas, pickedSelectors, useStore } from '../store'
 import { tellEditFailed } from '../tellEditFailed'
 import { currentPageCanvas } from '../pages'
+import { editSections, selectedSection } from '../sectionEdits'
+import { selectedSections } from '../sections'
 import { LAYER_TEXT_PROPERTIES } from '../richText'
 import { commitFrameBatch } from '../frameMutations'
 import { isCanvasElement } from '../drawing'
@@ -680,8 +685,6 @@ export const textCase = (value: 'uppercase' | 'lowercase' | 'capitalize' | 'none
 export const fontSizeBy = (step: number) =>
   styleEach((info) => (info.fontSize ? { 'font-size': `${Math.max(1, info.fontSize + step)}px` } : null))
 
-/* ---- copy and paste properties: what a layer looks like, never where it is ---- */
-
 const VISUAL_PROPERTIES = [
   'background-color',
   'background-image',
@@ -713,26 +716,22 @@ const VISUAL_PROPERTIES = [
 
 const STYLE_CLIP_KEY = 'doop:style-clip'
 
-interface StyleClip {
+type SectionStyle = Pick<CanvasSection, 'color' | 'fillOpacity' | 'stroke' | 'strokeWidth' | 'borderRadius'>
+
+function sectionStyle({ color, fillOpacity, stroke, strokeWidth, borderRadius }: SectionStyle) {
+  return { color, fillOpacity, stroke, strokeWidth, borderRadius }
+}
+
+interface LayerStyle {
   visual: Record<string, string>
   /** only a layer with text of its own lends its type: on a box the same
    *  properties would cascade into every child */
   text: Record<string, string> | null
 }
 
-/** ⌥⌘C: the primary picked layer's look onto the style clipboard. */
-export async function copyProperties(): Promise<boolean> {
-  const s = useStore.getState()
-  const picked = s.selectedElement
-  if (!picked) return false
-  const [visual, type, info] = await Promise.all([
-    computedStyles(picked.frameId, picked.selector, VISUAL_PROPERTIES),
-    computedStyles(picked.frameId, picked.selector, LAYER_TEXT_PROPERTIES, { fromTextRun: true }),
-    inspectElement(picked.frameId, picked.selector),
-  ])
-  if (!visual || !type || !info) return false
-  const text = info.hasText ? Object.fromEntries(LAYER_TEXT_PROPERTIES.map((k) => [k, type[k] ?? ''])) : null
-  const clip: StyleClip = { visual: Object.fromEntries(VISUAL_PROPERTIES.map((k) => [k, visual[k] ?? ''])), text }
+type StyleClip = LayerStyle | { section: SectionStyle }
+
+function writeStyleClip(clip: StyleClip) {
   try {
     localStorage.setItem(STYLE_CLIP_KEY, JSON.stringify(clip))
   } catch {
@@ -742,21 +741,75 @@ export async function copyProperties(): Promise<boolean> {
   return true
 }
 
-function styleClip(): StyleClip | null {
+// A layer's computed styles can arrive after a later section copy.
+let latestCopy = 0
+
+export async function copyProperties(): Promise<boolean> {
+  const s = useStore.getState()
+  const request = ++latestCopy
+  const section = selectedSection(s)
+  if (section) return s.selectedSectionIds.length === 1 && writeStyleClip({ section: sectionStyle(section) })
+  const picked = s.selectedElement
+  if (!picked) return false
+  const [visual, type, info] = await Promise.all([
+    computedStyles(picked.frameId, picked.selector, VISUAL_PROPERTIES),
+    computedStyles(picked.frameId, picked.selector, LAYER_TEXT_PROPERTIES, { fromTextRun: true }),
+    inspectElement(picked.frameId, picked.selector),
+  ])
+  if (!visual || !type || !info || request !== latestCopy) return false
+  const text = info.hasText ? Object.fromEntries(LAYER_TEXT_PROPERTIES.map((k) => [k, type[k] ?? ''])) : null
+  return writeStyleClip({ visual: Object.fromEntries(VISUAL_PROPERTIES.map((k) => [k, visual[k] ?? ''])), text })
+}
+
+function validSectionStyle(style: unknown): style is SectionStyle {
+  if (!isRecord(style)) return false
+  return Object.entries(style).every(([key, value]) => {
+    if (key === 'color' || key === 'stroke') return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)
+    if (typeof value !== 'number' || value < 0) return false
+    if (key === 'fillOpacity') return value <= 100
+    if (key === 'strokeWidth') return value <= 20
+    return key === 'borderRadius' && value <= MAX_SECTION_RADIUS
+  })
+}
+
+function cssProperties(style: unknown, names: readonly string[]): style is Record<string, string> {
+  return (
+    isRecord(style) && Object.entries(style).every(([name, value]) => names.includes(name) && typeof value === 'string')
+  )
+}
+
+function matchingStyleClip(): StyleClip | null {
+  const { selectedSectionId } = useStore.getState()
+  if (!selectedSectionId && !pickedLayers()) return null
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(STYLE_CLIP_KEY) ?? 'null')
-    return parsed && typeof parsed === 'object' && 'visual' in parsed ? (parsed as StyleClip) : null
+    const clip: unknown = JSON.parse(localStorage.getItem(STYLE_CLIP_KEY) ?? 'null')
+    if (!isRecord(clip)) return null
+    if (selectedSectionId) {
+      if ('visual' in clip || !validSectionStyle(clip.section)) return null
+      return { section: sectionStyle(clip.section) }
+    }
+    if ('section' in clip || !cssProperties(clip.visual, VISUAL_PROPERTIES)) return null
+    if (clip.text !== null && !cssProperties(clip.text, LAYER_TEXT_PROPERTIES)) return null
+    return { visual: clip.visual, text: clip.text }
   } catch {
     return null
   }
 }
 
-export const hasStyleClip = () => !!styleClip()
+export const canPasteProperties = () => !!matchingStyleClip()
 
-/** ⌥⌘V: the copied look onto every picked layer, type only onto text. */
 export function pasteProperties(): boolean {
-  const clip = styleClip()
-  if (!clip) return false
+  const clip = matchingStyleClip()
+  if (!clip || !canEdit()) return false
+  if ('section' in clip) {
+    const changes = selectedSections().flatMap((before) => {
+      const after = { ...before, ...clip.section }
+      return sameSection(before, after) ? [] : [{ before, after }]
+    })
+    if (!changes.length) return false
+    editSections(changes)
+    return true
+  }
   const p = pickedLayers()
   if (!p || p.frame.locked) return false
   for (const selector of p.selectors) {

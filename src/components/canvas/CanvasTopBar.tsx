@@ -148,14 +148,17 @@ function useBarActions({
 }): CanvasAction[] {
   const t = useT()
   const frameSelected = useStore((s) => !!s.selectedId)
-  /* Play starts on the selected frame, or on the page's flow start; the bar
-     holds only whether there is one, and the press works out which */
-  const canPresent = useStore((s) => !!presentStartFrame(s.canvas, s.selectedId, s.activePageId))
-  const presentLabel = frameSelected
-    ? t('canvas.presentFromFrame')
-    : canPresent
-      ? t('canvas.presentPrototype')
-      : t('canvas.addFrameToPresent')
+  const sectionCount = useStore((s) => s.selectedSectionIds.length)
+  const canPresent = useStore(
+    (s) => !!s.selectedSectionId || !!presentStartFrame(s.canvas, s.selectedId, s.activePageId),
+  )
+  const presentLabel = sectionCount
+    ? t(sectionCount > 1 ? 'canvas.presentFromSections' : 'canvas.presentFromSection')
+    : frameSelected
+      ? t('canvas.presentFromFrame')
+      : canPresent
+        ? t('canvas.presentPrototype')
+        : t('canvas.addFrameToPresent')
   const offered: (CanvasAction | false)[] = [
     !readOnly && {
       id: 'import',

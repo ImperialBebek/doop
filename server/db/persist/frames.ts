@@ -1,4 +1,5 @@
-import { and, eq } from 'drizzle-orm'
+import type { RowBatch } from '../writes/rowBatch.ts'
+import { and, eq, sql } from 'drizzle-orm'
 import type { Frame } from '../../../shared/types.ts'
 import { fileActorOutline } from '../../canvas/actor/actorBackend.ts'
 import { backendOf } from '../../canvas/canvasBackend.ts'
@@ -19,6 +20,33 @@ export const { saveFrameNow, frameWritePending, frameWriteBusy, retryFrameWrite 
 /** Save the frame's row, and its HTML where that is kept here. `immediate` skips the debounce. */
 export function saveFrame(f: Frame, immediate = false) {
   frameQueue.queueFrameRow(f, immediate)
+}
+
+export function saveFramePositions(rows: RowBatch, canvasId: string, moved: readonly Frame[]) {
+  if (!moved.length) return
+  const values = sql.join(
+    moved.map(
+      ({ id, x, y, updatedAt }) =>
+        sql`(${id}::text, ${x}::double precision, ${y}::double precision, ${updatedAt}::bigint)`,
+    ),
+    sql`, `,
+  )
+  rows.inSteps(async (tx) => {
+    // A debounced save can land a newer version while the move waits for an earlier commit.
+    const stored = await tx.execute(sql`
+        with moved(id, x, y, version) as (values ${values}),
+        placed as (
+          update frames f set x = moved.x, y = moved.y from moved
+          where f.canvas_id = ${canvasId} and f.id = moved.id and f.updated_at <= moved.version
+          returning f.id
+        )
+        select id from placed
+        union all
+        select f.id from frames f join moved on f.id = moved.id
+        where f.canvas_id = ${canvasId} and f.updated_at > moved.version
+      `)
+    if (stored.rows.length !== moved.length) throw new Error('Could not store every frame in the section')
+  }, moved)
 }
 
 /** Move a frame to another page without touching its html, for a frame

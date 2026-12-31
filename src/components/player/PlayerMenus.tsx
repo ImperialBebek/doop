@@ -1,4 +1,6 @@
 import { Fragment, useState } from 'react'
+import type { SectionDestination } from '../../../shared/prototype'
+import { sectionChoices } from '../../lib/prototypeSections'
 import { useT } from '../../lib/i18n'
 import { isProtoScaling, jumpTargets, type ProtoScaling } from '../../lib/prototypePlayer'
 import { useStore } from '../../lib/store'
@@ -7,13 +9,14 @@ import {
   DropdownMenu,
   DropdownMenuCaption,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu'
 import { IconButton } from '../ui/icon-button'
-import { ChevronDownIcon, ScalingIcon } from '../ui/icons'
+import { ChevronDownIcon, ScalingIcon, SectionIcon } from '../ui/icons'
 import { Pressable } from '../ui/pressable'
 import { menuLayer, playerBtn } from './playerStyles'
 import { interactiveScreen } from './screenFocus'
@@ -33,10 +36,12 @@ export function FrameMenu({
   currentId,
   label,
   onPick,
+  onSection,
 }: {
   currentId: string | undefined
   label: string
   onPick: (frameId: string) => void
+  onSection: (section: SectionDestination) => void
 }) {
   const t = useT()
   const canvas = useStore((s) => s.canvas)
@@ -72,6 +77,12 @@ export function FrameMenu({
             <Fragment key={page.id}>
               {index > 0 && <DropdownMenuSeparator />}
               {titled && <DropdownMenuCaption>{page.name}</DropdownMenuCaption>}
+              {sectionChoices(page).map(({ value, label, section }) => (
+                <DropdownMenuItem key={value} data-proto-section={value} onSelect={() => onSection(section)}>
+                  <SectionIcon size="rail" />
+                  <span className="truncate">{label}</span>
+                </DropdownMenuItem>
+              ))}
               {frames.map((frame) => (
                 <DropdownMenuRadioItem
                   key={frame.id}

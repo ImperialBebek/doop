@@ -125,6 +125,8 @@ const answers = {
         return { ok: false as const, error: `frame ${frameId} not found` }
     }
   },
+  'move-frames': (_canvasId, { frames }, result: DetailsResult) =>
+    result?.ok ? frames.map(({ id }) => store.getFrame(id)!) : undefined,
   'restack-frames': (_canvasId, { frames }, result: DetailsResult) =>
     result?.ok ? frames.map(({ id }) => store.getFrame(id)!) : undefined,
   'set-approval': (_canvasId, { frameId }, result: DetailsResult) => (result?.ok ? store.getFrame(frameId) : undefined),

@@ -6,6 +6,8 @@ export {
   createCanvasPage,
   setFlowStart,
   setPageBackground,
+  setSections,
+  saveSectionHandoff,
   setGuide,
   setPrintColors,
   deleteGuide,

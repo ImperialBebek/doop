@@ -2,7 +2,7 @@ import { setImmediate as nextTurn } from 'node:timers/promises'
 import { Piscina } from 'piscina'
 import { afterEach, expect, it, vi } from 'vitest'
 import { FrameHtmlNotLoadedError, setHtml, setResidentSource, unloadHtml } from '../server/canvas/frames/frameHtml.ts'
-import { indexedPrototypeLinks, PrototypeScanError } from '../server/canvas/prototypeIndex.ts'
+import { indexedPrototype, PrototypeScanError } from '../server/canvas/prototypeIndex.ts'
 import { prototypeReport } from '../server/agents/prototypeTools.ts'
 import { blankComponent } from '../shared/framePipeline.ts'
 import type { SourceHtml } from '../shared/frameHtml.ts'
@@ -29,6 +29,10 @@ function frame(id: string, html: string): Frame {
 
 function canvas(...frames: Frame[]): Canvas {
   return { id: 'c', name: 'C', frames, createdAt: 0, updatedAt: 0 }
+}
+
+async function indexedPrototypeLinks(c: Canvas) {
+  return prototypeLinks(await indexedPrototype(c))
 }
 
 afterEach(() => vi.restoreAllMocks())
@@ -138,4 +142,34 @@ it('refuses an oversized scan as a whole and leaves the document eligible for a 
   const c = canvas(frame('A', button('A')))
   await expect(prototypeReport(c)).rejects.toThrow(/Too many interactions/)
   expect(await indexedPrototypeLinks(c)).toEqual(prototypeLinks(c))
+})
+
+it('rechecks section targets against each caller’s geometry while sharing one document scan', async () => {
+  const run = vi.spyOn(Piscina.prototype, 'run')
+  const origin = frame(
+    'origin',
+    '<button data-doop-on="click" data-doop-action="section:flow%20%2F%201/inner">Go</button>',
+  )
+  origin.x = -200
+  const screen = frame('screen', '<p>Ready</p>')
+  const c = canvas(
+    origin,
+    frame('shape', '<body data-doop-canvas-element="rect"></body>'),
+    { ...frame('hidden', ''), hidden: true },
+    screen,
+  )
+  const inner = { id: 'inner', name: 'Review', x: 0, y: 0, width: 150, height: 150 }
+  c.pages = [{ id: 'flow / 1', name: 'Launch', sections: [inner] }]
+  const valid = prototypeReport(c)
+  screen.x = 600
+  const empty = prototypeReport(c)
+  c.pages[0]!.sections = []
+  const missing = prototypeReport(c)
+  const first = await valid
+  expect(first.pages[0]!.sections[0]).toMatchObject({ startFrameId: screen.id, screenCount: 1 })
+  expect(first.interactions[0]).toMatchObject({ targetName: 'Review' })
+  expect(first.interactions[0]).not.toHaveProperty('problem')
+  expect((await empty).interactions[0]!.problem).toContain('no visible screens')
+  expect((await missing).interactions[0]!.problem).toContain('does not exist')
+  expect(run).toHaveBeenCalledTimes(1)
 })

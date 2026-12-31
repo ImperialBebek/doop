@@ -31,6 +31,8 @@ import {
   designTokenTexts,
   frameRowOf,
   insertFrameRow,
+  canvasSettingText,
+  deleteCanvasSetting,
   fileFrameRefs,
   writeCanvasSetting,
   writeComponent,
@@ -109,12 +111,26 @@ export class CanvasActor extends Actor<
    * SQLite's octet_length reads the row header. Counting characters would scan each document.
    * UTF-8 bytes give a safe upper bound on UTF-16 units for batching.
    */
-  async index(): Promise<FramesIndex> {
+  async index(pages?: SectionCursor[]): Promise<FramesIndex> {
     const rows = await this.orm
       .select({ id: frames.id, updatedAt: frames.updatedAt, htmlLength: sql<number>`octet_length(${frames.html})` })
       .from(frames)
       .orderBy(sql`rowid`)
-    return { type: 'frames-index', revision: this.revision, frames: rows }
+    const moves: SectionSnapshot[] = []
+    if (pages?.length) {
+      const held = new Map(pages.map(({ pageId, revision }) => [pageId, revision]))
+      for (const { pageId, revision } of this.sectionPages()) {
+        const current = held.get(pageId)
+        if (current === undefined || current >= revision) continue
+        const value = canvasSettingText(this.db, `sections:${pageId}`)
+        if (value) moves.push(JSON.parse(value) as SectionSnapshot)
+      }
+    }
+    return { type: 'frames-index', revision: this.revision, frames: rows, ...(moves.length && { moves }) }
+  }
+
+  private sectionPages() {
+    return JSON.parse(canvasSettingText(this.db, 'sectionPages') ?? '[]') as SectionCursor[]
   }
 
   /** For a room opening without documents. Only rows that differ from the server
@@ -259,6 +275,16 @@ export class CanvasActor extends Actor<
           throw new DryRun()
         }
         result = { revision: next, answer: ran.answer, committed: true, effects: ran.effects }
+        if (checked.type === 'move-frames' && checked.sections !== undefined) {
+          const { pageId, sections } = checked
+          const kept: SectionCursor[] = [{ pageId, revision: next }]
+          for (const cursor of this.sectionPages()) {
+            if (!settings.pages.includes(cursor.pageId)) deleteCanvasSetting(this.db, `sections:${cursor.pageId}`)
+            else if (cursor.pageId !== pageId) kept.push(cursor)
+          }
+          writeCanvasSetting(this.db, 'sectionPages', kept)
+          writeCanvasSetting(this.db, `sections:${pageId}`, { pageId, revision: next, requestId, sections })
+        }
         /* Commit the receipt with the write so a lost reply cannot cause a second write. */
         await this.remember(requestId, commandHash, slimRun(result))
       })
@@ -268,7 +294,12 @@ export class CanvasActor extends Actor<
     if (!result) throw new Error('The command was not run')
     if ('committed' in result && result.committed) {
       this.revision = next
-      this.committed = committedEvent(next, { kind: 'command', requestId }, result.effects)
+      const move = checked.type === 'move-frames' && checked.sections !== undefined
+      this.committed = committedEvent(
+        next,
+        { kind: 'command', requestId, ...(move && { sectionMove: true }) },
+        result.effects,
+      )
       this.overflow = null
       this.definitions.forgetAll()
       this.definitions.forgetFrames()
@@ -1138,6 +1169,13 @@ export type DryRunUser = { id: string; name: string }
 export type DryStatus = { id: string; name: string; color: string; category: 'draft' | 'review' | 'approved' | 'done' }
 export type DryRunFrameMetaCommand =
   | { type: 'frame-meta'; frameId: string; patch: DryRunFrameMetaPatch; by: string }
+  | {
+      type: 'move-frames'
+      pageId: string
+      sections?: string
+      frames: { id: string; before: { x: number; y: number }; after: { x: number; y: number } }[]
+      by: string
+    }
   | { type: 'restack-frames'; frames: { id: string; z: number }[]; by: string }
   | {
       type: 'set-approval'
@@ -1185,7 +1223,7 @@ export type DryRunFrameMetaCommand =
       ids?: string[]
     } & DryRunLibraryFields)
   /** The server adds the destination page only after the copy commits. */
-  | { type: 'copy-frames'; copies: DryRunFrameCopy[]; pageId: string; by: string }
+  | { type: 'copy-frames'; copies: DryRunFrameCopy[]; pageId: string; fromPageId?: string; by: string }
 
 export type DryRunFrameCopy = { from: string; to: string }
 
@@ -1871,7 +1909,9 @@ export type HeldEditSettings = { version: number; settings: DryRunSettings }
 
 export type FrameEntry = { id: string; updatedAt: number; htmlLength: number }
 
-export type FramesIndex = { type: 'frames-index'; revision: number; frames: FrameEntry[] }
+export type SectionCursor = { pageId: string; revision: number }
+export type SectionSnapshot = SectionCursor & { requestId: string; sections: string }
+export type FramesIndex = { type: 'frames-index'; revision: number; frames: FrameEntry[]; moves?: SectionSnapshot[] }
 
 export type FramesRead = {
   type: 'frames-read'
@@ -1912,7 +1952,7 @@ export type CommittedWrite = {
   type: 'committed-write'
   revision: number
   source:
-    | { kind: 'command'; requestId: string }
+    | { kind: 'command'; requestId: string; sectionMove?: true }
     | { kind: 'browser'; requestId: string; by: Attribution; property?: true }
   frames: CommittedFrame[]
   designChanged: string[]

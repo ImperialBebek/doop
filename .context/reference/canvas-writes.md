@@ -129,10 +129,14 @@ page: [INDEX.md](INDEX.md).
   `AccessNotSaved` keeps the code `access_not_saved`; a route defined with a `failure` text answers that one as a 500
   in those words ([access.md](access.md#folders-and-user-groups)).
   Tests: `notSaved.test.ts`, `routeRejections.test.ts`, `sharedToolHandlers.test.ts`.
+- A section move puts the new frame positions and the page's section list in the same
+  `RowBatch`. An older frame write finishes first. A later save or delete waits for the move.
+  The position update preserves the stored version and HTML. Actor canvases recover moves
+  through the [actor index](canvas-actors.md).
 - Canvas writes (`server/canvas/canvasWrites.ts`): a frame's
   HTML and metadata are written through one entry, `runCanvasWrite(canvasId, command)`. It is a typed
   command carrying intent (`create-frame`, `write-frame`, `edit-frame-html` with its find and
-  replace, `edit-element` with the element's id and new markup, `frame-meta`, `restack-frames`, `set-approval`, `agent-approval`, `delete-frame`,
+  replace, `edit-element` with the element's id and new markup, `frame-meta`, `move-frames`, `restack-frames`, `set-approval`, `agent-approval`, `delete-frame`,
   `restore-version`, `stamp-element-id`, `copy-page` (a page with its frames, from
   `actions.duplicatePage`), and for streams `append-frame-html`,
   `settle-stream`, `close-stream`, and for tokens `create-tokens`, `set-tokens` (a rename rewrites

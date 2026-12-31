@@ -5,7 +5,8 @@ import { noteAppliedBaseline } from './actorWriters.ts'
 import type { CanvasMemory } from '../canvasBackend.ts'
 import { alignActorFrameRows, openActorFrames, readActorFrameHtml } from '../../db/writes/actorFrameRows.ts'
 import { htmlLoaded, setHtml, unloadHtml } from '../frames/frameHtml.ts'
-import { afterCommit, recordUndo } from '../../db/writes/journal.ts'
+import { afterCommit, recordUndo, detached, stand, transaction } from '../../db/writes/journal.ts'
+import { readSectionMove, sectionCursors } from './actorSections.ts'
 
 /**
  * An actor canvas in memory: opened (its actor read and followed for what it commits), read a page at
@@ -102,7 +103,13 @@ async function fill(before: Canvas, asked: readonly Frame[] | undefined, memory:
   const wanted = new Set((asked ?? []).filter((frame) => !htmlLoaded(frame)).map((frame) => frame.id))
   /* a new canvas's seed is in before anything is read: memory then holds what it committed */
   await actorCanvasReady(canvasId)
-  const { frames, held, aligned } = await openActorFrames(canvasId, before.frames, wanted, !asked)
+  const { frames, held, aligned, moves } = await openActorFrames(
+    canvasId,
+    before.frames,
+    wanted,
+    !asked,
+    sectionCursors(before),
+  )
   const canvas = memory.canvas(canvasId)
   if (!canvas) return closeActorCanvas(canvasId)
   const read = new Map(frames.map((frame) => [frame.id, frame]))
@@ -127,6 +134,15 @@ async function fill(before: Canvas, asked: readonly Frame[] | undefined, memory:
       unloadHtml(frame)
     } else unread.push(frame)
   }
+  if (moves?.length)
+    detached(() =>
+      transaction(() => {
+        // The actor has already committed both halves. Retry a refused page save with the frames still in place.
+        stand()
+        for (const { pageId, sections, revision } of moves.map(readSectionMove))
+          memory.setSections(canvasId, pageId, sections, revision)
+      }),
+    )
   memory.setFrames(canvas, [...canvas.frames.filter((frame) => !gone.has(frame)), ...added], unread)
   for (const { frame, html, updatedAt } of asleep) {
     /* deleted, or written, while the ones before it were rendered: that state is newer */

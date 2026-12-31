@@ -1,3 +1,4 @@
+import type { SectionDestination } from '../../shared/prototype'
 import { useEffect, useRef, useState } from 'react'
 import { defaultOverlay } from '../../shared/prototype'
 import type { FrameMessage } from '../frame-runtime/protocol'
@@ -24,10 +25,12 @@ const OVERLAY_FIT = 0.94
 
 export function PrototypePlayer({
   startFrameId,
+  startSection,
   onClose,
   syncUrl = false,
 }: {
   startFrameId: string
+  startSection?: SectionDestination
   onClose?: () => void
   syncUrl?: boolean
 }) {
@@ -45,7 +48,7 @@ export function PrototypePlayer({
   const comments = usePlayerComments()
   const { notice, flash } = useNotice()
   const { measured, stage, scaling, setScaling, layoutOf, geometryOf } = useScreenLayout(stageRef)
-  const flow = usePlayerFlow({ startFrameId, syncUrl, flash })
+  const flow = usePlayerFlow({ startFrameId, startSection, syncUrl, flash })
   const { frameById, stack, overlays, move, wrappers } = flow
   const anchors = useOverlayAnchors(stageRef, flow, geometryOf)
   const { run, release } = usePlayerActions(flow, anchors.anchorFor)

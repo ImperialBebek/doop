@@ -9,6 +9,7 @@ import {
   parseInteractions,
   prototypeLinks,
   scanInteractions,
+  sectionAction,
   remapFrameTargets,
   remapStoredTargets,
   type Interaction,
@@ -33,6 +34,35 @@ const click = (action: string, extra: Partial<Interaction> = {}): Interaction =>
 })
 
 describe('parseInteractions', () => {
+  it('round-trips page-scoped section links, including a page ID with separators, through both attribute forms and the sandbox', () => {
+    const section = { pageId: "canvas:page / John's", sectionId: 'nested' }
+    const action = sectionAction(section)
+    expect(action).toBe('section:canvas:page%20%2F%20John%27s/nested')
+    const i = click(action)
+    expect(i).toMatchObject({ action: 'navigate', section })
+    expect(sanitizeInteraction(i)).toEqual(i)
+    const html = withElementInteractions('<button>go</button>', 'button', [i, click('navigate:abc')])!
+    expect(elementInteractions(html, 'button')).toEqual([i, click('navigate:abc')])
+    const copy = remapFrameTargets(html, new Map([['abc', 'xyz']]), {
+      fromPageId: section.pageId,
+      toPageId: 'new:page',
+      ids: new Map([['nested', 'copy']]),
+    })
+    expect(elementInteractions(copy, 'button')).toEqual([click('section:new:page/copy'), click('navigate:xyz')])
+    expect(sanitizeInteraction({ ...i, target: 'abc' })).toBeNull()
+    expect(sanitizeInteraction({ ...i, section: {} })).toBeNull()
+    expect(sanitizeInteraction({ ...i, action: 'overlay' })).toBeNull()
+    for (const bad of [
+      'section:p/nested/extra',
+      'section:p%/bad',
+      'section:/missing',
+      'section:p/',
+      'section:p/../x',
+    ]) {
+      expect(parseInteractions({ on: 'click', action: bad })).toEqual([])
+    }
+  })
+
   it('reads the single-attribute form with defaults', () => {
     expect(parseInteractions({ on: 'click', action: 'navigate:abc' })).toEqual([
       { trigger: 'click', action: 'navigate', target: 'abc', transition: 'instant', duration: 300 },

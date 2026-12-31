@@ -1,9 +1,20 @@
 import { env } from '../env.ts'
 import * as actions from '../canvas/actions.ts'
-import { canvasPages, framePageId } from '../../shared/pages.ts'
-import { actionString, flowStartFrame, overlayValues, targetsFrame, triggerString } from '../../shared/prototype.ts'
+import { canvasPages, framePageId, pageFrames } from '../../shared/pages.ts'
+import {
+  actionString,
+  flowStartFrame,
+  overlayValues,
+  prototypeLinks,
+  sectionEntryFrame,
+  targetsFrame,
+  triggerString,
+  sectionAction,
+} from '../../shared/prototype.ts'
 import type { Actor, Canvas, CanvasPageInfo } from '../../shared/types.ts'
-import { indexedPrototypeLinks } from '../canvas/prototypeIndex.ts'
+import { pageSectionContents } from '../../shared/sectionGeometry.ts'
+import { frameMeta } from '../canvas/frames/frameHtml.ts'
+import { indexedPrototype } from '../canvas/prototypeIndex.ts'
 
 /**
  * The prototype tools every agent gets, whether it connects over MCP
@@ -17,29 +28,68 @@ export function prototypeUrl(canvasId: string, pageId?: string): string {
   return pageId === undefined ? url : `${url}?page=${encodeURIComponent(pageId)}`
 }
 
-/** Each page's flow start and every interaction, flagging targets that are not on the canvas. */
+function snapshotPage(canvas: Canvas, page: CanvasPageInfo) {
+  const start = flowStartFrame(canvas, page.id)
+  const sections = page.sections?.map((section) => ({ ...section })) ?? []
+  return {
+    id: page.id,
+    name: page.name,
+    prototype_url: prototypeUrl(canvas.id, page.id),
+    startFrameId: start?.id ?? null,
+    startIsExplicit: !!page.startFrameId && page.startFrameId === start?.id,
+    sections,
+    frames: sections.length
+      ? pageFrames(canvas, page.id)
+          .filter((f) => !f.hidden)
+          .map(frameMeta)
+      : [],
+  }
+}
+
 export async function prototypeReport(canvas: Canvas) {
-  // Read all metadata in the same turn that takes the worker's snapshot.
   const names = new Map(canvas.frames.map((f) => [f.id, f.name]))
+  const snapshots = canvasPages(canvas).map((page) => snapshotPage(canvas, page))
+  const scan = await indexedPrototype(canvas)
+  const targets = new Map<string, { name: string; startFrameId: string | null }>()
+  const pages = snapshots.map(({ sections, frames, ...page }) => {
+    const visible = frames.filter((frame) => !scan.standalone.has(frame.id))
+    const startId = (page.startIsExplicit && page.startFrameId) || undefined
+    const flows = pageSectionContents(sections, visible).map(({ sections: branch, parent, frames }) => {
+      const { id, name } = branch[0]!
+      const entry = sectionEntryFrame(frames, startId)
+      const action = sectionAction({ pageId: page.id, sectionId: id })
+      const target = {
+        id,
+        name,
+        parentSectionId: parent?.id ?? null,
+        startFrameId: entry?.id ?? null,
+        screenCount: frames.length,
+        action,
+        prototype_url: entry ? page.prototype_url + '&section=' + encodeURIComponent(id) : null,
+      }
+      targets.set(action, target)
+      return target
+    })
+    return { ...page, sections: flows }
+  })
+  const links = prototypeLinks(scan, (section) => {
+    const target = targets.get(sectionAction(section))
+    if (!target) return 'target section ' + section.sectionId + ' does not exist on page ' + section.pageId
+    if (!target.startFrameId) return 'target section ' + section.sectionId + ' has no visible screens'
+  })
   return {
     prototype_url: prototypeUrl(canvas.id),
-    pages: canvasPages(canvas).map((page) => {
-      const start = flowStartFrame(canvas, page.id)
-      return {
-        id: page.id,
-        name: page.name,
-        prototype_url: prototypeUrl(canvas.id, page.id),
-        startFrameId: start?.id ?? null,
-        startIsExplicit: !!page.startFrameId && page.startFrameId === start?.id,
-      }
-    }),
-    interactions: (await indexedPrototypeLinks(canvas)).map((link) => ({
+    pages,
+    interactions: links.map((link) => ({
       frameId: link.fromFrameId,
       frameName: names.get(link.fromFrameId),
       element: link.element,
       on: triggerString(link.interaction),
       action: actionString(link.interaction),
       ...(targetsFrame(link.interaction) ? { targetName: names.get(link.interaction.target) ?? null } : {}),
+      ...(link.interaction.section
+        ? { targetName: targets.get(sectionAction(link.interaction.section))?.name ?? null }
+        : {}),
       transition: link.interaction.transition,
       duration: link.interaction.duration,
       /* an overlay's settings that differ from the defaults, as its attributes say them */

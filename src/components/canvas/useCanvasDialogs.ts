@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { pageFrames } from '../../../shared/pages'
+import type { SectionDestination } from '../../../shared/prototype'
+import { t } from '../../lib/i18n'
+import { pageHtmlReady } from '../../lib/pages'
+import { sectionExportFrames } from '../../lib/sections'
 import type { Frame } from '../../../shared/types'
 import { posthog } from '../../lib/posthog'
 import { presentStartFrame } from '../../lib/present'
@@ -26,7 +30,7 @@ interface OpenDialogs {
   /** the frame whose version history shows */
   history: Frame | null
   /** the frame the player was launched on, while presenting */
-  presenting: string | null
+  presenting: { frameId: string; startSection?: SectionDestination } | null
 }
 
 export interface CanvasDialogsState {
@@ -100,14 +104,24 @@ export function useCanvasDialogs(): CanvasDialogsState {
     openExport: () => {
       const s = useStore.getState()
       if (!s.canvas) return
-      const frames = s.activePageId ? pageFrames(s.canvas, s.activePageId) : s.canvas.frames
+      const branch = sectionExportFrames()
+      if (branch === 'loading') return s.pushNotice(t('stage.pageLoading'))
+      if (branch && !branch.length) return s.pushNotice(t('stage.sectionExportEmpty'))
+      const frames = branch ?? (s.activePageId ? pageFrames(s.canvas, s.activePageId) : s.canvas.frames)
       show({ exporting: { frames, selected: s.selectedIds.filter((id) => frames.some((f) => f.id === id)) } })
     },
-    /* Play starts on the selected frame, or on the page's flow start */
     present: () => {
       const s = useStore.getState()
-      const from = presentStartFrame(s.canvas, s.selectedId, s.activePageId)
-      if (from) show({ presenting: from })
+      const { activePageId: pageId, selectedSectionId: sectionId } = s
+      if (pageId && sectionId && !pageHtmlReady(s, pageId)) return s.pushNotice(t('stage.pageLoading'))
+      const frameId = presentStartFrame(s.canvas, s.selectedId, pageId, s.selectedSectionIds)
+      if (!frameId) {
+        if (sectionId) s.pushNotice(t('panels.protoSectionUnavailable'))
+        return
+      }
+      const startSection = sectionId && pageId && s.selectedSectionIds.length === 1 ? { sectionId, pageId } : undefined
+      if (sectionId) s.selectSection(null)
+      show({ presenting: { frameId, startSection } })
     },
   }
 }

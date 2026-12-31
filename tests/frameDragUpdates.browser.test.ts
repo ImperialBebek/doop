@@ -72,7 +72,13 @@ describe.skipIf(!findBrowserPath())('a frame drag step', { timeout: 30_000 }, ()
           id: 'c',
           name: 'Drag',
           frames,
-          pages: [{ id: 'first', name: 'Main' }],
+          pages: [
+            {
+              id: 'first',
+              name: 'Main',
+              sections: [{ id: 'flow', name: 'Flow', x: 200, y: 50, width: 200, height: 400 }],
+            },
+          ],
           createdAt: 0,
           updatedAt: 0,
         }),
@@ -124,7 +130,9 @@ describe.skipIf(!findBrowserPath())('a frame drag step', { timeout: 30_000 }, ()
       ['b', 200, 300],
     ])
     expect((await state()).snapGuides).not.toHaveLength(0)
+    await expect.poll(() => page.$$eval('[data-to-section="flow"]', (els) => els.length)).toBe(2)
     await page.mouse.up()
+    await page.waitForSelector('[data-section-change]', { hidden: true })
     await expect.poll(async () => (await state()).snapGuides).toHaveLength(0)
   })
 

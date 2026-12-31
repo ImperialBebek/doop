@@ -32,7 +32,7 @@ export const GUIDE_TOPIC_SUMMARIES: Record<GuideTopic, string> = {
   'doop-instructions': 'the main guide: load it first, before any other Doop tool',
   images: 'photos, backgrounds, icons, logos, generated images and uploads in full',
   components: 'nesting, variants, overrides, deleting, other canvases and workspace libraries',
-  prototypes: 'wiring screens into a clickable flow',
+  prototypes: 'wiring screens and sections into a clickable flow',
   redesigns: 'redesigning an existing site or page: import, audit, two directions',
   'comments-and-agents': "comment threads, and the built-in Doop Agent's roles",
   export: 'images and PDF of a frame or one element',
@@ -145,6 +145,9 @@ and fonts they share, so create those as tokens before your first new frame inst
 copying hex values from page to page. Leave the existing frames as they are unless asked,
 and offer to move them onto the tokens when you finish.`
 
+export const GET_PROTOTYPE_DESCRIPTION =
+  'List pages and nested sections with prototype_url, startFrameId and interactions. Use edit_frame_html to put data-doop-on (click, hover, press, delay:<ms>, key:<Key>) and data-doop-action on the trigger. Copy a section’s action verbatim (section:<pageId>/<sectionId>) to return viewers to their last screen there. Other actions include navigate:<frameId>, back, overlay:<frameId>, swap-overlay:<frameId>, close-overlay, scroll-to:<selector> and url:<https url>. The Prototypes guide covers transitions and overlays. Check again after wiring to find missing targets and sections without playable screens.'
+
 /** How to wire a clickable prototype — shared by the MCP guide and the resident agents' system prompt. */
 export const PROTOTYPES = `When a human asks for a clickable prototype or a flow, wire the screens with data attributes on
 the element that triggers each step (edit_frame_html is enough; they are inert on the canvas and
@@ -159,6 +162,11 @@ only run in the player):
   screen; a centred modal over a scrim by default) | swap-overlay:<frameId> (replaces the top
   overlay with that frame instead of stacking another) | close-overlay | scroll-to:<css selector> |
   url:<https url> (new tab).
+- To return to a flow, copy the section's action from get_prototype into data-doop-action,
+  for example "section:page1/checkout". The player returns each viewer to their last screen
+  in that section, including nested screens. On first visit it prefers the page's explicit
+  start inside the section, then the first visible screen in reading order. Standalone shapes
+  are skipped. Use the supplied action verbatim because page IDs may require escaping.
 - Overlay settings, on an element whose action is overlay: or swap-overlay: (each optional):
   data-doop-overlay-position: center (default) | top-left | top-center | top-right | bottom-left |
   bottom-center | bottom-right (against that edge of the screen) | anchor (next to the trigger:
@@ -186,11 +194,10 @@ only run in the player):
   screen's own script that handles Escape (a combobox or date picker closing on it) should call
   event.preventDefault(): the player then leaves that key press alone.
 - Use real frame ids from the canvas, never invented ones. Size overlay frames to the modal itself, not the page.
-- set_prototype_start picks the frame the flow starts on; get_prototype lists every interaction
-  and flags missing targets. After wiring, fix any problems and share the prototype_url returned
-  by set_prototype_start or listed on the chosen page in get_prototype. A ?page=<id> link follows
-  that page's flow start. Bare /c/<canvasId>/proto opens the first page. Use ?frame=<id> to link
-  directly to a screen.`
+- get_prototype lists every interaction and flags missing targets and sections without screens.
+  Fix any problems. Share the prototype_url of a section to open that flow, or a page to follow
+  its start. set_prototype_start takes a frame_id (such as a section's startFrameId) to set a
+  fixed page start. Bare /c/<canvasId>/proto opens the first page. Use ?frame=<id> for a screen.`
 
 /** How to use components — shared by the MCP guide and the resident agents' system prompt. */
 /** Where a frame's CSS goes. People edit a frame element by element, and the
@@ -509,6 +516,13 @@ ${FRAME_STYLES}
   by name across pages, or page_id to see one page. The full view includes the design system.
   set_canvas_pages renames, reorders or deletes pages, and update_canvas renames the canvas
   itself. A link to a page is /c/<canvas_id>?page=<page_id>.
+- Group related screens on one page with create_section and frame_ids. Use list_sections to
+  see which frames each section contains. Use update_section to move or style a section,
+  align its contents or wrap them with fit_to_content. delete_section keeps the frames.
+- Review a flow with get_section_handoff. A changed flow needs a fresh review. Only at a
+  person's explicit request, send that version as expectedVersion to set_section_handoff.
+  Ready for dev or completed applies to the section, including its nested screens. This leaves
+  individual frame approvals untouched. Never sign off your own work on your initiative.
 - Element links: /c/<canvas_id>?frame=<frame_id>&element=<element_id> points at the one
   element carrying data-doop-id="<element_id>" in that frame's HTML. Find that attribute with
   get_frame before applying the feedback; if no element carries it any more, ask for an

@@ -6,6 +6,9 @@ import type { Frame } from '../../../shared/types'
 import { openExternal } from '../../lib/desktop'
 import { resolveFrameLink } from '../../lib/elementLink'
 import { currentPageCanvas } from '../../lib/pages'
+import { linkedSection } from '../../lib/pageLink'
+import { pageSections } from '../../lib/sectionEdits'
+import { focusSection } from '../../lib/sections'
 import { useStore } from '../../lib/store'
 import type { PageCamera } from './usePageCamera'
 import type { StageFit } from './useStageFit'
@@ -114,18 +117,27 @@ export function useStageLinks(
     const whole = state.canvas
     if (page && whole && page !== activePageId && canvasPages(whole).some((p) => p.id === page)) {
       /* The page switch re-runs this effect on the requested page. */
+      deepLinkHandled.current = false
       useStore.getState().setActivePage(page)
+      return
+    }
+    const targetSection = whole && params && linkedSection(whole, params)
+    if (targetSection) {
+      cameraPageRef.current = activePageId
+      state.selectSection(targetSection.section.id)
+      fitFrame(targetSection.section)
       return
     }
     if (cameraPageRef.current === activePageId) return
     cameraPageRef.current = activePageId
     const saved = savedCamera(activePageId)
     if (saved) setViewport(saved)
-    else fitFrames(currentPageCanvas()?.frames ?? [], true)
+    else fitFrames([...(currentPageCanvas()?.frames ?? []), ...(pageSections(state) ?? [])], true)
   }, [
     canvasId,
     activePageId,
     pageLoading,
+    fitFrame,
     fitFrames,
     focusFrame,
     focusPoint,
@@ -152,6 +164,7 @@ export function useStageLinks(
         return
       }
       if (target.kind === 'anchor') return // the frame scrolls itself (FrameView)
+      if (target.kind === 'section') return focusSection(target.pageId, target.sectionId)
       if (target.kind === 'page') {
         /* as a pick in the Pages panel: the Stage fits the page it opens */
         useStore.getState().setActivePage(target.pageId)

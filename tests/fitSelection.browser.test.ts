@@ -57,6 +57,14 @@ describe.skipIf(!findBrowserPath())('zoom to selection with the panels open', ()
     expect(Math.abs((frame.left + frame.right) / 2 - (area.left + area.right) / 2)).toBeLessThan(40)
   })
 
+  it('keeps the fitted frame name tappable on phones below quarter scale', async () => {
+    await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true })
+    await showCanvasPage(page, [WIDE])
+    await page.waitForSelector('[data-hide-frame-names]')
+    await page.tap('[data-frame-title]')
+    await page.waitForSelector('[role=dialog]::-p-text(Frame inspector)')
+  })
+
   it('fits a linked frame beside the Inspector the link opens', async () => {
     await showCanvasPage(page, [WIDE], '?frame=wide')
     await page.waitForSelector('[aria-label="Account"]')

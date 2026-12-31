@@ -89,6 +89,16 @@ describe('the Doop Agent reads another canvas', () => {
     expect((await call('get_frame_images', { frame_id: privateFrameId })).error).toBe(true)
   })
 
+  it('reads sections only on accessible references and keeps edits on the work canvas', async () => {
+    const page = store.getCanvas(sharedId)!.pages![0]!
+    page.sections = [{ id: 'flow', name: 'Brand', x: 0, y: 0, width: 1300, height: 730 }]
+    const read = await call('list_sections', { canvas_id: sharedId })
+    expect(JSON.parse(read.text)).toMatchObject({ sections: [{ id: 'flow', frame_ids: [sharedFrameId] }] })
+    expect((await call('list_sections', { canvas_id: privateId })).error).toBe(true)
+    expect((await call('delete_section', { canvas_id: sharedId, section_id: 'flow' })).error).toBe(true)
+    expect(await call('list_sections', { canvas_id: sharedId })).toEqual(read)
+  })
+
   it('reads its own canvas when no canvas_id is given', async () => {
     const own = await call('get_canvas', {})
     expect(own.error).toBe(false)

@@ -51,6 +51,23 @@ describe('where ⌘-clicking a link in a frame goes', () => {
     expect(resolve('/c/c')).toEqual({ kind: 'page', pageId: 'first' })
   })
 
+  it('checks a section against the named page before following a link in a frame', () => {
+    const flow = { id: 'shop', name: 'Shop', x: 0, y: 0, width: 800, height: 400 }
+    const board = {
+      ...canvas,
+      pages: [
+        { id: 'main', name: 'Main' },
+        { id: 'draft', name: 'Draft', sections: [flow] },
+      ],
+    }
+    expect(resolveFrameLink(board, '/c/c?page=draft&section=shop')).toEqual({
+      kind: 'section',
+      pageId: 'draft',
+      sectionId: 'shop',
+    })
+    expect(resolveFrameLink(board, '/c/c?page=main&section=shop')).toBeNull()
+  })
+
   it('goes nowhere for a frame that is missing or hidden', () => {
     expect(resolve('/c/c?frame=gone')).toBeNull()
     expect(resolve('/c/c?frame=hidden')).toBeNull()

@@ -2,10 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/render/screenshot'
 import { fixtureUrl, pagePerTest } from './browser'
-import type { Frame } from '../shared/types'
+import type { CanvasPageInfo, Frame } from '../shared/types'
 
 /* the part of tests/fixtures/elementPanel.html's harness this suite drives */
 declare const window: typeof globalThis.window & {
+  commentPositionStore: { getState: () => { setPages: (pages: CanvasPageInfo[]) => void } }
   elementPanelHarness: {
     seed: (frame: Frame | Frame[]) => void
     select: (selector: string) => void
@@ -53,6 +54,31 @@ describe.skipIf(!findBrowserPath())('interactions panel', { timeout: 30_000 }, (
     await iframe.waitForSelector('#cta')
     await page.evaluate(() => window.elementPanelHarness.select('#cta'))
   }, 60_000)
+
+  it('navigates to a section on another page and offers only frames for overlays', async () => {
+    await page.evaluate((frame) => {
+      const flow = { id: 'flow', name: 'Browse', x: 0, y: 0, width: 700, height: 700 }
+      const child = { id: 'item', name: 'Product', x: 30, y: 30, width: 560, height: 560 }
+      window.elementPanelHarness.seed([frame, { ...frame, id: 'product', pageId: 'another', name: 'Product' }])
+      window.commentPositionStore.getState().setPages([
+        { id: 'c:page1', name: 'Main' },
+        { id: 'another', name: 'Shop', sections: [child, flow] },
+      ])
+      window.elementPanelHarness.select('#cta')
+    }, saved)
+    await page.locator('[role="tab"]::-p-text(Prototype)').click()
+    await page.locator('button[aria-label="Add interaction"]').click()
+    const destination = 'select[aria-label="Destination 1"]'
+    await page.waitForSelector(destination)
+    await vi.waitFor(() => expect(saved.html).toContain('data-doop-action="navigate:product"'))
+    const item = destination + ' option[value="section:another/item"]'
+    expect(await page.$eval(item, (el) => el.textContent)).toContain('Browse / Product · Shop')
+    await page.select(destination, 'section:another/item')
+    await vi.waitFor(() => expect(saved.html).toContain('data-doop-action="section:another/item"'))
+    await page.select('select[aria-label="Action 1"]', 'overlay')
+    await vi.waitFor(() => expect(saved.html).toContain('data-doop-action="overlay:product"'))
+    expect(await page.$('option[value="section:another/item"]')).toBeNull()
+  })
 
   it('adds, edits, undoes and removes an interaction', async () => {
     const tab = await page.waitForSelector('[role="tab"]::-p-text(Prototype)')

@@ -2,7 +2,8 @@ import { pendingPropertyCommit } from './frames/propertyCommit.ts'
 import { env } from '../env.ts'
 import { writeServerProperty } from './frames/serverPropertyEdit.ts'
 import { withTokenRestyles } from './components/tokenRestyle.ts'
-import type { Actor, Frame } from '../../shared/types.ts'
+import type { SectionFrameMove } from '../../shared/sectionMoves.ts'
+import type { Actor, CanvasSection, Frame } from '../../shared/types.ts'
 import type { ElementChange } from '../../shared/elementEdit.ts'
 import { newIdSeed } from '../../shared/elementId.ts'
 import type { TokenCommand } from '../../shared/tokenCommands.ts'
@@ -12,7 +13,7 @@ import type { FrameStatus } from '../../shared/frameStatuses.ts'
 import * as actions from './actions.ts'
 import { isActorCanvas, onCommittedWrites, whenBehind } from './actor/actorFrames.ts'
 import { noteActorCanvasOpened, pendingSeed, seedNewActorCanvas } from './actor/actorCanvases.ts'
-import { actorFeeding, applyCommittedWrite, catchUpTo, runOnActor } from './actor/actorHost.ts'
+import { actorFeeding, applyCommittedWrite, catchUpTo, recover, runOnActor } from './actor/actorHost.ts'
 import { onActorMade, onActorOpened } from './actor/actorLoad.ts'
 import { wireEditSettings } from './actor/actorEditSettings.ts'
 import { heldFaces, libraryOfCanvas } from '../assets/fontLibrary.ts'
@@ -57,7 +58,8 @@ import * as propagation from './frames/propagation.ts'
 import { newInlineData, type Existing, type Surface } from '../../shared/inlineData.ts'
 import { componentMarkup, componentUpdateFields, storedHtmlOf, submittedText } from './frames/inlineData.ts'
 import { storable } from '../../shared/storableText.ts'
-import { detached, inTransaction, transaction } from '../db/writes/journal.ts'
+import * as persist from '../db/persist.ts'
+import { detached, inTransaction, storeRow, transaction } from '../db/writes/journal.ts'
 import type { FrameMetaPatch } from './pageTools.ts'
 import { store } from './store.ts'
 import { runOperation, WorkBudgetError } from './workBudget.ts'
@@ -126,6 +128,14 @@ export type FrameMetaCommand = {
   type: 'frame-meta'
   frameId: string
   patch: FrameMetaPatch
+  actor: Actor
+}
+
+type MoveFramesCommand = {
+  type: 'move-frames'
+  pageId: string
+  frames: SectionFrameMove[]
+  sections: CanvasSection[]
   actor: Actor
 }
 
@@ -335,6 +345,7 @@ export type CanvasWrite =
   | EditFrameHtmlCommand
   | EditElementCommand
   | FrameMetaCommand
+  | MoveFramesCommand
   | RestackFramesCommand
   | SetApprovalCommand
   | AgentApprovalCommand
@@ -490,6 +501,16 @@ const local = {
   'set-tokens': tokensLocally,
   'set-token-themes': tokensLocally,
   'frame-meta': detailsLocally,
+  'move-frames': (canvasId, command, before) =>
+    transaction(() => {
+      const result = detailsLocally(canvasId, command, before)
+      if (result?.ok) {
+        const moved = command.frames.map(({ id }) => store.getFrame(id)!)
+        storeRow(canvasId, (rows) => persist.saveFramePositions(rows, canvasId, moved))
+        actions.setSections(canvasId, command.pageId, command.sections, command.actor)
+      }
+      return result
+    }),
   'restack-frames': detailsLocally,
   'set-approval': detailsLocally,
   'agent-approval': detailsLocally,
@@ -541,6 +562,10 @@ export type CanvasWriteResult<C extends CanvasWrite> =
 function writerOf(canvasId: string): 'actor' | 'server' | undefined {
   if (isActorCanvas(canvasId)) return 'actor'
   return store.getCanvas(canvasId)?.frameStore === 'actor' ? undefined : 'server'
+}
+
+export async function settleSectionMove(canvasId: string) {
+  if (writerOf(canvasId) === 'actor') await recover(canvasId)
 }
 
 /** Only the actor can check a retry's version. The original edit may already have advanced it. */

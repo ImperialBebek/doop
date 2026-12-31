@@ -767,6 +767,7 @@ it('finishes a large page once, prioritizing the new view between batches after 
     const id = String(i)
     held.set(id, { ...frame(id, 'p1', '<p>Frame ' + id + '</p>'), x: i * 2000 })
   }
+  held.set('hidden', { ...frame('hidden', 'p1', '<p>Hidden</p>'), x: -4000, hidden: true })
   const batches: string[][] = []
   vi.stubGlobal('fetch', async (url: string) => {
     const ids = new URL(url, 'https://example.org').searchParams.getAll('frameId')
@@ -785,6 +786,14 @@ it('finishes a large page once, prioritizing the new view between batches after 
   })
   try {
     await paged()
+    await until(() => Object.keys(useStore.getState().pendingFrames).every((id) => id === 'hidden'))
+    expect(batches.flat()).not.toContain('hidden')
+    useStore
+      .getState()
+      .setPages(
+        [{ ...PAGES[0]!, sections: [{ id: 'flow', name: 'Flow', x: 0, y: 0, width: 200, height: 200 }] }, PAGES[1]!],
+        'c1',
+      )
     await until(() => [...held.keys()].every((id) => frameHtmlReady(useStore.getState(), id)))
     expect(batches[0]?.[0]).toBe('0')
     expect(batches[1]?.[0]).toBe('79')

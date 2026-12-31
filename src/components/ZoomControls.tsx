@@ -1,7 +1,7 @@
 import { useState, type RefObject } from 'react'
 import { useStore } from '../lib/store'
 import { useCamera } from '../lib/camera'
-import { isDrawingTool } from '../lib/tools'
+import { isCreationTool } from '../lib/tools'
 import { useCanvasLayout } from '../hooks/use-mobile'
 import { ALT_KEY, MOD_KEY } from '../lib/keys'
 import { parseZoomPercent } from '../lib/viewOptions'
@@ -44,8 +44,8 @@ export function ZoomControls({
 }) {
   const t = useT()
   const isPhone = useCanvasLayout() === 'phone'
-  const hasSelection = useStore((s) => s.selectedIds.length > 0)
-  const drawing = useStore((s) => isDrawingTool(s.tool))
+  const hasSelection = useStore((s) => s.selectedIds.length > 0 || !!s.selectedSectionId)
+  const drawing = useStore((s) => isCreationTool(s.tool))
   const rulers = useStore((s) => s.rulers)
   const toggleRulers = useStore((s) => s.toggleRulers)
   const viewOptions = useStore((s) => s.viewOptions)
@@ -153,6 +153,9 @@ export function ZoomControls({
             </>
           )}
           <DropdownMenuSeparator />
+          <DropdownMenuItem description={t('canvas.snappingScope')} onSelect={() => toggleViewOption('canvasSnapping')}>
+            {viewOptions.canvasSnapping ? t('canvas.disableSnapping') : t('canvas.enableSnapping')}
+          </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => toggleViewOption('printGuides')}>
             {viewOptions.printGuides ? t('canvas.hidePrintGuides') : t('canvas.showPrintGuides')}
           </DropdownMenuItem>

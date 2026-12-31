@@ -181,9 +181,11 @@ page: [INDEX.md](INDEX.md).
   grips, cursors and guides stay above it. Tests: `pixelGrid.browser.test.ts`. Other people's
   cursors and name tags keep their screen size throughout a zoom. `Cursors.tsx` smooths only
   their movement (`translate`) and applies the inverse scale immediately. Frame
-  names sit inside their frame, counter-scaled by `--zoom`, so they keep size and gap at every
-  zoom and stack with their own frame (a later frame covers an earlier frame's name, never the
-  reverse). The selected frame's size badge lives in a screen-space layer (`FrameLabelLayer`),
+  names hide below 25% zoom on desktop. Phones keep them visible as tap targets for the Inspector.
+  Section titles, activity indicators and status badges stay visible.
+  Visible frame names keep their screen size and gap via `--zoom` and stack with their
+  own frame (a later frame covers an earlier frame's name). The selected frame's size badge lives
+  in a screen-space layer (`FrameLabelLayer`),
   placed from `--vx`/`--vy`/`--zoom`. The camera's offset (`--vx`/`--vy`) is written on that layer alone and
   `--zoom` on the stage only when the zoom changes: a custom property inherits into every frame's chrome, so a
   pan writes none over the frames (`frameSizeBadge.browser.test.ts`). ⇧1 / ⇧2 (fit all / fit selection), frame deep links and
@@ -290,16 +292,20 @@ page: [INDEX.md](INDEX.md).
 - Rulers and guides (`src/components/Rulers.tsx`, math in `src/lib/rulers.ts`): ⇧R or the zoom menu
   toggles `<canvas>` rulers docked on the stage's top and left edges (the top bar and the floating
   chrome step in by `RULER_PX`) (remembered under
-  `doop:rulers`, hidden on phones and under ⌘.). Ticks step 1/2/5×10ⁿ by zoom; labels count from the
-  selected frames' top-left, whose extent is highlighted. Dragging out of a ruler adds a guide;
-  guides drag, drop back on their ruler or Delete to remove, and undo/redo (`history.ts` `guide`
-  entries). Guides live in `canvases.guides` (jsonb, per page, client-generated ids), written one
+  `doop:rulers`, hidden on phones and under ⌘.). Ticks step 1/2/5×10ⁿ by zoom. The rulers highlight
+  the selected section or frames and count from the selection's top left. Drag out a guide to snap
+  it to a frame or section edge or center. Alt places it freely. Drop it back on its ruler or
+  press Delete to remove it. Guide edits support undo and redo (`history.ts` `guide` entries).
+  Guides live in `canvases.guides` (jsonb, per page, client-generated ids), written one
   at a time through `PUT`/`DELETE /api/canvases/:id/guides/:guideId` behind `requireCanvas` and
   broadcast as `guide` room messages; page copies and canvas copies take them along (within
   `MAX_GUIDES`), a deleted page drops its guides and page undo/redo puts them back. Writes to
   one guide run in order, and a failed one rolls back only when no newer edit follows. Visible
-  guides join `snapFrame` (frame move/resize, element moves), element resize and drawing points
-  at the same 8-screen-px tolerance; Ctrl (⌃ on a Mac too) bypasses it on a move, and pressed or let go mid-drag drops or restores the snap and its guide at once; Alt bypasses it on a resize or a drawing point (a frame resize takes either). A print frame's trim and safe lines join them for
+  guides join `snapFrame` (frame and section moves and resizes, element moves), element resize
+  and drawing points at the same 8-screen-px tolerance. Hold Ctrl (⌃ on a Mac too) to move freely.
+  Pressing or releasing Ctrl mid-drag drops or restores the snap and its guide immediately. Alt
+  bypasses snapping on a resize or drawing point. Frame and section resizes take either key.
+  A print frame's trim and safe lines join them for
   what is moved, resized or drawn inside it, rulers on or off (`printSnapGuides`, Print PDF export). Tests: `rulers.fast.test.ts`, `snapGuides.fast.test.ts`,
   `guides.server.test.ts`, `guideEdits.test.ts`, `rulers.browser.test.ts`.
 - Distances (`src/lib/measure.ts`, `src/lib/measureKey.ts`, `src/components/MeasureOverlay.tsx`): holding ⌥
@@ -314,9 +320,96 @@ page: [INDEX.md](INDEX.md).
   in the Stage's world and reads at most once a frame, on pointer events and on changes to the canvas,
   selection or camera; nothing shows during a drag, while typing in a field, or with ⌘ / Ctrl held, and
   letting ⌥ go over the canvas does not open the browser's menu bar. Turned frames and layers are
-  measured by their bounds. Tests: `measure.fast.test.ts`, `measure.browser.test.ts`.
+  measured by their bounds. Selected sections are measured together. Hover a section title,
+  border or bare background to measure to it. Hover the selection itself for the enclosing
+  section’s padding. A frame takes priority over the section behind it.
+  Tests: `measure.fast.test.ts`, `measure.browser.test.ts`.
 
 ## Selection, stacking and commands
+
+- Sections live on one page. Draw one with Shift+S or use **Wrap in new section** on selected
+  frames. In `src/components/stage/CanvasSections.tsx` the backdrop is in world coordinates and
+  the title is in the screen-space label layer. Parents paint behind children regardless of creation
+  order. `useSectionTitles.ts` stacks crowded titles at a constant screen size. Each title pans
+  offscreen with its section's top left. Drag a title or an unselected border to move the whole
+  branch. A dashed outline previews the receiving parent.
+  Draw, move or resize a section to snap it to ruler guides and to the edges and centers of
+  other sections and visible frames. Frames also snap to sections. `canvasSnapTargets` excludes
+  moving descendants during a drag. Resizing leaves the contents in place and available for
+  alignment. Hold Shift to move along one axis or preserve proportions during a resize.
+  Hold Ctrl to draw, move or resize freely. View and the zoom menu share the **Canvas snapping**
+  preference in `doop:view-options`. It affects frames, sections and rulers. When moving a
+  section or frame, labeled guides show equal gaps between siblings in the same row or column.
+  A closer edge or ruler takes precedence.
+  During a frame drag the receiving section lights up. Moving, drawing or resizing a section
+  also previews changes on the affected frames. A plus marks entry, a minus marks exit and
+  an arrow points from the previous section to the next. A nested section that changes parents
+  gets one marker for the whole branch. Holding Alt while moving frames previews the copy alone.
+  Escape cancels a drag, steps up one level on a selected section or clears a root selection.
+  Shift+Enter walks from a frame to its owning section and up the tree. Double-click a title
+  on the stage or in Pages to rename it. F2 also works on a focused row. Delete removes only
+  the selected sections. Click a Pages entry or a parent or child link in the inspector to zoom
+  to that section.
+  Shift-click titles or Pages rows to toggle sections. A drag, arrow nudge or zoom acts on
+  the selection together. Descendants of multiple selected ancestors move only once.
+  Cmd/Ctrl+D, Alt-drag and copy/paste duplicate the selected branches with their styles and
+  frames. `sectionClipboard.ts` uses the frame copy machinery to remap internal prototype links,
+  then saves the new sections. History groups the operation into one step. A failed save
+  removes provisional frames. Undo checks for other people's edits before removing copies.
+  Right-click a title or its active Pages row, or open the title’s **…** menu.
+  **Paste into section** places copied frames or sections in free space without displacing
+  siblings. Redo checks the original destination again. Under **Copy/Paste as**, use
+  Cmd/Ctrl+Alt+C and Cmd/Ctrl+Alt+V to transfer fill, opacity, stroke and corner radius
+  without changing layout, padding or handoff status. **Frame actions** changes stacking,
+  visibility or locking on the frames in the selected branches. For a single section,
+  it also offers the prototype start frame as the canvas thumbnail. **Ungroup section** keeps
+  all frames and child sections. Both the export dialog and direct PDF export wait for the page's
+  HTML to load. They include only frames in the selected branches, including hidden and locked frames.
+  If the selected sections contain no frames, neither export proceeds.
+  Cmd/Ctrl+L, the section menu and Share can link to `?page=<page>&section=<section>`.
+  A section link opens its page and zooms to the section. Permissions apply to the entire canvas.
+  The section inspector edits position, size, background, opacity, stroke, corner radius and padding.
+  Titles use the section's fill color at full opacity with black or white text for contrast.
+  Sections without a custom fill use the theme surface. The corner radius scales with the section
+  and defaults to 8 canvas pixels. Set it to 0 for square corners. Open the inspector from the
+  section menu on a phone.
+  **Wrap to contents** or a double-click on a handle fits the
+  bounds to enclosed frames and nested sections with the saved padding (80 px by default).
+  Changing padding refits the section. When fitting a nested section or wrapping frames that
+  share a direct parent, enclosing sections grow as needed in the same undo step. A fit that
+  would change the hierarchy or any frame's owner is rejected. A new wrapper must include
+  all selected frames. It can include intervening screens under the same parent.
+  Alignment moves the contents as a group and declines moves that would reparent a frame
+  or nested section.
+  `shared/sectionGeometry.ts` determines membership from full containment at the start of an
+  action. The smallest enclosing section owns an overlap, with the last drawn breaking a tie.
+  Locked frames stay put. A resize changes membership without scaling any frames.
+  The editor, MCP and the Doop Agent share these rules. Selecting a section also scopes the
+  next agent prompt to its page and section ID until that scope is dismissed. Multiple selected
+  sections use a single deduplicated list of their member frames as the prompt scope.
+  `src/lib/sectionEdits.ts` saves a move as one history entry. The page route checks section
+  changes and the frame host checks all starting positions before moving any frame.
+  See `sections.browser.test.ts`, `sectionEdits.test.ts` and `sections.server.test.ts`.
+
+- **Dev handoff** in Section properties is a separate sign-off for each section. An approver
+  can choose **Ready for dev**, **Completed** or **Clear status**, add an optional note and
+  confirm. An approver must clear a handoff before anyone can remove its section or page.
+  Ungrouping a parent keeps the statuses of nested sections and individual frames intact.
+  The frame count includes hidden and locked frames across the entire branch. Expand it
+  to see each frame's workspace status and jump to visible frames. Viewers can read the
+  status, author, timestamp and note. The **Section handoffs** menu in Pages opens a marked
+  section on any page. Its title and Pages row show a compact status icon.
+  `shared/sectionHandoff.ts` compares the saved snapshot with current designs and membership.
+  Changes to a screen, its shared styles, its enclosing section or the nested structure
+  can mark the enclosing sections **Changed**. Moving the whole flow intact preserves
+  approval. The server expands and compares designs in bounded worker batches. Each sign-off
+  and clear advances the section's revision. Clearing a handoff invalidates earlier drafts even
+  when the design hasn't changed. Undoing a section or page removal gives the restored sections
+  fresh revisions. The editor ignores save responses older than the latest revision.
+  The server checks approval rights and refuses sign-off on an empty section or while a member
+  is streaming. For actor canvases, it checks the stored streams even after a server restart. If the actor revision
+  changes during review, the approver must review the section again.
+  See `sectionHandoff.browser.test.ts`, `pageControls.browser.test.ts` and `sectionsMcp.server.test.ts`.
 
 - Picked elements: the store alone knows what is picked (`selectedElement`, `selectedElements`), whoever picked
   it: a click, a Layers row, a link, ⌘G, the caret of a text edit. `frame/useFrameSelection.ts` turns a click into a
@@ -423,8 +516,11 @@ page: [INDEX.md](INDEX.md).
   is outlines on a Mac, redo elsewhere), `global` for the two that act from fields (⌘K palette, ⌘/
   agent; a bare `/` opens the agent outside fields). A chord whose command is disabled or finds
   nothing falls through to the browser. ⌫, Esc, ↩/Tab and the arrows stay in `CanvasPage`'s own
-  handler (their rules are shown, `hintOnly`), and so does ⌘N, New canvas, which the desktop app
-  answers on every page and a browser never hands the page ([RELEASE.md](../RELEASE.md)). What the commands do lives in `edits.ts`: align /
+  handler (their rules are shown, `hintOnly`). The primary section title handles its own selection
+  keys while mounted so rename focus and keyboard nudges follow the title and pause during loading.
+  In the desktop app, `CanvasPage` handles ⌘N (New canvas) for signed-in users outside
+  presentation mode. Browsers reserve this shortcut ([RELEASE.md](../RELEASE.md)).
+  Command implementations live in `edits.ts`. Align /
   distribute / tidy / pack (`arrange.ts`, pure geometry) move frames as one undo step
   (`patchFrames`) and layers through the runtime's `move` geometry edit; ⌘G / ⌥⌘G wrap sibling
   layers in a `div` (carrying a flex parent's flow; grid children are refused; a frame edited while
@@ -436,7 +532,10 @@ page: [INDEX.md](INDEX.md).
   undo step, a single `transfer` (`replaceFramesTracked`), so undo never removes a replacement
   before its original is back; tests in `replaceFrames.test.ts`). Frame clips keep source IDs.
   Paste, duplicate and ⌥-drag use `copiedFrames.ts` to point prototype links within each copied
-  group at the new frames before recording history. Undo and redo relink recreated groups too.
+  group at the new frames before recording history. A copied component main becomes an instance
+  of the original template. Section copies check the returned HTML for inherited links and redirect
+  internal destinations on the instance, leaving the shared template alone. Undo and redo relink
+  recreated groups too.
   ⇧⌘U links (`setElementLink`: an
   image or SVG is wrapped in the link, other layers' content is); ⌃C is the EyeDropper. ⌘F / ⌥⌘F open
   Find in the Layers tab (above, under the canvas's links).

@@ -1,20 +1,17 @@
 import type { PrintColor } from '../../../shared/printColors.ts'
 import { nanoid } from 'nanoid'
 import { atomic } from '../../db/writes/journal.ts'
-import { addCopiedPage, copyPage, queuePageCopy, type PageCopy, type PageCopyPlan } from '../canvasCopies.ts'
+import { addCopiedPage, copyPage, queuePageWrite, type PageCopy, type PageCopyPlan } from '../canvasCopies.ts'
 import * as settings from '../canvasSettings.ts'
 import { MAX_PAGES, PageLimitError, store } from '../store.ts'
 import { canvasPages } from '../../../shared/pages.ts'
-import type { Actor, CanvasGuide } from '../../../shared/types.ts'
+import { applyHandoff, type SectionHandoff } from '../../../shared/sectionHandoff.ts'
+import type { Actor, CanvasGuide, CanvasPageInfo, CanvasSection } from '../../../shared/types.ts'
 import { broadcast, emitEvent, logActivity, touch } from './effects.ts'
 
 /* ------------------------------------------------------------------ */
 
-export const setCanvasPages = atomic(function setCanvasPages(
-  canvasId: string,
-  pages: import('../../../shared/types.ts').CanvasPageInfo[],
-  actor: Actor,
-) {
+export const setCanvasPages = atomic(function setCanvasPages(canvasId: string, pages: CanvasPageInfo[], actor: Actor) {
   const saved = settings.setPages(canvasId, pages)
   const next = saved?.pages ?? pages
   broadcast(canvasId, { type: 'canvas:pages', pages: next, actor })
@@ -47,6 +44,37 @@ export function setPageBackground(canvasId: string, pageId: string, background: 
   return pages
 }
 
+export const saveSectionHandoff = atomic(function saveSectionHandoff(
+  canvasId: string,
+  page: CanvasPageInfo,
+  section: CanvasSection,
+  handoff: SectionHandoff | null,
+  revision: number,
+  actor: Actor,
+) {
+  const pages = store.updatePage(canvasId, page.id, (current) => applyHandoff(current, section.id, handoff, revision))
+  if (!pages) return
+  broadcast(canvasId, { type: 'canvas:pages', pages, actor })
+  const state = handoff?.status === 'completed' ? 'completed' : 'ready for development'
+  logActivity(
+    canvasId,
+    actor,
+    handoff ? `marked section “${section.name}” ${state}` : `cleared handoff for section “${section.name}”`,
+  )
+  touch(canvasId, actor)
+})
+
+export function setSections(
+  canvasId: string,
+  pageId: string,
+  sections: CanvasSection[],
+  actor: Actor,
+  revision?: number,
+) {
+  const pages = store.setSections(canvasId, pageId, sections, revision)
+  if (pages) broadcast(canvasId, { type: 'canvas:pages', pages, actor })
+}
+
 /** Add or move a ruler guide; peers see it at once. Guides are view
  *  furniture, not design content, so the canvas stays as recently edited
  *  as it was and no activity is logged. */
@@ -71,7 +99,7 @@ export function deleteGuide(canvasId: string, guideId: string, actor: Actor) {
  *  canvas run one after another, whichever host makes them (the canvas write entry's
  *  `copy-page`: this server's store, or the canvas's actor for one kept in an actor). */
 export function duplicatePage(canvasId: string, pageId: string, actor: Actor): Promise<PageCopy | undefined> {
-  return queuePageCopy(canvasId, async () => {
+  return queuePageWrite(canvasId, async () => {
     /* the source page first: on an actor canvas its first load settles which
        frames there are against the actor, which a copy's plan reads (a row lost in a crash) */
     await store.loadPages(canvasId, [pageId])

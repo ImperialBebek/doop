@@ -30,6 +30,28 @@ describe('⌘⌥↩ present from frame', () => {
     expect(isPresentShortcut(chord({ key: 'Return', metaKey: true, altKey: true }))).toBe(false)
   })
 
+  it('presents the preferred screen inside the selected branch, ignoring shapes, hidden and unrelated frames', () => {
+    const parent = { id: 'outer', name: 'Flow', x: -100, y: 200, width: 500, height: 650 }
+    const child = { ...parent, id: 'child', x: 0, y: 300, width: 120, height: 500 }
+    const canvas = {
+      id: 'c',
+      name: 'Canvas',
+      pages: [{ id: 'p1', name: 'Flow', sections: [parent, child], startFrameId: 'outside' }],
+      frames: [
+        frame('outside', 0),
+        frame('annotation', 300, { html: '<body data-doop-canvas-element="text">' }),
+        frame('hidden', 400, { hidden: true }),
+        frame('first', 500),
+        frame('last', 600),
+      ],
+    } as unknown as Canvas
+    expect(presentStartFrame(canvas, null, 'p1', ['outer'])).toBe('first')
+    canvas.pages![0]!.startFrameId = 'last'
+    expect(presentStartFrame(canvas, null, 'p1', ['child'])).toBe('last')
+    expect(presentStartFrame(canvas, null, 'p1', ['gone'])).toBeNull()
+    expect(presentStartFrame(canvas, null, 'p1', ['outer', 'child'])).toBe('last')
+  })
+
   it('presents the selected frame, else the page flow start, else nothing', () => {
     const canvas = {
       id: 'c1',

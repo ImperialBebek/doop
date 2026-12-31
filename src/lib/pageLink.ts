@@ -10,11 +10,15 @@ export function pageLink(canvasId: string, pageId: string, origin: string = loca
   return url.href
 }
 
-/** The query the address bar should carry while `activePageId` is showing:
- *  `search` changed as little as makes it open that page. The default page
- *  needs no `page`, a frame link on the page is left as it is, and a frame,
- *  element or comment link to somewhere else is dropped, since it would win
- *  over the page on a reload. Every other parameter is kept. */
+export function linkedSection(canvas: LinkedCanvas, params: URLSearchParams) {
+  const pageId = params.get('page')
+  const sectionId = params.get('section')
+  if (!pageId || !sectionId) return
+  const page = canvas.pages?.find((p) => p.id === pageId)
+  const section = page?.sections?.find((s) => s.id === sectionId)
+  if (section) return { pageId, section }
+}
+
 export function pageSearch(canvas: LinkedCanvas, search: string, activePageId: string): string {
   const params = new URLSearchParams(search)
   const frameId = params.get('frame')
@@ -25,7 +29,9 @@ export function pageSearch(canvas: LinkedCanvas, search: string, activePageId: s
     params.delete('frame')
     params.delete('element')
   }
-  if (onLinkedFrame || activePageId === defaultPageId(canvas)) params.delete('page')
+  const onLinkedSection = !onLinkedFrame && linkedSection(canvas, params)?.pageId === activePageId
+  if (!onLinkedSection) params.delete('section')
+  if (onLinkedFrame || (!onLinkedSection && activePageId === defaultPageId(canvas))) params.delete('page')
   else params.set('page', activePageId)
   const next = params.toString()
   return next ? `?${next}` : ''

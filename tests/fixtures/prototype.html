@@ -27,7 +27,7 @@
       const root = createRoot(document.getElementById('root'))
       window.messages = []
       window.addEventListener('message', (ev) => window.messages.push(ev.data))
-      window.seed = (canvas) => useStore.getState().setCanvas(canvas)
+      window.seed = (canvas, loadedPageIds) => useStore.getState().setCanvas(canvas, loadedPageIds)
       window.selectFrame = (id) => useStore.getState().select(id)
       window.pickElement = (el) => useStore.getState().pickElement(el, true)
       window.setViewport = (viewport) => useStore.getState().setViewport(viewport)
@@ -58,7 +58,7 @@
           },
         })
       /* the full-page route's player: each navigation is a browser history entry */
-      window.playSynced = (startFrameId) => mountPlayer({ startFrameId, syncUrl: true })
+      window.playSynced = (startFrameId, startSection) => mountPlayer({ startFrameId, startSection, syncUrl: true })
       /* a bare frame document, as the canvas mounts one: prototype mode stays
          off unless a test turns it on */
       window.addRawFrame = () => {

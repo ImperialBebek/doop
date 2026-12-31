@@ -32,11 +32,13 @@ import {
 } from './frameFields.ts'
 import type { InlineData } from './inlineData.ts'
 import { restingHtml } from './frameRest.ts'
+import { framesForMove, validSectionMoves, type SectionFrameMove } from './sectionMoves.ts'
 import { MAX_STACK_WRITES, stackOf, type StackWrite } from './frameStack.ts'
 import { namesFrame, opensFrame, remapFrameTargets } from './prototype.ts'
 
 export type FrameMetaCommand =
   | { type: 'frame-meta'; frameId: string; patch: FrameMetaPatch; by: string }
+  | { type: 'move-frames'; pageId: string; frames: SectionFrameMove[]; sections?: string; by: string }
   | { type: 'restack-frames'; frames: StackWrite[]; by: string }
   /** a person's status for a frame, `targetId` among `statuses`; without one, a sign-off
    *  (`ready`) or its withdrawal. `by` is the name it is written under */
@@ -76,7 +78,7 @@ export type FrameMetaCommand =
     }
   | { type: 'stamp-element-ids'; frameId: string; selectors: string[]; streaming: boolean; ids?: string[] }
   /** The server adds the destination page after the frames commit. */
-  | { type: 'copy-frames'; copies: FrameCopy[]; pageId: string; by: string }
+  | { type: 'copy-frames'; copies: FrameCopy[]; pageId: string; fromPageId?: string; by: string }
 
 type FrameCopy = { from: string; to: string }
 
@@ -88,6 +90,7 @@ type FrameMetaCommandType = FrameMetaCommand['type']
 
 const TYPES: readonly string[] = [
   'frame-meta',
+  'move-frames',
   'restack-frames',
   'set-approval',
   'agent-approval',
@@ -107,7 +110,15 @@ export type FrameDetailsCommand = Exclude<FrameMetaCommand, { type: 'restore-ver
 /** Most metadata writes need no HTML. Stamping IDs requires a complete render. */
 export interface FrameDetailsStore extends Pick<
   FrameCommandStore,
-  'frame' | 'pages' | 'pageFrames' | 'updateFrame' | 'components' | 'saveComponent' | 'frameHoldsMain' | 'compactFrames'
+  | 'canvasId'
+  | 'frame'
+  | 'pages'
+  | 'pageFrames'
+  | 'updateFrame'
+  | 'components'
+  | 'saveComponent'
+  | 'frameHoldsMain'
+  | 'compactFrames'
 > {
   deleteFrame(frameId: string): void
   /** the canvas's frame ids, back to front (shared/frameStack.ts `byStack`) */
@@ -203,6 +214,8 @@ export function runFrameDetailsCommand(
   switch (command.type) {
     case 'frame-meta':
       return frameMeta(store, command, now)
+    case 'move-frames':
+      return moveFrames(store, command, now)
     case 'restack-frames':
       return restack(store, command, now)
     case 'set-approval':
@@ -229,6 +242,17 @@ function frameMeta(store: FrameDetailsStore, command: Of<'frame-meta'>, now: () 
   const next = fieldsAfter(store, before, patch, command.by, now, isDesignChange(patch, { ...before, html: '' }))
   store.updateFrame(next)
   return { ok: true, frames: [next], wrote: true, ...nothing }
+}
+
+function moveFrames(store: FrameDetailsStore, command: Of<'move-frames'>, now: () => number): FrameMetaOutcome {
+  const checked = framesForMove(store.canvasId, store.pages(), command.pageId, command.frames, (id) => store.frame(id))
+  if (!checked) return { ok: false, missing: true }
+  const frames = checked.map(({ frame, patch }) => {
+    const next = fieldsAfter(store, frame, patch, command.by, now, false)
+    store.updateFrame(next)
+    return next
+  })
+  return { ok: true, frames, wrote: frames.length > 0, ...nothing }
 }
 
 /** Every frame is checked before any is written: the order changes whole or not at all. */
@@ -417,9 +441,10 @@ function copyFrames(store: FrameMetaCommandStore, command: Of<'copy-frames'>, no
   }
   const at = now()
   /* A component template can link to a copied frame even when its instance contains no target ID. */
+  const sections = command.fromPageId ? { fromPageId: command.fromPageId, toPageId: command.pageId } : undefined
   const linking = store
     .components()
-    .filter((def) => !isDeleted(def) && opensFrame(def, ids))
+    .filter((def) => !isDeleted(def) && opensFrame(def, ids, command.fromPageId))
     .map((def) => def.id)
   const frames = sources.map(({ fields, stored }) => {
     const { approval: _approval, ...kept } = fields
@@ -432,7 +457,7 @@ function copyFrames(store: FrameMetaCommandStore, command: Of<'copy-frames'>, no
       updatedAt: at,
       updatedBy: command.by,
     }
-    const html = copiedHtml(store, stored, ids, linking)
+    const html = copiedHtml(store, stored, ids, linking, sections)
     store.insertFrame(copy, { html, stored: html })
     return copy
   })
@@ -448,15 +473,16 @@ function copiedHtml(
   stored: string,
   ids: ReadonlyMap<string, string>,
   linking: readonly string[],
+  sections?: { fromPageId: string; toPageId: string },
 ): string {
-  const plain = remapFrameTargets(stored, ids)
+  const plain = remapFrameTargets(stored, ids, sections)
   if (!stored.includes('<doop-use')) return plain
   const viaInstance =
     (linking.length > 0 && store.components().some((def) => !isDeleted(def) && stored.includes(def.id))) ||
-    namesFrame(plain, ids)
+    namesFrame(plain, ids, sections?.fromPageId)
   if (!viaInstance) return plain
   const rendered = store.wakeHtml(stored)
-  const remapped = remapFrameTargets(rendered, ids)
+  const remapped = remapFrameTargets(rendered, ids, sections)
   if (remapped === rendered) return plain
   return store.compactFrames ? atRest(remapped, store.components()) : remapped
 }
@@ -492,7 +518,11 @@ function user(value: unknown) {
 export function checkFrameMetaCommand(command: unknown): asserts command is FrameMetaCommand {
   checkCommandObject(command)
   if (!isFrameMetaCommand(command)) throw new InvalidCommandError(`unknown type ${String(command.type)}`)
-  if (command.type === 'restack-frames') {
+  if (command.type === 'move-frames') {
+    text(command.pageId, 'pageId')
+    if (command.sections !== undefined) text(command.sections, 'sections')
+    if (!validSectionMoves(command.frames)) throw new InvalidCommandError('invalid frame moves')
+  } else if (command.type === 'restack-frames') {
     const { frames } = command
     if (!Array.isArray(frames) || frames.length > MAX_STACK_WRITES)
       throw new InvalidCommandError(`frames is not a list of at most ${MAX_STACK_WRITES} places`)
@@ -554,6 +584,7 @@ export function checkFrameMetaCommand(command: unknown): asserts command is Fram
       return
     }
     case 'copy-frames':
+      if (command.fromPageId !== undefined) text(command.fromPageId, 'fromPageId')
       return text(command.pageId, 'pageId')
   }
 }

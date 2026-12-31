@@ -5,6 +5,7 @@ import {
   parseInteractions,
   readInteractionAttrs,
   type Interaction,
+  type SectionDestination,
 } from '../../shared/prototype'
 import { api } from './api'
 import { saveFrameHtml, isLayerLocked } from './layerEdits'
@@ -94,7 +95,14 @@ export function setFlowStart(canvasId: string, pageId: string, frameId: string |
   })
 }
 
-/** The full-page player for a canvas, optionally opening on one frame. */
-export function prototypePath(canvasId: string, frameId?: string): string {
-  return `/c/${canvasId}/proto${frameId ? `?frame=${encodeURIComponent(frameId)}` : ''}`
+export function prototypePath(canvasId: string, target?: string | SectionDestination): string {
+  const base = '/c/' + encodeURIComponent(canvasId) + '/proto'
+  if (!target) return base
+  return (
+    base +
+    '?' +
+    (typeof target === 'string'
+      ? 'frame=' + encodeURIComponent(target)
+      : new URLSearchParams({ page: target.pageId, section: target.sectionId }).toString())
+  )
 }

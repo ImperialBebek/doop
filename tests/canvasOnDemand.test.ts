@@ -26,7 +26,7 @@ vi.mock('../server/canvas/actor/actorContent.ts', async (importOriginal) => ({
   loadActorContent: async () => ({ components: [], tokens: [], themes: undefined }),
 }))
 
-const { queuePageCopy } = await import('../server/canvas/canvasCopies.ts')
+const { queuePageWrite } = await import('../server/canvas/canvasCopies.ts')
 const { CanvasNotLoadedError, store } = await import('../server/canvas/store.ts')
 const { transaction } = await import('../server/db/writes/journal.ts')
 const { deleteCanvas } = await import('../server/canvas/actions/canvases.ts')
@@ -78,7 +78,7 @@ it('drops an idle canvas kept on an actor once its feeder has nothing left to ap
 it('keeps a canvas while a page of it is being copied', async () => {
   await store.open('kept-copying')
   let finish = () => {}
-  const copying = queuePageCopy('kept-copying', () => new Promise<void>((resolve) => (finish = resolve)))
+  const copying = queuePageWrite('kept-copying', () => new Promise<void>((resolve) => (finish = resolve)))
   await Promise.resolve()
   store.evictIdle(1_000, Date.now() + 2_000)
   expect(store.canvasIfLoaded('kept-copying')).toBeDefined()

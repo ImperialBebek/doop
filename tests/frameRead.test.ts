@@ -116,6 +116,23 @@ it('answers of the frame as it was asked about, not of a write that came meanwhi
   expect(frame.html).toContain('>After</h1>')
 })
 
+it('reviews a compact section without expanding its screens on the main thread', async () => {
+  const { withSectionReview } = await import('../server/canvas/sectionHandoff.ts')
+  const { framePageId } = await import('../shared/pages.ts')
+  const { atomic } = await import('../server/db/writes/journal.ts')
+  const frame = held(ROWS)
+  const canvas = store.getCanvas(canvasId)!
+  const pageId = framePageId(canvas, frame)
+  const { x, y, width, height } = frame
+  const section = { id: 'buy', name: 'Checkout', x, y, width, height }
+  atomic(actions.setSections)(canvasId, pageId, [section], user)
+  const summary = await runOperation('mcp get_section_handoff', canvasId, () =>
+    withSectionReview(canvas, pageId, section.id, (current) => current?.review),
+  )
+  expect(summary?.frames.map((f) => f.id)).toEqual([frame.id])
+  expect(htmlAtHand(frame, 0)).toBe(false)
+})
+
 describe('to be rewritten (server/canvas/frames/frameRewrite.ts)', () => {
   const claude = actions.resolveActor({ name: 'Claude', kind: 'agent' })
   const restyle = (frame: Frame) =>

@@ -2,12 +2,20 @@ import { z } from 'zod'
 import { MAX_GUIDE_POSITION, roundGuidePosition } from '../guides.ts'
 import { normalizePageBackground } from '../pageBackground.ts'
 import { parsePrintColors, type PrintColor } from '../printColors.ts'
-import type { CanvasGuide, CanvasPageInfo, WireFrame } from '../types.ts'
-import { orIgnored, readBy, worded } from './fields.ts'
+import type { SectionHandoff } from '../sectionHandoff.ts'
+import { handoffEdit, restoredSections, sectionEdit } from '../sectionSchemas.ts'
+import type { CanvasGuide, CanvasPageInfo, CanvasSection, WireFrame } from '../types.ts'
+import { actor, orIgnored, readBy, worded } from './fields.ts'
 import { json, type RouteTable } from './route.ts'
 
 const pageList = z
-  .array(z.object({ id: z.string().max(100).regex(/\S/), name: z.string().max(100).trim().min(1) }))
+  .array(
+    z.object({
+      id: z.string().max(100).regex(/\S/),
+      name: z.string().max(100).trim().min(1),
+      sections: restoredSections.optional(),
+    }),
+  )
   .min(1)
   .max(100)
   .refine((pages) => new Set(pages.map(({ id }) => id)).size === pages.length)
@@ -18,9 +26,19 @@ export const pageRoutes = {
   'PUT /api/canvases/:id/pages': {
     body: z.object({
       pages: worded('Provide 1–100 pages with unique IDs and names of up to 100 characters.', pageList),
-      expectedPages: orIgnored(z.array(z.object({ id: z.string(), name: z.string() }))),
+      expectedPages: orIgnored(
+        z.array(z.object({ id: z.string(), name: z.string(), sections: restoredSections.optional() })),
+      ),
     }),
     answer: json<CanvasPageInfo[]>(),
+  },
+  'PUT /api/canvases/:id/pages/:pageId/sections': {
+    body: sectionEdit.extend({ actor }),
+    answer: json<CanvasSection[]>(),
+  },
+  'PUT /api/canvases/:id/pages/:pageId/sections/:sectionId/handoff': {
+    body: handoffEdit,
+    answer: json<{ handoff: SectionHandoff | null; revision: number }>(),
   },
   /** a page's own canvas color; null puts the theme's paper back */
   'PUT /api/canvases/:id/pages/:pageId/background': {

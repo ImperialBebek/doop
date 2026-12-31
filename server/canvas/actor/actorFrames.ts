@@ -14,6 +14,7 @@ import type {
   FrameEntry,
   FramesEvent,
   FramesIndex,
+  SectionCursor,
   SeedResult,
   SocketMetadata,
 } from '../../../actors/actor.ts'
@@ -74,7 +75,7 @@ export function noteActorCanvases(canvases: readonly Canvas[]) {
 
 /** What opening an actor canvas read: the frames read (unloaded for a metadata join), and the ids of
  *  every frame the actor holds (read or not). */
-export type ActorOpen = { frames: Frame[]; held: string[] }
+export type ActorOpen = { frames: Frame[]; held: string[]; moves?: FramesIndex['moves'] }
 
 /** The first page load of a canvas on an actor (store.loadPages): which
  *  frames the actor holds, the ones `wants` asks for whole (HTML included), and the actor
@@ -86,12 +87,13 @@ export async function openActorCanvas(
   canvasId: string,
   wants: (entry: FrameEntry) => boolean,
   metadataOnly = false,
+  pages?: SectionCursor[],
 ): Promise<ActorOpen> {
   const opened = !followed.has(canvasId)
   const state = followed.get(canvasId) ?? track(canvasId)
   let read: CanvasRead
   try {
-    read = await readCanvas(canvasId, state, wants, metadataOnly)
+    read = await readCanvas(canvasId, state, wants, metadataOnly, pages)
   } catch (error) {
     if (opened) stop(state)
     throw error
@@ -103,7 +105,7 @@ export async function openActorCanvas(
   if (opened) noteAppliedBaseline(canvasId, read.revision)
   for (const id of read.held) frameCanvas.set(id, canvasId)
   if (!state.socket && !state.retry) void connect(state)
-  return { frames: read.frames.map(toFrame), held: read.held }
+  return { frames: read.frames.map(toFrame), held: read.held, moves: read.moves }
 }
 
 /** A later page load of a canvas whose actor is open: these frames whole, in bounded batches.
@@ -530,7 +532,7 @@ function toActorFrame(frame: Frame): ActorFrame {
   return frame
 }
 
-type CanvasRead = { revision: number; frames: ActorFrame[]; held: string[] }
+type CanvasRead = { revision: number; frames: ActorFrame[]; held: string[]; moves?: FramesIndex['moves'] }
 
 /** The frames `wants` asks for whole, every id the actor holds, and the
  *  revision they are at: the index, then those frames in bounded batches.
@@ -540,8 +542,9 @@ async function readCanvas(
   state: Followed,
   wants: (entry: FrameEntry) => boolean,
   metadataOnly: boolean,
+  pages?: SectionCursor[],
 ): Promise<CanvasRead> {
-  const index = await withTimeout(stub(canvasId).index(), LOAD_TIMEOUT_MS)
+  const index = await withTimeout(stub(canvasId).index(pages), LOAD_TIMEOUT_MS)
   for (const entry of index.frames) htmlLengths.set(entry.id, entry.htmlLength)
   const changed = index.frames.filter(wants)
   // Frame fields travel in bounded groups regardless of the stored HTML size.
@@ -565,7 +568,12 @@ async function readCanvas(
         () => state.stopped,
       )
   if (read.failed.length) throw read.error ?? new Error(`canvas ${canvasId} was closed while it loaded`)
-  return { revision: index.revision, frames: read.frames, held: index.frames.map((entry) => entry.id) }
+  return {
+    revision: index.revision,
+    frames: read.frames,
+    held: index.frames.map((entry) => entry.id),
+    moves: index.moves,
+  }
 }
 
 /** What `readInBatches` read, and the ids it did not (a batch failed, or it was stopped first). */

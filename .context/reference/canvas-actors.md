@@ -129,7 +129,14 @@ page: [INDEX.md](INDEX.md).
   `RENDERED_ANSWER_CHARS`, documents left out first, then frames, `omitted`) or a refused theme list
   (`refusal: themes`).
 
-  **Frame metadata commands.** The commands beyond a frame's HTML (`frame-meta`, `restack-frames`, `set-approval`,
+  **Section moves.** The actor saves the resulting section list, request ID and revision with the
+  frame positions. The server saves the applied revision alongside the page in Postgres. On recovery
+  and cold open, the server's index read requests only newer snapshots. A late move event triggers
+  the same recovery. Browser index reads omit these snapshots. Deploy the actor with `move-frames`
+  and the updated `copy-frames` before the server. Keep the section-aware page save handler
+  on rollback so renaming or reordering a page retains its sections.
+
+  **Frame metadata commands.** The commands beyond a frame's HTML (`frame-meta`, `move-frames`, `restack-frames`, `set-approval`,
   `agent-approval`, `delete-frame`, `restore-version`, `stamp-element-id`, `stamp-element-ids`) run by
   `runFrameMetaCommand` (`shared/frameMetaCommands.ts`) over `ActorCommandStore` and answer `kind: 'frames'`
   (`DryRunFramesAnswer`: the frames written, a deletion, the HTML of a restore or a stamp, mains a deletion

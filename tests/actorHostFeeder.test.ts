@@ -34,6 +34,7 @@ const persist = await import('../server/db/persist.ts')
 const { canvases } = await import('../server/db/schema.ts')
 const { RowBatch } = await import('../server/db/writes/rowBatch.ts')
 const { FrameVersionConflict, runCanvasWrite } = await import('../server/canvas/canvasWrites.ts')
+const { writeSections } = await import('../server/canvas/sectionWrites.ts')
 const host = await import('../server/canvas/actor/actorHost.ts')
 import type { Commit, HostActor } from '../server/canvas/actor/actorHost.ts'
 import type { CanvasWrite } from '../server/canvas/canvasWrites.ts'
@@ -538,6 +539,109 @@ describe('the feeder of an actor canvas', () => {
     expect(requestId).toBeTruthy()
     for (const call of played.run.mock.calls) expect(call[2].requestId).toBe(requestId)
     await vi.waitFor(() => expect(store.getFrame(two!)!.html).toBe('<main><h1>It landed</h1></main>'))
+  })
+
+  it('files the section with its screens when the actor commits but all replies fail', async () => {
+    const id = frameIds[0]!
+    const { x, y } = store.getFrame(id)!
+    const after = { x: x + 40, y }
+    const sections = [{ id: 'shop', name: 'Shop', ...after, width: 1000, height: 1000 }]
+    const frame = actorFrame(id, store.getFrame(id)!.html, after)
+    played.renderedFrames.mockResolvedValue(rendered([frame]))
+    played.run
+      .mockRejectedValue(new Error('ECONNRESET'))
+      .mockImplementationOnce(async (_cmd: unknown, _settings: unknown, { requestId }: { requestId: string }) => {
+        void host.applyCommittedWrite(canvasId, {
+          type: 'committed-write',
+          revision: 11,
+          source: { kind: 'command', requestId },
+          frames: [{ id, change: 'updated', updatedAt: frame.updatedAt, htmlChanged: false }],
+          designChanged: [],
+          activity: [],
+        })
+        throw new Error('ECONNRESET')
+      })
+    const moved = await runOperation('write', canvasId, () =>
+      runCanvasWrite(canvasId, {
+        type: 'move-frames',
+        pageId: canvasPages(store.getCanvas(canvasId)!)[0]!.id,
+        frames: [{ id, before: { x, y }, after }],
+        actor: ada,
+        sections,
+      }),
+    )
+    expect(moved).toMatchObject([after])
+    expect(canvasPages(store.getCanvas(canvasId)!)[0]!.sections).toEqual(sections)
+  })
+
+  it.each(['recovery', 'late event', 'next edit'])('recovers a lost section move via %s', async (path) => {
+    const canvas = store.getCanvas(canvasId)!
+    canvas.frameStore = 'actor'
+    const id = frameIds[0]!
+    const { x, y, html } = store.getFrame(id)!
+    const after = { x: x + 40, y }
+    const sections = [{ id: 'shop', name: 'Shop', ...after, width: 1000, height: 1000 }]
+    const page = () => canvasPages(canvas)[0]!
+    const pageId = page().id
+    const frame = actorFrame(id, html, after)
+    const index = (committed: boolean) => ({
+      type: 'frames-index',
+      revision: committed ? 11 : 10,
+      frames: frameIds.map((key) => ({
+        id: key,
+        updatedAt: committed && key === id ? frame.updatedAt : store.getFrame(key)!.updatedAt,
+        htmlLength: 1,
+      })),
+      moves: committed
+        ? [
+            {
+              pageId,
+              revision: 11,
+              requestId: played.run.mock.calls[0]![2].requestId,
+              sections: JSON.stringify(sections),
+            },
+          ]
+        : [],
+    })
+    played.renderedFrames.mockResolvedValue(rendered([frame]))
+    played.run.mockRejectedValue(new Error('ECONNRESET'))
+    played.index.mockImplementation(async () => index(true))
+    if (path === 'late event') played.index.mockResolvedValueOnce(index(false))
+    if (path === 'next edit') {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      played.index.mockRejectedValue(new Error('actor unavailable'))
+    }
+    const prior = { ...sections[0]!, x }
+    runOperation('start', canvasId, () => actions.setSections(canvasId, pageId, [prior], ada))
+    const move = {
+      changes: [{ before: prior, after: sections[0]! }],
+      frames: [{ id, before: { x, y }, after }],
+    }
+    const result = runOperation('write', canvasId, () => writeSections(canvas, pageId, move, ada))
+    if (path === 'next edit') {
+      await expect(result).rejects.toBeInstanceOf(host.ActorBehindError)
+      expect(page().sections).toEqual([prior])
+      played.index.mockImplementation(async () => index(true))
+      const edit = { changes: [{ before: prior, after: { ...prior, name: 'Stale' } }], frames: [] }
+      const stale = await runOperation('rename', canvasId, () => writeSections(canvas, pageId, edit, ada))
+      expect(stale).toMatchObject({ ok: false, status: 409, sections })
+    } else if (path === 'late event') {
+      await expect(result).rejects.toThrow('ECONNRESET')
+      await host.applyCommittedWrite(canvasId, {
+        type: 'committed-write',
+        revision: 11,
+        source: { kind: 'command', requestId: played.run.mock.calls[0]![2].requestId, sectionMove: true },
+        frames: [{ id, change: 'updated', updatedAt: frame.updatedAt, htmlChanged: false }],
+        designChanged: [],
+        activity: [],
+      })
+    } else await expect(result).resolves.toEqual({ ok: true, sections })
+    expect(page().sections).toEqual(sections)
+    expect(store.getFrame(id)).toMatchObject(after)
+    const rename = [{ ...sections[0]!, name: 'Newer name' }]
+    runOperation('rename', canvasId, () => actions.setSections(canvasId, pageId, rename, ada))
+    await host.recover(canvasId)
+    expect(page().sections).toEqual(rename)
   })
 
   describe('an event standing in for a late reply', async () => {

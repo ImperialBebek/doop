@@ -48,7 +48,7 @@ interface $CanvasActorContract {
          * SQLite's octet_length reads the row header. Counting characters would scan each document.
          * UTF-8 bytes give a safe upper bound on UTF-16 units for batching.
          */
-        index(): Promise<FramesIndex>
+        index(pages?: SectionCursor[]): Promise<FramesIndex>
         /** Maintenance RPC for an offline writer. Never exposed as a socket
          * command. No history, approval or user attribution changes. */
         maintainComponentFrame(backup: ConversionBackup, action: "apply" | "restore"): Promise<MaintenanceResult>
@@ -235,6 +235,7 @@ type CommittedWrite = {
         | {
               kind: "command"
               requestId: string
+              sectionMove?: true
           }
         | {
               kind: "browser"
@@ -594,6 +595,23 @@ type DryRunFrameMetaCommand =
           by: string
       }
     | {
+          type: "move-frames"
+          pageId: string
+          sections?: string
+          frames: {
+              id: string
+              before: {
+                  x: number
+                  y: number
+              }
+              after: {
+                  x: number
+                  y: number
+              }
+          }[]
+          by: string
+      }
+    | {
           type: "restack-frames"
           frames: {
               id: string
@@ -660,6 +678,7 @@ type DryRunFrameMetaCommand =
           type: "copy-frames"
           copies: DryRunFrameCopy[]
           pageId: string
+          fromPageId?: string
           by: string
       }
 type DryRunFrameMetaPatch = Partial<
@@ -1162,6 +1181,7 @@ type FramesIndex = {
     type: "frames-index"
     revision: number
     frames: FrameEntry[]
+    moves?: SectionSnapshot[]
 }
 type FramesRead = {
     type: "frames-read"
@@ -1266,6 +1286,14 @@ type RunResult =
           effects: RunEffects
           repeated?: true
       }
+type SectionCursor = {
+    pageId: string
+    revision: number
+}
+type SectionSnapshot = SectionCursor & {
+    requestId: string
+    sections: string
+}
 type SeedOptions = {
     seedId: string
     done: boolean

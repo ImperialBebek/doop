@@ -19,12 +19,12 @@ Interactions live in the frame HTML as data attributes on the element that trigg
 persist, sync, version and export with the frame, and agents author them with the ordinary HTML
 tools; there is no interaction table or protocol message.
 
-| attribute              | values                                                                                                                                                  |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `data-doop-on`         | `click`, `hover` (pointer enters), `press` (pointer down; release reverts), `delay:<ms>` (after the frame is shown, at most 600000), `key:<Key>`        |
-| `data-doop-action`     | `navigate:<frameId>`, `back`, `overlay:<frameId>`, `swap-overlay:<frameId>`, `close-overlay`, `scroll-to:<css selector>`, `url:<http(s) url>` (new tab) |
-| `data-doop-transition` | `instant` (default), `dissolve`, `slide-left`, `slide-right`, `slide-up`, `slide-down`, `push-left`, `push-right`                                       |
-| `data-doop-duration`   | milliseconds, default 300, capped at 5000                                                                                                               |
+| attribute              | values                                                                                                                                                                                  |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data-doop-on`         | `click`, `hover` (pointer enters), `press` (pointer down; release reverts), `delay:<ms>` (after the frame is shown, at most 600000), `key:<Key>`                                        |
+| `data-doop-action`     | `navigate:<frameId>`, `section:<pageId>/<sectionId>`, `back`, `overlay:<frameId>`, `swap-overlay:<frameId>`, `close-overlay`, `scroll-to:<css selector>`, `url:<http(s) url>` (new tab) |
+| `data-doop-transition` | `instant` (default), `dissolve`, `slide-left`, `slide-right`, `slide-up`, `slide-down`, `push-left`, `push-right`                                                                       |
+| `data-doop-duration`   | milliseconds, default 300, capped at 5000                                                                                                                                               |
 
 Overlay settings, read only on an `overlay:` or `swap-overlay:` interaction (`OverlaySettings`,
 always resolved on `Interaction.overlay` for those actions):
@@ -64,7 +64,8 @@ page's top-left visible frame (`flowStartFrame`).
 
 **Copies.** A page or canvas copy rewrites `navigate:` / `overlay:` / `swap-overlay:` targets and `startFrameId`
 through its old-to-new frame ids (`remapFrameTargets`), so the copied flow plays on the copies.
-A page copy's links to frames on other pages keep their targets.
+Page and section copies also remap internal section destinations, including links inherited from a main component.
+Links outside the copied branch keep their targets.
 
 **Inert outside the player.** The frame runtime ignores the attributes until the parent sends
 `doop:proto { on: true }`, which only the player does; text-edit mode also suppresses them. On the
@@ -75,6 +76,14 @@ canvas a click therefore still selects. The attributes have no effect on PNG/JPG
 `PrototypePlayer` runs over the editor (`PresentMode`) and as a page of its own, under the desktop tab strip
 (`--app-inset`), its controls in a bar above the screens, never over the design. A screen stays live: it re-posts its
 frame's HTML when the store updates it.
+
+**Section navigation.** The editor can play selected sections. A shared link to
+`/c/<canvasId>/proto?page=<pageId>&section=<sectionId>` opens the section under the canvas's access rules.
+The player remembers the last screen visited in each section and its ancestors until restart or exit.
+Overlays and press previews leave that memory alone. A section link or menu jump rechecks membership
+after the page HTML arrives. If the previous screen has left, the player tries the page's flow start inside
+the branch, then the first screen in reading order. Hidden frames and standalone shapes are skipped.
+Missing or empty destinations show a notice and leave history alone. Back and Forward use the frames visited.
 
 **Scaling** is the viewer's pick (`screenLayout`, remembered under `doop:proto-scaling`). Auto, the default, fits
 ordinary screens whole and fits long pages to the width, never enlarging either. At a design width of 1024px or more,
@@ -172,7 +181,7 @@ Comment tool, so C picks it and Esc returns to Select in the previous Edit or Pr
 have room for Comment only in the strip; Prototype mode toggles from the Canvas actions sheet.
 
 - **Interactions** (Prototype tab): the picked element's interactions, each with trigger, action,
-  target (a frame picker over every frame on the canvas, a selector or a URL), transition and
+  target (a frame, a section for Navigate, a selector or a URL), transition and
   duration. Each change rewrites the element's attributes through `saveFrameHtml`, one undo step.
   Locked layers and frames are read-only; script-created elements, which have no markup, say so.
   The Flow row makes the frame its page's start.
@@ -217,7 +226,10 @@ have room for Comment only in the strip; Prototype mode toggles from the Canvas 
   is picked (from the layers list, say).
 - **Drag to connect**: the picked element has a handle on its right edge; dropping it on another
   frame replaces the element's click interactions that open a frame (navigate, overlay or swap) with
-  a navigation to that frame (one undo step).
+  a navigation to that frame (one undo step). A drop on a section title or its bare background
+  targets the section. Frames take priority over the background, then the innermost section wins.
+  The page ID in the action is URI-escaped except for colons. Selecting sections shows the connections
+  into and out of their branches.
 
 ## Agents
 
@@ -240,7 +252,8 @@ The `get_prototype` reader (`server/canvas/prototypeIndex.ts`) snapshots frame o
 in one turn. One worker expands compact instances and scans changed documents in batches. A 16 MiB cache holds up to
 8,192 encoded scan results keyed by the loaded document, including negative results. A rerender or reload gets a new
 key.
-Each report resolves target names and missing frames against its own snapshot. Concurrent callers share a scan of the
+Each report resolves target names and missing frames against its own snapshot. Section entries include
+the parent, playable count, starting screen, action and prototype link. The report flags missing or empty section targets. Concurrent callers share a scan of the
 same documents. Up to two revisions per canvas and eight scans overall can be pending. A scan has 30 seconds, including
 queue time. The worker refuses more than 8,388,608 characters of indexed interaction data per report before the request
 thread decodes it. The caller can retry when busy or on worker failure.

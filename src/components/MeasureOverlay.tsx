@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
+import { boundsOf } from '../../shared/bounds'
 import { frameDesignPoint, rotatedBounds } from '../../shared/frameRotation'
+import { frameSection, sectionParent } from '../../shared/sectionGeometry'
 import type { Frame } from '../../shared/types'
 import { clientToWorld, frameAtPoint } from '@/lib/commentMove'
 import { measureElement } from '@/lib/frameBridge'
@@ -12,7 +14,8 @@ import {
   type MeasureRect,
 } from '@/lib/measure'
 import { measurePointer, useMeasureKey, type MeasurePointer } from '@/lib/measureKey'
-import { boundsOf } from '@/lib/rulers'
+import { pageSections } from '@/lib/sectionEdits'
+import { selectedSections } from '@/lib/sections'
 import { pickedSelectors, useStore } from '@/lib/store'
 import { useCamera } from '@/lib/camera'
 
@@ -42,27 +45,46 @@ async function measureElementAt(world: { x: number; y: number }): Promise<Shown 
   const at = frameDesignPoint(world, frame)
   const reach = GRIP_REACH / useCamera.getState().viewport.zoom
   if (at.x < -reach || at.y < -reach || at.x > frame.width + reach || at.y > frame.height + reach)
-    return measureFramesAt(world)
+    return measureCanvasAt(world)
   const reply = await measureElement(frame.id, picked.selector, at, pickedSelectors(s))
   const selection = reply && boundsOf(reply.rects)
   if (!reply || !selection) return null
   return { within: frame, measurement: measureBetween(selection, reply.over ?? reply.parent) }
 }
 
-/* selected frames are measured, as one box, to another frame under the pointer */
-function measureFramesAt(world: { x: number; y: number }): Shown | null {
+function measureCanvasAt(world: { x: number; y: number }, sectionId?: string): Shown | null {
   const s = useStore.getState()
   if (!s.canvas) return null
-  const over = frameAtPoint(s.canvas, s.activePageId, world)
-  if (!over || s.selectedIds.includes(over.id)) return null
-  const selection = boundsOf(s.canvas.frames.filter((f) => s.selectedIds.includes(f.id) && !f.hidden).map(frameBounds))
-  return selection && { within: null, measurement: measureBetween(selection, frameBounds(over)) }
+  const selection = s.selectedSectionId
+    ? boundsOf(selectedSections(s))
+    : boundsOf(s.canvas.frames.filter((f) => s.selectedIds.includes(f.id) && !f.hidden).map(frameBounds))
+  if (!selection) return null
+
+  const sections = pageSections(s) ?? []
+  const over = sectionId ? undefined : frameAtPoint(s.canvas, s.activePageId, world)
+  let target: MeasureRect | undefined
+  if (over) {
+    target = s.selectedIds.includes(over.id) ? frameSection(selection, sections) : frameBounds(over)
+  } else {
+    const section = sectionId
+      ? sections.find((item) => item.id === sectionId)
+      : sectionParent({ ...world, width: 0, height: 0 }, sections)
+    if (!section) return null
+    target = s.selectedSectionIds.includes(section.id) ? sectionParent(selection, sections) : section
+  }
+  return target ? { within: null, measurement: measureBetween(selection, target) } : null
 }
 
 function measureAt(pointer: MeasurePointer | null): Promise<Shown | null> | Shown | null {
   if (!pointer || pointer.pressed || !pointer.onCanvas) return null
   const world = clientToWorld(pointer.x, pointer.y)
-  return useStore.getState().selectedElement ? measureElementAt(world) : measureFramesAt(world)
+  const state = useStore.getState()
+  if (pageSections(state)?.length) {
+    const hit = document.elementFromPoint(pointer.x, pointer.y)?.closest('[data-section-title], [data-section]')
+    const sectionId = hit?.getAttribute('data-section-title') ?? hit?.getAttribute('data-section')
+    if (sectionId) return measureCanvasAt(world, sectionId)
+  }
+  return state.selectedElement ? measureElementAt(world) : measureCanvasAt(world)
 }
 
 function Line({ line, dashed }: { line: MeasureLine; dashed?: boolean }) {
@@ -128,6 +150,7 @@ function Measuring() {
       if (
         s.canvas !== was.canvas ||
         s.selectedIds !== was.selectedIds ||
+        s.selectedSectionIds !== was.selectedSectionIds ||
         s.selectedElement !== was.selectedElement ||
         s.selectedElements !== was.selectedElements
       )
@@ -180,6 +203,8 @@ function Measuring() {
  *  with its length. Lives in the Stage's world. */
 export function MeasureOverlay() {
   const held = useMeasureKey()
-  const armed = useStore((s) => held && s.tool === 'select' && !s.panMode && s.selectedIds.length > 0)
+  const armed = useStore(
+    (s) => held && s.tool === 'select' && !s.panMode && (s.selectedIds.length > 0 || !!s.selectedSectionId),
+  )
   return armed ? <Measuring /> : null
 }

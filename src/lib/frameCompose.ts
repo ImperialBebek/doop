@@ -26,7 +26,7 @@ const NO_TOKENS: NonNullable<ClientCanvas['tokens']> = []
 const NO_THEMES: string[] = []
 const NO_COMPONENTS: NonNullable<ClientCanvas['components']> = []
 
-function resourcesOf(canvas: Shared | null | undefined): FrameResources {
+export function resourcesOf(canvas: Shared | null | undefined): FrameResources {
   return {
     tokens: canvas?.tokens ?? NO_TOKENS,
     themes: canvas?.tokenThemes ?? NO_THEMES,

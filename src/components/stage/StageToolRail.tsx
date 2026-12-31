@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
 import { useCanvasLayout } from '../../hooks/use-mobile'
 import { useT, type PlainMessageKey } from '../../lib/i18n'
+import { chordHint } from '../../lib/actions/chords'
 import { MOD_KEY } from '../../lib/keys'
 import { roleOf, toolAllowed, useStore } from '../../lib/store'
-import { isDrawingTool, TOOLS, type Tool } from '../../lib/tools'
+import { isCreationTool, TOOLS, type Tool } from '../../lib/tools'
 import { cn } from '../../lib/utils'
 import type { useCanvasDrawing } from '../CanvasDrawing'
 import {
@@ -15,6 +16,7 @@ import {
   FrameIcon,
   HandIcon,
   PrototypeModeIcon,
+  SectionIcon,
   TextIcon,
   VectorIcon,
   ZoomInIcon,
@@ -35,6 +37,7 @@ const TOOL_ICONS: Record<Tool, ReactNode> = {
   path: <VectorIcon />,
   text: <TextIcon />,
   frame: <FrameIcon />,
+  section: <SectionIcon />,
 }
 
 /** The tool rail: a vertical island to the right of the Layers panel on desktop
@@ -68,7 +71,7 @@ export function StageToolRail({
         hidden && 'hidden',
       )}
     >
-      {!pageLoading && isDrawingTool(tool) && <DrawingHint tool={tool} drawing={drawing} docked={docked} />}
+      {!pageLoading && isCreationTool(tool) && <DrawingHint tool={tool} drawing={drawing} docked={docked} />}
       {/* Constrain the stack to the canvas, leaving the hint outside the scroller.
           The padding gives the floating islands room to cast their shadows. */}
       <div
@@ -100,7 +103,7 @@ export function StageToolRail({
               (entry) => (
                 <Tooltip
                   key={entry.id}
-                  label={t('stage.toolTooltip', { label: t(entry.label), key: entry.key })}
+                  label={t('stage.toolTooltip', { label: t(entry.label), key: chordHint(entry) })}
                   side="right"
                 >
                   <ToolbarButton
@@ -141,7 +144,9 @@ function DrawingHint({ tool, drawing, docked }: { tool: Tool; drawing: PathDrawi
             ? t('stage.hintText', { mod: MOD_KEY })
             : tool === 'circle'
               ? t('stage.hintCircle')
-              : t('stage.hintShape')}
+              : tool === 'section'
+                ? t('stage.hintSection')
+                : t('stage.hintShape')}
       </span>
       {drawing.pathActive && (
         <>

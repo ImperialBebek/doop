@@ -2,11 +2,16 @@ import { memo, useEffect, useRef, type PointerEvent as ReactPointerEvent, type R
 import { create } from 'zustand'
 import { shallow } from 'zustand/shallow'
 import { useStoreWithEqualityFn } from 'zustand/traditional'
+import { boundsOf } from '../../shared/bounds'
+import { roundGuidePosition } from '../../shared/guides'
 import type { CanvasGuide } from '../../shared/types'
 import { currentPageCanvas } from '../lib/pages'
+import { canvasSnapTargets } from '../lib/canvasSnap'
+import { pageSections, useSectionDraft } from '../lib/sectionEdits'
+import { selectedSections } from '../lib/sections'
 import { commitGuide, newGuide, visibleGuides } from '../lib/guides'
 import { isTypingTarget } from '../lib/keys'
-import { boundsOf, formatRulerValue, rulerTicks } from '../lib/rulers'
+import { formatRulerValue, rulerTicks } from '../lib/rulers'
 import { snapFrame } from '../lib/snap'
 import { canEditOpenCanvas, useStore } from '../lib/store'
 import { useCamera } from '../lib/camera'
@@ -40,10 +45,13 @@ interface Box {
   height: number
 }
 
-/** Where the rulers count from: the selected frames' top-left, as in Figma,
- *  else the world origin. Their extent is highlighted on both rulers. */
 function rulerSelection(): Box | null {
-  const { selectedIds } = useStore.getState()
+  const state = useStore.getState()
+  if (state.selectedSectionId) {
+    const draft = useSectionDraft.getState()
+    return boundsOf(selectedSections(state).map((section) => draft?.sections.get(section.id) ?? section))
+  }
+  const { selectedIds } = state
   if (!selectedIds.length) return null
   return boundsOf(currentPageCanvas()?.frames.filter((f) => selectedIds.includes(f.id)) ?? [])
 }
@@ -57,9 +65,6 @@ function overRuler(axis: Axis, clientX: number, clientY: number): boolean {
   return axis === 'h' ? clientY <= box.bottom : clientX <= box.right
 }
 
-/** Drag a guide: a new one out of a ruler (`before` null), or an existing
- *  one across the canvas. It lands as one undo step; dropped on its ruler it
- *  is gone. Alt places it freely, otherwise it snaps to frame edges. */
 function dragGuide(e: ReactPointerEvent<HTMLElement>, stage: HTMLElement, axis: Axis, before: CanvasGuide | null) {
   const { canvas, activePageId } = useStore.getState()
   if (canvas && activePageId && e.button === 0) trackGuide(e, stage, axis, before, canvas.id, activePageId)
@@ -87,13 +92,13 @@ function trackGuide(
     const box = stage.getBoundingClientRect()
     const vp = useCamera.getState().viewport
     const world = { x: (ev.clientX - box.left - vp.x) / vp.zoom, y: (ev.clientY - box.top - vp.y) / vp.zoom }
-    let at = axis === 'v' ? world.x : world.y
-    if (!ev.altKey) {
-      const frames = currentPageCanvas()?.frames.filter((f) => !f.hidden) ?? []
-      const snapped = snapFrame('move', { x: world.x, y: world.y, width: 0, height: 0 }, frames, vp.zoom)
-      at = axis === 'v' ? snapped.x : snapped.y
+    let at = Math.round(axis === 'v' ? world.x : world.y)
+    if (useStore.getState().viewOptions.canvasSnapping && !ev.altKey) {
+      const snapped = snapFrame('move', { ...world, width: 0, height: 0 }, canvasSnapTargets().all, vp.zoom)
+      const target = snapped.guides.find((g) => g.axis === axis)
+      if (target) at = roundGuidePosition(target.at)
     }
-    current = { id, pageId, axis, at: Math.round(at) }
+    current = { id, pageId, axis, at }
     useStore.getState().setGuideLocal(id, current)
     const origin = rulerSelection()
     useGuideDrag.setState({
@@ -331,11 +336,14 @@ export function Rulers({ stage }: { stage: RefObject<HTMLDivElement | null> }) {
     const unsub = useStore.subscribe((s, prev) => {
       if (
         s.selectedIds !== prev.selectedIds ||
+        s.selectedSectionIds !== prev.selectedSectionIds ||
+        pageSections(s) !== pageSections(prev) ||
         s.canvas?.frames !== prev.canvas?.frames ||
         s.activePageId !== prev.activePageId
       )
         schedule()
     })
+    const unsubDraft = useSectionDraft.subscribe(schedule)
     const unsubCamera = useCamera.subscribe(schedule)
     const resize = new ResizeObserver(schedule)
     if (stage.current) resize.observe(stage.current)
@@ -346,6 +354,7 @@ export function Rulers({ stage }: { stage: RefObject<HTMLDivElement | null> }) {
     void document.fonts?.ready.then(repaint)
     return () => {
       unsub()
+      unsubDraft()
       unsubCamera()
       resize.disconnect()
       theme.disconnect()

@@ -5,13 +5,14 @@ import { actors } from './actorClient.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { newIdSeed } from '../../../shared/elementId.ts'
 import { normalizeFrameFields } from '../../../shared/frameFields.ts'
-import type { Actor, Canvas, Frame } from '../../../shared/types.ts'
+import type { Actor, Canvas, CanvasSection, Frame } from '../../../shared/types.ts'
 import type {
   ActorComponent,
   ActorFrame,
   ActorRevision,
   CanvasContent,
   RevisionKey,
+  SectionCursor,
   CommittedWrite,
   DryRunAnswer,
   DryRunCommand,
@@ -29,6 +30,7 @@ import type {
 import * as actions from '../actions.ts'
 import { dryRunSettingsFor } from './actorDryRun.ts'
 import { noteActorFrame } from './actorFrames.ts'
+import { readSectionMove, sectionCursors } from './actorSections.ts'
 import { appliedRevision, asFeeder, noteAppliedBaseline } from './actorWriters.ts'
 import type { CanvasWrite } from '../canvasWrites.ts'
 import { lastCommit } from '../../db/writes/commitQueue.ts'
@@ -72,7 +74,7 @@ import { bumpRevision } from '../../../shared/framePipeline.ts'
 export type HostActor = {
   run(command: DryRunCommand, settings: DryRunSettings, options: RunOptions): Promise<RunResult>
   renderedFrames(ids: string[]): Promise<RenderedFrames>
-  index(): Promise<FramesIndex>
+  index(pages?: SectionCursor[]): Promise<FramesIndex>
   seed(part: ActorSeed, options: SeedOptions): Promise<SeedResult>
   content(): Promise<CanvasContent>
   componentsOf(ids: string[]): Promise<ActorComponent[]>
@@ -215,25 +217,26 @@ async function runAwaited(
   refuseOverTyping(command)
   /* The route decides when to keep a stamp because it can be a side effect of another operation. */
   if (command.type !== 'stamp-element-id') stand()
-  const send = async (): Promise<RunResult> => {
-    try {
-      const { result } = await runResolvingLibraries(
-        canvasId,
-        dry as DryRunCommand & { library?: never },
-        async (sent) => {
-          const result = await withRetries('run', () => actor.run(sent, settings, { requestId }))
-          const answer = 'answer' in result ? result.answer : undefined
-          return { ok: !answer || answer.ok, ...(answer && !answer.ok ? { refusal: answer.refusal } : {}), result }
-        },
-      )
-      return result
-    } catch (error) {
-      /* A transport failure leaves the commit outcome unknown. */
-      if (isTransient(error)) recoverLater(canvasId)
-      throw budgetRefusal(error, canvasId) ?? error
+  let result: RunResult
+  try {
+    const resolved = await runResolvingLibraries(canvasId, dry as DryRunCommand & { library?: never }, async (sent) => {
+      const result = await withRetries('run', () => actor.run(sent, settings, { requestId }))
+      const answer = 'answer' in result ? result.answer : undefined
+      return { ok: !answer || answer.ok, ...(answer && !answer.ok ? { refusal: answer.refusal } : {}), result }
+    })
+    result = resolved.result
+  } catch (error) {
+    if (isTransient(error)) {
+      if (command.type === 'move-frames') {
+        if (!awaited.move) await recover(canvasId)
+        if (awaited.move) {
+          await awaited.move
+          return command.frames.map(({ id }) => store.getFrame(id))
+        }
+      } else recoverLater(canvasId)
     }
+    throw budgetRefusal(error, canvasId) ?? error
   }
-  const result = await send()
   if ('refused' in result) throw new ActorRefusedError(canvasId, result.refused.kind)
   if (!result.committed) {
     if (!result.answer.ok && result.answer.refusal.kind === 'conflict') await reach(canvasId, result.answer.revision)
@@ -252,6 +255,7 @@ async function runAwaited(
 }
 
 export interface Filing extends actions.FrameFiling {
+  sectionMoves?: { pageId: string; sections: CanvasSection[]; revision?: number }[]
   tokens?: TokenCommand['type']
   /** A null record means the stream closed. */
   stream?: {
@@ -531,6 +535,8 @@ async function applyCommitted(canvasId: string, commit: Commit): Promise<void> {
             afterCommit(() => noteActorFrame(entry.id, null))
           }
         }
+        for (const { pageId, sections, revision } of how.sectionMoves ?? [])
+          actions.setSections(canvasId, pageId, sections, how.actor, revision ?? commit.revision)
         if (how.stream) fileStreamStep(canvasId, how, streamed, streamed && documents.get(streamed.id))
         if (ofComponents) for (const def of told) actions.broadcastComponent(canvasId, def, how.actor)
         for (const line of commit.effects.activity) actions.logComponent(canvasId, how.actor, line)
@@ -545,15 +551,26 @@ async function applyCommitted(canvasId: string, commit: Commit): Promise<void> {
 /** Command events cover lost replies. Browser edits have no server reply to wait for. */
 export function applyCommittedWrite(canvasId: string, event: CommittedWrite): Promise<void> {
   if (event.source.kind === 'browser') return deliver(canvasId, browserCommit(event))
-  return deliver(canvasId, {
+  const awaited = awaiting.get(event.source.requestId)
+  if (event.source.sectionMove && !awaited) {
+    if ((appliedRevision(canvasId) ?? 0) >= event.revision) return Promise.resolve()
+    return recover(canvasId)
+  }
+  const applied = deliver(canvasId, {
     revision: event.revision,
     effects: { frames: event.frames, designChanged: event.designChanged, activity: event.activity },
-    how: unattributedFiling(),
+    how:
+      awaited?.command.type === 'move-frames'
+        ? filingOf(awaited.command, undefined, awaited.before)
+        : unattributedFiling(),
     backstop: { requestId: event.source.requestId },
   })
+  if (awaited?.command.type === 'move-frames') awaited.move = applied
+  return applied
 }
 
 type Awaited = {
+  move?: Promise<void>
   command: CanvasWrite
   before: Before
   filed?: Before
@@ -1000,9 +1017,10 @@ export function recover(canvasId: string): Promise<void> {
  */
 async function recoverNow(canvasId: string, lane: Lane): Promise<void> {
   /* a canvas that left memory has nothing to bring in line: it is read from its actor when it opens */
-  if (!store.canvasIfLoaded(canvasId)) return
+  const before = store.canvasIfLoaded(canvasId)
+  if (!before) return
   const actor = actorFor(canvasId)
-  const index = await withRetries('index', () => actor.index())
+  const index = await withRetries('index', () => actor.index(sectionCursors(before)))
   const canvas = store.canvasIfLoaded(canvasId)
   if (!canvas) return
   const held = new Map(index.frames.map((entry) => [entry.id, entry.updatedAt]))
@@ -1021,8 +1039,15 @@ async function recoverNow(canvasId: string, lane: Lane): Promise<void> {
   await applyCommitted(canvasId, {
     revision: index.revision,
     effects: { frames: entries as EventEffects['frames'], designChanged: [], activity: [] },
-    how: unattributedFiling(),
+    how: {
+      ...unattributedFiling(),
+      sectionMoves: index.moves?.map(readSectionMove),
+    },
   })
+  for (const { requestId } of index.moves ?? []) {
+    const awaited = awaiting.get(requestId)
+    if (awaited) awaited.move = Promise.resolve()
+  }
   noteAppliedBaseline(canvasId, Math.max(appliedRevision(canvasId) ?? index.revision, index.revision))
 }
 

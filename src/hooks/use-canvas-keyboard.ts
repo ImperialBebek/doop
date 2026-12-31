@@ -1,16 +1,10 @@
 import { useEffect } from 'react'
+import { editorSession } from '../lib/editorSession'
 import { canEditOpenCanvas, useStore } from '../lib/store'
-import { isControlTarget, isMenuTarget, isTypingTarget, pressedKey } from '../lib/keys'
+import { ARROW_NUDGE, isControlTarget, isMenuTarget, isTypingTarget, pressedKey } from '../lib/keys'
 import { enterSelection, exitSelection, selectSibling } from '../lib/selectionKeys'
 import { dispatchActionKey, isCanvasChord } from '../lib/actions/registry'
 import { deleteSelection, nudgeSelection } from '../lib/layerEdits'
-
-const ARROW_NUDGE: Record<string, [number, number]> = {
-  ArrowLeft: [-1, 0],
-  ArrowRight: [1, 0],
-  ArrowUp: [0, -1],
-  ArrowDown: [0, 1],
-}
 
 export function useCanvasKeyboard(presenting: boolean) {
   /* the canvas's keyboard: every chord in the action registry (the ⌘K
@@ -67,7 +61,7 @@ export function useCanvasKeyboard(presenting: boolean) {
         if (nudgeSelection(nudge[0] * step, nudge[1] * step)) e.preventDefault()
         return
       }
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !editorSession().sectionPreview) {
         useStore.getState().select(null)
         useStore.getState().setFollowing(null)
       }

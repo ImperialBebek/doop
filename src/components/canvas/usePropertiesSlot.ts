@@ -6,6 +6,7 @@ type PropertiesSlot =
   | { kind: 'templates' }
   | { kind: 'element'; selector: string }
   | { kind: 'frame' }
+  | { kind: 'section' }
   | { kind: 'page' }
   | null
 
@@ -14,7 +15,7 @@ export interface Properties {
   /** the frame Inspector is open, picked element or not: a phone's sheet has no element panel */
   inspectorShown: boolean
   /** what the rail's button opens the properties of */
-  target: 'element' | 'frame' | 'page'
+  target: 'element' | 'frame' | 'section' | 'page'
   toggle: () => void
 }
 
@@ -28,6 +29,7 @@ export function usePropertiesSlot({
   editorReady: boolean
   fits: boolean
 }): Properties {
+  const sectionSelected = useStore((s) => !!s.selectedSectionId)
   const selectedId = useStore((s) => s.selectedId)
   /* whether a frame is selected; the frame itself is read by the panel that shows it (SelectedFrame) */
   const frameSelected = useStore((s) => !!s.selectedId && !!s.canvas?.frames.some((f) => f.id === s.selectedId))
@@ -49,12 +51,14 @@ export function usePropertiesSlot({
   const deferred = useStore((s) => !!s.ctxMenu?.deferPanel) || !fits
 
   const templates = editorReady && frameToolActive && fits
-  const free = !templates && !readOnly && !deferred
-  const inspectorShown = free && frameSelected && inspectorOpen
+  const free = !templates && !deferred
+  const inspectorShown = free && (sectionSelected || (!readOnly && frameSelected)) && inspectorOpen
 
   function slotNow(): PropertiesSlot {
     if (templates) return { kind: 'templates' }
     if (!free) return null
+    if (sectionSelected) return inspectorShown ? { kind: 'section' } : null
+    if (readOnly) return null
     if (elementPanelOpen && elementPicked && selectedElement)
       return { kind: 'element', selector: selectedElement.selector }
     if (inspectorShown) return { kind: 'frame' }
@@ -65,10 +69,10 @@ export function usePropertiesSlot({
   return {
     slot,
     inspectorShown,
-    target: frameSelected ? (elementPicked ? 'element' : 'frame') : 'page',
+    target: sectionSelected ? 'section' : frameSelected ? (elementPicked ? 'element' : 'frame') : 'page',
     toggle: () => {
       const s = useStore.getState()
-      if (!frameSelected) s.setPagePanelOpen(slot?.kind !== 'page')
+      if (!frameSelected && !sectionSelected) s.setPagePanelOpen(slot?.kind !== 'page')
       /* the element panel and the inspector share the slot —
          hiding it closes whichever is showing */
       else if (slot) s.closeProperties()

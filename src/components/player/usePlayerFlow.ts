@@ -1,7 +1,19 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import { overlaySettings, type Interaction, type ProtoTransition, type SideButtonStep } from '../../../shared/prototype'
+import { isCanvasElementHtml } from '../../../shared/canvasPreview'
+import {
+  overlaySettings,
+  sectionAction,
+  sectionStartFrame,
+  type SectionDestination,
+  type Interaction,
+  type ProtoTransition,
+  type SideButtonStep,
+} from '../../../shared/prototype'
 import { postToFrame } from '../../lib/frameBridge'
 import { t as translate } from '../../lib/i18n'
+import { pageHtmlReady } from '../../lib/pages'
+import { rememberSectionVisit } from '../../lib/prototypeSections'
+import { loadPages } from '../../lib/ws'
 import { prototypePath } from '../../lib/prototype'
 import {
   historyStep,
@@ -27,16 +39,28 @@ function readState(): Record<string, unknown> {
  *  With `syncUrl` the browser's history follows along. */
 export function usePlayerFlow({
   startFrameId,
+  startSection,
   syncUrl,
   flash,
 }: {
   startFrameId: string
+  startSection?: SectionDestination
   syncUrl: boolean
   flash: (message: string) => void
 }) {
   const frames = useStore((s) => s.canvas?.frames)
   const canvasId = useStore((s) => s.canvas?.id)
   const frameById = useCallback((id: string) => frames?.find((f) => f.id === id), [frames])
+
+  const visits = useRef(new Map<string, string>())
+  const pendingSection = useRef<{ press: boolean } | null>(null)
+  const pressRevert = useRef<{ action: 'overlay' | 'navigate'; key: number } | null>(null)
+  useEffect(
+    () => () => {
+      pendingSection.current = null
+    },
+    [],
+  )
 
   const seq = useRef(0)
   const nextKey = () => ++seq.current
@@ -66,6 +90,7 @@ export function usePlayerFlow({
   const focusHandoff = useRef(false)
 
   function setStack(next: Entry[]) {
+    pendingSection.current = null
     stackRef.current = next
     setStackState(next)
   }
@@ -76,6 +101,7 @@ export function usePlayerFlow({
       anchorPoints.current.delete(entry.key)
       postToFrame(windows.current.get(entry.anchor.senderKey), { type: 'doop:proto-track-anchor', anchorId: null })
     }
+    pendingSection.current = null
     overlaysRef.current = next
     setOverlaysState(next)
   }
@@ -93,7 +119,8 @@ export function usePlayerFlow({
   }
 
   function navigate(frameId: string, transition: ProtoTransition, duration: number) {
-    if (!frameById(frameId)) return flash(translate('panels.protoScreenGone'))
+    if (!useStore.getState().canvas?.frames.some((frame) => frame.id === frameId))
+      return flash(translate('panels.protoScreenGone'))
     settle()
     const current = stackRef.current
     const from = withScroll(current.at(-1)!)
@@ -185,11 +212,60 @@ export function usePlayerFlow({
   /* the start again, in place of the current browser entry (at its depth, so
      the entries behind it still read as earlier screens) */
   function restart() {
+    if (startSection) return openSection(startSection, 'instant', 0, false, true)
+    resetTo(startFrameId)
+  }
+
+  function resetTo(frameId: string, section?: SectionDestination) {
     settle()
     const depth = syncUrl ? (stackRef.current.at(-1)?.depth ?? 0) : 0
+    visits.current.clear()
+    pressRevert.current = null
     setOverlays([])
-    setStack([entryFor(startFrameId, nextKey(), 'instant', 0, depth)])
-    if (syncUrl) history.replaceState(protoHistoryState(startFrameId, depth), '', prototypeUrl(startFrameId))
+    setStack([entryFor(frameId, nextKey(), 'instant', 0, depth)])
+    if (syncUrl && canvasId)
+      history.replaceState(protoHistoryState(frameId, depth), '', prototypePath(canvasId, section ?? frameId))
+  }
+
+  function openSection(
+    section: SectionDestination,
+    transition: ProtoTransition,
+    duration: number,
+    press = false,
+    restarting = false,
+  ) {
+    const pending = { press }
+    pendingSection.current = pending
+    function unavailable() {
+      if (pendingSection.current !== pending) return
+      pendingSection.current = null
+      if (restarting) visits.current.clear()
+      flash(translate('panels.protoSectionUnavailable'))
+    }
+    function follow() {
+      if (pendingSection.current !== pending) return
+      const canvas = useStore.getState().canvas
+      if (!canvas || canvas.id !== canvasId) return unavailable()
+      const remembered = restarting ? undefined : visits.current.get(sectionAction(section))
+      const frame = sectionStartFrame(canvas, section, remembered)
+      if (!frame && restarting) {
+        // Ungrouping a section leaves its original screen playable.
+        const start = canvas.frames.find((f) => f.id === startFrameId)
+        if (start && !start.hidden && !isCanvasElementHtml(start.html)) return resetTo(start.id)
+      }
+      if (!frame) return unavailable()
+      pendingSection.current = null
+      if (restarting) return resetTo(frame.id, section)
+      if (frame.id === stackRef.current.at(-1)?.frameId) {
+        if (overlaysRef.current.length) setOverlays([])
+        return
+      }
+      navigate(frame.id, transition, duration)
+      if (press) pressRevert.current = { action: 'navigate', key: stackRef.current.at(-1)!.key }
+    }
+    // Standalone shapes are identified by their HTML and cannot be played as screens.
+    if (pageHtmlReady(useStore.getState(), section.pageId)) follow()
+    else void loadPages([section.pageId]).then(follow, unavailable)
   }
 
   /* the one screen that takes input: the top overlay, else the screen shown */
@@ -203,6 +279,10 @@ export function usePlayerFlow({
   }
 
   function onScreenReady(key: number) {
+    const canvas = useStore.getState().canvas
+    const shown = stackRef.current.at(-1)
+    if (canvas && shown?.key === key && pressRevert.current?.key !== key)
+      rememberSectionVisit(visits.current, canvas, shown.frameId)
     const m = moveRef.current
     if (!m || m.to.key !== key) return
     if (m.transition === 'instant' || m.duration === 0) return setMove(null)
@@ -270,6 +350,11 @@ export function usePlayerFlow({
     wrappers,
     windows,
     navigate,
+    openSection,
+    pressRevert,
+    cancelSectionPress: () => {
+      if (pendingSection.current?.press) pendingSection.current = null
+    },
     back,
     sideStep,
     restart,

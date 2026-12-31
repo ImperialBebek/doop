@@ -9,6 +9,7 @@ import { ActivityPanel } from '../ActivityPanel'
 import { ElementPanel } from '../ElementPanel'
 import { FrameTemplatesPanel } from '../FrameTemplatesPanel'
 import { Inspector } from '../Inspector'
+import { SectionPanel } from '../SectionPanel'
 import { LayersPanel } from '../LayersPanel'
 import { Onboarding } from '../Onboarding'
 import { PagePanel } from '../PagePanel'
@@ -117,6 +118,9 @@ export function CanvasPanels({
             )}
           </SelectedFrame>
         )}
+        {!isPhone && slot?.kind === 'section' && (
+          <SectionPanel readOnly={readOnly} surface={surface} style={slotStyle} />
+        )}
         {!isPhone && slot?.kind === 'frame' && (
           <SelectedFrame>{(frame) => <Inspector frame={frame} surface={surface} style={slotStyle} />}</SelectedFrame>
         )}
@@ -156,6 +160,7 @@ export function PhoneSheets({
   layersOpen,
   agentsOpen,
   inspectorOpen,
+  readOnly,
   onLayersOpen,
   onAddFrame,
 }: {
@@ -164,18 +169,20 @@ export function PhoneSheets({
   layersOpen: boolean
   agentsOpen: boolean
   inspectorOpen: boolean
+  readOnly: boolean
   onLayersOpen: (open: boolean) => void
   onAddFrame: () => void
 }) {
   const t = useT()
   const setAgentsOpen = useStore((s) => s.setAgentsOpen)
+  const sectionSelected = useStore((s) => !!s.selectedSectionId)
   return (
     <>
       <PhoneSheet title={t('canvas.layers')} open={layersOpen && !hidden} onOpenChange={onLayersOpen}>
         <LayersPanel onAddFrame={onAddFrame} surface="inline" onClose={() => onLayersOpen(false)} />
       </PhoneSheet>
       <PhoneSheet
-        title={t('canvas.frameInspector')}
+        title={sectionSelected ? t('stage.sectionProperties') : t('canvas.frameInspector')}
         open={inspectorOpen && !hidden}
         /* closing the sheet keeps the frame selected: tapping its name
            brings the properties back, as it first opened them */
@@ -183,7 +190,11 @@ export function PhoneSheets({
           if (!open) useStore.getState().setInspectorOpen(false)
         }}
       >
-        <SelectedFrame>{(frame) => <Inspector frame={frame} surface="inline" />}</SelectedFrame>
+        {sectionSelected ? (
+          <SectionPanel readOnly={readOnly} surface="inline" />
+        ) : (
+          <SelectedFrame>{(frame) => <Inspector frame={frame} surface="inline" />}</SelectedFrame>
+        )}
       </PhoneSheet>
       <PhoneSheet title={t('canvas.canvasActivity')} open={agentsOpen && !hidden} onOpenChange={setAgentsOpen}>
         <ActivityPanel canvasId={canvasId} onClose={() => setAgentsOpen(false)} surface="inline" />

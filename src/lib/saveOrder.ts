@@ -44,3 +44,25 @@ export function saveInOrder<Fields extends object, Saved>(
   )
   return answer
 }
+
+const placements = new Map<string, Promise<void>>()
+
+export function reserveFrameSave(frameId: string, patch: object) {
+  if (placements.has(frameId) || 'x' in patch || 'y' in patch || 'pageId' in patch) return reservePlacement([frameId])
+}
+
+export function reservePlacement(ids: string[]) {
+  const waiting = new Set(ids.map((id) => placements.get(id)).filter((p) => p !== undefined))
+  let release!: () => void
+  const done = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  for (const id of ids) placements.set(id, done)
+  return {
+    ready: waiting.size ? Promise.all(waiting) : undefined,
+    finish: () => {
+      for (const id of ids) if (placements.get(id) === done) placements.delete(id)
+      release()
+    },
+  }
+}

@@ -1,3 +1,5 @@
+import type { Box as WorldBox } from '../../shared/bounds'
+
 /* Fitting world boxes into the part of the stage nothing covers. The stage
    spans the whole window, but the top bar and the floating panels sit over
    its edges; a fit measured against the full stage centres the selection
@@ -13,12 +15,7 @@ export interface StageInsets {
 
 export const NO_INSETS: StageInsets = { top: 0, right: 0, bottom: 0, left: 0 }
 
-export interface WorldBox {
-  x: number
-  y: number
-  width: number
-  height: number
-}
+export type { WorldBox }
 
 /** the room the fitted box keeps from the visible area's edges, in screen px */
 export const FIT_PAD = 80

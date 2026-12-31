@@ -15,6 +15,7 @@ function worldTransform(vp: Viewport, k: number): string {
   return `translate(${vp.x / k}px, ${vp.y / k}px) scale(${vp.zoom / k})`
 }
 
+const MIN_FRAME_NAME_ZOOM = 0.25
 const PIXEL_GRID_FROM = 3
 const PIXEL_GRID_FULL = 5
 
@@ -69,6 +70,7 @@ export function useCameraPaint(ref: RefObject<HTMLDivElement | null>, canvasId: 
          on the stage restyles all of it: --zoom only when a zoom changed it */
       if (vp.zoom !== appliedZoom) {
         stage.style.setProperty('--zoom', String(vp.zoom))
+        stage.toggleAttribute('data-hide-frame-names', vp.zoom < MIN_FRAME_NAME_ZOOM)
         appliedZoom = vp.zoom
       }
       /* Move the shared label layer once per pan instead of updating each label. */

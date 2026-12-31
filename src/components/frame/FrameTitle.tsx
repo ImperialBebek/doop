@@ -119,7 +119,7 @@ export function FrameTitle({ frame, editors, stream, stack, cursor, onPointerDow
           </span>
         </Tooltip>
       )}
-      <span className="min-w-0 overflow-hidden text-ellipsis">{frame.name}</span>
+      <span className="min-w-0 truncate desktop:[[data-hide-frame-names]_&]:hidden">{frame.name}</span>
       <FrameApprovalBadge frame={frame} />
       <span className="flex shrink-0 gap-1 @max-[180px]/title:order-first">
         {stream && (

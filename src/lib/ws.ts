@@ -1,4 +1,5 @@
 import { isRecord } from '../../shared/isRecord'
+import { rejoinWithSections, withPendingSections } from './sectionEdits'
 import type { ClientMessage, Frame, ServerMessage, WireFrame } from '../../shared/types'
 import { isPeerViewport } from '../../shared/viewport'
 import { roleAllows } from '../../shared/canvasRole'
@@ -378,7 +379,10 @@ export function upsertRoomFrame(frame: WireFrame, clientId?: string) {
     echoes.set(frame.id, [...(echoes.get(frame.id) ?? []), frame])
     return
   }
-  takeRoomFrame(frame, isThisBrowser && isSavedHere(frame.id, frame.updatedAt))
+  takeRoomFrame(
+    frame,
+    clientId === editorSession().sectionEditClientId || (isThisBrowser && isSavedHere(frame.id, frame.updatedAt)),
+  )
 }
 
 function takeRoomFrame(frame: WireFrame, isOwn: boolean) {
@@ -404,6 +408,7 @@ function handle(msg: ServerMessage) {
       }
       {
         const firstJoin = s.canvas?.id !== msg.canvas.id
+        if (!firstJoin) msg.canvas = rejoinWithSections(msg.canvas)
         stopViews()
         if (msg.frameViews?.mode === 'source' && msg.frameViews.version === 1) {
           stopActorReads()
@@ -537,6 +542,12 @@ function handle(msg: ServerMessage) {
       if (msg.actor.clientId !== me) s.flash(msg.frame.id, msg.actor.color)
       break
     case 'frame:updated':
+      if (msg.actor.clientId === editorSession().sectionEditClientId) {
+        const local = s.canvas?.frames.find((f) => f.id === msg.frame.id)
+        const frame = local && hasLocalEdit(local.id) ? { ...msg.frame, x: local.x, y: local.y } : msg.frame
+        upsertRoomFrame(frame, msg.actor.clientId)
+        break
+      }
       upsertRoomFrame(msg.frame, msg.actor.clientId)
       /* the server rendered the frame again from a changed component: the actor renders it so */
       if (msg.rerender && msg.frame.html === undefined) rereadFrames([msg.frame.id])
@@ -556,7 +567,7 @@ function handle(msg: ServerMessage) {
       s.removeFrame(msg.frameId)
       break
     case 'canvas:pages':
-      s.setPages(msg.pages)
+      s.setPages(withPendingSections(msg.pages))
       break
     case 'guide':
       s.setGuideLocal(msg.id, msg.guide)

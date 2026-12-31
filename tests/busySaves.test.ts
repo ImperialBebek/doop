@@ -237,6 +237,15 @@ it('waits for a later save still on its way, and sends its own again if that one
   expect(await older).toMatchObject({ html: '<p>older</p>' })
 })
 
+it('keeps a typed width after a resize queued behind a frame move', async () => {
+  const move = api.updateFrame(frame.id, { x: 20 })
+  const resize = api.updateFrame(frame.id, { x: 10, width: 110 })
+  const typed = api.updateFrame(frame.id, { width: 200 })
+  for (const n of [0, 1, 2]) (await request(n)).take()
+  await Promise.all([move, resize, typed])
+  expect(requests.map(fieldsOf)).toEqual([{ x: 20 }, { x: 10, width: 110 }, { width: 200 }])
+})
+
 it('sends again only the fields no later save took', async () => {
   const older = api.updateFrame(frame.id, { html: '<p>older</p>', width: 200 })
   const newer = api.updateFrame(frame.id, { width: 300 })

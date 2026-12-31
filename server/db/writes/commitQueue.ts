@@ -58,6 +58,7 @@ export class Change {
   readonly canvases = new Set<string>()
   /** its place among the commits: after all of them while its operation is at work */
   turn = Infinity
+  landing?: Promise<void>
   /** why it was undone after all; the operation, which is over then, is told the same */
   failure: Error | undefined
   readonly operation: Operation
@@ -111,6 +112,7 @@ export function commitChange(
   }
   change.turn = ++commitsMade
   const landing = land(change, { rows, send, settle }, ahead)
+  change.landing = landing
   for (const canvasId of change.canvases) holdTurn(canvasId, landing)
   return awaited(landing)
 }
@@ -131,7 +133,7 @@ async function land(change: Change, { rows, send, settle }: Settled, ahead: Prom
   }
   let refused = false
   try {
-    await rows.store()
+    await rows.store(change.landing)
   } catch (error) {
     const failure = refusalOf(error, [...change.canvases][0])
     if (!change.operation.stands) {

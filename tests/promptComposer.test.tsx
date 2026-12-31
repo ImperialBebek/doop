@@ -94,6 +94,8 @@ beforeEach(() => {
     flyTo: null,
     selectedId: null,
     selectedIds: [],
+    selectedSectionId: null,
+    selectedSectionIds: [],
     selectedElement: null,
     selectedElements: [],
   })
@@ -157,6 +159,72 @@ describe('the Agents tab composer', () => {
     await press('Enter')
     expect(composer().value).toBe('')
     expect(useStore.getState().composerSend?.status).toBe('sent')
+  })
+
+  it('sends the selected section with its page unless the scope is dismissed', async () => {
+    const section = { id: 'flow', name: 'Checkout', x: 0, y: 0, width: 600, height: 900 }
+    useStore.setState({
+      canvas: { ...canvas, pages: [{ id: 'mobile', name: 'Mobile', sections: [section] }] },
+      activePageId: 'mobile',
+    })
+    useStore.getState().selectSection(section.id)
+    await render()
+    expect(container.textContent).toContain('Checkout')
+    await type('wrap this')
+    await press('Enter')
+    const scope = { pageId: 'mobile', sectionId: 'flow' }
+    expect(mocks.addCard).toHaveBeenCalledWith('c1', 'wrap this', ['doop'], [], scope, undefined)
+    await press('Escape')
+    await type('add a new page')
+    await press('Enter')
+    expect(mocks.addCard).toHaveBeenLastCalledWith('c1', 'add a new page', ['doop'], [], undefined, undefined)
+  })
+
+  it('targets the union of the frames when several sections are selected', async () => {
+    const first = { id: 'one', name: 'Start', x: 0, y: 0, width: 100, height: 100 }
+    const second = { ...first, id: 'two', name: 'End', x: 200 }
+    useStore.setState({
+      canvas: {
+        ...canvas,
+        pages: [{ id: 'mobile', name: 'Mobile', sections: [first, second] }],
+        frames: [frameOn('c1', 'a'), { ...frameOn('c1', 'b'), x: 210 }, { ...frameOn('c1', 'other'), x: 500 }],
+      },
+      activePageId: 'mobile',
+    })
+    useStore.getState().selectSections(['one', 'two'])
+    await render()
+    expect(container.textContent).toContain('2 frames')
+    await type('update both flows')
+    await press('Enter')
+    expect(mocks.addCard).toHaveBeenCalledWith(
+      'c1',
+      'update both flows',
+      ['doop'],
+      [],
+      {
+        frameId: 'b',
+        additionalTargets: [{ frameId: 'a' }],
+      },
+      undefined,
+    )
+  })
+
+  it('does not send a canvas-wide edit for two empty sections', async () => {
+    const empty = { id: 'one', name: 'A', x: 0, y: 0, width: 100, height: 100 }
+    const sections = [empty, { ...empty, id: 'two', x: 200 }]
+    useStore.setState({
+      canvas: { ...canvas, pages: [{ id: 'mobile', name: 'Mobile', sections }], frames: [] },
+      activePageId: 'mobile',
+    })
+    useStore.getState().selectSections(['one', 'two'])
+    await render()
+    await type('add a login form')
+    await press('Enter')
+    expect(mocks.addCard).not.toHaveBeenCalled()
+    await press('Escape')
+    await act(async () => useStore.getState().upsertFrame(frameOn('c1', 'a')))
+    await press('Enter')
+    expect(mocks.addCard).toHaveBeenCalledWith('c1', 'add a login form', ['doop'], [], undefined, undefined)
   })
 
   it('scopes the card to the selected frame', async () => {

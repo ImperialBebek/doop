@@ -100,6 +100,7 @@ function preparePageCopy(canvasId: string, command: Extract<CanvasWrite, { type:
       type: 'copy-frames',
       copies: [...plan.frameIds].map(([from, to]) => ({ from, to })),
       pageId: plan.page.id,
+      fromPageId: plan.source.id,
       by: command.actor.name,
     },
     before: { pageCopy: plan },
@@ -155,6 +156,12 @@ export function beforeFiling(command: CanvasWrite, before: Before) {
 
 /** How the feeder files what the command committed: who did it, and as what. */
 export function filingOf(command: CanvasWrite, answer: DryRunAnswer | undefined, before: Before): Filing {
+  if (command.type === 'move-frames')
+    return {
+      actor: command.actor,
+      kind: 'write',
+      sectionMoves: [{ pageId: command.pageId, sections: command.sections }],
+    }
   if (isDetailsWrite(command)) return detailsFilingOf(command, before)
   switch (command.type) {
     case 'write-frame':

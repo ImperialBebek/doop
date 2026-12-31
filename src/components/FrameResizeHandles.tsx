@@ -35,38 +35,42 @@ export function FrameResizeHandles({
   rotation = 0,
   onStart,
   onRotateStart,
+  onDoubleClick,
 }: {
   /** the frame's current rotation, which turns the rotate cursors with it */
   rotation?: number
   onStart: (e: React.PointerEvent<HTMLDivElement>, handle: ResizeHandle) => void
-  onRotateStart: (e: React.PointerEvent<HTMLDivElement>, corner: RotateCorner) => void
+  onDoubleClick?: () => void
+  onRotateStart?: (e: React.PointerEvent<HTMLDivElement>, corner: RotateCorner) => void
 }) {
   const t = useT()
   return (
-    <div data-frame-resize-handles="" className="pointer-events-none absolute inset-0 z-[5]">
-      {ROTATE_CORNERS.map((corner) => {
-        const side = rotateZoneSide(corner)
-        return (
-          <div
-            key={corner}
-            data-frame-rotate-handle={corner}
-            aria-label={t('stage.rotate')}
-            className="pointer-events-auto absolute touch-none"
-            style={{
-              left: side.x < 0 ? 0 : '100%',
-              top: side.y < 0 ? 0 : '100%',
-              width: ROTATE_ZONE_SIZE,
-              height: ROTATE_ZONE_SIZE,
-              /* the zone's near corner sits a little past the frame's corner,
-                 clear of the corner grip's hit box, and the rest of it
-                 extends away from the frame */
-              transform: `translate(${side.x < 0 ? '-100%' : '0'}, ${side.y < 0 ? '-100%' : '0'}) translate(calc(${side.x} * ${ROTATE_ZONE_INSET}), calc(${side.y} * ${ROTATE_ZONE_INSET}))`,
-              cursor: rotateCursor(corner, rotation),
-            }}
-            onPointerDown={(e) => onRotateStart(e, corner)}
-          />
-        )
-      })}
+    <div
+      data-frame-resize-handles=""
+      onDoubleClick={onDoubleClick}
+      className="pointer-events-none absolute inset-0 z-[5]"
+    >
+      {onRotateStart &&
+        ROTATE_CORNERS.map((corner) => {
+          const side = rotateZoneSide(corner)
+          return (
+            <div
+              key={corner}
+              data-frame-rotate-handle={corner}
+              aria-label={t('stage.rotate')}
+              className="pointer-events-auto absolute touch-none"
+              style={{
+                left: side.x < 0 ? 0 : '100%',
+                top: side.y < 0 ? 0 : '100%',
+                width: ROTATE_ZONE_SIZE,
+                height: ROTATE_ZONE_SIZE,
+                transform: `translate(${side.x < 0 ? '-100%' : '0'}, ${side.y < 0 ? '-100%' : '0'}) translate(calc(${side.x} * ${ROTATE_ZONE_INSET}), calc(${side.y} * ${ROTATE_ZONE_INSET}))`,
+                cursor: rotateCursor(corner, rotation),
+              }}
+              onPointerDown={(e) => onRotateStart(e, corner)}
+            />
+          )
+        })}
       {RESIZE_EDGES.map((handle) => {
         const anchor = handleAnchor(handle)
         const horizontal = !movesWidth(handle)

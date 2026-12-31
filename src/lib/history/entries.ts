@@ -1,5 +1,8 @@
+import type { Box } from '../../../shared/bounds'
+import type { SectionChange } from '../../../shared/sectionWrites'
+import type { SectionFrameMove } from '../../../shared/sectionMoves'
 import type { StackWrite } from '../../../shared/frameStack'
-import type { CanvasGuide, CanvasPageInfo, Frame } from '../../../shared/types'
+import type { CanvasGuide, CanvasPageInfo, CanvasSection, Frame } from '../../../shared/types'
 
 export type Direction = 'undo' | 'redo'
 export type Patch = Partial<
@@ -10,9 +13,11 @@ export type Snapshot = Pick<
   'canvasId' | 'pageId' | 'name' | 'html' | 'x' | 'y' | 'width' | 'height' | 'hidden' | 'locked' | 'z' | 'rotation'
 >
 
-export type Replacement = { cleanup: Pick<Frame, 'id' | 'updatedAt'>[] }
+export type SectionPaste = { pageId: string; parent: CanvasSection; placement: Box }
+export type Replacement = { cleanup: Pick<Frame, 'id' | 'updatedAt'>[]; paste?: SectionPaste }
 
 export type Entry =
+  | { type: 'sections'; canvasId: string; pageId: string; changes: SectionChange[]; frames: SectionFrameMove[] }
   | {
       type: 'property'
       canvasId: string

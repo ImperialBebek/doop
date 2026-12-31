@@ -16,7 +16,7 @@ export function ShortcutsSheet({ onClose }: { onClose: () => void }) {
   const t = useT()
   const [query, setQuery] = useState('')
   const q = query.trim().toLowerCase()
-  const tools = TOOLS.map((tool) => ({ id: tool.id, label: t(tool.label), hints: [tool.key] }))
+  const tools = TOOLS.map((tool) => ({ id: tool.id, label: t(tool.label), hints: [chordHint(tool)] }))
   const groups = [
     { id: 'tools', label: t('stage.canvasTools'), rows: tools },
     ...MENUS.map((menu) => ({

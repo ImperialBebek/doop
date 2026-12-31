@@ -55,6 +55,7 @@ export const actions: Catalog['actions'] = {
 
   /* View */
   rulers: '标尺',
+  canvasSnapping: '画布吸附',
   pixelGrid: '像素网格',
   comments: '评论',
   outlines: '轮廓',
@@ -78,6 +79,7 @@ export const actions: Catalog['actions'] = {
   /* Object */
   frameSelection: '添加画框',
   createComponent: '创建组件',
+  wrapInSection: '放入新分区',
   group: '编组',
   ungroup: '取消编组',
   groupName: '编组',

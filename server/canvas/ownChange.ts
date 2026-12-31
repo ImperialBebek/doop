@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
+import { readPage, storedPage } from '../db/pageRevisions.ts'
 
 /**
  * The way back from one change of a record in memory, and from that one only. By the time an operation is undone
@@ -42,6 +43,7 @@ function takeBack(record: object, change: Change) {
     for (let later = change.next; later; later = later.next)
       if (touches(later, name)) later.found[name] = copied(fieldWithout(later.found[name], before, after))
     const left = copied(fieldWithout(fieldOf(record, name), before, after))
+    if (name === 'pages' && Array.isArray(left?.value)) left.value = left.value.map(readPage)
     if (left) Object.defineProperty(record, name, left)
     else Reflect.deleteProperty(record, name)
   }
@@ -55,7 +57,11 @@ function leftBy(change: Change, record: object, name: string): PropertyDescripto
 }
 
 /** A field as it is defined: a frame's HTML may be written out by a getter, which is not called for this. */
-const fieldOf = (record: object, name: string) => Object.getOwnPropertyDescriptor(record, name)
+function fieldOf(record: object, name: string) {
+  const field = Object.getOwnPropertyDescriptor(record, name)
+  if (name === 'pages' && Array.isArray(field?.value)) field.value = field.value.map(storedPage)
+  return field
+}
 
 /** A list with its items, which some change in place (tokens, style guides): shared with the record, one that was
  *  remembered would change with it. */

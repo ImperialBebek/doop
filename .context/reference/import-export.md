@@ -56,6 +56,12 @@ page: [INDEX.md](INDEX.md).
   fallback. Tests: `exportScale.fast.test.ts`, the scale and SVG cases in `frameExport.test.ts`,
   `frameRaster.browser.test.ts` (the SVG opened as a page in a wide window), `exportOptions.test.tsx`
   and `mcpPdfExport.chrome.test.ts`.
+- With sections selected, `sectionExportFrames` limits the entire Export dialog (including
+  integrations) and direct PDF export to the union of the selected branches on the active page.
+  Hidden and locked frames retain export eligibility. An empty selection of sections or a page
+  awaiting its frames cannot fall back to exporting the whole page. With no section selected,
+  the existing frame and page defaults apply. Tests in `sectionExport.test.ts` and
+  `sections.browser.test.ts`.
 - `pdf-lib` 1.17.1 - joins the vector PDF export (`server/render/pdfExport.ts`): headless Chrome prints
   each frame onto a page of its own size (inside an iframe of the frame's size, as the canvas shows
   it, so content taller than the frame is clipped rather than paginated: bare, Chrome moved a block

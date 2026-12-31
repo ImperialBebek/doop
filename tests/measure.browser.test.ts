@@ -65,6 +65,46 @@ describe.skipIf(!findBrowserPath())('⌥ distances', () => {
     await expect.poll(distances).toEqual([])
   })
 
+  it('measures a nested section to its parent, sibling title and child frame', async () => {
+    await page.evaluate(() =>
+      window.canvasPageHarness.setPages([
+        {
+          id: 'c:page1',
+          name: 'Page 1',
+          sections: [
+            { id: 'flow', name: 'Flow', x: -70, y: -94, width: 750, height: 374 },
+            { id: 'first', name: 'First', x: -25, y: -44, width: 345, height: 268 },
+            { id: 'next', name: 'Next', x: 360, y: 16, width: 300, height: 165 },
+          ],
+        },
+      ]),
+    )
+    await page.click('[data-section-title="first"]')
+    await page.keyboard.down('Alt')
+    await moveTo(0, 340, 90)
+    await expect.poll(distances).toEqual(['x:45', 'x:360', 'y:50', 'y:56'])
+    await page.hover('[data-section-title="next"]')
+    await expect.poll(distances).toEqual(['x:40'])
+    await moveTo(0, 100, 100)
+    await expect.poll(distances).toEqual(['x:25', 'x:20', 'y:44', 'y:24'])
+    await page.keyboard.up('Alt')
+    await expect.poll(distances).toEqual([])
+
+    await page.keyboard.down('Shift')
+    await page.click('[data-section-title="next"]')
+    await page.keyboard.up('Shift')
+    await page.keyboard.down('Alt')
+    await moveTo(0, 340, 90)
+    await expect.poll(distances).toEqual(['x:45', 'x:20', 'y:50', 'y:56'])
+    await page.keyboard.up('Alt')
+
+    await page.click('[data-frame-title]')
+    await page.keyboard.down('Alt')
+    await moveTo(0, 310, 90)
+    await expect.poll(distances).toEqual(['x:25', 'x:20', 'y:44', 'y:24'])
+    await page.keyboard.up('Alt')
+  })
+
   it('measures a picked element to its sibling, and to the frame from the element itself', async () => {
     const a = await pointIn(0, 80, 65)
     await page.mouse.click(a.x, a.y)

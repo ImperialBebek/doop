@@ -1,5 +1,5 @@
 import { recordOf } from '../../shared/isRecord'
-import { remapFrameTargets } from '../../shared/prototype'
+import { remapFrameTargets, type SectionRemap } from '../../shared/prototype'
 import type { Frame } from '../../shared/types'
 import { api } from './api'
 import { editorSession } from './editorSession'
@@ -21,14 +21,15 @@ interface Copy {
   frame: Pick<Frame, 'id' | 'html' | 'updatedAt'>
 }
 
-export async function relinkCopies(copies: Copy[]) {
+export async function relinkCopies(copies: Copy[], sections?: SectionRemap) {
   const session = editorSession()
   const ids = new Map(copies.map(({ sourceId, frame }) => [sourceId, frame.id]))
   const retryHtml = new Map<string, string>()
   const saved = new Map<string, Frame>()
   const results = await Promise.allSettled(
     copies.map(async ({ frame }) => {
-      const html = remapFrameTargets(frame.html, ids)
+      // Creating a copy of a component main renders a new instance from the original template.
+      const html = remapFrameTargets(frame.html, ids, sections)
       if (html === frame.html) return
       // A room can deliver metadata before the POST returns the frame's HTML.
       retryHtml.set(frame.id, html)
@@ -54,7 +55,7 @@ export async function relinkCopies(copies: Copy[]) {
   return { ids, saved, retryHtml, failed: !!failure }
 }
 
-export async function createFrameCopies(requests: FrameRequest[]) {
+export async function createFrameCopies(requests: FrameRequest[], sections?: SectionRemap) {
   const session = editorSession()
   const results = await Promise.allSettled(requests.map((r) => api.createFrame(r.canvasId, r.frame)))
   if (session.disposed) return { results, linkFailed: true }
@@ -63,7 +64,7 @@ export async function createFrameCopies(requests: FrameRequest[]) {
     return sourceId && result.status === 'fulfilled' ? [{ sourceId, frame: result.value }] : []
   })
   if (!copies.length) return { results, linkFailed: false }
-  const { saved, failed, retryHtml } = await relinkCopies(copies)
+  const { saved, failed, retryHtml } = await relinkCopies(copies, sections)
   for (const result of results) {
     if (result.status === 'fulfilled') result.value = saved.get(result.value.id) ?? result.value
   }

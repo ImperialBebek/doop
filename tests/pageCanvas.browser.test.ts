@@ -773,6 +773,86 @@ describe.skipIf(!findBrowserPath())('pages in the URL', { timeout: 30_000 }, () 
     expect(await search()).toBe('')
   })
 
+  it('lets a viewer inspect another page’s sections and fly to one without first opening that page', async () => {
+    const section = { id: 'checkout', name: 'Checkout', x: 25_000, y: -150, width: 600, height: 500 }
+    const confirmation = frame('confirmation', 'second', section.x + 200)
+    await openCanvasPage(page, [...frames, confirmation], '', {
+      role: 'view',
+      pages: [
+        { id: 'first', name: 'Main' },
+        { id: 'second', name: 'Exploration', sections: [section] },
+        { id: 'parts', name: 'Components' },
+      ],
+    })
+    const toggle = '[data-page-id="second"] [aria-expanded]'
+    expect(await page.$('[aria-label="Canvas tools"] [aria-label="Section"]')).toBeNull()
+    await page.keyboard.down('Shift')
+    await page.keyboard.press('s')
+    await page.keyboard.up('Shift')
+    expect(await page.$('[data-drawing-hint]')).toBeNull()
+    await page.click(toggle)
+    expect(await activePage()).toBe('first')
+    await page.locator('[data-slot="pages-panel"] button::-p-text(Checkout)').click()
+    await page.waitForSelector('[data-slot="pages-panel"] [aria-current="location"]')
+    expect(await search()).toBe('?page=second')
+    await page.waitForFunction(() => {
+      const title = document
+        .querySelector('[data-section-title="checkout"][aria-pressed="true"]')
+        ?.getBoundingClientRect()
+      const screen = document.querySelector('iframe[title="confirmation"]')?.getBoundingClientRect()
+      const panel = document.querySelector('[data-slot="pages-panel"]')!.getBoundingClientRect()
+      return (
+        title && title.left > panel.right && title.top > 0 && screen && screen.width > 100 && screen.right < innerWidth
+      )
+    })
+  })
+
+  it('reveals only the nested branch selected on the canvas and follows a move to a new parent', async () => {
+    await page.setViewport({ width: 1600, height: 940 })
+    const root = { id: 'shop', name: 'Shop', x: 0, y: 0, width: 1400, height: 1000 }
+    const first = { id: 'buy', name: 'Buy', x: 80, y: 160, width: 580, height: 760 }
+    const second = { ...first, id: 'return', name: 'Return', x: 740 }
+    const leaf = { id: 'payment', name: 'Payment', x: 160, y: 340, width: 300, height: 200 }
+    const receipt = { ...leaf, id: 'receipt', name: 'Receipt', x: 820, y: 620 }
+    const main = { id: 'first', name: 'Main', sections: [leaf, first, receipt, second, root] }
+    await openCanvasPage(page, [], '', { pages: [main] })
+    const links = () => page.$$eval('[data-section-link]', (rows) => rows.map((row) => row.textContent))
+    const current = '[data-section-link="payment"][aria-current="location"]'
+    await expect.poll(links).toEqual(['Shop', 'Buy', 'Payment', 'Return', 'Receipt'])
+    await page.click('button[aria-label="Sections in Return (1)"]')
+    await page.focus('button[aria-label="Sections in Buy (1)"]')
+    await page.keyboard.press('Enter')
+    await expect.poll(links).toEqual(['Shop', 'Buy', 'Return'])
+    await page.click('[data-page-id="first"] [aria-expanded]')
+    await expect.poll(links).toEqual([])
+
+    await page.click('[data-section-title="payment"]')
+    await page.waitForSelector(current)
+    expect(await links()).toEqual(['Shop', 'Buy', 'Payment', 'Return'])
+
+    await page.evaluate((page) => window.canvasPageHarness.setPages([page]), {
+      ...main,
+      sections: [{ ...leaf, x: 820 }, first, receipt, second, root],
+    })
+    await page.waitForSelector(`[role="group"][aria-label="Return"] ${current}`)
+    expect(await links()).toEqual(['Shop', 'Buy', 'Return', 'Payment', 'Receipt'])
+  })
+
+  it('uncovers the canvas when a section is chosen from the phone’s Layers sheet', async () => {
+    await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true })
+    const shop = { id: 'shop', name: 'Shop', x: -150, y: -200, width: 950, height: 900 }
+    const section = { id: 'checkout', name: 'Checkout', x: 0, y: 0, width: 600, height: 500 }
+    await open('', { pages: [{ id: 'first', name: 'Main', sections: [shop, section] }, ...board.pages!.slice(1)] })
+    await page.locator('button[aria-label="Canvas actions"]').click()
+    await page.locator('[data-slot="sheet-content"] button::-p-text(Layers)').click()
+    await page.locator('[data-slot="pages-panel"] button::-p-text(Checkout)').click()
+    await page.waitForSelector('[data-slot="sheet-content"]', { hidden: true })
+    await page.waitForSelector('[data-section-title="checkout"][aria-pressed="true"]', { visible: true })
+    await page.locator('[aria-label="Section options"]').click()
+    await page.locator('[role="menuitem"]::-p-text(Section properties)').click()
+    await page.waitForSelector('[data-slot="sheet-content"] input[aria-label="Fill opacity"]', { visible: true })
+  })
+
   it('copies a link to a page from its row menu', async () => {
     await open()
     await page.locator('[data-page-id="second"] button').click({ button: 'right' })

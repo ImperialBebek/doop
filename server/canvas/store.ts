@@ -13,7 +13,7 @@ import {
 import { byStack } from '../../shared/frameStack.ts'
 import { canvasPages, framePageId, pageFrames } from '../../shared/pages.ts'
 import { byTokenOrder, tokenChanges } from '../../shared/tokenState.ts'
-import type { Canvas, Frame, GuidelineDoc } from '../../shared/types.ts'
+import type { Canvas, CanvasPageInfo, CanvasSection, Frame, GuidelineDoc } from '../../shared/types.ts'
 import * as persist from '../db/persist.ts'
 import {
   afterCommit,
@@ -29,6 +29,7 @@ import { InputError } from '../http/inputError.ts'
 import { accessWrite } from '../workspaces/accessReads.ts'
 import { broadcast, resolveActor } from './actions/effects.ts'
 import { noteRefsUnknown, refsHtmlLoaded } from './actor/actorRefs.ts'
+import { markSectionRevision, sectionRevision } from '../db/pageRevisions.ts'
 import { requireFeeder } from './actor/actorWriters.ts'
 import { backendFor, placeCanvas, type CanvasMemory } from './canvasBackend.ts'
 import { contentLoaded, setContentMissHandler } from './canvasContent.ts'
@@ -61,6 +62,7 @@ import {
   tokenDependency,
 } from './frames/styleVersion.ts'
 import { rememberFields } from './ownChange.ts'
+import { withSections } from './pageSections.ts'
 
 export type { HoldScope } from './canvasLifecycle.ts'
 
@@ -114,6 +116,7 @@ class Store {
     canvas: (id) => this.canvases.get(id),
     frame: (id) => this.getFrame(id),
     setFrames: (canvas, frames, unread) => this.setFrames(canvas, frames, unread),
+    setSections: (canvasId, pageId, sections, revision) => this.setSections(canvasId, pageId, sections, revision),
     takeHtml: (frame, stored, keepUpgrade) => this.takeStoredHtml(frame, stored, keepUpgrade),
     readRevisionsFor: (canvasId, stored) => this.revisions.loadFor(canvasId, stored),
   }
@@ -152,6 +155,25 @@ class Store {
   /** Undo puts these fields of the canvas back. Call it before changing them. */
   remember(c: Canvas, keys: readonly (keyof Canvas)[]) {
     recordUndo(rememberFields(c, keys))
+  }
+
+  updatePage(canvasId: string, pageId: string, change: (page: CanvasPageInfo) => CanvasPageInfo, revision?: number) {
+    const canvas = this.getCanvas(canvasId)
+    if (!canvas) return undefined
+    const pages = canvasPages(canvas)
+    const current = pages.find((page) => page.id === pageId)
+    if (!current || (revision !== undefined && sectionRevision(current) >= revision)) return undefined
+    requireBoundary('store.updatePage')
+    this.remember(canvas, ['pages', 'updatedAt'])
+    const updated = markSectionRevision(change(current), revision ?? sectionRevision(current))
+    canvas.pages = pages.map((page) => (page === current ? updated : page))
+    canvas.updatedAt = Date.now()
+    this.saveCanvasLater(canvas)
+    return canvas.pages
+  }
+
+  setSections(canvasId: string, pageId: string, sections: CanvasSection[], revision?: number) {
+    return this.updatePage(canvasId, pageId, (page) => withSections(page, sections), revision)
   }
 
   /** Coalesce writes per operation and persist the final state at commit. */

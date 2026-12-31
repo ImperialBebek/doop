@@ -303,6 +303,14 @@ export const PanelsFloatingIcon = icon(PictureInPicture2)
 export const PanelsDockedIcon = icon(PanelsLeftRight)
 export const LayersIcon = icon(Layers)
 export const FrameIcon = icon(Frame)
+export function SectionIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={ICON_STROKE} aria-hidden {...sized(props)}>
+      <rect x="2.5" y="3" width="19" height="18" rx="3" />
+      <rect x="6" y="6.5" width="7" height="5" rx="1" />
+    </svg>
+  )
+}
 /** a page of the canvas, in the Layers panel's Pages list */
 export const PageIcon = icon(File)
 /** a PDF document, the Export modal's PDF destination */

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Page } from 'puppeteer-core'
 import { findBrowserPath } from '../server/render/screenshot'
-import { frameBarrier, nextFrames, pagePerTest } from './browser'
+import { frameBarrier, nextFrames, pagePerTest, waitForFrameZoom } from './browser'
 import { canvasFrame, openCanvasPage } from './canvasPageFixture'
 import { countRenders, renderCount, resetRenderCounts } from './renderCounts'
 
@@ -10,6 +10,35 @@ import { countRenders, renderCount, resetRenderCounts } from './renderCounts'
    components it names during one gesture, on a page of its own. */
 describe.skipIf(!findBrowserPath())('render counts in the canvas editor', () => {
   const pages = pagePerTest()
+
+  it('keeps stationary section labels out of a resize', async () => {
+    const page = await pages.open()
+    await page.setViewport({ width: 1500, height: 940 })
+    await countRenders(page, {
+      parent: '[data-section-controls]:has([data-section-title="flow"])',
+      child: '[data-section-controls]:has([data-section-title="entry"])',
+    })
+    const sections = [
+      { id: 'entry', name: 'Sign in', x: -20, y: -60, width: 200, height: 320 },
+      { id: 'flow', name: 'Flow', x: -40, y: -100, width: 420, height: 400 },
+    ]
+    const frames = ['Email', 'Verification', 'Welcome'].map((name, i) =>
+      canvasFrame({ id: name, name, x: i * 200, y: 0, width: 160, height: 240 }),
+    )
+    await openCanvasPage(page, frames, '', { pages: [{ id: 'p', name: 'App', sections }] })
+    await waitForFrameZoom(page, frames.length)
+    await page.click('[data-section-title="flow"]')
+    const handle = await page.waitForSelector('[data-section] [data-frame-resize-handle="se"]')
+    const { x, y } = (await handle!.boundingBox())!
+    await page.mouse.move(x + 7, y + 7)
+    await page.mouse.down()
+    expect(await renderCount(page, 'child')).toBeGreaterThan(0)
+    await resetRenderCounts(page)
+    await page.mouse.move(x - 180, y + 7, { steps: 4 })
+    await expect.poll(() => renderCount(page, 'parent')).toBeGreaterThan(0)
+    expect(await renderCount(page, 'child')).toBe(0)
+    await page.mouse.up()
+  })
 
   it('isolates the hover highlight and zoom percentage from the floating controls', async () => {
     const page = await pages.open()
@@ -256,6 +285,7 @@ describe.skipIf(!findBrowserPath())('render counts in the canvas editor', () => 
       await countRenders(page, { PromptBar: FIELD })
       await openCanvasPage(page, [HERO, OTHER])
       await page.waitForSelector(FIELD)
+      await waitForFrameZoom(page, 2)
     })
 
     /** the name the scope chip shows, beside its remove button */

@@ -59,12 +59,21 @@ export function transitionFrames(kind: ProtoTransition, back: boolean): Transiti
 export function sanitizeInteraction(raw: unknown): Interaction | null {
   if (!raw || typeof raw !== 'object') return null
   const i = raw as Partial<Interaction>
+  if (
+    i.section !== undefined &&
+    (i.action !== 'navigate' ||
+      i.target !== undefined ||
+      !i.section ||
+      typeof i.section.pageId !== 'string' ||
+      typeof i.section.sectionId !== 'string')
+  )
+    return null
   const o: Partial<Record<keyof OverlaySettings, unknown>> = i.overlay && typeof i.overlay === 'object' ? i.overlay : {}
   const flag = (v: unknown) => (typeof v === 'boolean' ? String(v) : null)
   try {
     const [parsed] = parseInteractions({
       on: triggerString({ trigger: i.trigger ?? 'click', delay: i.delay, key: i.key }),
-      action: actionString({ action: i.action ?? 'back', target: i.target }),
+      action: actionString({ action: i.action ?? 'back', target: i.target, section: i.section }),
       transition: typeof i.transition === 'string' ? i.transition : null,
       duration: typeof i.duration === 'number' ? String(i.duration) : null,
       position: typeof o.position === 'string' ? o.position : null,

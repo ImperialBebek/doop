@@ -631,6 +631,23 @@ describe('finishing a card', () => {
     expect(card.endedAt).toBeDefined()
   })
 
+  it('targets the selected section, counts its edit as delivery and allows a read-only review', async () => {
+    const page = store.getCanvas(canvasId)!.pages![0]!
+    page.sections = [{ id: 'flow', name: 'Checkout', x: 0, y: 0, width: 600, height: 900 }]
+    const scope = { pageId: page.id, sectionId: 'flow' }
+    const update = call('update_section', { pageId: page.id, section_id: 'flow', name: 'Payment' })
+    const edit = await onApi([[update]], { status: 'Rename this to Payment', scope })
+    expect(edit.prompt).toContain(JSON.stringify({ section_id: scope.sectionId, pageId: page.id }))
+    expect(edit.card.endedAt).toBeDefined()
+    expect(edit.nudges).toEqual([])
+    const review = await onPlan([call('list_sections', {}), noChange('Payment')], {
+      status: 'What is its name?',
+      scope,
+    })
+    expect(review.prompt).toContain('Payment')
+    expect(review.card.reply).toBe('Payment')
+  })
+
   it('accepts a scoped review after looking, with no push to edit', async () => {
     const { card, results, nudges } = await onApi([[shot(notesId)], [noChange()]], {
       status: 'Review only. Do not edit.',

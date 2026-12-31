@@ -1,4 +1,3 @@
-import { useRef } from 'react'
 import { opensOverlay, type Interaction } from '../../../shared/prototype'
 import type { FrameMessage } from '../../frame-runtime/protocol'
 import { sanitizeInteraction } from '../../lib/prototypePlayer'
@@ -7,18 +6,14 @@ import type { useOverlayAnchors } from './useOverlayAnchors'
 import type { PlayerFlow } from './usePlayerFlow'
 
 /** Does what a screen's interactions ask for, and undoes on release what a press opened. */
-export function usePlayerActions(
-  { stackRef, overlaysRef, navigate, back, openOverlay, closeOverlay }: PlayerFlow,
-  anchorFor: ReturnType<typeof useOverlayAnchors>['anchorFor'],
-) {
-  /* what letting go of a press undoes: the overlay or the navigation it
-     opened, by the key of the entry it made — once the flow has moved past
-     that entry there is nothing left to undo */
-  const pressRevert = useRef<{ action: 'overlay' | 'navigate'; key: number } | null>(null)
+export function usePlayerActions(flow: PlayerFlow, anchorFor: ReturnType<typeof useOverlayAnchors>['anchorFor']) {
+  const { stackRef, overlaysRef, navigate, back, openOverlay, closeOverlay, pressRevert } = flow
 
   function run(data: Extract<FrameMessage, { type: 'doop:proto-action' }>, senderKey: number) {
     const interaction = sanitizeInteraction(data.interaction)
     if (!interaction) return
+    if (interaction.section)
+      return flow.openSection(interaction.section, interaction.transition, interaction.duration, data.press)
     /* any other interaction leaves a held press pending: release checks the
        entry it opened is still on top, so it cannot undo a different screen */
     perform(interaction, anchorFor(interaction, data.rect, senderKey, data.anchorId))
@@ -49,6 +44,7 @@ export function usePlayerActions(
   }
 
   function release() {
+    flow.cancelSectionPress()
     const revert = pressRevert.current
     pressRevert.current = null
     if (revert?.action === 'overlay' && overlaysRef.current.at(-1)?.key === revert.key) closeOverlay()

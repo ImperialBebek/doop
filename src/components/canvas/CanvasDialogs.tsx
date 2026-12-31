@@ -9,6 +9,8 @@ import { ImportModal } from '../import/ImportModal'
 import { LinkDialog } from '../LinkDialog'
 import { PresentMode } from '../PresentMode'
 import { ShareModal } from '../ShareModal'
+import { selectedSection } from '../../lib/sectionEdits'
+import { sectionLink } from '../../lib/sectionLink'
 import { ShortcutsSheet } from '../ShortcutsSheet'
 import { LimitWall } from '../TeamAllowance'
 import { RenameSelfModal } from './RenameSelfModal'
@@ -39,7 +41,7 @@ export function CanvasDialogs({
       {open.rename && <RenameSelfModal current={getIdentity().name} onClose={() => show({ rename: false })} />}
       {/* ?connect=1 and ?import=1 can ask for these on any link; only an editor gets them */}
       {open.connect && editorReady && <ConnectModal canvasId={canvasId} onClose={() => show({ connect: false })} />}
-      {open.presenting && <PresentMode frameId={open.presenting} onClose={() => show({ presenting: null })} />}
+      {open.presenting && <PresentMode {...open.presenting} onClose={() => show({ presenting: null })} />}
       {open.palette && (
         <CommandPalette
           onClose={() => show({ palette: false })}
@@ -119,11 +121,14 @@ export function CanvasDialogs({
 /* The share modal, which reads the whole canvas only while it is open. */
 function CanvasShare({ canvasId, onClose, onCopied }: { canvasId: string; onClose: () => void; onCopied: () => void }) {
   const canvas = useStore((s) => s.canvas)
+  const pageId = useStore((s) => s.activePageId)
+  const section = useStore((s) => (s.selectedSectionIds.length === 1 ? selectedSection(s) : undefined))
   if (!canvas) return null
   return (
     <ShareModal
       key={canvas.id}
       canvas={canvas}
+      section={pageId && section ? { name: section.name, url: sectionLink(canvas.id, pageId, section.id) } : undefined}
       onChange={(patch) => {
         const current = useStore.getState().canvas
         if (current?.id === canvasId) useStore.getState().setCanvas({ ...current, ...patch })

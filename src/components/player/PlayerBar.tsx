@@ -59,6 +59,7 @@ export function PlayerBar({
       <div className="flex min-w-0 items-center gap-1">
         <FrameMenu
           currentId={shownFrame?.id}
+          onSection={(section) => flow.openSection(section, 'instant', 0)}
           label={shownFrame?.name ?? t('panels.protoMissing')}
           /* the screen already shown: picking it again only closes an overlay over it */
           onPick={(id) => {

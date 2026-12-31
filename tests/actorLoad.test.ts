@@ -1,6 +1,6 @@
 import { Piscina } from 'piscina'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { ActorFrame, CanvasContent } from '../actors/actor.ts'
+import type { ActorFrame, CanvasContent, SectionCursor } from '../actors/actor.ts'
 import { blankComponent } from '../shared/framePipeline.ts'
 
 /* An actor canvas in memory (server/canvas/actor/actorLoad.ts, through the store): opened, read and closed. Real
@@ -30,7 +30,7 @@ vi.mock('ws', async (original) => ({
 const held = vi.hoisted(() => new Map<string, ActorFrame[]>())
 const calls = vi.hoisted(() => [] as string[])
 const actor = vi.hoisted(() => ({
-  index: vi.fn<(id: string) => Promise<unknown>>(),
+  index: vi.fn<(id: string, pages?: SectionCursor[]) => Promise<unknown>>(),
   frames: vi.fn<(id: string, ids: string[]) => Promise<ActorFrame[]>>(),
   content: vi.fn<(id: string) => Promise<CanvasContent>>(),
   destroy: vi.fn<(id: string) => Promise<void>>(),
@@ -40,7 +40,7 @@ vi.mock('../server/canvas/actor/actorClient.ts', () => ({
   actors: {
     CanvasActor: {
       get: (id: string) => ({
-        index: () => (calls.push('index'), actor.index(id)),
+        index: (pages?: SectionCursor[]) => (calls.push('index'), actor.index(id, pages)),
         frames: (ids: string[]) => (calls.push('frames'), actor.frames(id, ids)),
         content: () => actor.content(id),
         componentsOf: async () => [{ id: button.id, rev: 2, updatedAt: 1, def: definition }],
@@ -62,6 +62,8 @@ const t = await import('../server/db/schema.ts')
 const persist = await import('../server/db/persist.ts')
 const { featureFlags } = await import('../server/accounts/featureFlags.ts')
 const { store } = await import('../server/canvas/store.ts')
+const { sectionRevision } = await import('../server/db/pageRevisions.ts')
+const { setPageBackground } = await import('../server/canvas/canvasSettings.ts')
 const { duplicateCanvas } = await import('../server/canvas/canvasCopies.ts')
 const { frameViewReader } = await import('../server/canvas/frames/unloadedFrames.ts')
 const { transaction } = await import('../server/db/writes/journal.ts')
@@ -451,4 +453,64 @@ it('stores no preview for a canvas whose rows could not be brought in line with 
   store.evictIdle(MINUTE, later(5))
   await store.load(id)
   expect(store.getCanvas(id)!.previewFrameId).toBe(home.id)
+})
+
+it.each([false, true])(
+  'keeps the restored section with its frames when recovery write refusal is %s',
+  async (refused) => {
+    const { RowBatch } = await import('../server/db/writes/rowBatch.ts')
+    const { id, first, home, other } = await canvasOnActor()
+    const moved = { ...home, updatedAt: 7, x: 100 }
+    const sections = [{ id: 'shop', name: 'Shop', x: 100, y: 0, width: 500, height: 500 }]
+    held.set(id, [moved, other])
+    actor.index.mockResolvedValue({
+      type: 'frames-index',
+      revision: 11,
+      frames: [moved, other].map((frame) => ({
+        id: frame.id,
+        updatedAt: frame.updatedAt,
+        htmlLength: frame.html.length,
+      })),
+      moves: [{ pageId: first, revision: 11, requestId: 'review', sections: JSON.stringify(sections) }],
+    })
+    const storeRows = vi.spyOn(RowBatch.prototype, 'store')
+    if (refused) storeRows.mockRejectedValueOnce(new Error('database unavailable'))
+    await store.load(id)
+    await vi.waitFor(() => expect(storeRows).toHaveBeenCalled())
+    const { lastCommit } = await import('../server/db/writes/commitQueue.ts')
+    await lastCommit(id)
+    await store.load(id)
+    expect(actorBackend.isOpen(id)).toBe(true)
+    expect(store.getFrame(home.id)!.x).toBe(100)
+    expect(store.getCanvas(id)!.pages![0]!.sections).toEqual(sections)
+    await persist.settleWrites((id) => store.getFrame(id))
+    const stored = (await persist.readCanvas(id))!.pages![0]!
+    expect(stored.sections).toEqual(sections)
+    expect(sectionRevision(stored)).toBe(11)
+    expect(stored).not.toHaveProperty('sectionRevision')
+    const renamed = [{ ...sections[0]!, name: 'Storefront' }]
+    await transaction(async () => store.setSections(id, first, renamed))
+    store.evictIdle(MINUTE, later(5))
+    expect(store.canvases.has(id)).toBe(false)
+    await store.load(id)
+    expect(actor.index).toHaveBeenLastCalledWith(id, expect.arrayContaining([{ pageId: first, revision: 11 }]))
+    expect(store.getCanvas(id)!.pages![0]!.sections).toEqual(renamed)
+  },
+)
+
+it('keeps the section revision when a page edit rolls back', async () => {
+  const { id, first } = await canvasOnActor()
+  await store.load(id)
+  const sections = [{ id: 'shop', name: 'Shop', x: 0, y: 0, width: 500, height: 500 }]
+  await transaction(async () => store.setSections(id, first, sections, 11))
+  const page = () => store.getCanvas(id)!.pages![0]!
+  expect(sectionRevision(page())).toBe(11)
+  expect(() =>
+    transaction(() => {
+      setPageBackground(id, first, '#000000')
+      throw new Error('roll back the edit')
+    }),
+  ).toThrow('roll back the edit')
+  expect(page().background).toBeUndefined()
+  expect(sectionRevision(page())).toBe(11)
 })

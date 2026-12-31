@@ -394,6 +394,22 @@ describe('folders and groups', () => {
     expect(await joinRoom(marketer, marketingCanvas)).toMatchObject({ role: 'edit', approver: false })
     expect(await joinRoom(approverClient, marketingCanvas)).toMatchObject({ role: 'edit', approver: true })
 
+    const sectionArgs = { canvas_id: marketingCanvas, agent_name: 'Marketer agent' }
+    const created = await mcpCall(marketerKey, 'create_section', {
+      ...sectionArgs,
+      name: 'Release',
+      frame_ids: [frame.id],
+    })
+    const { section } = JSON.parse(created.text)
+    const target = { ...sectionArgs, section_id: section.id, pageId: section.pageId }
+    const { expectedVersion } = JSON.parse((await mcpCall(marketerKey, 'get_section_handoff', target)).text)
+    const route = `/api/canvases/${marketingCanvas}/pages/${section.pageId}/sections/${section.id}/handoff`
+    const update = { status: 'ready_for_dev', expectedVersion }
+    expect((await marketer.put(route, update)).status).toBe(403)
+    const denied = await mcpCall(marketerKey, 'set_section_handoff', { ...target, ...update })
+    expect(denied.isError).toBe(true)
+    expect(denied.text).toContain('approver')
+    expect((await approverClient.put(route, update)).status).toBe(200)
     expect((await approve(marketer)).status).toBe(403)
     const agentTry = await mcpCall(marketerKey, 'set_frame_approval', {
       frame_id: frame.id,

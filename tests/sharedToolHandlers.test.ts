@@ -203,9 +203,55 @@ describe('an MCP agent and the Doop Agent get the same answer from a shared tool
     expect(await inRun('set_canvas_pages', { expectedPages: pages(), pages: renamed })).toEqual(saved)
   })
 
+  it('keeps section edits in sync between agents and protects a page containing only sections', async () => {
+    await inRun('create_canvas_page', { name: 'Other' })
+    const pageId = pages()[1]!.id
+    const created = await inRun('create_section', {
+      pageId,
+      name: 'Launch',
+      x: 0,
+      y: 0,
+      width: 800,
+      height: 600,
+      stroke: '#ffeeaa',
+      borderRadius: 12,
+    })
+    expect(created.error).toBe(false)
+    const { section } = created.body as { section: { id: string } }
+    const target = { section_id: section.id, pageId }
+    const read = await both('list_sections', { pageId })
+    expect(read.run).toEqual(read.mcp)
+    expect(read.run.body).toMatchObject({ sections: [{ id: section.id, stroke: '#ffeeaa', borderRadius: 12 }] })
+    const update = await inRun('update_section', { ...target, stroke: null, borderRadius: null })
+    expect(update.error).toBe(false)
+    expect(update.body).not.toHaveProperty('section.stroke')
+    expect(update.body).not.toHaveProperty('section.borderRadius')
+    const remove = { expectedPages: pages(), pages: pages().slice(0, 1) }
+    const refused = await both('set_canvas_pages', remove)
+    expect(refused.run).toEqual({ error: true, body: expect.stringContaining('delete_section') })
+    expect(refused.mcp).toEqual(refused.run)
+    expect((await inRun('delete_section', target)).error).toBe(false)
+    expect((await overMcp('set_canvas_pages', remove)).error).toBe(false)
+  })
+
   it('get_prototype and set_prototype_start', async () => {
+    const created = await inRun('create_section', { name: 'Launch', frame_ids: [frameId] })
+    const { section } = created.body as { section: { id: string; pageId: string } }
     const read = await both('get_prototype', {})
     expect(read.run).toEqual(read.mcp)
+    expect(read.run.body).toMatchObject({
+      pages: [
+        {
+          sections: [
+            {
+              action: 'section:' + section.pageId + '/' + section.id,
+              startFrameId: frameId,
+              prototype_url: expect.stringContaining('&section=' + section.id),
+            },
+          ],
+        },
+      ],
+    })
     const set = await both('set_prototype_start', { frame_id: frameId })
     expect(set.mcp.body).toMatchObject({ ok: true, prototype_url: expect.stringContaining(`/c/${canvasId}/proto`) })
     expect(set.run).toEqual(set.mcp)
@@ -379,4 +425,32 @@ describe('an MCP agent and the Doop Agent get the same answer from a shared tool
     expect(refused.mcp.error).toBe(true)
     expect(refused.run).toEqual(refused.mcp)
   })
+})
+
+it('requires a person to request an agent handoff and never lets an automation sign off', async () => {
+  const { body: created } = await inRun('create_section', { name: 'Home', frame_ids: [frameId] })
+  const section_id = (created as { section: { id: string } }).section.id
+  const { finishReveal } = await import('../server/canvas/actions/playback.ts')
+  finishReveal(frameId)
+  const { mcp, run } = await both('get_section_handoff', { section_id })
+  expect(run).toEqual(mcp)
+  const { expectedVersion } = run.body as { expectedVersion: string }
+  const input = { section_id, status: 'ready_for_dev', expectedVersion }
+  const tool = { type: 'tool_use' as const, id: 'handoff', name: 'set_section_handoff', input }
+  const automated = await execTool(tool, canvasId, actor(), newRunState({ requesterId: OWNER, automated: true }))
+  expect(automated.is_error).toBe(true)
+  expect(automated.content).toContain('automation')
+  expect((await inRun('set_section_handoff', input)).error).toBe(true)
+  const auth = await import('../server/accounts/auth.ts')
+  const name = vi.spyOn(auth, 'getUserName').mockResolvedValue('Owner')
+  try {
+    const requested = await execTool(tool, canvasId, actor(), newRunState({ requesterId: OWNER }))
+    expect(requested.is_error, JSON.stringify(requested.content)).toBeFalsy()
+    expect((await overMcp('get_section_handoff', { section_id })).body).toMatchObject({
+      status: 'ready_for_dev',
+      lastHandoff: { approvedBy: 'Owner', approvedVia: actor().name },
+    })
+  } finally {
+    name.mockRestore()
+  }
 })

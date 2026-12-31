@@ -5,6 +5,10 @@ import type { PropertyCommand } from '../../shared/componentPropertyCommand'
 import { nanoid } from 'nanoid'
 import { createStore } from 'zustand/vanilla'
 import type { HistoryEntry } from './history'
+import type { Command } from './history/entries'
+import { framePageId } from '../../shared/pages'
+import type { WireCanvas, WireFrame } from '../../shared/types'
+import type { SectionFrameMove } from '../../shared/sectionMoves'
 import type { FlagQueue } from './frameMutations'
 import type { Flags } from './theirSaves'
 
@@ -12,6 +16,8 @@ export interface StylePriority {
   selector: string
   fallback: string | null
 }
+
+type SectionPreview = { pageId: string; frames: SectionFrameMove[]; cancel(): void }
 
 type HtmlDraft = { html: string; state: 'dirty' } | { state: 'saved' }
 
@@ -33,6 +39,9 @@ function createSession(canvasId?: string, userId?: string) {
     // Presence uses localStorage across tabs. Only this visit can safely
     // ignore the room echo of an instance PATCH when building undo history.
     instanceEditClientId: 'instance-' + nanoid(12),
+    sectionEditClientId: 'section-' + nanoid(12),
+    sectionEdits: new Set<Command<'sections'>>(),
+    sectionPreview: undefined as SectionPreview | undefined,
     propertyRenderer: new FrameRenderer(),
     instanceEdits: new Map<string, Promise<void>>(),
     propertyDrafts: createStore<
@@ -92,6 +101,21 @@ export function openEditorSession(canvasId: string, userId?: string): EditorSess
   current?.dispose()
   current = createSession(canvasId, userId)
   return current
+}
+
+export function withPendingPosition<F extends WireFrame>(canvas: Pick<WireCanvas, 'id' | 'pages'>, frame: F): F {
+  if (!current || current.canvasId !== canvas.id || frame.locked) return frame
+  const { sectionEdits, sectionPreview } = current
+  if (!sectionEdits.size && !sectionPreview) return frame
+  const pageId = framePageId(canvas, frame)
+  function apply(edit: Pick<SectionPreview, 'pageId' | 'frames'>) {
+    if (edit.pageId !== pageId) return
+    const move = edit.frames.find((m) => m.id === frame.id)
+    if (move && frame.x === move.before.x && frame.y === move.before.y) frame = { ...frame, ...move.after }
+  }
+  for (const edit of sectionEdits) apply(edit)
+  if (sectionPreview) apply(sectionPreview)
+  return frame
 }
 
 export function editorViews(canvasId: string) {

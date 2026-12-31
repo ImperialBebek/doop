@@ -3,9 +3,10 @@ import { beginMutation, settleSaves, trackSave } from './editorMutation'
 import { editorSession } from './editorSession'
 import { stackOf, type StackWrite } from '../../shared/frameStack'
 import { samePages } from '../../shared/pages'
+import { sectionHierarchy } from '../../shared/sectionGeometry'
 import { relinkHistory } from './history/frameCommands'
 import type { CanvasGuide, CanvasPageInfo, Frame, WireFrame } from '../../shared/types'
-import type { Command, Entry, Patch, Recreation, Snapshot, Direction } from './history/entries'
+import type { Command, Entry, Patch, Recreation, Snapshot, Direction, SectionPaste } from './history/entries'
 import { apply, PrerequisiteFailed, recreateFailed, recreates } from './history/replay'
 import { t } from './i18n'
 import { api } from './api'
@@ -352,6 +353,21 @@ export function recordPageCopy(
   })
 }
 
+export function recordSectionCopy(section: Command<'sections'>, frames: Frame[], paste?: SectionPaste): Entry {
+  const entry: Entry = {
+    type: 'transfer',
+    canvasId: section.canvasId,
+    guarded: true,
+    replacement: { cleanup: [], paste },
+    entries: [
+      ...frames.map((f): Entry => ({ type: 'create', frameId: f.id, snapshot: snapshot(f), version: f.updatedAt })),
+      ...(section.changes.length ? [section] : []),
+    ],
+  }
+  push(entry)
+  return entry
+}
+
 /** Several frames created together (a multi-frame paste): one undo step. */
 export function recordCreates(frames: Frame[], retryHtml?: ReadonlyMap<string, string>) {
   if (!frames.length) return
@@ -431,7 +447,14 @@ export function deleteFramesTracked(frames: Frame[]) {
    so undo/redo displays the page where the affected designs now live. */
 function selectionIds(e: Entry, direction: Direction): string[] {
   if (e.type === 'group' || e.type === 'transfer') return e.entries.flatMap((child) => selectionIds(child, direction))
-  if (e.type === 'pages' || e.type === 'guide' || e.type === 'page-background' || e.type === 'stack') return []
+  if (
+    e.type === 'sections' ||
+    e.type === 'pages' ||
+    e.type === 'guide' ||
+    e.type === 'page-background' ||
+    e.type === 'stack'
+  )
+    return []
   if (e.type === 'update' && 'pageId' in (direction === 'redo' ? e.after : e.before)) return [e.frameId]
   return recreates(e, direction) ? [e.frameId] : []
 }
@@ -522,8 +545,15 @@ async function step(direction: Direction) {
     if (applied && !session.disposed) {
       const to = direction === 'undo' ? history.redo : history.undo
       to.push(applied)
-      const ids = selectionIds(applied, direction)
-      if (ids.length) useStore.getState().selectMany(ids)
+      const branch = applied.type === 'transfer' && applied.entries.find((child) => child.type === 'sections')
+      if (direction === 'redo' && branch) {
+        const sections = branch.changes.flatMap(({ after }) => (after ? [after] : []))
+        useStore.getState().setActivePage(branch.pageId)
+        useStore.getState().selectSections(sectionHierarchy(sections).roots.map((s) => s.id))
+      } else {
+        const ids = selectionIds(applied, direction)
+        if (ids.length) useStore.getState().selectMany(ids)
+      }
       posthog.capture(direction === 'undo' ? 'canvas_undo' : 'canvas_redo')
     }
   } catch (err) {

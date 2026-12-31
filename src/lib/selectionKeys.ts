@@ -6,6 +6,8 @@
    layer tree in document order, the same rows the panel shows. */
 
 import type { Frame } from '../../shared/types'
+import { frameSection, sectionParent } from '../../shared/sectionGeometry'
+import { pageSections, selectedSection } from './sectionEdits'
 import { buildLayerTree, ancestorsOf, findLayer, type LayerNode } from './layers'
 import { pickedSelectors, useStore } from './store'
 import { currentPageCanvas } from './pages'
@@ -99,11 +101,25 @@ export function enterSelection(): boolean {
   return true
 }
 
-/** ⇧↩: out to the parent layer, or from a root layer to the frame. A
- *  standalone element is its own root and has no frame to go out to. */
+export function selectedParentSection() {
+  const state = useStore.getState()
+  const sections = pageSections(state)
+  if (!sections?.length) return
+  const section = selectedSection(state)
+  if (section && state.selectedSectionIds.length === 1) return sectionParent(section, sections)
+  if (state.selectedIds.length !== 1) return
+  const frame = state.canvas?.frames.find((f) => f.id === state.selectedId)
+  return frame && frameSection(frame, sections)
+}
+
 export function exitSelection(): boolean {
   const t = target()
-  if (!t?.selector || t.pageLevel) return false
+  if (!t?.selector || t.pageLevel) {
+    const section = selectedParentSection()
+    if (!section) return false
+    useStore.getState().selectSection(section.id)
+    return true
+  }
   const parent = exitTarget(t.tree, t.selector)
   if (parent === undefined) return false
   if (parent) pick(t.frame, parent)

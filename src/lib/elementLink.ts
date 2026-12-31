@@ -1,7 +1,7 @@
 import { canvasPages } from '../../shared/pages'
 import type { Canvas, Frame } from '../../shared/types'
 import { api } from './api'
-import { defaultPageId } from './pageLink'
+import { defaultPageId, linkedSection } from './pageLink'
 import { useStore } from './store'
 
 /** An element link names the element by its `data-doop-id`, which lives in the
@@ -22,6 +22,7 @@ export function elementLink(frame: Pick<Frame, 'id' | 'canvasId'>, elementId: st
 export type FrameLinkTarget =
   | { kind: 'frame'; frame: Frame; element: string | null }
   | { kind: 'page'; pageId: string }
+  | { kind: 'section'; pageId: string; sectionId: string }
   | { kind: 'anchor'; id: string }
   | { kind: 'web'; url: string }
 
@@ -47,6 +48,10 @@ export function resolveFrameLink(canvas: Omit<Canvas, 'components'>, href: strin
     if (frameId) {
       const frame = canvas.frames.find((candidate) => candidate.id === frameId && !candidate.hidden)
       return frame ? { kind: 'frame', frame, element: url.searchParams.get('element') } : null
+    }
+    if (url.searchParams.has('section')) {
+      const linked = linkedSection(canvas, url.searchParams)
+      return linked ? { kind: 'section', pageId: linked.pageId, sectionId: linked.section.id } : null
     }
     const pageId = url.searchParams.get('page')
     if (pageId) return canvasPages(canvas).some((page) => page.id === pageId) ? { kind: 'page', pageId } : null

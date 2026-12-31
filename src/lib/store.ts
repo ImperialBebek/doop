@@ -4,7 +4,7 @@ import { hasLocalEdit, noteLocalHtml } from './localEdits'
 import type { FrameStatus } from '../../shared/frameStatuses'
 import { canvasPages, framePageId } from '../../shared/pages'
 import { openingPageId } from './pageLink'
-import { editorOpeningSearch } from './editorSession'
+import { editorOpeningSearch, withPendingPosition } from './editorSession'
 import { sortByStack } from '../../shared/frameStack'
 import type { Mentionable } from '../../shared/personMentions'
 import { sourceOf, type SharedComponent } from '../../shared/frameCompose'
@@ -16,6 +16,7 @@ import type {
   AgentTask,
   ClientCanvas,
   CanvasGuide,
+  CanvasSection,
   DesignDecision,
   ElementComment,
   Frame,
@@ -27,7 +28,7 @@ import type {
 } from '../../shared/types'
 import { roleAllows, type CanvasRole } from '../../shared/canvasRole'
 import type { SnapGuide } from './snap'
-import { isDrawingTool, type Tool } from './tools'
+import { isCreationTool, type Tool } from './tools'
 import { setOutlines } from './frameBridge'
 import { readViewOptions, writeViewOptions, type ViewOption, type ViewOptions } from './viewOptions'
 import { useCamera, type Viewport } from './camera'
@@ -126,6 +127,8 @@ export interface State {
   /** the pixel grid, other people's cursors and the comment pins; the choice sticks */
   viewOptions: ViewOptions
   selectedGuideId: string | null
+  selectedSectionId: string | null
+  selectedSectionIds: string[]
   outlines: boolean
   /** ⌥L asks the Layers panel to fold every row; it watches the stamp */
   layersCollapseAt: number
@@ -150,7 +153,11 @@ export interface State {
   /** bumped whenever the allowance could have changed (a model account was
    *  connected or dropped) so every meter on screen re-reads it */
   allowanceVersion: number
-  flyTo: { frameId: string; at: number } | { point: { x: number; y: number }; at: number } | null
+  flyTo:
+    | { frameId: string; at: number }
+    | { section: CanvasSection; reveal?: boolean; at: number }
+    | { point: { x: number; y: number }; at: number }
+    | null
   openCommentThreadId: string | null
   cropRequest: { frameId: string; selector: string; at: number } | null
   /** Ignore stale focus requests when the composer remounts. */
@@ -305,6 +312,10 @@ export interface State {
   toggleOutlines(): void
   requestCollapseLayers(): void
   selectGuide(id: string | null): void
+  selectSection(id: string | null): void
+  selectSections(ids: string[]): void
+  toggleSection(id: string): void
+  setSectionsLocal(pageId: string, sections: CanvasSection[]): void
   /** add or move (guide set) or remove (null) a ruler guide on the open canvas */
   setGuideLocal(id: string, guide: CanvasGuide | null): void
   flash(frameId: string, color: string): void
@@ -361,11 +372,27 @@ function newestRendering(incoming: Frame, held: Frame | undefined): Frame {
   return { ...incoming, html: held.html, rendered: held.rendered }
 }
 
+function incomingFrame<F extends WireFrame>(canvas: WireCanvas, frame: F): F {
+  return asSource(withPendingPosition(canvas, frame), canvas.components)
+}
+
 /** Strip legacy embedded styles and tokens. Display code composes them from current canvas data. */
 function asSource<F extends { html?: string }>(frame: F, components: readonly SharedComponent[] | undefined): F {
   if (typeof frame.html !== 'string') return frame
   const html = sourceOf(frame.html, components ?? [])
   return html === frame.html ? frame : { ...frame, html }
+}
+
+const NO_SECTIONS = { selectedSectionId: null, selectedSectionIds: [] as string[] }
+
+function sectionSelection(ids: string[]) {
+  return { selectedSectionIds: ids, selectedSectionId: ids.at(-1) ?? null }
+}
+
+function retainSections(state: State, live: CanvasSection[] = []) {
+  if (!state.selectedSectionIds.length) return NO_SECTIONS
+  const ids = state.selectedSectionIds.filter((id) => live.some((section) => section.id === id))
+  return ids.length === state.selectedSectionIds.length ? {} : sectionSelection(ids)
 }
 
 const UNFOLLOW = { following: null, followedAgent: null }
@@ -433,6 +460,7 @@ export const useStore = create<State>((set, get) => ({
   rulers: readFlag(RULERS_KEY, false),
   viewOptions: readViewOptions(),
   selectedGuideId: null,
+  ...NO_SECTIONS,
   outlines: false,
   layersCollapseAt: 0,
   find: null,
@@ -449,7 +477,7 @@ export const useStore = create<State>((set, get) => ({
     set((s) => {
       const canvas: ClientCanvas | null = wire && {
         ...wire,
-        frames: wire.frames.map((f) => withHtml(asSource(f, wire.components), s.canvas)),
+        frames: wire.frames.map((f) => withHtml(incomingFrame(wire, f), s.canvas)),
       }
       return {
         ...pickAfter(s, canvas?.frames),
@@ -488,6 +516,9 @@ export const useStore = create<State>((set, get) => ({
         uiHidden: canvas ? s.uiHidden : false,
         /* an agent follow outlives the agent's presence, not the canvas */
         ...(s.following && canvas?.id !== s.canvas?.id ? UNFOLLOW : {}),
+        ...(canvas && canvas.id === s.canvas?.id
+          ? retainSections(s, canvas.pages?.find((p) => p.id === s.activePageId)?.sections)
+          : NO_SECTIONS),
         activePageId: canvas
           ? canvas.id === s.canvas?.id && canvasPages(canvas).some((p) => p.id === s.activePageId)
             ? s.activePageId
@@ -501,9 +532,8 @@ export const useStore = create<State>((set, get) => ({
   setPageFrames: (pageId, frames) =>
     set((s) => {
       if (!s.canvas) return {}
-      const components = s.canvas.components
       const fresh = new Map(
-        frames.filter((f) => f.canvasId === s.canvas!.id).map((f) => [f.id, asSource(f, components)]),
+        frames.filter((f) => f.canvasId === s.canvas!.id).map((f) => [f.id, incomingFrame(s.canvas!, f)]),
       )
       const merged = s.canvas.frames.map((f) => fresh.get(f.id) ?? f)
       for (const f of s.canvas.frames) fresh.delete(f.id)
@@ -541,9 +571,36 @@ export const useStore = create<State>((set, get) => ({
       ...(opts?.keepFollow ? {} : UNFOLLOW),
       snapGuides: [],
       selectedGuideId: null,
+      ...NO_SECTIONS,
     })
     useCamera.setState({ viewport: { x: 0, y: 0, zoom: 1 }, source: 'reset' })
   },
+  selectSection: (id) => get().selectSections(id ? [id] : []),
+  toggleSection: (id) => {
+    const { selectedSectionIds: ids } = get()
+    get().selectSections(ids.includes(id) ? ids.filter((current) => current !== id) : [...ids, id])
+  },
+  selectSections: (ids) =>
+    set((s) => {
+      if (!ids.length) return NO_SECTIONS
+      return {
+        ...frameSelection(s, []),
+        ...sectionSelection([...new Set(ids)]),
+        inspectorOpen: readCanvasLayout() !== 'phone' && (!s.propertiesClosed || s.pagePanelOpen),
+        selectedGuideId: null,
+        tool: 'select',
+        openCommentThreadId: null,
+      }
+    }),
+  setSectionsLocal: (pageId, sections) =>
+    set((s) => {
+      if (!s.canvas) return s
+      const pages = canvasPages(s.canvas).map((page) => (page.id === pageId ? { ...page, sections } : page))
+      return {
+        canvas: { ...s.canvas, pages },
+        ...(pageId === s.activePageId && retainSections(s, sections)),
+      }
+    }),
   setPageBackgroundLocal: (pageId, background) =>
     set((s) => {
       if (!s.canvas) return {}
@@ -559,7 +616,11 @@ export const useStore = create<State>((set, get) => ({
     set((s) => {
       if (!s.canvas || (canvasId !== undefined && s.canvas.id !== canvasId)) return {}
       const firstId = canvasPages(s.canvas)[0]!.id
-      const canvas = { ...s.canvas, pages, frames: s.canvas.frames.map((f) => ({ ...f, pageId: f.pageId ?? firstId })) }
+      const canvas = {
+        ...s.canvas,
+        pages,
+        frames: s.canvas.frames.map((f) => (f.pageId ? f : { ...f, pageId: firstId })),
+      }
       /* a deleted page takes its guides with it, as it does on the server */
       if (canvas.guides?.some((g) => !pages.some((p) => p.id === g.pageId)))
         canvas.guides = canvas.guides.filter((g) => pages.some((p) => p.id === g.pageId))
@@ -569,6 +630,9 @@ export const useStore = create<State>((set, get) => ({
         canvas,
         activePageId,
         selectedGuideId,
+        ...(activePageId === s.activePageId
+          ? retainSections(s, pages.find((p) => p.id === activePageId)?.sections)
+          : NO_SECTIONS),
         ...(activePageId !== s.activePageId
           ? {
               openCommentThreadId: null,
@@ -687,7 +751,7 @@ export const useStore = create<State>((set, get) => ({
     set((s) => {
       if (!s.canvas || wire.canvasId !== s.canvas.id) return {}
       const f = newestRendering(
-        withHtml(asSource(wire, s.canvas.components), s.canvas),
+        withHtml(incomingFrame(s.canvas, wire), s.canvas),
         s.canvas.frames.find((x) => x.id === wire.id),
       )
       const frames = sortByStack(
@@ -713,7 +777,7 @@ export const useStore = create<State>((set, get) => ({
     set((s) => {
       if (!s.canvas || wire.canvasId !== s.canvas.id) return {}
       const held = s.canvas.frames.find((x) => x.id === wire.id)
-      const { html: _html, ...fields } = wire
+      const { html: _html, ...fields } = withPendingPosition(s.canvas, wire)
       const f: Frame = { ...fields, html: held?.html ?? '' }
       const frames = sortByStack(held ? s.canvas.frames.map((x) => (x.id === f.id ? f : x)) : [...s.canvas.frames, f])
       const pageId = framePageId(s.canvas, f)
@@ -730,7 +794,7 @@ export const useStore = create<State>((set, get) => ({
     set((s) => {
       if (!s.canvas) return {}
       const read = new Map(
-        incoming.filter((f) => f.canvasId === s.canvas!.id).map((f) => [f.id, asSource(f, s.canvas!.components)]),
+        incoming.filter((f) => f.canvasId === s.canvas!.id).map((f) => [f.id, incomingFrame(s.canvas!, f)]),
       )
       if (!read.size) return {}
       let pendingFrames = s.pendingFrames
@@ -914,7 +978,7 @@ export const useStore = create<State>((set, get) => ({
   setTool: (tool) => {
     if (!toolAllowed(tool, roleOf(get()))) return
     if (tool === 'comment') get().showCommentPins()
-    set({ ...(tool === 'frame' && roomForPanel()), tool })
+    set({ ...(tool === 'frame' && roomForPanel()), ...(tool !== 'select' && tool !== 'zoom' && NO_SECTIONS), tool })
   },
   setRole: (role, approver) =>
     set((s) => {
@@ -948,7 +1012,11 @@ export const useStore = create<State>((set, get) => ({
       s.selectedElement?.frameId === selectedElement?.frameId &&
       s.selectedElement?.selector === selectedElement?.selector
         ? s
-        : { selectedElement, selectedElements: selectedElement ? [selectedElement.selector] : [] },
+        : {
+            selectedElement,
+            selectedElements: selectedElement ? [selectedElement.selector] : [],
+            ...(selectedElement && NO_SECTIONS),
+          },
     ),
   /* `only` collapses a set onto the element — a plain click on one that is
      already picked */
@@ -1056,7 +1124,8 @@ export const useStore = create<State>((set, get) => ({
       /* nobody comments on a canvas that hides its pins: the new one would not show */
       return { viewOptions, ...(!viewOptions.comments && s.tool === 'comment' && { tool: 'select' }) }
     }),
-  selectGuide: (selectedGuideId) => set((s) => (s.selectedGuideId === selectedGuideId ? s : { selectedGuideId })),
+  selectGuide: (selectedGuideId) =>
+    set((s) => (s.selectedGuideId === selectedGuideId ? s : { selectedGuideId, ...(selectedGuideId && NO_SECTIONS) })),
   setGuideLocal: (id, guide) =>
     set((s) => {
       if (!s.canvas) return {}
@@ -1096,10 +1165,11 @@ export const useStore = create<State>((set, get) => ({
 function frameSelection(s: State, selectedIds: string[], opts?: SelectionOptions): Partial<State> {
   const selectedId = selectedIds.at(-1) ?? null
   const sameFrame = selectedId === s.selectedId
-  if (sameFrame && selectedIds.length <= 1) return { selectedIds }
+  if (sameFrame && selectedIds.length <= 1 && !s.selectedSectionId) return { selectedIds }
   return {
     selectedIds,
     selectedId,
+    ...NO_SECTIONS,
     inspectorOpen: !!selectedId && (sameFrame || !!opts?.keepInspector) && s.inspectorOpen,
     selectedElement: null,
     elementPanelOpen: false,
@@ -1176,14 +1246,18 @@ export function canApproveOpenCanvas(s: Pick<State, 'canvas'>): boolean {
 
 /** Select, Hand and the Comment tool for commenters; every tool for editors. */
 export function toolAllowed(tool: Tool, role: CanvasRole): boolean {
-  if (isDrawingTool(tool)) return roleAllows(role, 'edit')
+  if (isCreationTool(tool)) return roleAllows(role, 'edit')
   if (tool === 'comment') return roleAllows(role, 'comment')
   return true
 }
 
 /** Respect an explicit close even when the selection changes. */
 function panelOnPick(s: State): Partial<State> {
-  return s.propertiesClosed ? { elementPanelOpen: false, inspectorOpen: false } : { elementPanelOpen: true }
+  return {
+    ...NO_SECTIONS,
+    elementPanelOpen: !s.propertiesClosed,
+    ...(s.propertiesClosed && { inspectorOpen: false }),
+  }
 }
 
 /** A selected frame that landed on another page than the one shown is let go. */

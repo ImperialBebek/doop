@@ -250,3 +250,33 @@ it('leaves out of a Community copy which imported component anything is', async 
   expect(shared).toMatchObject({ id: card.id, history: [{ rev: 1 }] })
   expect(JSON.stringify(shared)).not.toContain('secret')
 })
+
+it('keeps URLs containing section identifiers intact while remapping action values', () => {
+  const link = 'url:https://example.org/#section:flow/pay'
+  const list = JSON.stringify([
+    { on: 'click', action: 'section:flow/pay' },
+    { on: 'press', action: link },
+  ]).replaceAll('"', '&quot;')
+  const html = '<button data-doop-action="' + link + '"></button><i data-doop-interactions="' + list + '"></i>'
+  expect(remapFrameTargets(html, ids, { fromPageId: 'flow', toPageId: 'copy' })).toBe(
+    html.replace('&quot;section:flow/pay', '&quot;section:copy/pay'),
+  )
+})
+
+it('remaps section destinations inherited from a compact component only on the copied page', async () => {
+  const def = { ...card, template: card.template.replace('<b ', '<b data-doop-action="section:canvas:page1/auth" ') }
+  const start = large('start', '<a data-doop-action="section:other/auth">Elsewhere</a>', { defs: [def] })
+  const sources = await copySources(
+    'canvas',
+    () => [start.frame],
+    () => true,
+    () => [def],
+    undefined,
+    'canvas:page1',
+  )
+  const { stored } = await copyFrames(sources, { ids, fields: () => ({ id: 'start-copy', pageId: 'copy' }) })
+  const shown = wakingHtml(stored.get('start-copy')!.html, [def], 'start-copy')
+  expect(shown).toContain('section:copy/auth')
+  expect(shown).toContain('section:other/auth')
+  expect(shown).not.toContain('section:canvas:page1/auth')
+})

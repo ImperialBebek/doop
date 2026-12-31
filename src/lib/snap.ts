@@ -1,22 +1,14 @@
 import type { CanvasGuide } from '../../shared/types'
+import { equalSpacing } from './equalSpacing'
 import type { ResizeHandle } from './elementResize'
 import { MIN_FRAME_SIZE, movingEdges } from './frameResize'
 
-/**
- * Alignment snapping: while a frame moves or resizes, its edges and centers
- * pull onto the matching edges/centers of the other frames on the canvas,
- * and onto the page's ruler guides. Pure math — the Stage draws the returned
- * guides, FrameView applies the snapped rect. Elements and drawings snap to
- * their frame, their sibling elements and the ruler guides through the same
- * tolerance.
- */
-
-/* how close (in screen px) an edge must be before it locks on */
 const SNAP_PX = 8
 
 export interface SnapGuide {
   /** 'v': vertical line at x=`at` spanning `from`..`to` in y; 'h': the converse */
   axis: 'v' | 'h'
+  spacing?: boolean
   at: number
   from: number
   to: number
@@ -72,10 +64,10 @@ function closest(ownOffsets: number[], base: number, targets: readonly Target[],
   return hit
 }
 
-/** Snap a dragged rect against the other frames and the ruler guides.
- *  Moving considers the frame's start/center/end on both axes; resizing only
- *  the edges the handle drags (the right/bottom ones by default). `zoom`
- *  converts the screen-px tolerance to world units. */
+function alignmentGuide(axis: SnapGuide['axis'], target: Target, from: number, size: number): SnapGuide {
+  return { axis, at: target.at, from: Math.min(from, target.from), to: Math.max(from + size, target.to) }
+}
+
 export function snapFrame(
   mode: 'move' | 'resize',
   rect: Rect,
@@ -83,17 +75,31 @@ export function snapFrame(
   zoom: number,
   guides: readonly CanvasGuide[] = [],
   handle: ResizeHandle = 'se',
+  { moveAxis, peers }: { moveAxis?: 'x' | 'y'; peers?: readonly Rect[] } = {},
 ): Rect & { guides: SnapGuide[] } {
   const tol = SNAP_PX / zoom
   let { x, y, width, height } = rect
-  const xTargets = [...frameTargets(others, 'x'), ...guideTargets(guides, 'v')]
-  const yTargets = [...frameTargets(others, 'y'), ...guideTargets(guides, 'h')]
+  const xTargets = moveAxis === 'y' ? [] : [...frameTargets(others, 'x'), ...guideTargets(guides, 'v')]
+  const yTargets = moveAxis === 'x' ? [] : [...frameTargets(others, 'y'), ...guideTargets(guides, 'h')]
   const edges = movingEdges(handle)
   let gx = closest(mode === 'move' ? lines(0, width) : edgeOffset(edges.x, width), x, xTargets, tol)
   let gy = closest(mode === 'move' ? lines(0, height) : edgeOffset(edges.y, height), y, yTargets, tol)
+  const shown: SnapGuide[] = []
   if (mode === 'move') {
-    if (gx) x += gx.delta
-    if (gy) y += gy.delta
+    function offset(key: 'x' | 'y', edge: ReturnType<typeof closest>) {
+      if (!peers || (moveAxis && moveAxis !== key)) return edge?.delta ?? 0
+      const gap = equalSpacing(rect, peers, key, tol)
+      if (!gap || (edge && gap.delta !== edge.delta && Math.abs(edge.delta) <= Math.abs(gap.delta)))
+        return edge?.delta ?? 0
+      shown.push(...gap.guides)
+      return gap.delta
+    }
+    const dx = offset('x', gx)
+    const dy = offset('y', gy)
+    if (gx?.delta !== dx) gx = null
+    if (gy?.delta !== dy) gy = null
+    x += dx
+    y += dy
   } else {
     /* a snap that would shrink past the minimum loses to the clamp; a
        start edge that snaps carries the position with it */
@@ -108,22 +114,37 @@ export function snapFrame(
       height = h
     } else gy = null
   }
-  const shown: SnapGuide[] = []
-  if (gx)
-    shown.push({
-      axis: 'v',
-      at: gx.target.at,
-      from: Math.min(y, gx.target.from),
-      to: Math.max(y + height, gx.target.to),
-    })
-  if (gy)
-    shown.push({
-      axis: 'h',
-      at: gy.target.at,
-      from: Math.min(x, gy.target.from),
-      to: Math.max(x + width, gy.target.to),
-    })
+  if (gx) shown.push(alignmentGuide('v', gx.target, y, height))
+  if (gy) shown.push(alignmentGuide('h', gy.target, x, width))
   return { x, y, width, height, guides: shown }
+}
+
+export function snapDrawing(
+  origin: Point,
+  pointer: Point,
+  others: readonly Rect[],
+  zoom: number,
+  guides: readonly CanvasGuide[],
+) {
+  const tol = SNAP_PX / zoom
+  function span(key: 'x' | 'y', axis: SnapGuide['axis']) {
+    const targets = [...frameTargets(others, key), ...guideTargets(guides, axis)]
+    const a = closest([0], origin[key], targets, tol)?.target
+    const b = closest([0], pointer[key], targets, tol)?.target
+    const start = a?.at ?? origin[key]
+    const end = b?.at ?? pointer[key]
+    if (start === end && origin[key] !== pointer[key]) {
+      return { at: Math.min(origin[key], pointer[key]), size: Math.abs(pointer[key] - origin[key]), hits: [] }
+    }
+    const hits = (a === b ? [a] : [a, b]).filter((target) => target !== undefined)
+    return { at: Math.min(start, end), size: Math.max(1, Math.abs(end - start)), hits }
+  }
+  const x = span('x', 'v')
+  const y = span('y', 'h')
+  const shown: SnapGuide[] = []
+  for (const line of x.hits) shown.push(alignmentGuide('v', line, y.at, y.size))
+  for (const line of y.hits) shown.push(alignmentGuide('h', line, x.at, x.size))
+  return { drawing: { x: x.at, y: y.at, width: x.size, height: y.size }, guides: shown }
 }
 
 /** How far `value` has to travel to land on the nearest guide of `axis`

@@ -14,6 +14,26 @@ export function queueFrameWrite<T>(frameId: string, canvasId: string, work: () =
   return queued
 }
 
+// Reserve every affected frame before waiting for any of them. Later saves read live frames,
+// so after a refusal they must wait for the commit's rollback as well as the failed SQL.
+export function queueFrameBatch(
+  frames: ReadonlyMap<string, string>,
+  write: () => Promise<void>,
+  landing?: Promise<void>,
+) {
+  const ids = [...frames.keys()]
+  const previous = ids.flatMap((id) => frameWrites.get(id)?.queued ?? [])
+  const batch = Promise.allSettled(previous).then(write)
+  const queued = (landing ?? batch).catch(() => {})
+  for (const [id, canvasId] of frames) frameWrites.set(id, { canvasId, queued })
+  swallow(
+    queued.finally(() => {
+      for (const id of ids) if (frameWrites.get(id)?.queued === queued) frameWrites.delete(id)
+    }),
+  )
+  return batch
+}
+
 /** Settles once every queued write of the frames the filter picks has landed. */
 export function pendingFrameWrites(pick: (frameId: string, canvasId: string) => boolean) {
   const queued = [...frameWrites].filter(([frameId, e]) => pick(frameId, e.canvasId)).map(([, e]) => e.queued)

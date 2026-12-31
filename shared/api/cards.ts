@@ -14,6 +14,10 @@ type SubmittedCard = AgentTask & { submission: 'queue' | 'retry' | 'existing' }
 const requestId = orIgnored(z.string().min(1).max(100))
 
 const target = z.object({ frameId: z.string(), selector: z.string().optional() })
+const scope = z.union([
+  target.extend({ additionalTargets: z.array(target).optional() }),
+  z.object({ pageId: z.string(), sectionId: z.string() }),
+])
 
 export const cardRoutes = {
   'POST /api/canvases/:id/cards': {
@@ -25,7 +29,7 @@ export const cardRoutes = {
       /** the ids of the image frames that came with the prompt */
       attachments: checkedByWrite(z.array(z.string()).optional()),
       /** what was selected when it was sent */
-      scope: checkedByWrite(target.extend({ additionalTargets: z.array(target).optional() }).optional()).refine(
+      scope: checkedByWrite(scope.optional()).refine(
         (scope) => !exceedsCardTargetLimit(scope),
         `Select up to ${MAX_CARD_TARGETS} targets per prompt`,
       ),

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 
 type Gesture = {
   move?: (e: PointerEvent) => void
@@ -23,7 +23,7 @@ export function usePointerGesture() {
     }
   }, [])
 
-  return function watch(pointerId: number, handlers: Gesture) {
+  return useCallback(function watch(pointerId: number, handlers: Gesture) {
     const pending = active.current
     function move(e: PointerEvent) {
       if (e.pointerId === pointerId) handlers.move?.(e)
@@ -53,5 +53,5 @@ export function usePointerGesture() {
     window.addEventListener('pointercancel', cancel)
     if (handlers.escape) window.addEventListener('keydown', key)
     return end
-  }
+  }, [])
 }

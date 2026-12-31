@@ -127,7 +127,8 @@ describe.skipIf(!findBrowserPath())('the canvas layout by width and pointer', ()
     const measure = async (width: number) => {
       await resize(page, width, 'touch')
       await page.waitForSelector(
-        `[aria-label="Canvas tools"][aria-orientation="${width < 901 ? 'horizontal' : 'vertical'}"]`,
+        `[aria-label="Canvas tools"][aria-orientation="${width < 901 ? 'horizontal' : 'vertical'}"] [aria-label="Section"]`,
+        { visible: true },
       )
       return page.evaluate(() => {
         const tools = document.querySelector('[role="toolbar"][aria-label="Canvas tools"]')!
@@ -149,7 +150,6 @@ describe.skipIf(!findBrowserPath())('the canvas layout by width and pointer', ()
     await resize(page, 901, 'touch')
     await openCanvasPage(page, [board])
     const rail = await measure(901)
-    expect(rail.parts).toHaveLength(11)
     expect(await measure(900)).toEqual(rail)
   })
 

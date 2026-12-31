@@ -118,6 +118,7 @@ export function dryRunOf(command: CanvasWrite, before: Before): DryRunCommand | 
     case 'edit-frame-html':
     case 'edit-element':
       return documentCommandOf(command)
+    case 'move-frames':
     case 'frame-meta':
     case 'restack-frames':
     case 'set-approval':

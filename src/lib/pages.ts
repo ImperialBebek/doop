@@ -37,7 +37,7 @@ export function pageHtmlReady(
 
 /** The active page's frames, once that page is ready (none while its HTML is
  *  on its way). */
-function activePageFrames(state: Pick<State, 'canvas' | 'stalePages' | 'activePageId'>): Frame[] {
+export function activePageFrames(state: Pick<State, 'canvas' | 'stalePages' | 'activePageId'>): Frame[] {
   const { canvas, activePageId } = state
   if (!canvas) return []
   const pageId = activePageId ?? canvasPages(canvas)[0]!.id

@@ -8,6 +8,7 @@ import { type Canvas, type Frame, isCommunityCategory } from '../../../shared/ty
 import { noteActorCanvases } from '../../canvas/actor/actorFrames.ts'
 import { unloadHtml } from '../../canvas/frames/frameHtml.ts'
 import { db } from '../index.ts'
+import { readPage } from '../pageRevisions.ts'
 import { setPublication } from '../publication.ts'
 import * as t from '../schema.ts'
 import { noteStored } from '../writes/componentRows.ts'
@@ -71,7 +72,7 @@ export async function readCanvas(canvasId: string): Promise<Canvas | undefined> 
   const canvas: Canvas = {
     id: c.id,
     name: c.name,
-    pages: c.pages ?? undefined,
+    pages: c.pages?.map(readPage),
     ...(c.guides?.length ? { guides: c.guides } : {}),
     ...(c.printColors?.length ? { printColors: c.printColors } : {}),
     ...(c.tokenThemes?.length ? { tokenThemes: c.tokenThemes } : {}),

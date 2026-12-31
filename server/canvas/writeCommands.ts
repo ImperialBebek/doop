@@ -59,6 +59,7 @@ export type DetailsWrite = Extract<CanvasWrite, { type: FrameDetailsCommand['typ
 
 const DETAILS_TYPES: ReadonlySet<CanvasWrite['type']> = new Set<DetailsWrite['type']>([
   'frame-meta',
+  'move-frames',
   'restack-frames',
   'set-approval',
   'agent-approval',
@@ -75,6 +76,10 @@ export function isDetailsWrite(command: CanvasWrite): command is DetailsWrite {
 export function detailsCommandOf(command: DetailsWrite, before: Before): FrameDetailsCommand | undefined {
   const { statuses, target, streaming = false } = before
   switch (command.type) {
+    case 'move-frames': {
+      const { actor, sections, ...rest } = command
+      return { ...rest, sections: JSON.stringify(sections), by: actor.name }
+    }
     case 'frame-meta':
     case 'restack-frames':
     case 'delete-frame': {

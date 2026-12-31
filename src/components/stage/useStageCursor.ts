@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { commentCursorStyle } from '../../lib/commentCursor'
 import { useStore } from '../../lib/store'
-import { isDrawingTool } from '../../lib/tools'
+import { isCreationTool } from '../../lib/tools'
 
 const COMMENT_CURSOR = 'cursor-comment! [&_:not([data-comment-ui]_*)]:cursor-comment!'
 /* the Zoom tool's magnifier, forced over the frames the same way */
@@ -36,7 +36,7 @@ export function useStageCursor(
     if (tool === 'comment') return COMMENT_CURSOR
     if (tool === 'text') return 'cursor-text! [&_:not([data-comment-ui]_*)]:cursor-text!'
     if (tool === 'path') return PEN_CURSOR[penCursor]
-    if (isDrawingTool(tool)) return 'cursor-crosshair! [&_:not([data-comment-ui]_*)]:cursor-crosshair!'
+    if (isCreationTool(tool)) return 'cursor-crosshair! [&_:not([data-comment-ui]_*)]:cursor-crosshair!'
     return 'cursor-default'
   }
   return { className: className(), style }

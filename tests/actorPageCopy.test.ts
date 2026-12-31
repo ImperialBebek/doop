@@ -1,6 +1,7 @@
 import { activityOf } from './support/persistStandIn.ts'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Actor } from '../shared/types.ts'
+import { sectionAction } from '../shared/prototype.ts'
 
 /* persist mocked: the copies here are either in memory (a canvas the server keeps itself) or
    committed by the actor, so the page copy has nothing to store */
@@ -50,7 +51,16 @@ function makeCanvas(name: string): Made {
   return runOperation('test setup', canvasId, () => {
     const other = actions.createCanvasPage(canvasId, 'Later', ada)!.page
     const elsewhere = actions.createFrame(canvasId, { name: 'Elsewhere', pageId: other.id, html: '<p>Far</p>' }, ada)!
-    const detail = actions.createFrame(canvasId, { name: 'Detail', pageId, html: '<main>Detail</main>' }, ada)!
+    const section = { id: 'shop', name: 'Shop', x: 0, y: 0, width: 500, height: 500 }
+    actions.setSections(canvasId, pageId, [section], ada)
+    actions.setSections(canvasId, other.id, [section], ada)
+    const link = (pageId: string) =>
+      `<a data-doop-action="${sectionAction({ pageId, sectionId: section.id })}">Shop</a>`
+    const detail = actions.createFrame(
+      canvasId,
+      { name: 'Detail', pageId, html: `<main>${link(pageId)}${link(other.id)}</main>` },
+      ada,
+    )!
     const home = actions.createFrame(
       canvasId,
       {
@@ -115,6 +125,13 @@ describe.skipIf(!ACTORS)('copying a page of a canvas kept in an actor', { timeou
     const sentBefore = sent.length
     const copies = { local: await duplicate(local), actor: await duplicate(claimed) }
     expect(copies.actor).toBeDefined()
+    for (const copy of [copies.local!, copies.actor!]) {
+      expect(copy.page.sections).toEqual(copy.source.sections)
+      const detail = copy.frames.find((frame) => frame.name === 'Detail')!
+      expect(detail.html).toContain(sectionAction({ pageId: copy.page.id, sectionId: 'shop' }))
+      expect(detail.html).toContain(sectionAction({ pageId: copy.pages.at(-1)!.id, sectionId: 'shop' }))
+      expect(detail.html).not.toContain(sectionAction({ pageId: copy.source.id, sectionId: 'shop' }))
+    }
     const shapes = { local: shapeOf(local, copies.local!), actor: shapeOf(claimed, copies.actor!) }
     expect(shapes.actor).toEqual(shapes.local)
     expect(shapes.actor).toEqual({

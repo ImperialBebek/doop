@@ -7,13 +7,14 @@ import { storedCopy, type StoredCopies } from '../../canvas/frames/frameCopies.t
 import { readBatchChars } from '../../canvas/frames/frameSnapshot.ts'
 import { frameRow } from '../contentRows.ts'
 import { db, type Db } from '../index.ts'
+import { storedPage } from '../pageRevisions.ts'
 import * as t from '../schema.ts'
 
 /** every mutable canvas column but the access and listing ones, so insert and upsert can't drift apart */
 export function canvasColumns(c: Canvas) {
   return {
     name: c.name,
-    pages: c.pages ?? null,
+    pages: c.pages?.map(storedPage) ?? null,
     guides: c.guides?.length ? c.guides : null,
     printColors: c.printColors?.length ? c.printColors : null,
     tokenThemes: c.tokenThemes?.length ? c.tokenThemes : null,

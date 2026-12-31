@@ -23,6 +23,7 @@ import { PrototypeAnchorPreview } from './PrototypeAnchorPreview'
 import { PrototypeOverlay } from './PrototypeOverlay'
 import { GuideLines, Rulers } from './Rulers'
 import { SnapGuides } from './SnapGuides'
+import { CanvasSections } from './stage/CanvasSections'
 import { FrameStack } from './stage/FrameStack'
 import { StageLoading } from './stage/StageLoading'
 import { StageToolRail } from './stage/StageToolRail'
@@ -49,7 +50,8 @@ import { ZoomControls } from './ZoomControls'
 function leaveOutsideField(e: React.PointerEvent<HTMLElement>) {
   const field = document.activeElement
   if (e.button !== 0 || !e.isPrimary || !(field instanceof HTMLElement)) return
-  if (!e.currentTarget.contains(field)) field.blur()
+  const leavingSection = field.closest('[data-section-controls]') && !field.contains(e.target as Node)
+  if (!e.currentTarget.contains(field) || leavingSection) field.blur()
 }
 
 /** The stage's own paint when the page has a color. */
@@ -82,6 +84,7 @@ export function Stage({
   const canvasId = useStore((s) => s.canvas?.id)
   /* the page's frames are on their way from the room: it is fitted once they are here */
   const pageLoading = usePageLoading()
+  const activePageId = useStore((s) => s.activePageId)
   /* a page with a color of its own paints the stage */
   const paper = usePaper()
   const showCursors = useStore((s) => s.viewOptions.cursors)
@@ -108,7 +111,7 @@ export function Stage({
   useCameraHover(ref)
   useHoldAnimationsWhileZooming()
   useFollowCamera(ref, fitView)
-  useFlyTo(ref, fitView, cameraPageRef)
+  useFlyTo(ref, fitView, cameraPageRef, insetsRef)
   const followFrameLink = useStageLinks(ref, {
     canvasId,
     pageLoading,
@@ -175,6 +178,7 @@ export function Stage({
             <CommentThreadLayer.Provider value={threadLayer}>
               <FrameLabelLayer.Provider value={labelLayer}>
                 <FramePopoverLayer.Provider value={popoverLayer}>
+                  {!pageLoading && <CanvasSections key={activePageId} stage={ref} insets={insets} />}
                   <FrameStack layoutZoom={layoutZoom} onFollowLink={followFrameLink} onDrawn={framesDrawn} />
                 </FramePopoverLayer.Provider>
               </FrameLabelLayer.Provider>

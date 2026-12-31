@@ -1,3 +1,4 @@
+import type { SectionHandoff } from './sectionHandoff.ts'
 import type { ViewMode, ViewRequest } from './frameViews.ts'
 import type { PrintColor } from './printColors.ts'
 import type { AgentBrand } from './agentBrand.ts'
@@ -118,9 +119,32 @@ export interface CommunityItem {
   frames: { id: string; name: string; width: number; height: number }[]
 }
 
+export interface SectionTarget {
+  pageId: string
+  sectionId: string
+}
+
+export interface CanvasSection {
+  id: string
+  name: string
+  x: number
+  y: number
+  width: number
+  height: number
+  color?: string
+  fillOpacity?: number
+  stroke?: string
+  strokeWidth?: number
+  borderRadius?: number
+  padding?: number
+}
+
 export interface CanvasPageInfo {
   id: string
   name: string
+  sections?: CanvasSection[]
+  sectionHandoffs?: SectionHandoff[]
+  sectionHandoffRevisions?: Record<string, number>
   /** The Figma page whose coordinates this page uses across import requests. */
   figmaSource?: { fileKey: string; pageId: string }
   /** Page list saves must preserve the flow start and background. Each has its own update. */
@@ -355,7 +379,6 @@ export interface AgentTask {
   attachments?: string[]
   /** Index of the queued or running pipeline stage. */
   stage?: number
-  /** The frames or elements selected when this card was queued. */
   scope?: CardScope
   /** Absent on prompt cards. */
   kind?: RepoCardKind
@@ -371,9 +394,11 @@ export interface CardTarget {
 }
 
 /** The primary target stays at the top level for saved cards and older clients. */
-export interface CardScope extends CardTarget {
+export interface FrameCardScope extends CardTarget {
   additionalTargets?: CardTarget[]
 }
+
+export type CardScope = FrameCardScope | SectionTarget
 
 export type RepoCardKind = 'sketch' | 'design-system'
 

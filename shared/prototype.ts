@@ -1,6 +1,9 @@
-import type { Canvas, Frame } from './types.ts'
+import type { Canvas, Frame, SectionTarget } from './types.ts'
 import { canvasPages, pageFrames } from './pages.ts'
 import { DOOP_ATTR } from './doopAttrs.ts'
+import { isCanvasElementHtml } from './canvasPreview.ts'
+import { readingOrder } from './frameOrder.ts'
+import { sectionBranches } from './sectionGeometry.ts'
 
 const PROTO_TRIGGERS = ['click', 'hover', 'press', 'delay', 'key'] as const
 export type ProtoTrigger = (typeof PROTO_TRIGGERS)[number]
@@ -68,6 +71,22 @@ export const MAX_PROTO_DELAY = 600_000
 /** Matches every element that may carry an interaction. */
 export const PROTO_SELECTOR = `[${DOOP_ATTR.on}],[${DOOP_ATTR.interactions}]`
 
+export type SectionDestination = SectionTarget
+
+function decodePage(value: string) {
+  try {
+    const id = decodeURIComponent(value)
+    if (id.trim() && id.length <= 100 && !id.includes('\0')) return id
+  } catch {
+    return undefined
+  }
+}
+
+export function sectionAction({ pageId, sectionId }: SectionDestination) {
+  const page = encodeURIComponent(pageId).replaceAll('%3A', ':').replaceAll("'", '%27')
+  return 'section:' + page + '/' + sectionId
+}
+
 export interface Interaction {
   trigger: ProtoTrigger
   /** `delay`: milliseconds after the frame is shown */
@@ -77,6 +96,7 @@ export interface Interaction {
   action: ProtoAction
   /** a frame id (navigate, overlay, swap-overlay), a CSS selector (scroll-to) or an http(s) URL (url) */
   target?: string
+  section?: SectionDestination
   transition: ProtoTransition
   duration: number
   /** overlay and swap-overlay only, always resolved there: how it opens */
@@ -199,6 +219,11 @@ export function parseInteractions(attrs: InteractionAttrs): Interaction[] {
     else if ((m = /^(navigate|overlay|swap-overlay):([\w-]{1,64})$/.exec(act))) {
       out.action = m[1] as 'navigate' | 'overlay' | 'swap-overlay'
       out.target = m[2]
+    } else if ((m = /^section:([\w:.!~*()%-]{1,900})\/([\w-]{1,40})$/.exec(act))) {
+      const pageId = decodePage(m[1]!)
+      if (!pageId) return null
+      out.action = 'navigate'
+      out.section = { pageId, sectionId: m[2]! }
     } else if ((m = /^scroll-to:(.{1,300})$/.exec(act))) {
       out.action = 'scroll-to'
       out.target = (m[1] ?? '').trim()
@@ -263,7 +288,8 @@ export function triggerString(i: Pick<Interaction, 'trigger' | 'delay' | 'key'>)
 }
 
 /** The action as written in `data-doop-action`. */
-export function actionString(i: Pick<Interaction, 'action' | 'target'>): string {
+export function actionString(i: Pick<Interaction, 'action' | 'target' | 'section'>): string {
+  if (i.action === 'navigate' && i.section) return sectionAction(i.section)
   return i.action === 'back' || i.action === 'close-overlay' ? i.action : `${i.action}:${i.target ?? ''}`
 }
 
@@ -330,45 +356,62 @@ export function targetsFrame(i: Interaction): i is Interaction & { target: strin
   return (i.action === 'navigate' || opensOverlay(i.action)) && !!i.target
 }
 
+const A_TARGET =
+  /\b(?:(navigate|swap-overlay|overlay):([\w-]{1,64})|section:([\w:.!~*()%-]{1,900})\/([\w-]{1,40}))(?![\w-])/g
+
+const JSON_QUOTE = '(?:"|&quot;|&#0*34;|&#[xX]0*22;)'
+const JSON_ACTION = String.raw`${JSON_QUOTE}action${JSON_QUOTE}\s*:\s*${JSON_QUOTE}`
+const ACTION_VALUE = new RegExp(
+  String.raw`(^["']?\s*|${JSON_ACTION}\s*)${A_TARGET.source}(?=\s*(?:$|'|${JSON_QUOTE}))`,
+  'g',
+)
+
 /* an action or interactions attribute and its value, quoted or not */
 const TARGET_ATTRS = new RegExp(
   `(\\s(?:${DOOP_ATTR.action}|${DOOP_ATTR.interactions})\\s*=\\s*)("[^"]*"|'[^']*'|[^\\s"'=<>\`]+)`,
   'gi',
 )
 
-/** Remap targets within the copied set. Keep links to frames outside it. */
-export function remapFrameTargets(html: string, ids: ReadonlyMap<string, string>): string {
+export interface SectionRemap {
+  fromPageId: string
+  toPageId: string
+  ids?: ReadonlyMap<string, string>
+}
+
+/** Remap frame and section links within the copied set. Keep external links intact. */
+export function remapFrameTargets(html: string, ids: ReadonlyMap<string, string>, sections?: SectionRemap): string {
   return html.replace(
     TARGET_ATTRS,
     (_whole, name: string, value: string) =>
       name +
       value.replace(
-        /\b(navigate|swap-overlay|overlay):([\w-]{1,64})(?![\w-])/g,
-        (action: string, kind: string, target: string) => {
+        ACTION_VALUE,
+        (action: string, prefix: string, kind: string, target: string, pageId?: string, sectionId?: string) => {
+          if (sectionId) {
+            if (!sections || decodePage(pageId!) !== sections.fromPageId) return action
+            const next = sections.ids ? sections.ids.get(sectionId) : sectionId
+            return next ? prefix + sectionAction({ pageId: sections.toPageId, sectionId: next }) : action
+          }
           const next = ids.get(target)
-          return next ? `${kind}:${next}` : action
+          return next ? prefix + `${kind}:${next}` : action
         },
       ),
   )
 }
 
-/** A link to a frame wherever it is written: in an attribute `remapFrameTargets` reads, or in what
- *  a stored reference keeps beside it (a prop's value, an override's or a slot's markup as JSON). */
-const A_TARGET = /\b(?:navigate|swap-overlay|overlay):([\w-]{1,64})(?![\w-])/g
-
-/** Is there a link to one of these frames anywhere in the text? */
-export function namesFrame(text: string, ids: { has(id: string): boolean }): boolean {
-  for (const match of text.matchAll(A_TARGET)) if (ids.has(match[1]!)) return true
+export function namesFrame(text: string, ids: { has(id: string): boolean }, pageId?: string): boolean {
+  for (const match of text.matchAll(A_TARGET)) {
+    if (match[2] ? ids.has(match[2]) : pageId !== undefined && pageId === decodePage(match[3]!)) return true
+  }
   return false
 }
 
-/** Does a component's own markup open one of these frames? An instance of it takes the link from
- *  there, and its reference does not spell it out. */
 export function opensFrame(
   { template, props }: { template: string; props: readonly unknown[] },
   ids: { has(id: string): boolean },
+  pageId?: string,
 ): boolean {
-  return namesFrame(template, ids) || namesFrame(JSON.stringify(props), ids)
+  return namesFrame(template, ids, pageId) || namesFrame(JSON.stringify(props), ids, pageId)
 }
 
 /* where an instance keeps links of its own, in its props, overrides and slots: its reference's attributes, or
@@ -397,7 +440,8 @@ export function remapDefinitionTargets<Def extends { template: string; props: re
 }
 
 function remapNamed(text: string, ids: ReadonlyMap<string, string>): string {
-  return text.replace(A_TARGET, (link, target: string) => {
+  return text.replace(A_TARGET, (link: string, _kind: string, target?: string) => {
+    if (!target) return link
     const next = ids.get(target)
     return next ? link.slice(0, -target.length) + next : link
   })
@@ -509,18 +553,43 @@ export function flowStartFrame(canvas: Pick<Canvas, 'id' | 'pages' | 'frames'>, 
   return [...frames].sort((a, b) => a.y - b.y || a.x - b.x)[0] ?? null
 }
 
+export function sectionEntryFrame<T extends Pick<Frame, 'id' | 'x' | 'y' | 'height'>>(
+  frames: readonly T[],
+  startId?: string,
+  remembered?: string,
+): T | null {
+  return (
+    frames.find((f) => f.id === remembered) ?? frames.find((f) => f.id === startId) ?? readingOrder(frames)[0] ?? null
+  )
+}
+
+export function sectionStartFrame(
+  canvas: Pick<Canvas, 'id' | 'pages' | 'frames'>,
+  destination: SectionDestination | { pageId: string; sectionIds: readonly string[] },
+  remembered?: string,
+) {
+  const page = canvasPages(canvas).find((p) => p.id === destination.pageId)
+  if (!page?.sections?.length) return null
+  const ids = 'sectionIds' in destination ? destination.sectionIds : [destination.sectionId]
+  const { frames } = sectionBranches(page.sections, pageFrames(canvas, page.id), ids)
+  const screens = frames.filter((f) => !f.hidden && !isCanvasElementHtml(f.html))
+  return sectionEntryFrame(screens, page.startFrameId, remembered)
+}
+
 export interface PrototypeLink {
   fromFrameId: string
   element: string
   interaction: Interaction
-  /** set when the target frame does not exist on this canvas */
   problem?: string
 }
 
 /** Every interaction on the canvas, with targets checked against its frames. */
-export function prototypeLinks(canvas: {
-  frames: (Pick<Frame, 'id' | 'html'> | { id: string; elements: ScannedInteractive[] })[]
-}): PrototypeLink[] {
+export function prototypeLinks(
+  canvas: {
+    frames: (Pick<Frame, 'id' | 'html'> | { id: string; elements: ScannedInteractive[] })[]
+  },
+  sectionProblem?: (section: SectionDestination) => string | undefined,
+): PrototypeLink[] {
   const ids = new Set(canvas.frames.map((f) => f.id))
   const links: PrototypeLink[] = []
   for (const frame of canvas.frames) {
@@ -528,11 +597,16 @@ export function prototypeLinks(canvas: {
     for (const el of elements) {
       for (const interaction of el.interactions) {
         const missing = targetsFrame(interaction) && !ids.has(interaction.target)
+        const problem = interaction.section
+          ? sectionProblem?.(interaction.section)
+          : missing
+            ? 'target frame ' + interaction.target + ' does not exist on this canvas'
+            : undefined
         links.push({
           fromFrameId: frame.id,
           element: el.label,
           interaction,
-          ...(missing ? { problem: `target frame ${interaction.target} does not exist on this canvas` } : {}),
+          ...(problem ? { problem } : {}),
         })
       }
     }

@@ -342,7 +342,7 @@ describe.skipIf(!ACTORS)('the actor host of an actor canvas', { timeout: 120_000
     expect(before.seen()).toEqual({ local: { typist: true, agent: false }, actor: { typist: true, agent: false } })
   })
 
-  it('creates, restacks and deletes frames as the local host does', async () => {
+  it('creates, restacks, moves and deletes frames as the local host does', async () => {
     const made = await both<Frame>(() => ({
       type: 'create-frame',
       input: { name: 'Made', html: '<main><p>made</p></main>', x: 2000, y: 0 },
@@ -362,6 +362,38 @@ describe.skipIf(!ACTORS)('the actor host of an actor canvas', { timeout: 120_000
       actor: ada,
     }))
     expect(restacked.actor.result?.map(shape)).toEqual(restacked.local.result?.map(shape))
+
+    const sections = [{ id: 'pay', name: 'Pay', x: 1500, y: -80, width: 1200, height: 1200 }]
+    const moved = await both<Frame[]>((side, ids) => ({
+      type: 'move-frames',
+      sections,
+      pageId: page(side),
+      frames: [{ id: ids.Made!, before: { x: 2000, y: 0 }, after: { x: 1600, y: -30 } }],
+      actor: ada,
+    }))
+    expect(moved.actor.result).toMatchObject([{ x: 1600, y: -30 }])
+    expect(moved.actor.result?.map(shape)).toEqual(moved.local.result?.map(shape))
+    expect(moved.actor.sent).toEqual(moved.local.sent)
+    const stale = await both<Frame[]>((side, ids) => ({
+      type: 'move-frames',
+      sections: [],
+      pageId: page(side),
+      frames: [{ id: ids.Made!, before: { x: 2000, y: 0 }, after: { x: 1700, y: 0 } }],
+      actor: ada,
+    }))
+    expect(stale.local.result).toBeUndefined()
+    expect(stale.actor.result).toBeUndefined()
+    expect(stale.actor.error).toBeUndefined()
+    expect(stale.actor.sent).toEqual([])
+    expect(canvasPages(store.getCanvas(pair.actor.canvasId)!)[0]!.sections).toEqual(sections)
+    const actor = actors.CanvasActor.get(pair.actor.canvasId)
+    const pageId = page('actor')
+    const recovery = await actor.index([{ pageId, revision: 0 }])
+    expect(recovery.moves).toEqual([
+      { pageId, revision: recovery.revision, requestId: expect.any(String), sections: JSON.stringify(sections) },
+    ])
+    expect((await actor.index([{ pageId, revision: recovery.revision }])).moves).toBeUndefined()
+    expect((await actor.index()).moves).toBeUndefined()
 
     const deleted = await both<Frame>((_side, ids) => ({ type: 'delete-frame', frameId: ids.Made!, actor: ada }))
     expect(shape(deleted.actor.result)).toEqual(shape(deleted.local.result))

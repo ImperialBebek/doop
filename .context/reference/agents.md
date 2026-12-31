@@ -57,8 +57,10 @@ page: [INDEX.md](INDEX.md).
   Sending the same prompt again on the same canvas retries the sender's failed or stopped card
   at its current stage, just like Retry. An identical queued or running card stays put, with the
   draft retained and no extra allowance spent. After completion a new send starts a fresh card.
-  The ordered agent pipeline, reference frames, targets and runner must also match. Each web
-  Send or Retry carries a request id. Overlapping copies of the same request share one allowance
+  The ordered agent pipeline, reference frames, targets and runner must also match. A selected section
+  travels as `{pageId, sectionId}` in the card’s scope. The composer lets the user dismiss that target
+  before sending. The resident resolves it again at kickoff so a deleted section never turns into an
+  unscoped request. Each web Send or Retry carries a request id. Overlapping copies share one allowance
   check and result. The server remembers the last 10,000 submissions in memory
   so a repeated HTTP request cannot restart work while its id is remembered. A submission is an operation of its
   own (`server/canvas/routes/cards.ts`): one that was not stored costs nothing (a charge goes back with the operation it was
@@ -152,13 +154,14 @@ page: [INDEX.md](INDEX.md).
   shared tool cannot be left out) and sends it as JSON Schema (`jsonSchemaOf`: zod's `z.toJSONSchema`, draft 7, input side, which is how the MCP SDK converts a zod 4 shape), with
   its own wording for a parameter its run reads differently (a page from its page
   list, the comment named in its request), `required` for what a run must pass, `omit` for a file on the agent's
-  own machine and `extend` for run state (`awaiting_answer`, `as_reference`). Tool descriptions stay with each
-  surface. A resident call is checked against that same zod before its handler runs, as an MCP call is
-  (`checkedInput`): a wrong type, a missing parameter or a value past its bound is refused with what is wrong, and
-  the handler gets the checked input (text trimmed, defaults filled in). Unlike MCP, null for an optional parameter
-  counts as not given, a tool's old parameter names are read as the new ones (`OLD_SPELLINGS`: `find`/`replace`,
-  `page_id`), and parameters it does not list are kept. The resident-only tools with a hand-written schema are not
-  checked. The simple shared tools also share their handler (`server/agents/sharedToolHandlers.ts`): the canvas and its pages
+  own machine and `extend` for run state (`awaiting_answer`, `as_reference`). Section descriptions are shared
+  in `server/agents/sectionToolShapes.ts`. Both surfaces validate inputs with the same Zod schema before the handler
+  runs. The resident’s `checkedInput` trims text, fills defaults and reports invalid types, missing parameters
+  and out-of-range values. The resident omits null
+  optional arguments unless the schema allows null, such as a section color reset. It also accepts old names
+  (`find`, `replace` and `page_id` in `OLD_SPELLINGS`) and keeps unlisted parameters. The resident-only tools
+  with a hand-written schema skip this check. The shared handlers in `server/agents/sharedToolHandlers.ts` manage
+  canvas sections, the canvas and its pages
   (`get_canvas`, whose answer `server/agents/canvasOverview.ts` builds for both and whose notes name each surface's own tools;
   `update_canvas`, `create_canvas_page`, `set_canvas_pages`), the prototype (`get_prototype`, `set_prototype_start`),
   `set_canvas_thumbnail`, tokens (`get_tokens`, `create_tokens`, `set_tokens`, `set_token_themes`), `set_guidelines`,
@@ -219,18 +222,32 @@ page: [INDEX.md](INDEX.md).
   The agent API refuses a `PUT` then as well (503) and otherwise goes by `If-Match` alone. Tests:
   `frameRewrite.test.ts`, `actorStreamCommands.test.ts`, the redesign case in `overlappingEdits.browser.test.ts`.
 - Other canvases (`server/agents/resident/toolAccess.ts`, `READS_ELSEWHERE`): a Doop Agent run writes only to its own canvas, but
-  its reads can look at another one. `get_canvas` and `get_tokens` take an optional `canvas_id`
+  its reads can look at another one. `get_canvas`, `list_sections`, `get_section_handoff` and `get_tokens` take an optional `canvas_id`
   (MCP names its canvas on every call; a run names one only to read elsewhere), and `screenshot_frame`,
   `inspect_frame` and `get_frame_html` take a frame on another canvas. The run reads with the access of the person
   who asked, else of the account it is billed to (an automation), like library reads: a canvas that account
   cannot view (`canReadCanvas`, the canvas's sharing and workspace rules) is refused, and a frame on one answers as
   a missing frame does. The other canvas is loaded and held for the one call that reads it (`withCanvasHeld`, as
   MCP's `withArgsCanvases`); a write handed a `canvas_id` ignores it. Tests: `residentCanvasReads.test.ts`.
+- On either surface, `list_sections` lists a page’s or canvas’s sections and their current members.
+  `parent_section_id` is null at a root. `child_section_ids` gives direct children, while
+  `section_ids` and `frame_ids` include all levels below the section.
+  The shared handlers in `server/agents/sectionTools.ts` wrap frames or an explicit rectangle (`create_section`),
+  move, style, align or wrap contents (`update_section`) and remove a section without deleting its
+  contents (`delete_section`). Use `pageId` with `section_id` to distinguish copies. These tools need
+  the frame index and load only the frames they move. Remove sections before deleting a page with `set_canvas_pages`.
+- Developer handoff is a separate sign-off on a section. `list_sections` reports `has_handoff` without
+  reading frame content. `get_section_handoff` loads the selected page and reports the current status,
+  prior reviewer, note, frame statuses and `expectedVersion`. Use this version for `set_section_handoff`
+  with `ready_for_dev`, `completed` or null to clear. Both signing and clearing invalidate earlier versions.
+  Change the status only on a person's request, using that person's approval access. The resident agent refuses automated requests. Both surfaces attribute the record
+  to the account and the agent. Frame approvals and their automations are independent.
 - Pages over MCP (`server/agents/mcp/tools/`): `get_canvas` lists `pages` (id, name, `startFrameId`) and
   every frame's `pageId`, and narrows to one page with `page_id`. On both agent surfaces, `query` filters
   frame names by case-insensitive substring. The default `full` view includes the design system. For large canvases,
-  `view: "pages"` returns page IDs, names and matching frame counts (including zero), and `view: "layout"` returns
-  pages and a flat list of matching frame IDs, names, page IDs, positions, sizes and any rotation. Both compact views
+  `view: "pages"` returns page IDs, names, matching frame counts (including zero) and nonzero section counts.
+  `view: "layout"` returns pages with sections and a flat list of matching frame IDs, names, page IDs,
+  positions, sizes and any rotation. Both compact views
   skip the MCP preview card. `create_canvas_page` adds an
   empty page at the end (`actions.createCanvasPage`, a server-minted id, `MAX_PAGES` enforced)
   and returns it for `create_frame`'s `pageId`; `set_canvas_pages` stays the whole-list call for

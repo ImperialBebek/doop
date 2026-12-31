@@ -91,7 +91,15 @@ describe('toolForKey', () => {
   })
 
   it('maps the drawing shortcuts without conflicts', () => {
-    expect(['f', 'R', 'o', 'P', 't'].map(toolForKey)).toEqual(['frame', 'rectangle', 'circle', 'path', 'text'])
+    expect(toolForKey('s')).toBeNull()
+    expect(toolForKey('R', true)).toBeNull()
+    expect(['f', 'R', 'o', 'P', 't'].map((key) => toolForKey(key))).toEqual([
+      'frame',
+      'rectangle',
+      'circle',
+      'path',
+      'text',
+    ])
     expect(new Set(TOOLS.map((t) => t.key)).size).toBe(TOOLS.length)
   })
 })

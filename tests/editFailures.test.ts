@@ -196,6 +196,7 @@ const NOT_EDITS = new Set([
   'src/lib/frameExport.ts',
   'src/lib/libraryResume.ts',
   'src/lib/pageUrl.ts',
+  'src/lib/sectionLink.ts',
 ])
 
 /** What each `pushNotice(…)` in a source is given, up to the bracket that closes the call. */

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { RULER_LABEL_PX, boundsOf, formatRulerValue, minorStep, rulerStep, rulerTicks } from '../src/lib/rulers'
+import { boundsOf } from '../shared/bounds'
+import { RULER_LABEL_PX, formatRulerValue, minorStep, rulerStep, rulerTicks } from '../src/lib/rulers'
 
 describe('rulerStep', () => {
   it('picks the smallest 1/2/5 step whose labels sit far enough apart', () => {

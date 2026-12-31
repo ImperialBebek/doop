@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from 'react'
+import { useLayoutEffect, type RefObject } from 'react'
 import { useCamera } from '../../lib/camera'
 import { useStore } from '../../lib/store'
 import type { PageCamera } from './usePageCamera'
@@ -13,9 +13,10 @@ export function useFlyTo(
   ref: RefObject<HTMLDivElement | null>,
   fitView: StageFit['fitView'],
   cameraPageRef: PageCamera['cameraPageRef'],
+  insetsRef: StageFit['insetsRef'],
 ) {
   const flyTo = useStore((s) => s.flyTo)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = ref.current
     if (!flyTo || !el) return
     const { canvas, activePageId, setViewport } = useStore.getState()
@@ -27,6 +28,23 @@ export function useFlyTo(
         y: el.clientHeight / 2 - flyTo.point.y * from.zoom,
         zoom: from.zoom,
       }
+    } else if ('section' in flyTo) {
+      cameraPageRef.current = activePageId
+      if (flyTo.reveal) {
+        const { x, y, width, height } = flyTo.section
+        const { left, top, right, bottom } = insetsRef.current
+        const screenX = from.x + x * from.zoom
+        const screenY = from.y + y * from.zoom
+        if (
+          screenX < left + 8 ||
+          screenY < top + 40 ||
+          screenX + width * from.zoom > el.clientWidth - right - 8 ||
+          screenY + height * from.zoom > el.clientHeight - bottom - 8
+        )
+          setViewport(fitView(el, flyTo.section, from.zoom))
+        return
+      }
+      target = fitView(el, flyTo.section, 1.25)
     } else {
       /* the frame's box, even while its page's HTML is on its way */
       const frame = canvas?.frames.find((f) => f.id === flyTo.frameId)
@@ -47,5 +65,5 @@ export function useFlyTo(
       if (now - start < DURATION_MS) raf = requestAnimationFrame(step)
     })
     return () => cancelAnimationFrame(raf)
-  }, [flyTo, ref, fitView, cameraPageRef])
+  }, [flyTo, ref, fitView, cameraPageRef, insetsRef])
 }

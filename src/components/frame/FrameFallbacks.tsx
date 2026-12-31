@@ -29,7 +29,7 @@ export function HiddenFrameView({ frame, stack }: { frame: Frame; stack?: number
         )}
       >
         <EyeClosedIcon width={11} height={11} />
-        <span>{frame.name}</span>
+        <span className="[[data-hide-frame-names]_&]:hidden">{frame.name}</span>
       </div>
       <div className="absolute inset-0 border border-dashed border-ink-faint bg-paper-deep/40 outline-2 outline-offset-1 outline-dashed outline-brand" />
     </div>

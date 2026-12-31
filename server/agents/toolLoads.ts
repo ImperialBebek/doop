@@ -8,6 +8,7 @@ import { isActorCanvas } from '../canvas/actor/actorCanvasRegistry.ts'
 import { findComponent } from '../../shared/components.ts'
 import { loadComponentFrames, loadOutlines } from '../canvas/frames/frameOutlines.ts'
 import { settleForRead } from '../canvas/frames/propagation.ts'
+import { sectionToolShapes } from './sectionToolShapes.ts'
 import { store } from '../canvas/store.ts'
 import { detached, restOn } from '../db/writes/journal.ts'
 import { runOperation } from '../canvas/workBudget.ts'
@@ -79,7 +80,9 @@ export async function withArgsCanvases<T>(
   reads = false,
   call?: McpCall,
 ): Promise<T> {
-  const named = argsCanvases(args)
+  const input = args as Record<string, unknown> | undefined
+  const sectionTool = Object.hasOwn(sectionToolShapes, tool)
+  const named = argsCanvases(sectionTool ? { canvas_id: input?.canvas_id } : args)
   if (call) call.canvasId = named.canvasIds.values().next().value
   /* a frame whose canvas left memory (or no such frame): found by its row, which opens its canvas */
   for (const frameId of named.unplaced) {
@@ -90,9 +93,8 @@ export async function withArgsCanvases<T>(
   const canvasIds = [...named.canvasIds]
   // A preview chooses one bounded slice after access has been checked.
   const preview = tool === 'get_tokens' && !!args && typeof args === 'object' && 'impact_of' in args
-  // Ordinary instance updates still need the whole canvas.
-  const input = args as Record<string, unknown> | undefined
-  const indexOnly = tool === 'duplicate_canvas' || (tool === 'get_canvas' && isCompactCanvasView(input?.view))
+  const indexOnly =
+    sectionTool || tool === 'duplicate_canvas' || (tool === 'get_canvas' && isCompactCanvasView(input?.view))
   const lists = LISTS.has(tool) && !indexOnly
   const target = typeof input?.frame_id === 'string' ? input.frame_id : undefined
   const targeted = READS_ONE_FRAME.has(tool) || (tool === 'update_instances' && hasGuardedEdit(input?.instances))

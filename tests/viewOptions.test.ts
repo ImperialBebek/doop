@@ -2,27 +2,24 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { DEFAULT_VIEW_OPTIONS, parseZoomPercent, readViewOptions, writeViewOptions } from '../src/lib/viewOptions'
 
-/**
- * What the canvas draws over the frames (pixel grid, other people's cursors,
- * comment pins): switched by shortcut or from the zoom pill's menu and kept per
- * browser. The menu also takes a typed zoom level.
- */
-
 describe('readViewOptions / writeViewOptions', () => {
   afterEach(() => localStorage.clear())
 
-  it('starts with everything shown', () => {
+  it('starts with snapping enabled even when the saved preferences predate it', () => {
     expect(readViewOptions()).toEqual(DEFAULT_VIEW_OPTIONS)
+    localStorage.setItem('doop:view-options', '{"pixelGrid":false}')
+    expect(readViewOptions()).toMatchObject({ canvasSnapping: true, pixelGrid: false })
   })
 
   it('round-trips a choice', () => {
-    writeViewOptions({ pixelGrid: false, cursors: true, comments: false, printGuides: false })
-    expect(readViewOptions()).toEqual({ pixelGrid: false, cursors: true, comments: false, printGuides: false })
+    const options = { canvasSnapping: false, pixelGrid: false, cursors: true, comments: false, printGuides: false }
+    writeViewOptions(options)
+    expect(readViewOptions()).toEqual(options)
   })
 
   it('falls back field by field on a damaged value', () => {
     localStorage.setItem('doop:view-options', '{"cursors":false,"comments":"no"}')
-    expect(readViewOptions()).toEqual({ pixelGrid: true, cursors: false, comments: true, printGuides: true })
+    expect(readViewOptions()).toEqual({ ...DEFAULT_VIEW_OPTIONS, cursors: false })
     localStorage.setItem('doop:view-options', 'not json')
     expect(readViewOptions()).toEqual(DEFAULT_VIEW_OPTIONS)
   })

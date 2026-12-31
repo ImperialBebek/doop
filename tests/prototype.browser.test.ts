@@ -4,6 +4,7 @@ import { findBrowserPath } from '../server/render/screenshot'
 import { fixtureUrl, frameBarrier, nextFrames, pagePerTest } from './browser'
 import { pageOpened } from './canvasPageFixture'
 import type { Canvas, ElementComment, Frame } from '../shared/types'
+import type { SectionDestination } from '../shared/prototype'
 
 type Message = { type?: string; on?: boolean; interaction?: { action?: string; target?: string } }
 /* what tests/fixtures/prototype.html puts on window */
@@ -12,10 +13,10 @@ declare const window: typeof globalThis.window & {
   fixtureReady: boolean
   playerClosed: boolean
   posted: { url: string; body: Record<string, unknown> }[]
-  seed: (canvas: Canvas) => void
+  seed: (canvas: Canvas, loadedPageIds?: string[]) => void
   seedComments: (comments: ElementComment[]) => void
   play: (frameId: string) => void
-  playSynced: (frameId: string) => void
+  playSynced: (frameId: string, startSection?: SectionDestination) => void
   editFrame: (id: string, html: string) => void
   addRawFrame: () => void
   mountStage: (prototypeMode: boolean) => void
@@ -138,6 +139,108 @@ describe.skipIf(!findBrowserPath())('prototype player', { timeout: 30_000 }, () 
     }
     throw new Error(`clicking ${selector} never took effect`)
   }
+
+  it('restarts at the original screen when a teammate ungroups the starting section', async () => {
+    const section = { id: 'start', name: 'Start', x: 0, y: 0, width: 450, height: 350 }
+    await page.evaluate(
+      (canvas, section) => {
+        window.seed({ ...canvas, pages: [{ id: 'p', name: 'Flow', sections: [section] }] })
+        window.playSynced('home', { pageId: 'p', sectionId: section.id })
+      },
+      CANVAS,
+      section,
+    )
+    await clickUntil(await screen('home'), '#go', async () => (await current()) === 'DETAIL')
+    await page.evaluate((canvas) => window.seed(canvas), CANVAS)
+    await page.click('[aria-label="Restart prototype"]')
+    await expect.poll(current).toBe('HOME')
+    expect(new URL(page.url()).search).toBe('?frame=home')
+  })
+
+  it('forgets a screen that finishes loading while Restart waits for the starting section', async () => {
+    const section = { id: 'start', name: 'Start', x: 0, y: 0, width: 450, height: 350 }
+    const other = { ...section, id: 'shop', name: 'Shop', width: 960 }
+    const canvas: Canvas = {
+      ...CANVAS,
+      pages: [
+        { id: 'p', name: 'Main', sections: [section] },
+        { id: 'q', name: 'Store', sections: [other] },
+      ],
+      frames: [
+        frame(
+          'home',
+          '<button id="go" data-doop-on="click" data-doop-action="navigate:detail">Show</button>' +
+            '<button id="shop" data-doop-on="click" data-doop-action="section:q/shop">Shop</button>',
+        ),
+        { ...frame('first', '<button>First</button>'), pageId: 'q' },
+        { ...frame('detail', '<button>Details</button>', 500), pageId: 'q' },
+      ],
+    }
+    await page.evaluate((canvas) => {
+      window.seed(canvas, ['p'])
+      window.playSynced('home', { pageId: 'p', sectionId: 'start' })
+    }, canvas)
+    await clickUntil(await screen('home'), '#go', async () => (await current()) === 'DETAIL')
+    await page.evaluate((canvas) => window.seed(canvas, []), canvas)
+    await page.click('[aria-label="Restart prototype"]')
+    await page.evaluate((canvas) => window.seed(canvas, ['q']), canvas)
+    await page.waitForSelector('[data-proto-screen=detail][data-proto-role=still]')
+    await page.evaluate((canvas) => window.seed(canvas, ['p', 'q']), canvas)
+    await expect.poll(current).toBe('HOME')
+    await clickUntil(await screen('home'), '#shop', async () => (await current()) !== 'HOME')
+    expect(await current()).toBe('FIRST')
+  })
+
+  it('remembers nested section visits, preserves browser history and rechecks live membership', async () => {
+    const parent = { id: 'parent', name: 'Browse', x: 450, y: -100, width: 1050, height: 500 }
+    const child = { id: 'child', name: 'Product', x: 970, y: -50, width: 480, height: 400 }
+    const canvas: Canvas = {
+      ...CANVAS,
+      pages: [{ id: 'p', name: 'Shop', sections: [parent, child] }],
+      frames: [
+        frame(
+          'home',
+          '<button id="parent" data-doop-on="click" data-doop-action="section:p/parent">Continue</button><button id="child" data-doop-on="click" data-doop-action="section:p/child">Product</button>',
+        ),
+        frame('first', '<button id="next" data-doop-on="click" data-doop-action="section:p/child">Next</button>', 500),
+        frame('detail', '<button id="leave" data-doop-on="click" data-doop-action="navigate:home">Exit</button>', 1000),
+      ],
+    }
+    await page.evaluate((canvas) => {
+      window.seed(canvas)
+      window.playSynced('home')
+    }, canvas)
+    async function go(from: string, selector: string, to: string) {
+      await clickUntil(await screen(from), selector, async () => (await current()) === to.toUpperCase())
+    }
+    await go('home', '#parent', 'first')
+    await go('first', '#next', 'detail')
+    await go('detail', '#leave', 'home')
+    await go('home', '#parent', 'detail')
+    await page.evaluate(() => history.back())
+    await expect.poll(current).toBe('HOME')
+    await page.evaluate(() => history.forward())
+    await expect.poll(current).toBe('DETAIL')
+    await page.click('[aria-label="Restart prototype"]')
+    await go('home', '#parent', 'first')
+    await page.click('[data-proto-frame-menu]')
+    await page.locator('[data-proto-section="section:p/child"]').click()
+    await expect.poll(current).toBe('DETAIL')
+    await go('detail', '#leave', 'home')
+    await page.evaluate((canvas) => window.seed(canvas), {
+      ...canvas,
+      frames: canvas.frames.map((f) => (f.id === 'detail' ? { ...f, x: 1600 } : f)),
+    })
+    const depth = await page.evaluate(() => (history.state as { depth: number }).depth)
+    await clickUntil(
+      await screen('home'),
+      '#child',
+      async () => await page.evaluate(() => document.body.textContent?.includes('no visible screens') ?? false),
+    )
+    expect(await current()).toBe('HOME')
+    expect(await page.evaluate(() => (history.state as { depth: number }).depth)).toBe(depth)
+    await go('home', '#parent', 'first')
+  })
 
   it('navigates on click, goes back, and opens and closes an overlay', async () => {
     await page.evaluate((canvas) => window.seed(canvas), CANVAS)
@@ -550,6 +653,47 @@ describe.skipIf(!findBrowserPath())('prototype player', { timeout: 30_000 }, () 
     await page.waitForFunction(() => document.querySelector('[data-proto-current]')?.textContent === 'DETAIL')
     await sleep(500)
     expect(await page.evaluate(() => !!document.fullscreenElement)).toBe(false)
+  })
+
+  it('wires a navigation dropped on the bare area of a nested section to that section', async () => {
+    const parent = { id: 'parent', name: 'Flow', x: 430, y: -60, width: 550, height: 460 }
+    const child = { id: 'child', name: 'Checkout', x: 480, y: -20, width: 450, height: 380 }
+    const canvas = {
+      ...CANVAS,
+      pages: [{ id: 'p', name: 'Shop', sections: [parent, child] }],
+      frames: [frame('home', '<button id="link">Continue</button>'), frame('next', '<button>Pay</button>', 500)],
+    }
+    await page.setRequestInterception(true)
+    let saved = ''
+    page.on('request', async (request) => {
+      if (request.method() === 'PATCH' && new URL(request.url()).pathname === '/api/frames/home') {
+        saved = JSON.parse(request.postData()!).html
+        await request.respond({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ ...canvas.frames[0], html: saved }),
+        })
+      } else await request.continue()
+    })
+    await page.evaluate((canvas) => {
+      window.seed(canvas)
+      window.mountStage(true)
+    }, canvas)
+    await pageOpened(page)
+    await page.evaluate(() => window.setViewport({ x: 20, y: 120, zoom: 0.7 }))
+    await nextFrames(page)
+    await page.waitForSelector('iframe[data-doop-frame]')
+    await page.evaluate(() => window.pickElement({ frameId: 'home', selector: '#link' }))
+    await page.waitForSelector('[data-proto-handle]')
+    const box = (selector: string) => page.$eval(selector, (e) => e.getBoundingClientRect().toJSON() as DOMRect)
+    const handle = await box('[data-proto-handle]')
+    const target = await box('[data-section="child"]')
+    await page.mouse.move(handle.left + handle.width / 2, handle.top + handle.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(target.left + target.width / 2, target.bottom - 12, { steps: 5 })
+    await page.mouse.up()
+    await expect.poll(() => saved).toContain('data-doop-action="section:p/child"')
+    await page.waitForSelector('[data-proto-connector]')
   })
 
   it('draws connectors and the flow start in Prototype mode only', async () => {
@@ -1389,6 +1533,41 @@ describe.skipIf(!findBrowserPath())('prototype player', { timeout: 30_000 }, () 
       await sleep(150)
       expect(await page.evaluate(() => location.href)).toBe(path)
       expect(await current()).toBe('HOME')
+    })
+
+    it('keeps overlays and press previews out of a section’s last visited screen', async () => {
+      const flow = { id: 'flow', name: 'Browse', x: 450, y: -100, width: 1050, height: 500 }
+      const peek = { id: 'peek', name: 'Preview', x: 970, y: -50, width: 480, height: 400 }
+      const canvas = {
+        ...CANVAS,
+        pages: [{ id: 'p', name: 'Shop', sections: [flow, peek] }],
+        frames: [
+          frame(
+            'home',
+            '<button id="hold" data-doop-on="press" data-doop-action="section:p/peek" data-doop-transition="dissolve" data-doop-duration="4000">Hold</button><button id="modal" data-doop-on="click" data-doop-action="overlay:preview">Show</button><button id="go" data-doop-on="click" data-doop-action="section:p/flow">Go</button>',
+          ),
+          frame('first', '<button>First</button>', 500),
+          frame(
+            'preview',
+            '<button id="close" data-doop-on="click" data-doop-action="close-overlay">Close</button>',
+            1000,
+          ),
+        ],
+      }
+      await page.evaluate((canvas) => {
+        window.seed(canvas)
+        window.play('home')
+      }, canvas)
+      const home = await screen('home')
+      await pressUntil(home, '#hold', async () => (await current()) === 'PREVIEW')
+      await screen('preview')
+      await home.evaluate(() => document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })))
+      await expect.poll(current).toBe('HOME')
+      await page.waitForSelector('[data-proto-role="still"]')
+      const returned = await screen('home')
+      await clickUntil(returned, '#modal', async () => !!(await page.$('[data-proto-overlay="preview"]')))
+      await clickUntil(await screen('preview'), '#close', async () => !(await page.$('[data-proto-overlay]')))
+      await clickUntil(returned, '#go', async () => (await current()) === 'FIRST')
     })
 
     it('reverts a press navigation released on the outgoing screen', async () => {

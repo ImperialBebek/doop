@@ -109,11 +109,11 @@ describe.skipIf(!findBrowserPath())('rulers and guides', { timeout: 30_000 }, ()
     frame = FRAME
     page.setDefaultTimeout(10_000)
     page.on('pageerror', (err) => errors.push(String(err)))
-    /* the file's pages share one storage, where the rulers' switch is kept:
-       every test starts with it unset (a sandboxed frame has no storage) */
-    await page.evaluateOnNewDocument(() => {
+    // Reset preferences between tests while keeping them across reloads within a test.
+    const reset = await page.evaluateOnNewDocument(() => {
       try {
         localStorage.removeItem('doop:rulers')
+        localStorage.removeItem('doop:view-options')
       } catch {
         /* a frame's document */
       }
@@ -122,6 +122,7 @@ describe.skipIf(!findBrowserPath())('rulers and guides', { timeout: 30_000 }, ()
     page.on('request', (req) => void respond(req))
     await page.setViewport({ width: 1200, height: 800, deviceScaleFactor: 2 })
     await page.goto(fixtureUrl('rulers.html'))
+    await page.removeScriptToEvaluateOnNewDocument(reset.identifier)
     await page.waitForFunction(() => !!window.rulersHarness)
     await page.evaluate((f) => {
       window.rulersHarness.seed({
@@ -210,6 +211,78 @@ describe.skipIf(!findBrowserPath())('rulers and guides', { timeout: 30_000 }, ()
     await expect.poll(lastGuideRequest).toMatchObject({ method: 'PUT', body: { pageId: 'first', axis: 'v', at: 300 } })
     expect(await page.$('[data-guide-position]')).toBeNull()
     expect((await state()).guides).toEqual([{ id: expect.any(String), pageId: 'first', axis: 'v', at: 300 }])
+  })
+
+  async function seedSection() {
+    await page.evaluate((frame) => {
+      const section = { id: 'flow', name: 'Flow', x: 400, y: 300, width: 121, height: 160 }
+      window.rulersHarness.seed({
+        id: 'c',
+        name: 'Rulers',
+        frames: [frame],
+        pages: [{ id: 'first', name: 'Main', sections: [section] }],
+        createdAt: 0,
+        updatedAt: 0,
+      })
+    }, FRAME)
+  }
+
+  it('remembers free placement of sections, frames and guides across reloads', async () => {
+    async function toggleSnap(label: string) {
+      await page.click('button[aria-label="Zoom level"]')
+      await page.locator(`[role="menuitem"]::-p-text(${label})`).click()
+      await page.waitForSelector('[role="menu"]', { hidden: true })
+    }
+    await toggleSnap('Disable snapping')
+    await page.reload()
+    await page.waitForFunction(() => !!window.rulersHarness)
+    await seedSection()
+    await page.waitForSelector('[data-section-title="flow"]')
+    await page.evaluate((vp) => window.rulersHarness.viewport(vp), CAMERA)
+    await pageOpened(page)
+    await showRulers()
+    const at = screen(456, 360)
+    await drag([10, at[1]], at)
+    await expect.poll(lastGuideRequest).toMatchObject({ method: 'PUT', body: { at: 456 } })
+
+    await page.mouse.move(...screen(412, 276))
+    await page.mouse.down()
+    await page.mouse.move(...screen(464, 276), { steps: 6 })
+    const left = () => page.$eval('[data-section="flow"]', (el) => el.getBoundingClientRect().left)
+    await expect.poll(left).toBe(screen(452, 0)[0])
+    expect((await state()).snapGuides).toEqual([])
+    await page.keyboard.press('Escape')
+    await page.mouse.up()
+
+    await drag(screen(70, 40), screen(216, 40))
+    await expect.poll(() => frame.x).toBe(196)
+    await toggleSnap('Enable snapping')
+    await drag(screen(216, 40), screen(222, 40))
+    await expect.poll(() => frame.x).toBe(200)
+  })
+
+  it('snaps a ruler guide to a section center, then its left edge to the guide until Escape', async () => {
+    await seedSection()
+    await showRulers()
+    const at = screen(456, 360)
+    await drag([10, at[1]], at)
+    await expect.poll(lastGuideRequest).toMatchObject({ method: 'PUT', body: { axis: 'v', at: 460.5 } })
+
+    const left = () => page.$eval('[data-section="flow"]', (el) => el.getBoundingClientRect().left)
+    const { x, y } = await page.$eval('[data-section-title="flow"]', (el) => {
+      const rect = el.getBoundingClientRect()
+      return { x: rect.left + 12, y: rect.top + 12 }
+    })
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + 56, y, { steps: 6 })
+    await expect.poll(left).toBe(screen(460.5, 0)[0])
+    expect((await state()).snapGuides).toMatchObject([{ axis: 'v', at: 460.5 }])
+    await page.keyboard.press('Escape')
+    await page.mouse.up()
+    await expect.poll(left).toBe(screen(400, 0)[0])
+    expect((await state()).snapGuides).toEqual([])
+    expect((await state()).guides).toMatchObject([{ axis: 'v', at: 460.5 }])
   })
 
   it('snaps a moved frame onto the guide, and Ctrl moves it freely', async () => {

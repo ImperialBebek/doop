@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type ComponentType, type PointerEvent as ReactPointerEvent } from 'react'
-import type { Frame } from '../../shared/types'
+import type { CanvasPageInfo, CanvasSection, Frame } from '../../shared/types'
+import { frameSection, sectionBranches } from '../../shared/sectionGeometry'
 import { canvasPages, framePageId } from '../../shared/pages'
-import { DEFAULT_PROTO_DURATION, targetsFrame, type Interaction } from '../../shared/prototype'
+import { DEFAULT_PROTO_DURATION, sectionAction, targetsFrame, type Interaction } from '../../shared/prototype'
 import { screenPx } from '../lib/layoutZoom'
 import { useStore } from '../lib/store'
 import { tellEditFailed } from '../lib/tellEditFailed'
@@ -18,6 +19,7 @@ import {
   CloseOverlayIcon,
   ExportIcon,
   FlowStartIcon,
+  SectionIcon,
   type IconProps,
 } from './ui/icons'
 import { t as translate, useT, type PlainMessageKey } from '@/lib/i18n'
@@ -122,17 +124,19 @@ export function PrototypeOverlay() {
   const activePageId = useStore((s) => s.activePageId)
   if (!on || !canvas) return null
   const pageId = activePageId ?? canvasPages(canvas)[0]?.id
-  const startFrameId = canvasPages(canvas).find((p) => p.id === pageId)?.startFrameId
-  return <Connectors frames={canvas.frames.filter((f) => !f.hidden)} startFrameId={startFrameId} />
+  const page = canvasPages(canvas).find((p) => p.id === pageId)
+  return page ? <Connectors frames={canvas.frames.filter((f) => !f.hidden)} page={page} /> : null
 }
 
-function Connectors({ frames, startFrameId }: { frames: Frame[]; startFrameId?: string }) {
+function Connectors({ frames, page }: { frames: Frame[]; page: CanvasPageInfo }) {
+  const { startFrameId } = page
   const [scans, setScans] = useState<Record<string, ScannedHotspot[]>>({})
   /* the badges and nodes are laid out in JS at their on-screen size (layoutBadges,
      placeNode), which CSS cannot do from --zoom: prototype mode renders this on a zoom */
   const zoom = useCamera((s) => s.viewport.zoom)
   const picked = useStore((s) => s.selectedElement)
   const selectedIds = useStore((s) => s.selectedIds)
+  const selectedSections = useStore((s) => s.selectedSectionIds)
   const fullCanvas = useStore((s) => s.canvas)
   const t = useT()
 
@@ -165,9 +169,16 @@ function Connectors({ frames, startFrameId }: { frames: Frame[]; startFrameId?: 
      frames; only frames drawn here count, so selecting a hidden frame or a
      shape without hotspots leaves the whole map up */
   const focus = useMemo(() => {
+    if (!picked && selectedSections.length) {
+      const branch = sectionBranches(page.sections ?? [], frames, selectedSections)
+      return new Set([
+        ...branch.frames.map((f) => f.id),
+        ...branch.sections.map((s) => sectionAction({ pageId: page.id, sectionId: s.id })),
+      ])
+    }
     const ids = picked ? [picked.frameId] : selectedIds
     return new Set(ids.filter((id) => onPage.has(id)))
-  }, [selectedIds, picked, onPage])
+  }, [selectedIds, picked, onPage, selectedSections, page, frames])
 
   const links = useMemo(() => {
     const out: {
@@ -184,7 +195,27 @@ function Connectors({ frames, startFrameId }: { frames: Frame[]; startFrameId?: 
         const isPicked = picked?.frameId === frame.id && picked.selector === spot.selector
         for (const [m, interaction] of spot.interactions.entries()) {
           const key = `${frame.id}:${n}:${m}`
-          if (!showsLink(focus, frame.id, targetsFrame(interaction) ? interaction.target : undefined)) continue
+          const targetId = interaction.section
+            ? sectionAction(interaction.section)
+            : targetsFrame(interaction)
+              ? interaction.target
+              : undefined
+          if (!showsLink(focus, frame.id, targetId)) continue
+          if (interaction.section) {
+            const { pageId, sectionId } = interaction.section
+            const destination = fullCanvas?.pages?.find((p) => p.id === pageId)
+            const section = destination?.sections?.find((s) => s.id === sectionId)
+            if (section && pageId === page.id) {
+              out.push({ key, frame, box, path: connector(box, section), label: null, picked: isPicked })
+            } else {
+              const label: LinkLabel =
+                section && destination
+                  ? { icon: SectionIcon, text: section.name + ' (' + destination.name + ')' }
+                  : { icon: SectionIcon, message: 'panels.protoSectionUnavailable', missing: true }
+              out.push({ key, frame, box, path: null, label, picked: isPicked })
+            }
+            continue
+          }
           if (!targetsFrame(interaction)) {
             out.push({ key, frame, box, path: null, label: describe(interaction), picked: isPicked })
             continue
@@ -212,7 +243,7 @@ function Connectors({ frames, startFrameId }: { frames: Frame[]; startFrameId?: 
       }
     }
     return out
-  }, [frames, scans, onPage, byId, fullCanvas, picked, focus])
+  }, [frames, scans, onPage, byId, fullCanvas, picked, focus, page.id])
 
   /* every hotspot drawn, once each: badges and nodes keep clear of them */
   const spots = useMemo(() => [...new Set(links.map((link) => link.box))], [links])
@@ -369,6 +400,7 @@ function Connectors({ frames, startFrameId }: { frames: Frame[]; startFrameId?: 
           frame={sourceFrame}
           selector={picked.selector}
           frames={frames}
+          page={page}
         />
       )}
     </>
@@ -390,11 +422,21 @@ function describe(i: Interaction): LinkLabel | null {
   }
 }
 
-/** The round handle on the picked element's edge: drag it onto another frame
- *  to add a click → navigate interaction, as one undo step. */
-function ConnectHandle({ frame, selector, frames }: { frame: Frame; selector: string; frames: Frame[] }) {
+type LinkTarget = { box: Frame | CanvasSection; destination: Pick<Interaction, 'target' | 'section'> }
+
+function ConnectHandle({
+  frame,
+  selector,
+  frames,
+  page,
+}: {
+  frame: Frame
+  selector: string
+  frames: Frame[]
+  page: CanvasPageInfo
+}) {
   const [rect, setRect] = useState<Rect | null>(null)
-  const [drag, setDrag] = useState<{ x: number; y: number; over: Frame | null } | null>(null)
+  const [drag, setDrag] = useState<{ x: number; y: number; over: LinkTarget | null } | null>(null)
   const t = useT()
 
   useEffect(() => {
@@ -430,16 +472,26 @@ function ConnectHandle({ frame, selector, frames }: { frame: Frame; selector: st
     const p = toWorld(e.clientX, e.clientY)
     setDrag({ ...p, over: null })
   }
+  function destination(clientX: number, clientY: number): LinkTarget | null {
+    const { x, y } = toWorld(clientX, clientY)
+    const sections = page.sections ?? []
+    const title = document
+      .elementFromPoint(clientX, clientY)
+      ?.closest('[data-section-title]')
+      ?.getAttribute('data-section-title')
+    const screen = !title && frames.find((f) => contains(f, x, y))
+    if (screen) return screen.id === frame.id ? null : { box: screen, destination: { target: screen.id } }
+    const box = title ? sections.find((s) => s.id === title) : frameSection({ x, y, width: 0, height: 0 }, sections)
+    return box ? { box, destination: { section: { pageId: page.id, sectionId: box.id } } } : null
+  }
   function onPointerMove(e: ReactPointerEvent<HTMLDivElement>) {
     if (!drag) return
-    const p = toWorld(e.clientX, e.clientY)
-    const over = frames.find((f) => f.id !== frame.id && contains(f, p.x, p.y)) ?? null
-    setDrag({ ...p, over })
+    setDrag({ ...toWorld(e.clientX, e.clientY), over: destination(e.clientX, e.clientY) })
   }
   function onPointerUp(e: ReactPointerEvent<HTMLDivElement>) {
     if (!drag) return
     e.stopPropagation()
-    const target = drag.over
+    const target = destination(e.clientX, e.clientY)
     setDrag(null)
     if (!target) return
     const live = useStore.getState().canvas?.frames.find((f) => f.id === frame.id) ?? frame
@@ -448,13 +500,13 @@ function ConnectHandle({ frame, selector, frames }: { frame: Frame; selector: st
     const next: Interaction = {
       trigger: 'click',
       action: 'navigate',
-      target: target.id,
+      ...target.destination,
       transition: 'instant',
       duration: DEFAULT_PROTO_DURATION,
     }
-    const kept = list.filter((i) => !(i.trigger === 'click' && targetsFrame(i)))
+    const kept = list.filter((i) => !(i.trigger === 'click' && (i.section || targetsFrame(i))))
     if (saveInteractions(live, selector, [...kept, next]))
-      useStore.getState().pushNotice(translate('panels.protoLinked', { name: target.name }))
+      useStore.getState().pushNotice(translate('panels.protoLinked', { name: target.box.name }))
   }
 
   return (
@@ -467,10 +519,10 @@ function ConnectHandle({ frame, selector, frames }: { frame: Frame; selector: st
         >
           {drag.over && (
             <rect
-              x={drag.over.x}
-              y={drag.over.y}
-              width={drag.over.width}
-              height={drag.over.height}
+              x={drag.over.box.x}
+              y={drag.over.box.y}
+              width={drag.over.box.width}
+              height={drag.over.box.height}
               fill="currentColor"
               fillOpacity={0.06}
               stroke="currentColor"

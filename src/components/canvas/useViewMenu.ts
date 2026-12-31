@@ -17,7 +17,7 @@ export function useViewMenu({
   const layersOpen = useStore((s) => s.layersOpen)
   /* PresentMode keeps its chrome */
   const uiHidden = useStore((s) => s.uiHidden) && !presenting
-  const hasSelection = useStore((s) => s.selectedIds.length > 0)
+  const hasSelection = useStore((s) => s.selectedIds.length > 0 || !!s.selectedSectionId)
 
   const run = useEffectEvent((command: ViewCommand) => {
     const s = useStore.getState()

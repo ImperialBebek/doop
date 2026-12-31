@@ -4,7 +4,10 @@ import type { PrintColor } from '../../shared/printColors.ts'
 import type { Canvas, CanvasGuide, CanvasPageInfo } from '../../shared/types.ts'
 import { recordUndo, requireBoundary } from '../db/writes/journal.ts'
 import { InputError } from '../http/inputError.ts'
+import { markSectionRevision, sectionRevision } from '../db/pageRevisions.ts'
+import { appliedRevision } from './actor/actorWriters.ts'
 import { checkPropertyCommit } from './frames/propertyCommit.ts'
+import { withSections } from './pageSections.ts'
 import { store } from './store.ts'
 
 /** What a canvas's own row holds besides who can open it: its name, thumbnail, pages, guides and print colors. */
@@ -60,16 +63,13 @@ export function setPages(
       store.saveFrameLater(frame, true)
     }
   }
-  /* Page list edits must preserve flow starts and backgrounds set independently. */
   const current = canvasPages(canvas)
-  const merged = pages.map(({ startFrameId: _start, background: _background, ...page }) => {
-    const kept = current.find((p) => p.id === page.id)
-    return {
-      ...page,
-      ...(kept?.figmaSource && !page.figmaSource ? { figmaSource: kept.figmaSource } : {}),
-      ...(kept?.startFrameId ? { startFrameId: kept.startFrameId } : {}),
-      ...(kept?.background ? { background: kept.background } : {}),
-    }
+  const merged = pages.map(({ id, name, sections, figmaSource }) => {
+    const kept = current.find((page) => page.id === id)
+    const next: CanvasPageInfo = { ...kept, id, name }
+    if (figmaSource) next.figmaSource = figmaSource
+    if (kept) return markSectionRevision(next, sectionRevision(kept))
+    return markSectionRevision(sections?.length ? withSections(next, sections) : next, appliedRevision(canvasId))
   })
   canvas.pages = merged
   const kept = (guide: CanvasGuide) => merged.some((page) => page.id === guide.pageId)
@@ -81,37 +81,15 @@ export function setPages(
 }
 
 export function setFlowStart(canvasId: string, pageId: string, frameId: string | null) {
-  const canvas = store.getCanvas(canvasId)
-  if (!canvas) return undefined
-  const pages = canvasPages(canvas)
-  if (!pages.some((p) => p.id === pageId)) return undefined
-  requireBoundary('setFlowStart')
-  store.remember(canvas, ['pages', 'updatedAt'])
-  canvas.pages = pages.map((page) => {
-    if (page.id !== pageId) return page
-    const { startFrameId: _previous, ...rest } = page
-    return frameId ? { ...rest, startFrameId: frameId } : rest
-  })
-  canvas.updatedAt = Date.now()
-  store.saveCanvasLater(canvas)
-  return canvas.pages
+  return store.updatePage(canvasId, pageId, ({ startFrameId: _previous, ...rest }) =>
+    frameId ? { ...rest, startFrameId: frameId } : rest,
+  )
 }
 
 export function setPageBackground(canvasId: string, pageId: string, background: string | null) {
-  const canvas = store.getCanvas(canvasId)
-  if (!canvas) return undefined
-  const pages = canvasPages(canvas)
-  if (!pages.some((p) => p.id === pageId)) return undefined
-  requireBoundary('setPageBackground')
-  store.remember(canvas, ['pages', 'updatedAt'])
-  canvas.pages = pages.map((page) => {
-    if (page.id !== pageId) return page
-    const { background: _previous, ...rest } = page
-    return background ? { ...rest, background } : rest
-  })
-  canvas.updatedAt = Date.now()
-  store.saveCanvasLater(canvas)
-  return canvas.pages
+  return store.updatePage(canvasId, pageId, ({ background: _previous, ...rest }) =>
+    background ? { ...rest, background } : rest,
+  )
 }
 
 export function setGuide(canvasId: string, guide: CanvasGuide): CanvasGuide | undefined {

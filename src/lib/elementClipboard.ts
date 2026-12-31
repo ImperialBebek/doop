@@ -19,7 +19,7 @@ import { isCanvasElementHtml } from '../../shared/canvasPreview'
 import { bodyPlacementOrigin, requestFrame, type PlacementOrigin } from './frameBridge'
 import type { Bounds } from './elementRotate'
 import { canEditOpenCanvas, useStore } from './store'
-import { ELEMENT_CLIP_KEY, ELEMENT_CLIP_STYLE_KEY, FRAME_CLIP_KEY } from './clipboardKeys'
+import { ELEMENT_CLIP_KEY, ELEMENT_CLIP_STYLE_KEY, FRAME_CLIP_KEY, SECTION_CLIP_KEY } from './clipboardKeys'
 import { carriedCss, newScope, renameInCss, withCarriedCss } from './styleCarry'
 import { DOOP_ATTR } from '../../shared/doopAttrs'
 
@@ -95,6 +95,7 @@ export function copyLayers(frame: Frame, selectors: string[], boxes?: Map<string
   const styles = { frameId: frame.id, css: sheets, scopes, boxes: roots.map((selector) => boxes?.get(selector)) }
   localStorage.setItem(ELEMENT_CLIP_STYLE_KEY, JSON.stringify(styles))
   localStorage.removeItem(FRAME_CLIP_KEY)
+  localStorage.removeItem(SECTION_CLIP_KEY)
   return true
 }
 

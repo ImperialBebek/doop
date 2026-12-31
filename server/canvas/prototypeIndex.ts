@@ -1,4 +1,4 @@
-import { prototypeLinks, type ScannedInteractive } from '../../shared/prototype.ts'
+import type { ScannedInteractive } from '../../shared/prototype.ts'
 import { RenderCache } from '../../shared/renderCache.ts'
 import type { Canvas } from '../../shared/types.ts'
 import { chunksBySize } from '../lib/chunks.ts'
@@ -41,22 +41,24 @@ async function fill(canvasId: string, misses: Miss[], remaining: number) {
   }
 }
 
-function links(entries: Entry[]) {
-  return prototypeLinks({
-    frames: entries.map(({ id, encoded }) => ({
-      id,
-      elements: encoded ? (JSON.parse(encoded) as ScannedInteractive[]) : [],
-    })),
+function decode(entries: Entry[]) {
+  const standalone = new Set<string>()
+  const frames = entries.map(({ id, encoded }) => {
+    if (!encoded) return { id, elements: [] }
+    const scan = JSON.parse(encoded) as { elements: ScannedInteractive[]; standalone: boolean }
+    if (scan.standalone) standalone.add(id)
+    return { id, elements: scan.elements }
   })
+  return { frames, standalone }
 }
 
-type Job = { canvasId: string; entries: Entry[]; result: Promise<ReturnType<typeof links>> }
+type Job = { canvasId: string; entries: Entry[]; result: Promise<ReturnType<typeof decode>> }
 const pending = new Set<Job>()
 
 /** Snapshot documents before the first await. Cache just the scans, never
  * names, flow starts or missing targets, which depend on the whole canvas.
  * An old completion can only fill its own immutable key. */
-export async function indexedPrototypeLinks(canvas: Canvas) {
+export async function indexedPrototype(canvas: Canvas) {
   const canvasId = canvas.id
   const entries: Entry[] = canvas.frames.map((frame) => ({ id: frame.id, key: htmlKey(frame) }))
   let active = 0
@@ -78,13 +80,13 @@ export async function indexedPrototypeLinks(canvas: Canvas) {
     else remaining -= entry.encoded.length
   }
   if (remaining < 0) throw tooLarge()
-  if (!misses.length) return links(entries)
+  if (!misses.length) return decode(entries)
   if (active >= 2 || pending.size >= maxReports)
     throw new PrototypeScanError('Prototype scans are busy. Retry in a few seconds.')
 
   const started = performance.now()
   const result = fill(canvasId, misses, remaining)
-    .then(() => links(entries))
+    .then(() => decode(entries))
     .catch((error: unknown) => {
       if (error instanceof PrototypeScanError) throw error
       console.error('[prototype] scan failed for canvas ' + canvasId, error)

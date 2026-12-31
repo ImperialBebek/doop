@@ -830,6 +830,8 @@ export async function runResidentTool(
       default: {
         const shared = sharedToolHandler(block.name)
         if (shared) {
+          if (block.name === 'set_section_handoff' && runState.automated)
+            return fail('An automation cannot set a section handoff. A person must request this change.')
           /* a shared read may be of another canvas (READS_ELSEWHERE); a write never is */
           const canvas = store.getCanvas(elsewhere ?? canvasId)
           if (!canvas) return fail('canvas not found')

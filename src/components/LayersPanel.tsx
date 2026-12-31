@@ -124,7 +124,12 @@ export function LayersPanel({
           {/* Figma's order: the pages at the top, the frames of the active page
           under them */}
           {canvasId && (
-            <PagesPanel key={canvasId} canvasId={canvasId} onFind={() => useStore.getState().openFind('find')} />
+            <PagesPanel
+              key={canvasId}
+              canvasId={canvasId}
+              onFind={() => useStore.getState().openFind('find')}
+              onSectionFocus={onClose}
+            />
           )}
           <LayerTree tree={tree} onAddFrame={onAddFrame} />
         </>

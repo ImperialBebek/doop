@@ -51,7 +51,8 @@ export function copyPageName(name: string, taken: readonly string[]): string {
   const used = new Set(taken)
   for (let n = 1; ; n++) {
     const suffix = n === 1 ? ' copy' : ` copy ${n}`
-    const candidate = `${name.slice(0, MAX_PAGE_NAME - suffix.length).trimEnd()}${suffix}`
+    const prefix = name.slice(0, MAX_PAGE_NAME - suffix.length).replace(/\p{Surrogate}$/u, '')
+    const candidate = `${prefix.trimEnd()}${suffix}`
     if (!used.has(candidate)) return candidate
   }
 }

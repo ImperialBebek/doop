@@ -25,6 +25,7 @@ export { saveMember, saveMemberRole, deleteMember, deleteMemberships } from './p
 export {
   saveFrame,
   saveFrameNow,
+  saveFramePositions,
   frameWritePending,
   frameWriteBusy,
   retryFrameWrite,

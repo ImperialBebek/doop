@@ -3,6 +3,7 @@ import { hasElementClip, pasteLayersOnCanvas } from '../../lib/elementClipboard'
 import { hasFrameClip, pasteFrameAtScreen } from '../../lib/frameClipboard'
 import { useT } from '../../lib/i18n'
 import { MOD_KEY } from '../../lib/keys'
+import { hasSectionClip, pasteSections } from '../../lib/sectionClipboard'
 import { ContextMenuContent, ContextMenuItem, useContextMenu } from '../ui/context-menu'
 import { MenuHint } from '../ui/menu'
 
@@ -25,11 +26,11 @@ export function useStageMenu({
       canvasId && (
         <ContextMenuContent>
           <PasteItem
-            onSelect={() =>
-              hasElementClip()
-                ? pasteLayersOnCanvas(canvasId, bgAt.current)
-                : pasteFrameAtScreen(canvasId, bgAt.current.x, bgAt.current.y)
-            }
+            onSelect={() => {
+              if (hasSectionClip()) pasteSections(bgAt.current)
+              else if (hasElementClip()) pasteLayersOnCanvas(canvasId, bgAt.current)
+              else pasteFrameAtScreen(canvasId, bgAt.current.x, bgAt.current.y)
+            }}
           />
           <ContextMenuItem onSelect={onAddFrame}>{t('stage.newFrame')}</ContextMenuItem>
         </ContextMenuContent>
@@ -51,7 +52,7 @@ export function useStageMenu({
 function PasteItem({ onSelect }: { onSelect: () => void }) {
   const t = useT()
   return (
-    <ContextMenuItem disabled={!hasFrameClip() && !hasElementClip()} onSelect={onSelect}>
+    <ContextMenuItem disabled={!hasSectionClip() && !hasFrameClip() && !hasElementClip()} onSelect={onSelect}>
       {t('stage.paste')}
       <MenuHint>{MOD_KEY}V</MenuHint>
     </ContextMenuItem>

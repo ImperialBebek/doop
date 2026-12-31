@@ -8,6 +8,7 @@ import { captureFeature, captureTokenResults } from '../ops/featureEvents.ts'
 import { addPage, pageList, savePages } from '../canvas/pageTools.ts'
 import { PrototypeScanError } from '../canvas/prototypeIndex.ts'
 import { prototypeReport, prototypeUrl, setPrototypeStart } from './prototypeTools.ts'
+import { sectionToolHandlers } from './sectionTools.ts'
 import { tokenImpact } from '../canvas/components/tokenImpact.ts'
 import { store } from '../canvas/store.ts'
 import { agentKeyOf } from '../../shared/agentIdentity.ts'
@@ -57,7 +58,7 @@ type SharedToolOutcome =
 
 type SharedToolInput<Name extends SharedToolName> = z.output<z.ZodObject<(typeof TOOL_SHAPES)[Name]>>
 
-interface SharedToolHandler<Name extends SharedToolName> {
+export interface SharedToolHandler<Name extends SharedToolName> {
   /** what the account needs on the canvas: a read needs only to view it */
   access: CanvasRole
   run(input: SharedToolInput<Name>, context: SharedToolContext): SharedToolOutcome | Promise<SharedToolOutcome>
@@ -130,6 +131,7 @@ const HANDLERS: { [Name in SharedToolName]?: SharedToolHandler<Name> } = {
       return { ok: true, data: { ok: true, pages: saved.value }, arranged: !samePages(before, saved.value) }
     },
   },
+  ...sectionToolHandlers,
   get_prototype: {
     access: 'view',
     async run(_input, { canvas }) {

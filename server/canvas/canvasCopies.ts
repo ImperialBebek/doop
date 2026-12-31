@@ -59,11 +59,14 @@ export async function duplicateCanvas(
     createdAt: now,
     updatedAt: now,
     frames: [],
-    pages: canvasPages(source).map(({ startFrameId, ...page }) => {
-      if (options.community) delete page.figmaSource
-      const start = startFrameId && frameIds.get(startFrameId)
-      return start ? { ...page, startFrameId: start } : page
-    }),
+    pages: canvasPages(source).map(
+      ({ startFrameId, sectionHandoffs: _records, sectionHandoffRevisions: _revisions, ...page }) => {
+        if (options.community) delete page.figmaSource
+        if (page.sections) page.sections = page.sections.map((section) => ({ ...section }))
+        const start = startFrameId && frameIds.get(startFrameId)
+        return start ? { ...page, startFrameId: start } : page
+      },
+    ),
     ...(source.guides?.length ? { guides: source.guides.map((guide) => ({ ...guide })) } : {}),
     ...(options.workspaceId ? { workspaceId: options.workspaceId } : {}),
     ...(options.workspaceId && options.folderId ? { folderId: options.folderId } : {}),
@@ -107,17 +110,17 @@ export async function duplicateCanvas(
   return canvas
 }
 
-const pageCopies = new Map<string, Promise<unknown>>()
+const pageWrites = new Map<string, Promise<unknown>>()
 
-/** Serialize copies so each checks the page limit after the preceding copy settles. */
-export function queuePageCopy<T>(canvasId: string, copy: () => Promise<T>): Promise<T> {
+/** Serialize page copies, section edits and handoffs while the canvas stays in memory. */
+export function queuePageWrite<T>(canvasId: string, write: () => Promise<T>): Promise<T> {
   const release = store.hold(canvasId, NO_PAGES)
-  const previous = pageCopies.get(canvasId) ?? Promise.resolve()
-  const task = previous.then(copy, copy)
-  pageCopies.set(canvasId, task)
+  const previous = pageWrites.get(canvasId) ?? Promise.resolve()
+  const task = previous.then(write, write)
+  pageWrites.set(canvasId, task)
   const settled = () => {
     release()
-    if (pageCopies.get(canvasId) === task) pageCopies.delete(canvasId)
+    if (pageWrites.get(canvasId) === task) pageWrites.delete(canvasId)
   }
   void task.then(settled, settled)
   return task
@@ -137,6 +140,7 @@ export function planPageCopy(canvasId: string, pageId: string, copied?: readonly
     name: copyPageName(source.name, names(pages)),
     ...(start ? { startFrameId: start } : {}),
     ...(source.background ? { background: source.background } : {}),
+    ...(source.sections ? { sections: source.sections.map((section) => ({ ...section })) } : {}),
   }
   const guides: CanvasGuide[] = (canvas.guides ?? [])
     .filter((guide) => guide.pageId === pageId)
@@ -149,7 +153,7 @@ export function planPageCopy(canvasId: string, pageId: string, copied?: readonly
 export async function copyPage(canvasId: string, pageId: string, by: string): Promise<PageCopy | undefined> {
   const canvas = await store.loadPages(canvasId, [pageId])
   if (!canvas) return undefined
-  const copying = await sourcesOf(canvas, () => pageFrames(canvas, pageId))
+  const copying = await sourcesOf(canvas, () => pageFrames(canvas, pageId), undefined, pageId)
   const plan = planPageCopy(canvasId, pageId, copying.frames)
   if (!plan) return undefined
   const { source, page, frameIds, guides } = plan
@@ -194,7 +198,12 @@ export async function copyPage(canvasId: string, pageId: string, by: string): Pr
   return { source, page, pages: live, frames, guides }
 }
 
-function sourcesOf(canvas: Canvas, select: () => readonly Frame[], readStored?: Parameters<typeof copySources>[4]) {
+function sourcesOf(
+  canvas: Canvas,
+  select: () => readonly Frame[],
+  readStored?: Parameters<typeof copySources>[4],
+  fromPageId?: string,
+) {
   const backend = backendFor(canvas)
   return copySources(
     canvas.id,
@@ -202,6 +211,7 @@ function sourcesOf(canvas: Canvas, select: () => readonly Frame[], readStored?: 
     (def) => backend.isStored(def),
     () => store.getComponents(canvas.id),
     readStored,
+    fromPageId,
   )
 }
 

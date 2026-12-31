@@ -141,7 +141,12 @@ export async function canvasOverview(
         const id = framePageId(c, frame)
         counts.set(id, (counts.get(id) ?? 0) + 1)
       }
-      const summaries = selected.map(({ id, name }) => ({ id, name, frameCount: counts.get(id) ?? 0 }))
+      const summaries = selected.map(({ id, name, sections }) => ({
+        id,
+        name,
+        frameCount: counts.get(id) ?? 0,
+        ...(sections?.length && { sectionCount: sections.length }),
+      }))
       return { ok: true, shown, data: { pages: summaries } }
     }
     const frames = shown.map((f) => ({

@@ -1,6 +1,8 @@
 import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react'
 import { MAX_ZOOM, MIN_ZOOM } from '../../lib/layoutZoom'
 import { currentPageCanvas } from '../../lib/pages'
+import { pageSections } from '../../lib/sectionEdits'
+import { selectedSections } from '../../lib/sections'
 import { useStore } from '../../lib/store'
 import { fitBox, fitColumnStart, type StageInsets, type WorldBox } from '../../lib/viewFit'
 
@@ -98,13 +100,16 @@ export function useStageFit(ref: RefObject<HTMLDivElement | null>, insets: Stage
 
   const fit = useCallback(() => {
     const c = currentPageCanvas()
-    if (c) fitFrames(c.frames)
+    if (c) fitFrames([...c.frames, ...(pageSections(useStore.getState()) ?? [])])
   }, [fitFrames])
 
   /* zoom to the selected frames — with nothing selected there is nothing to
      fit, so the view stays put */
   const fitSelection = useCallback(() => {
-    const { selectedIds } = useStore.getState()
+    const state = useStore.getState()
+    const sections = selectedSections(state)
+    if (sections.length) return fitFrames(sections)
+    const { selectedIds } = state
     const frames = currentPageCanvas()?.frames.filter((f) => selectedIds.includes(f.id)) ?? []
     if (frames.length) fitFrames(frames)
   }, [fitFrames])

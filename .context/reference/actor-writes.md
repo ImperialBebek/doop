@@ -133,12 +133,19 @@ page: [INDEX.md](INDEX.md).
   page copy's, below; the page list is the server's row, and a canvas at its most pages takes it as the local host
   would).
 
+  **Section moves.** A `move-frames` commit carries the page's section snapshot and the new
+  positions together. When opening or reconnecting, the server requests snapshots newer than
+  each page's saved revision. The actor's commit stands if Postgres refuses the write. The server
+  keeps the moved frames and sections together in memory and retries persistence. Rolling back a
+  later page edit preserves that revision. See [canvas actors](canvas-actors.md).
+
   **Page copies.** A page copy (`copy-page`, from `actions.duplicatePage`, which runs a canvas's copies one after
   another on
   either host and loads the source page first) has two owners: the server plans it (`planPageCopy`, `server/canvas/canvasCopies.ts`: the page and its name, an id per copied
   frame, the guides, the page and guide limits) and sends the actor `copy-frames`, which copies every frame as it is
   stored under its new id in the one commit (`copyFrames` in `shared/frameMetaCommands.ts`: links between the copies
-  remapped, no sign-off, the source's place in the stack; a source that is gone or an id that is taken refuses the
+  remapped, section links on the source page retargeted to the new page, no sign-off, the source's place in
+  the stack; a source that is gone or an id that is taken refuses the
   whole copy, answered as `PageCopyRefusedError`). Most frames are remapped as text and never parsed. A frame that
   holds a `<doop-use>` reference is rendered, remapped and put at rest again (`copiedHtml`) when a link it shows may
   be written nowhere in its stored text: it uses a component whose template links to a copied frame, or it still

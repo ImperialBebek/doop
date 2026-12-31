@@ -25,6 +25,7 @@ vi.mock('../src/lib/elementClipboard', () => ({
 }))
 vi.mock('../src/lib/canvasClipboard', () => ({ pendingCanvasCopy: vi.fn() }))
 vi.mock('../src/lib/webCapture', () => ({ isWebCapture: () => false }))
+vi.mock('../src/lib/sectionClipboard', () => ({ hasSectionClip: () => false }))
 vi.mock('../src/lib/frameClipboard', () => ({
   splitIncoming: () => ({}),
   hasIncoming: () => false,
