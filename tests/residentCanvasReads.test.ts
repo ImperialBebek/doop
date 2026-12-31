@@ -196,7 +196,7 @@ describe('the Doop Agent reads another canvas', () => {
       { x: 900, pageId: page1 },
       { x: 200, pageId: page2 },
     ])
-    expect(full.frames[0]!.rulerGuides).toEqual([{ x: 48 }, { y: 40, canvas: true }])
+    expect(full.frames[0]!.rulerGuides).toEqual([{ x: 48 }])
 
     const fullPage1 = JSON.parse((await call('get_canvas', { page_id: page1 })).text) as {
       rulerGuides?: unknown[]
@@ -206,7 +206,7 @@ describe('the Doop Agent reads another canvas', () => {
       { y: 90, pageId: page1 },
       { x: 900, pageId: page1 },
     ])
-    expect(fullPage1.frames[0]!.rulerGuides).toEqual([{ x: 48 }, { y: 40, canvas: true }])
+    expect(fullPage1.frames[0]!.rulerGuides).toEqual([{ x: 48 }])
 
     const layout = JSON.parse((await call('get_canvas', { view: 'layout', page_id: page1 })).text) as {
       rulerGuides?: unknown[]
@@ -216,7 +216,7 @@ describe('the Doop Agent reads another canvas', () => {
       { y: 90, pageId: page1 },
       { x: 900, pageId: page1 },
     ])
-    expect(layout.frames[0]!.rulerGuides).toEqual([{ x: 48 }, { y: 40, canvas: true }])
+    expect(layout.frames[0]!.rulerGuides).toEqual([{ x: 48 }])
 
     const pages = JSON.parse((await call('get_canvas', { view: 'pages' })).text) as Record<string, unknown>
     expect('rulerGuides' in pages).toBe(false)
@@ -228,6 +228,34 @@ describe('the Doop Agent reads another canvas', () => {
     const htmlQuery = await call('get_frame_html', { frame_id: frame.id, query: 'work' })
     expect(htmlQuery.error).toBe(false)
     expect(htmlQuery.text).toContain('[{"x":48},{"y":40,"canvas":true}]')
+  })
+
+  it('omits out-of-bounds and rotated frame guides from agent reads', async () => {
+    const canvas = store.getCanvas(workId)!
+    const frame = canvas.frames[0]!
+    const page1 = canvas.pages?.[0]?.id ?? `${workId}:page1`
+    frame.pageId = page1
+    frame.x = 100
+    frame.y = 50
+    frame.width = 200
+    frame.height = 300
+    canvas.guides = [{ id: 'fg-oob', pageId: page1, axis: 'v', at: 250, frameId: frame.id }]
+
+    const oobCanvas = JSON.parse((await call('get_canvas', {})).text) as {
+      frames: Array<Record<string, unknown>>
+    }
+    expect('rulerGuides' in oobCanvas.frames[0]!).toBe(false)
+    const oobHtml = await call('get_frame_html', { frame_id: frame.id })
+    expect(oobHtml.text).not.toContain('Ruler guides:')
+
+    canvas.guides = [{ id: 'fg-in', pageId: page1, axis: 'v', at: 48, frameId: frame.id }]
+    frame.rotation = 15
+    const rotatedCanvas = JSON.parse((await call('get_canvas', {})).text) as {
+      frames: Array<Record<string, unknown>>
+    }
+    expect('rulerGuides' in rotatedCanvas.frames[0]!).toBe(false)
+    const rotatedHtml = await call('get_frame_html', { frame_id: frame.id })
+    expect(rotatedHtml.text).not.toContain('Ruler guides:')
   })
 
   it('never writes to the other canvas', async () => {

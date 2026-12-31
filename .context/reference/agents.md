@@ -244,8 +244,8 @@ page: [INDEX.md](INDEX.md).
   to the account and the agent. Frame approvals and their automations are independent.
 - Ruler guides in agent reads (`shared/guides.ts`, `frameRulerGuides` and `canvasRulerGuides`):
   `get_canvas` (full and `layout` views, not `pages`) reports top-level `rulerGuides` for canvas
-  guides (`{ x | y, pageId }`, filtered by `page_id` when passed) and `rulerGuides` on each frame
-  that has any. Reading a frame (`get_frame` full and range/`query` reads, `inspect_frame` on both
+  guides (`{ x | y, pageId }`, filtered by `page_id` when passed) and each frame's own `rulerGuides`
+  when it has any. Reading a frame (`get_frame` full and range/`query` reads, `inspect_frame` on both
   surfaces, and the Doop Agent's `get_frame_html`) reports its ruler guides: its own frame guides and
   any canvas guides on its page (`framePageId`) that cross it, all from the frame's top-left in
   design px, with `canvas: true` on canvas guides. Keys are omitted when empty, and agents cannot

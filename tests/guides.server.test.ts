@@ -331,11 +331,11 @@ it('reports ruler guides to MCP agents on get_canvas and get_frame', async () =>
     { y: 90, pageId: first.id },
     { x: 300, pageId: second.id },
   ])
-  expect((full.frames as Record<string, unknown>[])[0]!.rulerGuides).toEqual([{ x: 48 }, { y: 40, canvas: true }])
+  expect((full.frames as Record<string, unknown>[])[0]!.rulerGuides).toEqual([{ x: 48 }])
 
   const layout = await mcp('get_canvas', { canvas_id: canvas.id, view: 'layout', page_id: first.id })
   expect(layout.rulerGuides).toEqual([{ y: 90, pageId: first.id }])
-  expect((layout.frames as Record<string, unknown>[])[0]!.rulerGuides).toEqual([{ x: 48 }, { y: 40, canvas: true }])
+  expect((layout.frames as Record<string, unknown>[])[0]!.rulerGuides).toEqual([{ x: 48 }])
 
   const pages = await mcp('get_canvas', { canvas_id: canvas.id, view: 'pages' })
   expect('rulerGuides' in pages).toBe(false)
