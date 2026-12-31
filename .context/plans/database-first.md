@@ -17,8 +17,6 @@ the older server still reads it.
 | ---------------------------------------------------------- | ------------------------------- |
 | `components.history`                                       | out of `schema.ts` since `0093` |
 | the old billing columns of `workspaces` (listed in `0095`) | out of `schema.ts` since `0095` |
-| the tables `feedback` and `memory_proposals`               | out of `schema.ts` since `0100` |
-| `decisions.distilled_at`                                   | out of `schema.ts` since `0100` |
 
 ## Not planned here
 

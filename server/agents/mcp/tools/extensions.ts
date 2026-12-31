@@ -19,7 +19,6 @@ export function registerExtensionTools(server: McpServer, ctx: ToolContext): voi
     err,
     text,
     textWithNudge,
-    withFeedback: (result) => Promise.resolve(result),
     withStatusNudge,
     frameSummary,
     takeImportSlot: (key) => imports.take(key),
