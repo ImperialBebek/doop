@@ -14,6 +14,8 @@ the whole canvas, so many guides crowd it.
 - **Ownership**: a guide released inside a frame belongs to that frame (the topmost one under the
   pointer). Released anywhere else it is a canvas guide. Dragging a guide reassigns it by the same rule.
   Existing guides stay canvas guides.
+- **Placing**: a guide dragged over a frame snaps to the edges and centre of the frame and of the
+  elements in it, and shows what it caught. Alt drags freely.
 - **Drawing**: a frame guide is drawn only inside its frame and moves with it. While it is dragged it
   runs the full length. The drag badge counts from the frame under the pointer.
 - **Snapping**: a canvas guide snaps everything, as today. A frame guide snaps only what is moved,

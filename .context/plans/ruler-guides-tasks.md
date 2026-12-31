@@ -222,3 +222,37 @@ The client never prunes a deleted frame's guides: they are not drawn without the
       `bun run lint`, `bun run knip`, `bun run doc-lint` — PASS.
 - [ ] **Step 5:** Update the two reference pages to say how it works now, then delete both plan files and their index
       entry. **Commit** `feat(agents): let agents read ruler guides`
+
+### Task 7: A dragged guide snaps to what is in the frame
+
+Runs after Task 3.
+
+**Files:**
+
+- Modify: `src/frame-runtime/protocol.ts`, `src/frame-runtime/hit.ts` (and the runtime's message handler),
+  `src/lib/frameBridge.ts`, `src/components/Rulers.tsx`, `src/lib/snap.ts`
+- Test: `tests/snapGuides.fast.test.ts`, `tests/rulers.browser.test.ts`
+
+**Interfaces:**
+
+- Consumes: Task 3's `trackGuide`; `SNAP_PX`; `useStore.setSnapGuides`.
+- Produces:
+  - `snapBoxes(frameId: string): Promise<MeasureRect[]>` in `frameBridge.ts`, answered by a `doop:snap-boxes`
+    request: the design-px boxes of the frame's visible elements (not `html`/`body`, not zero-sized), at most 500
+  - `snapGuideAt(at: number, axis: 'v' | 'h', boxes: readonly Rect[], zoom: number): { at: number; box: Rect | null }`
+    in `snap.ts`: the nearest start, centre or end of a box within `SNAP_PX / zoom`, else `at` with `box: null`
+
+While a guide is dragged over an unrotated frame it snaps to that frame's edges and centre and to the edges and
+centre of the elements in it; elsewhere it snaps to frames as before. The nearest target wins. The result is a whole
+px. The snap line covers the box it caught, so the person sees what it is aligned to. Alt drags freely. Boxes are
+read once per frame per drag; a reply that arrives after the drag ended is dropped.
+
+- [ ] **Step 1: Write failing tests**
+  - `snapGuideAt(45, 'v', [{ x: 48, y: 0, width: 100, height: 20 }], 1)` → `at: 48` with that box; at 96 → 98 (centre);
+    at 150 → 148 (end); at 30 → 30, `box: null`; at zoom 4, 45 stays 45.
+  - browser: dragging from the left ruler to within 8 screen px of a text element's left edge saves that edge and shows
+    a `[data-snap-guide]`; with Alt held it saves the pointer's position; releasing clears the snap line.
+- [ ] **Step 2:** `bunx vitest run tests/snapGuides.fast.test.ts tests/rulers.browser.test.ts` — FAIL.
+- [ ] **Step 3: Implement** as above.
+- [ ] **Step 4:** same command and `bun run typecheck` — PASS.
+- [ ] **Step 5: Commit** `feat(canvas): snap a dragged guide to the elements in a frame`
