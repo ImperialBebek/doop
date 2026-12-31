@@ -60,10 +60,14 @@ describe.skipIf(!findBrowserPath())('frame edge', { timeout: 60_000 }, () => {
       return { x: r.x, y: r.y, width: r.width, height: r.height }
     })
 
-  /** a screenshot's pixels, as brightness (mean of R, G, B) per pixel */
+  /** a screenshot's pixels, as brightness (mean of R, G, B) per pixel. Cropped here because Puppeteer's `clip`
+   *  disturbs the page: it can shrink it to the clip, which parks the frames, or lose the picture a zoom holds. */
   async function grab(clip: { x: number; y: number; width: number; height: number }) {
-    const png = await page.screenshot({ clip, type: 'png' })
-    const { data, info } = await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+    const { data, info } = await sharp(await page.screenshot({ type: 'png' }))
+      .extract({ left: clip.x, top: clip.y, width: clip.width, height: clip.height })
+      .removeAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true })
     const at = (x: number, y: number) => {
       const i = (y * info.width + x) * 3
       return (data[i]! + data[i + 1]! + data[i + 2]!) / 3
