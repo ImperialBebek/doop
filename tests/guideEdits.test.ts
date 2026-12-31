@@ -14,7 +14,7 @@ const api = vi.hoisted(() => ({
 vi.mock('../src/lib/api', () => ({ api, ApiError: class extends Error {} }))
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
 const { useStore } = await import('../src/lib/store')
-const { commitGuide, visibleGuides } = await import('../src/lib/guides')
+const { commitGuide, snapGuidesFor, visibleGuides } = await import('../src/lib/guides')
 const { savePages, duplicatePage, setPageBackground } = await import('../src/lib/pageEdits')
 const { clearHistory, undo, redo } = await import('../src/lib/history')
 
@@ -148,7 +148,9 @@ it('rolls a failed save back to what the server holds when it is the latest edit
 
 it('hides guides on a phone and lets go of the selection when guides are hidden', () => {
   const state = { ...useStore.getState(), rulers: true, activePageId: 'first' }
-  expect(visibleGuides({ ...state, phone: false })).toEqual([onFirst])
+  expect(visibleGuides({ ...state, phone: false })).toEqual([
+    { guide: onFirst, axis: onFirst.axis, at: onFirst.at, span: null },
+  ])
   expect(visibleGuides({ ...state, phone: true })).toEqual([])
   if (!useStore.getState().rulers) useStore.getState().toggleRulers()
   useStore.getState().selectGuide('g1')
@@ -159,6 +161,46 @@ it('hides guides on a phone and lets go of the selection when guides are hidden'
   useStore.getState().toggleUiHidden()
   expect(useStore.getState().selectedGuideId).toBeNull()
   useStore.getState().toggleUiHidden()
+})
+
+it('filters frame guides by owner for snapping and keeps them across page updates', () => {
+  const frameA = {
+    id: 'f',
+    canvasId: 'c',
+    pageId: 'first',
+    name: 'A',
+    x: 100,
+    y: 200,
+    width: 300,
+    height: 150,
+    html: '',
+    createdAt: 0,
+    updatedAt: 0,
+    updatedBy: 'T',
+  }
+  const frameB = { ...frameA, id: 'other', x: 500, y: 200 }
+  const hidden = { ...frameA, id: 'hid', hidden: true }
+  const frameGuide: CanvasGuide = { id: 'gf', pageId: 'second', axis: 'v', at: 40, frameId: 'f' }
+  const otherGuide: CanvasGuide = { id: 'go', pageId: 'first', axis: 'h', at: 25, frameId: 'other' }
+  const hiddenGuide: CanvasGuide = { id: 'gh', pageId: 'first', axis: 'v', at: 15, frameId: 'hid' }
+  useStore.getState().setCanvas({
+    ...structuredClone(canvas),
+    frames: [frameA, frameB, hidden],
+    guides: [onFirst, onSecond, frameGuide, otherGuide, hiddenGuide],
+  })
+  if (!useStore.getState().rulers) useStore.getState().toggleRulers()
+  useStore.getState().setActivePage('first')
+
+  expect(snapGuidesFor(null)).toEqual([{ axis: 'h', at: 10 }])
+  expect(snapGuidesFor('f')).toEqual([
+    { axis: 'h', at: 10 },
+    { axis: 'v', at: 140 },
+  ])
+  expect(snapGuidesFor('hid')).toEqual([{ axis: 'h', at: 10 }])
+
+  useStore.getState().setPages([pages[0]!])
+  expect(guides()).toContainEqual(frameGuide)
+  expect(guides()).not.toContainEqual(onSecond)
 })
 
 const background = (id: string) => useStore.getState().canvas?.pages?.find((p) => p.id === id)?.background

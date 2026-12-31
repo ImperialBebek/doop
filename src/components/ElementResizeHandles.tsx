@@ -5,7 +5,7 @@ import type { Frame } from '../../shared/types'
 import { pointerAngle, rotatedBy } from '../../shared/frameRotation'
 import { useCamera } from '../lib/camera'
 import { gesture } from '../lib/gesture'
-import { visibleGuides } from '../lib/guides'
+import { snapGuidesFor } from '../lib/guides'
 import { printSnapGuides } from '../lib/printGuides'
 import { guideDelta } from '../lib/snap'
 import { flexSizeAxis } from '../lib/flexLayout'
@@ -203,7 +203,7 @@ export function ElementResizeHandles({
     }
     function snapToGuides(world: { dx: number; dy: number }, zoom: number, free: boolean) {
       if (free) return world
-      const guides = [...visibleGuides(), ...printSnapGuides(frame)]
+      const guides = [...snapGuidesFor(frame.id), ...printSnapGuides(frame)]
       const sx = handle.includes('w') ? -1 : 1
       const sy = handle.includes('n') ? -1 : 1
       return {

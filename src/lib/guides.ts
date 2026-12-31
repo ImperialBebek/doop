@@ -1,7 +1,8 @@
 import { beginMutation } from './editorMutation'
 import { nanoid } from 'nanoid'
 import type { CanvasGuide } from '../../shared/types'
-import { roundGuidePosition, sameGuide } from '../../shared/guides'
+import { placeGuides, roundGuidePosition, sameGuide, type PlacedGuide } from '../../shared/guides'
+import { framePageId } from '../../shared/pages'
 import { readCanvasLayout } from '../hooks/use-mobile'
 import { api } from './api'
 import { recordGuide } from './history'
@@ -20,9 +21,23 @@ function phoneLayout(): boolean {
 /** The ruler guides on the page in view. Guides show with the rulers, and
  *  only what is on screen snaps: with the rulers off (or the chrome hidden
  *  with ⌘., or on a phone, which has no rulers) there are none. */
-export function visibleGuides(s: GuideState = useStore.getState()): CanvasGuide[] {
-  if (!s.rulers || s.uiHidden || !s.canvas?.guides?.length || (s.phone ?? phoneLayout())) return []
-  return s.canvas.guides.filter((guide) => guide.pageId === s.activePageId)
+export function visibleGuides(s: GuideState = useStore.getState()): PlacedGuide[] {
+  const canvas = s.canvas
+  const guides = canvas?.guides
+  if (!s.rulers || s.uiHidden || !canvas || !guides?.length || (s.phone ?? phoneLayout())) return []
+  const frames = s.activePageId
+    ? canvas.frames.filter((frame) => !frame.hidden && framePageId(canvas, frame) === s.activePageId)
+    : []
+  return placeGuides(guides, s.activePageId, frames)
+}
+
+export function snapGuidesFor(
+  frameId: string | null,
+  s: GuideState = useStore.getState(),
+): Pick<CanvasGuide, 'axis' | 'at'>[] {
+  return visibleGuides(s)
+    .filter((placed) => placed.guide.frameId === undefined || placed.guide.frameId === frameId)
+    .map(({ axis, at }) => ({ axis, at }))
 }
 
 export function newGuide(pageId: string, axis: CanvasGuide['axis'], at: number): CanvasGuide {

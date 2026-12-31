@@ -11,7 +11,7 @@ import type { ResizeHandle } from '../../lib/elementResize'
 import { requestFrame } from '../../lib/frameBridge'
 import { keepAnchorTurned, keepRatioAfterSnap, resizeFrameRect } from '../../lib/frameResize'
 import { gesture } from '../../lib/gesture'
-import { visibleGuides } from '../../lib/guides'
+import { snapGuidesFor } from '../../lib/guides'
 import { t as translate } from '../../lib/i18n'
 import {
   imageHtml,
@@ -301,7 +301,7 @@ export function useFrameDrag({
       const bounds = mode === 'move' && frame.rotation ? rotatedBounds(raw, frame.rotation) : raw
       const targets = free ? null : canvasSnapTargets({ frames: groupIds, includeSections: moved })
       let snapped = targets
-        ? snapFrame(mode, bounds, targets.all, zoom, visibleGuides(), handle, {
+        ? snapFrame(mode, bounds, targets.all, zoom, snapGuidesFor(null), handle, {
             peers: moved && mode === 'move' && group.length === 1 ? spacingPeers(bounds, targets, 'frame') : undefined,
           })
         : { ...bounds, guides: [] }

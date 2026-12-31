@@ -1,10 +1,10 @@
 import { memo, useEffect, useRef, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
 import { create } from 'zustand'
-import { shallow } from 'zustand/shallow'
 import { useStoreWithEqualityFn } from 'zustand/traditional'
 import { boundsOf } from '../../shared/bounds'
-import { roundGuidePosition } from '../../shared/guides'
+import { ownGuide, roundGuidePosition, type PlacedGuide } from '../../shared/guides'
 import type { CanvasGuide } from '../../shared/types'
+import { frameAtPoint } from '../lib/commentMove'
 import { currentPageCanvas } from '../lib/pages'
 import { canvasSnapTargets } from '../lib/canvasSnap'
 import { pageSections, useSectionDraft } from '../lib/sectionEdits'
@@ -88,10 +88,18 @@ function trackGuide(
   let current: CanvasGuide | null = before
   let moved = false
 
-  function place(ev: PointerEvent) {
+  function pointerWorld(ev: PointerEvent) {
     const box = stage.getBoundingClientRect()
     const vp = useCamera.getState().viewport
-    const world = { x: (ev.clientX - box.left - vp.x) / vp.zoom, y: (ev.clientY - box.top - vp.y) / vp.zoom }
+    return {
+      box,
+      vp,
+      world: { x: (ev.clientX - box.left - vp.x) / vp.zoom, y: (ev.clientY - box.top - vp.y) / vp.zoom },
+    }
+  }
+
+  function place(ev: PointerEvent) {
+    const { box, vp, world } = pointerWorld(ev)
     let at = Math.round(axis === 'v' ? world.x : world.y)
     if (useStore.getState().viewOptions.canvasSnapping && !ev.altKey) {
       const snapped = snapFrame('move', { ...world, width: 0, height: 0 }, canvasSnapTargets().all, vp.zoom)
@@ -100,7 +108,9 @@ function trackGuide(
     }
     current = { id, pageId, axis, at }
     useStore.getState().setGuideLocal(id, current)
-    const origin = rulerSelection()
+    const canvas = useStore.getState().canvas
+    const under = canvas ? frameAtPoint(canvas, pageId, world) : undefined
+    const origin = under && !under.rotation ? under : rulerSelection()
     useGuideDrag.setState({
       drag: {
         axis,
@@ -136,10 +146,14 @@ function trackGuide(
       }
       return
     }
-    if (useStore.getState().canvas?.id !== canvasId) return
+    const canvas = useStore.getState().canvas
+    if (canvas?.id !== canvasId) return
     const removed = overRuler(axis, ev.clientX, ev.clientY)
     if (removed && !before) useStore.getState().setGuideLocal(id, null)
-    else void commitGuide(canvasId, before, removed ? null : current)
+    else {
+      const after = removed || !current ? null : ownGuide(current, frameAtPoint(canvas, pageId, pointerWorld(ev).world))
+      void commitGuide(canvasId, before, after)
+    }
   }
   /* Esc, or the pointer taken away: the guide goes back where it was */
   function revert() {
@@ -415,6 +429,19 @@ export function Rulers({ stage }: { stage: RefObject<HTMLDivElement | null> }) {
   )
 }
 
+function samePlacedGuides(a: PlacedGuide[], b: PlacedGuide[]): boolean {
+  if (a === b) return true
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i]!
+    const y = b[i]!
+    if (x.guide !== y.guide || x.at !== y.at) return false
+    if (x.span === null ? y.span !== null : y.span === null || x.span.from !== y.span.from || x.span.to !== y.span.to)
+      return false
+  }
+  return true
+}
+
 /** The page's ruler guides, drawn in world coordinates inside the world
  *  layer: a hairline (counter-scaled through --zoom) inside a few screen px
  *  of grabbable band. Drag one to move it, back onto its ruler to remove it;
@@ -422,9 +449,9 @@ export function Rulers({ stage }: { stage: RefObject<HTMLDivElement | null> }) {
 export const GuideLines = memo(function GuideLines({ stage }: { stage: RefObject<HTMLDivElement | null> }) {
   /* the same breakpoint snapping reads, so a guide is drawn exactly when it snaps */
   const phone = useCanvasLayout() === 'phone'
-  /* the filtered list is a fresh array each time: the same guides are the same list, so an edit to a frame does
+  /* the placed list is a fresh array each time: compare guide, at and span so an unrelated edit to a frame does
      not draw them again */
-  const guides = useStoreWithEqualityFn(useStore, (s) => visibleGuides({ ...s, phone }), shallow)
+  const guides = useStoreWithEqualityFn(useStore, (s) => visibleGuides({ ...s, phone }), samePlacedGuides)
   const selectedId = useStore((s) => s.selectedGuideId)
   const dragging = useGuideDrag((s) => s.drag !== null)
 
@@ -439,12 +466,12 @@ export const GuideLines = memo(function GuideLines({ stage }: { stage: RefObject
       if ((e.key !== 'Delete' && e.key !== 'Backspace') || e.repeat) return
       /* a guide out of sight (rulers off, chrome hidden, another page, a
          phone) is not there to delete: let go of it and leave the key be */
-      const guide = visibleGuides(s).find((g) => g.id === id)
-      if (!guide) return s.selectGuide(null)
+      const placed = visibleGuides(s).find((g) => g.guide.id === id)
+      if (!placed) return s.selectGuide(null)
       e.preventDefault()
       e.stopImmediatePropagation()
       s.selectGuide(null)
-      if (s.canvas) void commitGuide(s.canvas.id, guide, null)
+      if (s.canvas) void commitGuide(s.canvas.id, placed.guide, null)
     }
     function onDown(e: PointerEvent) {
       if (!(e.target as Element | null)?.closest?.('[data-guide]')) useStore.getState().selectGuide(null)
@@ -460,14 +487,17 @@ export const GuideLines = memo(function GuideLines({ stage }: { stage: RefObject
   const band = `calc(${GUIDE_GRAB_PX * 2 + 1}px / var(--zoom, 1))`
   return (
     <>
-      {guides.map((g) => {
-        const vertical = g.axis === 'v'
-        const on = g.id === selectedId
+      {guides.map((placed) => {
+        const { guide, axis, at, span } = placed
+        const vertical = axis === 'v'
+        const on = guide.id === selectedId
+        const from = span ? span.from : -GUIDE_REACH
+        const length = span ? span.to - span.from : GUIDE_REACH * 2
         return (
           <div
-            key={g.id}
-            data-guide={g.id}
-            data-axis={g.axis}
+            key={guide.id}
+            data-guide={guide.id}
+            data-axis={axis}
             data-selected={on ? '' : undefined}
             className={cn(
               'group/guide absolute z-[2] flex touch-none justify-center',
@@ -476,12 +506,12 @@ export const GuideLines = memo(function GuideLines({ stage }: { stage: RefObject
             )}
             style={
               vertical
-                ? { left: g.at, top: -GUIDE_REACH, height: GUIDE_REACH * 2, width: band, translate: '-50% 0' }
-                : { top: g.at, left: -GUIDE_REACH, width: GUIDE_REACH * 2, height: band, translate: '0 -50%' }
+                ? { left: at, top: from, height: length, width: band, translate: '-50% 0' }
+                : { top: at, left: from, width: length, height: band, translate: '0 -50%' }
             }
             onPointerDown={(e) => {
               if (!grabsGuides() || !stage.current) return
-              dragGuide(e, stage.current, g.axis, g)
+              dragGuide(e, stage.current, axis, guide)
             }}
           >
             <div

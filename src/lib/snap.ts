@@ -49,7 +49,7 @@ function frameTargets(others: readonly Rect[], key: 'x' | 'y'): Target[] {
   )
 }
 
-function guideTargets(guides: readonly CanvasGuide[], axis: 'v' | 'h'): Target[] {
+function guideTargets(guides: readonly Pick<CanvasGuide, 'axis' | 'at'>[], axis: 'v' | 'h'): Target[] {
   return guides.filter((g) => g.axis === axis).map((g) => ({ at: g.at, from: Infinity, to: -Infinity }))
 }
 
@@ -73,7 +73,7 @@ export function snapFrame(
   rect: Rect,
   others: readonly Rect[],
   zoom: number,
-  guides: readonly CanvasGuide[] = [],
+  guides: readonly Pick<CanvasGuide, 'axis' | 'at'>[] = [],
   handle: ResizeHandle = 'se',
   { moveAxis, peers }: { moveAxis?: 'x' | 'y'; peers?: readonly Rect[] } = {},
 ): Rect & { guides: SnapGuide[] } {
@@ -149,14 +149,23 @@ export function snapDrawing(
 
 /** How far `value` has to travel to land on the nearest guide of `axis`
  *  within the snap tolerance, or 0 when none is that close. */
-export function guideDelta(value: number, guides: readonly CanvasGuide[], axis: 'v' | 'h', zoom: number): number {
+export function guideDelta(
+  value: number,
+  guides: readonly Pick<CanvasGuide, 'axis' | 'at'>[],
+  axis: 'v' | 'h',
+  zoom: number,
+): number {
   const hit = closest([0], value, guideTargets(guides, axis), SNAP_PX / zoom)
   return hit?.delta ?? 0
 }
 
 /** A point pulled onto the nearest vertical and horizontal guides — where a
  *  drawing tool starts, ends or places an anchor. */
-export function snapPointToGuides(point: Point, guides: readonly CanvasGuide[], zoom: number): Point {
+export function snapPointToGuides(
+  point: Point,
+  guides: readonly Pick<CanvasGuide, 'axis' | 'at'>[],
+  zoom: number,
+): Point {
   return {
     x: point.x + guideDelta(point.x, guides, 'v', zoom),
     y: point.y + guideDelta(point.y, guides, 'h', zoom),

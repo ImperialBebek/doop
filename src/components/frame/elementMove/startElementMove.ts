@@ -5,7 +5,7 @@ import { useCamera } from '../../../lib/camera'
 import { isCanvasElement } from '../../../lib/drawing'
 import type { FrameSession } from '../../../lib/frameSession'
 import { gesture } from '../../../lib/gesture'
-import { visibleGuides } from '../../../lib/guides'
+import { snapGuidesFor } from '../../../lib/guides'
 import { replayWithKeys, snapBypassHeld, swallowAltKeyupOnce } from '../../../lib/keys'
 import { standaloneSelector } from '../../../lib/layers'
 import { printSnapGuides } from '../../../lib/printGuides'
@@ -202,7 +202,7 @@ export function startElementMove(
       const rect = { ...start, x: start.x + point.x - origin.x, y: start.y + point.y - origin.y }
       /* edges and center pull onto the ruler guides (Ctrl — on a Mac too —
          held mid-drag moves freely); an axis Shift holds still stays held */
-      const guides = [...visibleGuides(), ...printSnapGuides(frame)]
+      const guides = [...snapGuidesFor(frame.id), ...printSnapGuides(frame)]
       const snapped = snapBypassHeld(ev)
         ? null
         : snapFrame('move', rect, targets, useCamera.getState().viewport.zoom, guides)

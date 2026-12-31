@@ -15,7 +15,7 @@ import { commentsVerdict, htmlVerdict, shapesInside } from '../lib/canvasGroups'
 import { isDrawingTool, resolvePointerAction, type DrawingTool } from '../lib/tools'
 import { gesture } from '../lib/gesture'
 import { endOpenTextEdit, textEditUnder } from '../lib/textToolTarget'
-import { visibleGuides } from '../lib/guides'
+import { snapGuidesFor } from '../lib/guides'
 import { printSnapGuides } from '../lib/printGuides'
 import { snapPointToGuides } from '../lib/snap'
 import { isTypingTarget } from '../lib/keys'
@@ -184,12 +184,13 @@ export function useCanvasDrawing(stage: RefObject<HTMLDivElement | null>) {
     const origin = toWorld(e.clientX, e.clientY)
     const target = draftRef.current?.target ?? drawingTarget(origin, tool)
     if (!target) return
-    const printGuides = printSnapGuides(s.canvas?.frames.find((frame) => frame.id === target.frameId))
+    const targetFrameId = target.frameId ?? null
+    const printGuides = printSnapGuides(s.canvas?.frames.find((frame) => frame.id === targetFrameId))
     function snappedWorld(ev: { clientX: number; clientY: number; altKey: boolean }): Point {
       const at = toWorld(ev.clientX, ev.clientY)
       return ev.altKey
         ? at
-        : snapPointToGuides(at, [...visibleGuides(), ...printGuides], useCamera.getState().viewport.zoom)
+        : snapPointToGuides(at, [...snapGuidesFor(targetFrameId), ...printGuides], useCamera.getState().viewport.zoom)
     }
     const start = snappedWorld(e)
     s.setFollowing(null)
