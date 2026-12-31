@@ -81,6 +81,20 @@ describe.skipIf(!findBrowserPath())('editing multiple selected layers', () => {
     },
   )
 
+  it('keeps each selected fill color when changing picker opacity', async () => {
+    const { page } = await pickThree()
+    await page.click('[aria-label="Pick fill color"]')
+    await page.click('[aria-label="Create color token"]')
+    expect(await page.$eval('input[aria-label="Value"]', (el) => el.value)).toBe('')
+    await page.click('[aria-label="Back"]')
+    await page.focus('input[type=range][aria-label="Opacity"]')
+    await page.keyboard.press('ArrowLeft')
+    const frame = await (await page.$('iframe[title="Board"]'))!.contentFrame()
+    await expect
+      .poll(() => frame.$$eval('button', (els) => els.map((el) => getComputedStyle(el).backgroundColor)))
+      .toEqual(['rgba(255, 0, 0, 0.99)', 'rgba(0, 0, 255, 0.99)', 'rgba(0, 128, 0, 0.99)'])
+  })
+
   it('previews fill opacity for every color and cancels the whole scrub with Escape', async () => {
     const { page, saved } = await pickThree()
     await page.waitForSelector(fill + '[placeholder="Mixed"]')

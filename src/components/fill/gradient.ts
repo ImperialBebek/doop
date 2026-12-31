@@ -45,7 +45,12 @@ export function stopColor(css: string): FillColor | null {
   return { color: hex([...sample.getImageData(0, 0, 1, 1).data.slice(0, 3)]), literal: css, alpha }
 }
 
-export function paint(stop: Stop, resolved = false) {
+export function withPaintAlpha(current: string, alpha: number) {
+  const color = stopColor(current)
+  return color ? paint({ ...color, alpha, overrideAlpha: true }) : current
+}
+
+export function paint(stop: Omit<Stop, 'position'>, resolved = false) {
   if (stop.token && !resolved) {
     const variable = `var(${stop.token})`
     return stop.overrideAlpha ? colorWithAlpha(variable, stop.alpha) : variable

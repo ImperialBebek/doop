@@ -29,6 +29,8 @@ import { usePageCanvas } from '../lib/pages'
 import { Button } from './ui/button'
 import { Pressable } from './ui/pressable'
 import { Input } from './ui/input'
+import { withPaintAlpha } from './fill/gradient'
+import { parseColor, cssColor, parseHex } from '@/lib/colorModel'
 import { ColorSwatch } from './ui/property-field'
 import { ListHint } from './ui/list'
 import { Modal, ModalActions, ModalLede, ModalSpacer, ModalTitle } from './ui/modal'
@@ -326,7 +328,7 @@ export function TokensSection() {
 }
 
 /** A color's resolved swatch; other types show a quiet type mark. */
-export function TokenSwatch({
+function TokenSwatch({
   token,
   tokens,
   size = 14,
@@ -744,6 +746,12 @@ function ValueInput({
 
   let control: ReactNode
   if (kind === 'color') {
+    const color = parseColor(value)
+    const alpha = color?.a ?? 1
+    const change = (hex: string, a: number) => {
+      const rgb = parseHex(hex)
+      if (rgb) onChange(cssColor({ ...rgb, a }))
+    }
     control = (
       <>
         <ColorSwatch
@@ -751,7 +759,19 @@ function ValueInput({
           label={t('inspector.pickColor')}
           value={value}
           disabled={disabled}
-          onCommit={onChange}
+          alpha={alpha}
+          onPaint={change}
+          onAlpha={
+            !color
+              ? undefined
+              : (a) => {
+                  const css = value.trim()
+                  onChange(
+                    /^(?:oklch|oklab|lab|lch|color)\(/.test(css) ? withPaintAlpha(css, a) : cssColor({ ...color, a }),
+                  )
+                }
+          }
+          onCommit={(hex) => change(hex, alpha || 1)}
         />
         {withReset(
           <Input

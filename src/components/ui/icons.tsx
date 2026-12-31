@@ -2,6 +2,7 @@
 
 import type { ComponentType, SVGProps } from 'react'
 import {
+  Pipette,
   Angle,
   Bold,
   Italic,
@@ -289,6 +290,7 @@ export const ExportIcon = icon(ExternalLink)
 export const PulseIcon = icon(Activity)
 export const BellIcon = icon(Bell)
 export const SparkIcon = icon(Sparkles)
+export const EyedropperIcon = icon(Pipette)
 export const SearchIcon = icon(Search)
 export const PlusIcon = icon(Plus)
 export const CollapseAllIcon = icon(ChevronsDownUp)

@@ -132,6 +132,32 @@ describe.skipIf(!findBrowserPath())('element design controls', () => {
     expect(errors).toEqual([])
   })
 
+  it.each([
+    ['Pick color', 'color', 'ArrowLeft', 'rgba(255, 0, 0, 0.99)'],
+    ['Pick border color', 'borderTopColor', 'ArrowLeft', 'rgba(255, 0, 0, 0.99)'],
+    ['Pick border color', 'borderTopColor', 'Home', 'rgb(255, 0, 0)'],
+  ] as const)('edits RGB in %s after setting opacity with %s %s', async (label, property, key, expected) => {
+    const frame = await (await page.$('iframe'))!.contentFrame()
+    await page.click(`button[aria-label="${label}"]`)
+    const slider = await page.waitForSelector('input[type=range][aria-label="Opacity"]')
+    await slider!.focus()
+    await page.keyboard.press(key)
+    const color = () => frame.$eval('#text', (el, key) => getComputedStyle(el)[key], property)
+    await expect.poll(color).toContain(key === 'Home' ? ', 0)' : '0.99)')
+    const hex = await page.waitForSelector('input[aria-label="Hex color"]')
+    await hex!.click({ count: 3 })
+    await page.keyboard.type('ff0000')
+    await page.keyboard.press('Enter')
+    await expect.poll(color, { timeout: 2500 }).toBe(expected)
+  })
+
+  it('offers color replacement but no destructive opacity edit for mixed text runs', async () => {
+    await seedPanel('<body><p id="mix" style="width:120px">Black <span style="color:red">red</span></p></body>', '#mix')
+    await page.click('button[aria-label="Pick color"]')
+    await page.waitForSelector('input[aria-label="Hex color"]')
+    expect(await page.$('input[type=range][aria-label="Opacity"]')).toBeNull()
+  })
+
   it('accepts an inspector edit after ignoring a public frame-save notification', async () => {
     await page.evaluate(() => {
       const source = document.querySelector('iframe')!.contentWindow
@@ -619,6 +645,66 @@ describe.skipIf(!findBrowserPath())('element design controls', () => {
     expect(await frame.$eval('#photo', (el) => (el as HTMLImageElement).src)).toBe(originalUrl)
     expect(await frame.$eval('#photo', (el) => getComputedStyle(el).objectFit)).toBe('contain')
     await expect.poll(() => saved.html).toContain('rgba(18, 52, 86, 0.75)')
+  })
+
+  it('keeps the base text color when detaching a token from mixed text', async () => {
+    const frame = await seedPanel(
+      '<body style="--ink:#123456"><p id="mixed" style="width:120px;color:var(--ink)">Text <span style="color:red">red</span></p></body>',
+      '#mixed',
+    )
+    await page.evaluate(() =>
+      window.elementPanelHarness.tokens([
+        { name: '--ink', type: 'color', value: '#123456', order: 0, updatedAt: 0, updatedBy: 'Tester' },
+      ]),
+    )
+    await page.locator('[data-token-chip]').click()
+    await page.locator('[data-slot="popover-content"] ::-p-text(Detach from ink)').click()
+    await expect.poll(() => saved.html).not.toContain('var(--ink)')
+    expect(await frame.$eval('#mixed', (el) => getComputedStyle(el).color)).toBe('rgb(18, 52, 86)')
+  })
+
+  it('keeps SVG fill opacity separate when detaching a color token', async () => {
+    const frame = await seedPanel(
+      '<body style="--brand:#ef446c"><svg id="icon" width="120" height="80"><rect width="120" height="80" style="fill:var(--brand);fill-opacity:0.5"/></svg></body>',
+      '#icon',
+    )
+    await page.evaluate(() =>
+      window.elementPanelHarness.tokens([
+        { name: '--brand', type: 'color', value: '#ef446c', order: 0, updatedAt: 0, updatedBy: 'Tester' },
+      ]),
+    )
+    await page.locator('[data-token-chip]').click()
+    await page.locator('[data-slot="popover-content"] ::-p-text(Detach from brand)').click()
+    await expect.poll(() => saved.html).not.toContain('var(--brand)')
+    expect(
+      await frame.$eval('rect', (el) => {
+        const style = getComputedStyle(el)
+        return [style.fill, style.fillOpacity]
+      }),
+    ).toEqual(['rgb(239, 68, 108)', '0.5'])
+  })
+
+  it('edits the visible SVG stroke opacity without applying the imported opacity twice', async () => {
+    const frame = await seedPanel(
+      '<body><svg id="icon" width="120" height="80"><rect width="120" height="80" stroke="#123456" stroke-opacity=".5"/></svg></body>',
+      '#icon',
+    )
+    await page.click('button[aria-label="Pick border color"]')
+    const slider = 'input[type=range][aria-label="Opacity"]'
+    await page.waitForSelector(slider)
+    expect(await page.$eval(slider, (el) => el.value)).toBe('50')
+    await page.focus(slider)
+    await page.keyboard.press('ArrowRight')
+    const stroke = () =>
+      frame.$eval('rect', (el) => {
+        const style = getComputedStyle(el)
+        return [style.stroke, style.strokeOpacity]
+      })
+    await expect.poll(stroke).toEqual(['rgba(18, 52, 86, 0.51)', '1'])
+    await page.click('input[aria-label="Hex color"]', { count: 3 })
+    await page.keyboard.type('ff0000')
+    await page.keyboard.press('Enter')
+    await expect.poll(stroke).toEqual(['rgba(255, 0, 0, 0.51)', '1'])
   })
 
   it('shows a full fill opacity and a two-digit stroke width without clipping them', async () => {
@@ -1398,10 +1484,11 @@ describe.skipIf(!findBrowserPath())('element design controls', () => {
       ]),
     )
     await page.evaluate(() => window.elementPanelHarness.select('#bound'))
-    const options = '[data-slot="popover-content"] [role="option"]'
+    const options = '[data-slot="popover-content"] button[aria-pressed][aria-description]'
+
     const picked = () =>
       page.$$eval(options, (rows) =>
-        rows.filter((row) => row.getAttribute('aria-selected') === 'true').map((row) => row.textContent),
+        rows.filter((row) => row.getAttribute('aria-pressed') === 'true').map((row) => row.textContent),
       )
     /* the name opens the menu with the bound token ticked, and a second press leaves it open */
     await (await page.waitForSelector('[data-token-chip]'))!.click()
@@ -1424,7 +1511,11 @@ describe.skipIf(!findBrowserPath())('element design controls', () => {
     expect(await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe('Width')
 
     await page.click('[data-token-chip]')
-    await page.click(`${options}:nth-child(2)`)
+    await page.type('input[aria-label="Search tokens"]', '24px')
+    expect(await page.$$eval(options, (rows) => rows.map((row) => row.textContent))).toEqual([
+      expect.stringContaining('size-xl'),
+    ])
+    await page.click(options)
     await frame.waitForFunction(
       () => (document.querySelector('#bound') as HTMLElement).style.fontSize === 'var(--size-xl)',
     )
@@ -2029,7 +2120,12 @@ describe.skipIf(!findBrowserPath())('element design controls', () => {
     const frame = await seedScrubTarget()
     await page.click('label:has(input[aria-label="Corner radius"]) button[aria-label="Use a token"]')
     await page.click('[data-slot="popover-content"] button[aria-label="Create a token from this value"]')
-    const name = await page.waitForSelector('[data-slot="popover-content"] input[aria-label="New token name"]')
+    const newName = 'input[aria-label="New token name"]'
+    await page.waitForSelector(newName)
+    await page.keyboard.press('Escape')
+    await page.waitForSelector(newName, { hidden: true })
+    await page.click('[data-slot="popover-content"] button[aria-label="Create a token from this value"]')
+    const name = await page.waitForSelector(newName)
     /* the field's value is what the token is made from, and it can be edited first */
     expect(await page.$eval('[data-slot="popover-content"] input[aria-label="Value"]', (el) => el.value)).toBe('3px')
     /* the name comes prefilled (radius-1); replace it */

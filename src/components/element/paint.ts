@@ -1,3 +1,4 @@
+import { stopColor } from '../fill/gradient'
 import { colorAlpha, colorWithAlpha, rgbToHex } from '../../lib/cssValues'
 import type { ElementInfo, StylePatch } from '../../lib/frameBridge'
 
@@ -29,4 +30,14 @@ export function fillPatch(info: PaintInfo, color: string | null, alpha: number):
 }
 
 /** A color as the document has it: a translucent one keeps its alpha. */
-export const colorLiteral = (color: string) => (colorAlpha(color) < 1 ? color : rgbToHex(color))
+export const colorLiteral = (color: string) =>
+  color === 'none' || color.startsWith('url(') ? null : colorAlpha(color) < 1 ? color : (rgbToHex(color) ?? color)
+
+export function swatchHex(current: string) {
+  return colorAlpha(current) === 0 ? null : (stopColor(current)?.color ?? null)
+}
+
+export function replaceRgb(value: string | null, current: string) {
+  const alpha = colorAlpha(current)
+  return value && alpha > 0 && alpha < 1 ? colorWithAlpha(value, alpha) : value
+}

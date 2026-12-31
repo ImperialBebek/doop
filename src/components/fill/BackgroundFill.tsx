@@ -1,14 +1,27 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { resolveToken } from '../../../shared/designTokens'
 import type { Frame } from '../../../shared/types'
 import { useT } from '@/lib/i18n'
 import type { StylePatch } from '@/lib/frameBridge'
-import { withOpacity } from '@/lib/fillOpacity'
+import { withOpacity, splitCss } from '@/lib/fillOpacity'
 import { cn } from '@/lib/utils'
 import { ImageFill, ImageSettings, ImageSizing, resolveImage } from '../ImageFill'
 import { Button } from '../ui/button'
-import { GripVerticalIcon, ImageIcon, LayersIcon, MinusIcon, PlusIcon, XIcon } from '../ui/icons'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '../ui/dropdown-menu'
+import { IconButton } from '../ui/icon-button'
+import { Tooltip } from '../ui/tooltip'
+import { BlendIcon, GripVerticalIcon, ImageIcon, LayersIcon, MinusIcon, PlusIcon, XIcon } from '../ui/icons'
 import { Popover, PopoverAnchor, PopoverClose, PopoverContent, PopoverTrigger } from '../ui/popover'
-import { ColorPicker, NumberField, PropertySection } from '../ui/property-field'
+import type { ColorLibrary } from '../ui/picker-tools'
+import { ColorPicker, NumberField, PropertySection, TextField } from '../ui/property-field'
 import { Segmented, SegmentedItem } from '../ui/segmented'
 import { gradientCss, paint, type Stop } from './gradient'
 import { GradientEditor } from './GradientEditor'
@@ -21,7 +34,50 @@ type Props = {
   selector: string
   info: Background
   apply: (patch: StylePatch) => void
+  libraryFor: (stop: Stop, edit: (patch: Partial<Stop>) => void) => ColorLibrary
   renderColor: (stop: Stop, edit: (patch: Partial<Stop>) => void, swatch?: ReactNode) => ReactNode
+}
+
+const BLEND_GROUPS = [
+  ['normal'],
+  ['darken', 'multiply', 'color-burn'],
+  ['lighten', 'screen', 'color-dodge'],
+  ['overlay', 'soft-light', 'hard-light'],
+  ['difference', 'exclusion'],
+  ['hue', 'saturation', 'color', 'luminosity'],
+] as const
+
+const BLEND_MODES = BLEND_GROUPS.flat()
+
+function BlendMenu({ value, onChange }: { value: string; onChange: (mode: string) => void }) {
+  const t = useT()
+  const mode = BLEND_MODES.find((item) => item === value)
+  const label = t('colorPicker.blend')
+  return (
+    <DropdownMenu>
+      <Tooltip label={mode ? `${label} · ${t(`colorPicker.blend-${mode}`)}` : label}>
+        <DropdownMenuTrigger asChild>
+          <IconButton className="h-[26px] w-[30px] bg-sub" aria-label={label} on={value !== 'normal'}>
+            <BlendIcon size={15} />
+          </IconButton>
+        </DropdownMenuTrigger>
+      </Tooltip>
+      <DropdownMenuContent width="sm" onEscapeKeyDown={(event) => event.stopPropagation()}>
+        <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
+          {BLEND_GROUPS.map((group, index) => (
+            <Fragment key={group[0]}>
+              {index > 0 && <DropdownMenuSeparator className="-mx-1.5" />}
+              {group.map((item) => (
+                <DropdownMenuRadioItem key={item} value={item} check="start" className="min-h-6 py-0.5 text-label">
+                  {t(`colorPicker.blend-${item}`)}
+                </DropdownMenuRadioItem>
+              ))}
+            </Fragment>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
 }
 
 const white = { color: '#ffffff', alpha: 1, position: 0 }
@@ -200,10 +256,24 @@ type RowProps = Omit<Props, 'info' | 'apply'> & {
   remove: () => void
 }
 
+function validGradient(source: string, fill: Fill, library: ColorLibrary) {
+  if (!/^(?:repeating-)?(?:linear|radial|conic)-gradient\(/i.test(source) || splitCss(source).length !== 1) return false
+  const resolved = source.replace(/var\(\s*(--[\w-]+)\s*\)/gi, (ref, name: string) => {
+    const stop = fill.kind === 'gradient' && fill.gradient.stops.find((item) => item.token === name)
+    return stop ? stop.color : (resolveToken(library.tokens, name, library.theme) ?? ref)
+  })
+  return (
+    !/\b(?:var|env|attr)\(/i.test(resolved) &&
+    CSS.supports('background-image', resolved) &&
+    !CSS.supports('background-image', resolved + ')')
+  )
+}
+
 function FillRow({
   frame,
   selector,
   guarded,
+  libraryFor,
   open,
   setOpen,
   multiple,
@@ -214,9 +284,20 @@ function FillRow({
   renderColor,
 }: RowProps) {
   const t = useT()
-  const [choosingImage, chooseImage] = useState(false)
+  const [imageBlend, setImageBlend] = useState<string | null>(null)
   const [selected, select] = useState(0)
-  const type = choosingImage ? 'image' : fill.kind
+  const [invalidCss, setInvalidCss] = useState(false)
+  const type = imageBlend === null ? fill.kind : 'image'
+  const mode = fill.settings['background-blend-mode']
+  const blend = (
+    <BlendMenu
+      value={imageBlend ?? mode}
+      onChange={(next) => {
+        if (imageBlend !== null) setImageBlend(next)
+        else if (next !== mode) replace({ ...fill, settings: { ...fill.settings, 'background-blend-mode': next } })
+      }}
+    />
+  )
   const stop =
     fill.kind === 'solid'
       ? fill.stop
@@ -235,7 +316,8 @@ function FillRow({
     fill.kind === 'gradient' ? gradientCss(fill.gradient, true) : fill.kind === 'solid' ? paint(stop, true) : undefined
   const opacity = fill.kind === 'solid' ? stop.alpha : fill.kind === 'other' ? 1 : (fill.opacity ?? 1)
   function changeType(next: string) {
-    chooseImage(next === 'image' && fill.kind !== 'image')
+    setInvalidCss(false)
+    setImageBlend(next === 'image' && fill.kind !== 'image' ? mode : null)
     if (next === fill.kind || next === 'image') return
     select(0)
     if (next === 'solid') {
@@ -250,26 +332,28 @@ function FillRow({
   function edit(patch: Partial<Stop>) {
     replace({ ...solid({ ...stop, ...patch }), settings: fill.settings })
   }
-  const opacityField = fill.kind !== 'other' && (
-    <NumberField
-      label={t('inspector.fillOpacity')}
-      unit="%"
-      max={100}
-      slider={[0, 100]}
-      disabled={fill.kind !== 'solid' && !canFade}
-      value={Math.round(opacity * 100)}
-      onCommit={(value) => {
-        if (fill.kind === 'solid') edit({ alpha: value / 100, overrideAlpha: true })
-        else replace({ ...fill, opacity: value / 100 })
-      }}
-    />
-  )
+  const opacityField = (custom: boolean) =>
+    fill.kind !== 'other' && (
+      <NumberField
+        label={t('inspector.fillOpacity')}
+        unit="%"
+        max={100}
+        slider={[0, 100]}
+        disabled={fill.kind !== 'solid' && !canFade}
+        value={Math.round(opacity * 100)}
+        onCommit={(value) => {
+          if (fill.kind === 'solid')
+            edit({ alpha: value / 100, token: custom ? undefined : fill.stop.token, overrideAlpha: true })
+          else replace({ ...fill, opacity: value / 100 })
+        }}
+      />
+    )
   function fields(swatch: ReactNode) {
     if (fill.kind === 'other') return swatch
     return (
       <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_54px] gap-px overflow-hidden rounded-row bg-line-soft focus-within:ring-1 focus-within:ring-brand [&_[data-field]]:rounded-none [&_[data-field]]:px-1.5">
         {fill.kind === 'solid' ? renderColor(stop, edit, swatch) : swatch}
-        {opacityField}
+        {opacityField(false)}
       </div>
     )
   }
@@ -327,7 +411,8 @@ function FillRow({
         open={open}
         onOpenChange={(value) => {
           setOpen(value)
-          chooseImage(false)
+          setImageBlend(null)
+          setInvalidCss(false)
           select(0)
         }}
       >
@@ -346,7 +431,7 @@ function FillRow({
             if (document.activeElement !== document.body) event.preventDefault()
           }}
         >
-          <div className="flex items-center gap-2 border-b border-line-soft p-2.5">
+          <div className="flex items-center gap-1 border-b border-line-soft p-2">
             <Segmented
               aria-label={t('inspector.fillType')}
               className="min-w-0 flex-1 rounded-row bg-sub p-0.5"
@@ -357,21 +442,22 @@ function FillRow({
                 <SegmentedItem
                   key={kind}
                   value={kind}
-                  className="flex h-6 min-h-0 items-center justify-center gap-1 rounded-tag px-1 sm:flex-1"
+                  title={labels[kind]}
+                  className="flex h-6 min-h-0 min-w-0 flex-auto items-center justify-center gap-1 rounded-tag px-1 sm:flex-auto"
                 >
                   {kind === 'image' ? (
                     <ImageIcon size="rail" />
                   ) : (
                     <span
                       className={cn(
-                        'size-3 rounded-tag',
+                        'size-3 shrink-0 rounded-tag',
                         kind === 'solid'
                           ? 'bg-current'
                           : 'bg-linear-to-br from-current to-transparent inset-ring inset-ring-line',
                       )}
                     />
                   )}
-                  {labels[kind]}
+                  <span className="truncate">{labels[kind]}</span>
                 </SegmentedItem>
               ))}
             </Segmented>
@@ -383,14 +469,15 @@ function FillRow({
           </div>
           {type === 'image' ? (
             <ImageSettings
+              actions={blend}
               canvasId={frame.canvasId}
               src={image?.src ?? ''}
               onPick={async (resolve) => {
                 const ticket = ++pending.current
                 const src = await resolveImage(frame.id, selector, resolve, t)
                 if (ticket !== pending.current) return
-                replace(imageFill(src, fill))
-                chooseImage(false)
+                replace(imageFill(src, fill, imageBlend ?? mode))
+                setImageBlend(null)
               }}
             >
               {image && fill.kind === 'image' && (
@@ -408,15 +495,26 @@ function FillRow({
             <div className="p-3">
               {fill.kind === 'gradient' ? (
                 <GradientEditor
+                  actions={blend}
                   gradient={fill.gradient}
                   selected={fill.gradient.stops[selected] ? selected : 0}
                   select={select}
                   renderColor={renderColor}
-                  change={(patch) => replace({ ...fill, source: undefined, gradient: { ...fill.gradient, ...patch } })}
+                  change={(patch) => {
+                    setInvalidCss(false)
+                    replace({ ...fill, source: undefined, gradient: { ...fill.gradient, ...patch } })
+                  }}
                 />
               ) : fill.kind === 'solid' ? (
                 <ColorPicker
+                  actions={blend}
                   color={stop.color}
+                  alpha={stop.alpha}
+                  library={libraryFor(stop, edit)}
+                  onAlpha={(alpha) => edit({ alpha, token: undefined, overrideAlpha: true })}
+                  onPaint={(color, alpha) =>
+                    edit({ color, alpha, literal: undefined, token: undefined, overrideAlpha: false })
+                  }
                   commitOnEnd={guarded}
                   onChange={(color) => edit({ color, token: undefined, literal: undefined })}
                   hexField={renderColor(
@@ -427,12 +525,47 @@ function FillRow({
                       style={{ background: preview }}
                     />,
                   )}
-                  opacity={opacityField}
+                  opacity={opacityField(true)}
                 />
               ) : (
-                <p className="text-label text-ink-soft">{t('inspector.replaceFill')}</p>
+                <div className="flex items-center gap-2">
+                  <p className="flex-1 text-label text-ink-soft">{t('inspector.replaceFill')}</p>
+                  {blend}
+                </div>
               )}
             </div>
+          )}
+          {type === fill.kind && (fill.kind === 'gradient' || fill.kind === 'other') && (
+            <Collapsible className="border-t border-line-soft">
+              <CollapsibleTrigger className="w-full px-3 py-2.5 text-label text-ink-soft hover:text-ink">
+                {t('colorPicker.gradientCss')}
+              </CollapsibleTrigger>
+              <CollapsibleContent className="px-3 pb-3">
+                <TextField
+                  label={t('colorPicker.gradientCss')}
+                  resetOnCommit
+                  value={fill.source ?? (fill.kind === 'gradient' ? gradientCss(fill.gradient) : '')}
+                  onEditStart={() => setInvalidCss(false)}
+                  onCommit={(text) => {
+                    const source = text.trim()
+                    const valid = validGradient(source, fill, libraryFor(stop, edit))
+                    setInvalidCss(!valid)
+                    if (valid) replace({ ...fill, source })
+                  }}
+                />
+                <div className="mt-1 grid text-caption">
+                  <p className={cn('col-start-1 row-start-1 text-ink-soft', invalidCss && 'invisible')}>
+                    {t('colorPicker.gradientHint')}
+                  </p>
+                  <p
+                    role={invalidCss ? 'alert' : undefined}
+                    className={cn('col-start-1 row-start-1 text-accent-ink', !invalidCss && 'invisible')}
+                  >
+                    {t('colorPicker.invalidGradient')}
+                  </p>
+                </div>
+              </CollapsibleContent>
+            </Collapsible>
           )}
         </PopoverContent>
       </Popover>

@@ -1,8 +1,8 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useT } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
-import { ArrowLeftIcon, ArrowRightIcon, MinusIcon, PlusIcon, RotationIcon } from '../ui/icons'
+import { ArrowLeftIcon, ArrowRightIcon, MinusIcon, PlusIcon, RotationIcon, HistoryIcon } from '../ui/icons'
 import { Pressable } from '../ui/pressable'
 import { NumberField } from '../ui/property-field'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
@@ -25,13 +25,42 @@ export function StopOpacity({ stop, edit }: { stop: Stop; edit: (patch: Partial<
   )
 }
 
+function GradientSelect({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string
+  value: string
+  options: { value: string; label: string }[]
+  onChange: (value: string) => void
+}) {
+  return (
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger aria-label={label} size="field" className="flex-1 shadow-none! hover:shadow-none!">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent align="start" onEscapeKeyDown={(e) => e.stopPropagation()}>
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value}>
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
 export function GradientEditor({
-  gradient: g,
+  actions,
+  gradient,
   selected,
   select,
   change,
   renderColor,
 }: {
+  actions: ReactNode
   gradient: Gradient
   selected: number
   select: (index: number) => void
@@ -40,6 +69,13 @@ export function GradientEditor({
 }) {
   const t = useT()
   const { drag, nudge } = useFillGesture()
+  const [draft, setDraft] = useState<Gradient | null>(null)
+  const g = draft ?? gradient
+  function preview(patch: Partial<Gradient>) {
+    setDraft({ ...gradient, ...patch })
+    return () => change(patch)
+  }
+  const clearPreview = () => setDraft(null)
   const { stops, type } = g
   const linear = type === 'linear'
   const ramp = useRef<HTMLDivElement>(null)
@@ -53,13 +89,17 @@ export function GradientEditor({
     pendingFocus.current = null
     ramp.current?.querySelectorAll('button')[index]?.focus({ preventScroll: true })
   }, [stops])
-  function put(stop: Stop, index?: number) {
+  function place(stop: Stop, index?: number) {
     const next = stops.slice()
     if (index === undefined) next.push(stop)
     else next[index] = stop
     next.sort((a, b) => a.position - b.position)
     const at = next.indexOf(stop)
     select(at)
+    return { at, next }
+  }
+  function put(stop: Stop, index?: number) {
+    const { at, next } = place(stop, index)
     change({ stops: next })
     return at
   }
@@ -70,26 +110,41 @@ export function GradientEditor({
     focus(next)
     change({ stops: stops.filter((_, i) => i !== index) })
   }
-  const modes = { linear: t('inspector.linear'), radial: t('inspector.radial'), conic: t('inspector.angular') }
   return (
     <>
       <div className="flex items-center gap-1.5">
-        <Select value={type} onValueChange={(value) => change({ type: value as Gradient['type'], circle: true })}>
-          <SelectTrigger
-            aria-label={t('inspector.gradientType')}
-            size="field"
-            className="w-full shadow-none! hover:shadow-none!"
+        <GradientSelect
+          label={t('inspector.gradientType')}
+          value={type}
+          options={[
+            { value: 'linear', label: t('inspector.linear') },
+            { value: 'radial', label: t('inspector.radial') },
+            { value: 'conic', label: t('inspector.angular') },
+          ]}
+          onChange={(value) => change({ type: value as Gradient['type'], circle: true })}
+        />
+        {type === 'radial' ? (
+          <GradientSelect
+            label={t('colorPicker.radialShape')}
+            value={g.circle ? 'circle' : 'ellipse'}
+            options={[
+              { value: 'circle', label: t('colorPicker.circle') },
+              { value: 'ellipse', label: t('colorPicker.ellipse') },
+            ]}
+            onChange={(shape) => change({ circle: shape === 'circle' })}
+          />
+        ) : (
+          <Button
+            variant="bare"
+            size="icon-sm"
+            className="h-[26px] w-[30px] min-h-0 rounded-row bg-sub p-0 text-ink-soft"
+            title={t('colorPicker.rotateGradient')}
+            aria-label={t('colorPicker.rotateGradient')}
+            onClick={() => change({ angle: (g.angle + 630) % 360 })}
           >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="start" onEscapeKeyDown={(e) => e.stopPropagation()}>
-            {Object.entries(modes).map(([key, label]) => (
-              <SelectItem key={key} value={key}>
-                {label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+            <HistoryIcon size="rail" />
+          </Button>
+        )}
         <Button
           variant="bare"
           size="icon-sm"
@@ -111,6 +166,7 @@ export function GradientEditor({
             <ArrowLeftIcon size="rail" />
           </span>
         </Button>
+        {actions}
       </div>
       <div className="mt-2 grid grid-cols-[1fr_84px] gap-2.5">
         <div
@@ -124,15 +180,16 @@ export function GradientEditor({
               (event) => {
                 const x = event.clientX - rect.left,
                   y = event.clientY - rect.top
-                if (!linear) change({ x: percent((100 * x) / rect.width), y: percent((100 * y) / rect.height) })
-                else {
-                  const step = event.shiftKey ? 15 : 1
-                  const dx = x - rect.width / 2,
-                    dy = y - rect.height / 2
-                  if (Math.hypot(dx, dy) > 3)
-                    change({ angle: (Math.round((Math.atan2(dx, -dy) * 180) / Math.PI / step) * step + 360) % 360 })
-                }
+                if (!linear) return preview({ x: percent((100 * x) / rect.width), y: percent((100 * y) / rect.height) })
+                const step = event.shiftKey ? 15 : 1
+                const dx = x - rect.width / 2,
+                  dy = y - rect.height / 2
+                if (Math.hypot(dx, dy) <= 3) return
+                return preview({
+                  angle: (Math.round((Math.atan2(dx, -dy) * 180) / Math.PI / step) * step + 360) % 360,
+                })
               },
+              clearPreview,
               true,
             )
           }}
@@ -184,7 +241,25 @@ export function GradientEditor({
           const index = Number(button.dataset.index)
           e.preventDefault()
           button.focus({ preventScroll: true })
-          drag(e, (event) => focus(put({ ...stops[index]!, position: position(event.clientX) }, index)))
+          let last = stops[index]!.position
+          drag(
+            e,
+            (event) => {
+              const next = position(event.clientX)
+              if (next === last) return
+              last = next
+              const moved = place({ ...stops[index]!, position: next }, index)
+              focus(moved.at)
+              return preview({ stops: moved.next })
+            },
+            (cancelled) => {
+              clearPreview()
+              if (cancelled) {
+                select(index)
+                button.focus({ preventScroll: true })
+              }
+            },
+          )
         }}
       >
         {stops.map((stop, i) => (

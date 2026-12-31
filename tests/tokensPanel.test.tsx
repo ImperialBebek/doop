@@ -173,6 +173,20 @@ describe('TokensSection', () => {
     expect(setToken).not.toHaveBeenCalled()
   })
 
+  it('keeps a token’s RGB channels across consecutive opacity changes', async () => {
+    act(() => button('color-ink').click())
+    const value = input('A CSS value, or var(--other) to alias a token')
+    type(value, '#ff0000')
+    await act(async () => button('Pick color').click())
+    const opacity = document.querySelector<HTMLInputElement>('input[type="range"][aria-label="Opacity"]')!
+    type(opacity, '50')
+    expect(value.value).toBe('rgba(255, 0, 0, 0.5)')
+    type(opacity, '25')
+    expect(value.value).toBe('rgba(255, 0, 0, 0.25)')
+    type(value, 'var(--brand)')
+    expect(document.querySelector('input[type="range"][aria-label="Opacity"]')).toBeNull()
+  })
+
   it('opens a token with a row per theme, resets a theme, and saves only what changed', async () => {
     act(() => button('color-ink').click())
     expect(document.body.textContent).toContain('Edit Color token')

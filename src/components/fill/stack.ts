@@ -53,24 +53,25 @@ export function asGradient(start: Stop, previous: Fill): Fill {
   }
 }
 
-function hasLayerSettings(fill: Fill) {
-  return properties.some((key) => fill.settings[key] !== defaults[key])
+function hasLayerSettings(fill: Fill, except?: keyof Settings) {
+  return properties.some((key) => key !== except && fill.settings[key] !== defaults[key])
 }
 
-export function imageFill(src: string, previous: Fill): Fill {
+export function imageFill(src: string, previous: Fill, blend = previous.settings['background-blend-mode']): Fill {
   if (previous.kind === 'image') return { ...previous, source: undefined, src }
   return {
     kind: 'image',
     src,
     opacity: previous.kind === 'gradient' ? previous.opacity : 1,
-    settings: hasLayerSettings(previous)
-      ? previous.settings
-      : {
-          ...defaults,
-          'background-size': 'cover',
-          'background-position': 'center',
-          'background-repeat': 'no-repeat',
-        },
+    settings: {
+      ...previous.settings,
+      ...(!hasLayerSettings(previous, 'background-blend-mode') && {
+        'background-size': 'cover',
+        'background-position': 'center',
+        'background-repeat': 'no-repeat',
+      }),
+      'background-blend-mode': blend,
+    },
   }
 }
 
@@ -200,6 +201,9 @@ export function fillPatch(info: Background, fills: Fill[], guarded = false): Sty
   )
     patch['background-image'] = images
   const previous = settingsFor(info)
+  // The last solid can become a background color again, leaving no layer to reset its blend.
+  if (!layers.length && info.backgroundImage && previous(0)['background-blend-mode'] !== 'normal')
+    patch['background-blend-mode'] = 'normal'
   const before = layers.map((_, i) => (expand ? defaults : previous(i)))
   for (const key of properties) {
     if (layers.some((layer, i) => layer.settings[key] !== before[i]![key]))

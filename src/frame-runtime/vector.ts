@@ -12,6 +12,7 @@ export interface VectorPaint {
   fill: string
   fillOpacity: number | null
   stroke: string
+  strokeOpacity: number | null
   strokeWidth: number | null
   inline: Record<string, string>
 }
@@ -37,6 +38,7 @@ export function vectorInfo(el: Element): VectorPaint | null {
     fill: scs.fill,
     fillOpacity: px(scs.fillOpacity),
     stroke: scs.stroke,
+    strokeOpacity: px(scs.strokeOpacity),
     strokeWidth: px(scs.strokeWidth),
     inline,
   }

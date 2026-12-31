@@ -26,7 +26,7 @@ export function useFillGesture() {
     }
     // A blur commits key repeats but cancels an interrupted drag.
     function finish(cancel = !!pointer) {
-      controller.abort()
+      controller.abort(cancel)
       if (pointer && target?.hasPointerCapture(pointer.pointerId)) target.releasePointerCapture(pointer.pointerId)
       active.current = null
       if (started) scrub?.onEnd(cancel)
@@ -46,20 +46,44 @@ export function useFillGesture() {
     return { start, finish, signal }
   }
 
-  function drag(e: ReactPointerEvent, move: (event: PointerEvent) => void, immediate = false) {
+  function drag(
+    e: ReactPointerEvent,
+    preview: (event: PointerEvent) => (() => void) | undefined,
+    clearPreview: (cancelled: boolean) => void,
+    immediate = false,
+  ) {
     if (e.button !== 0 || !e.isPrimary || active.current) return
     e.currentTarget.setPointerCapture(e.pointerId)
     const { start, finish, signal } = begin(e)
+    let pending: (() => void) | undefined
+    let frame: number | undefined
+    function flush() {
+      frame = undefined
+      if (!pending) return
+      const write = pending
+      pending = undefined
+      start()
+      write()
+    }
+    signal.addEventListener('abort', () => {
+      if (frame !== undefined) cancelAnimationFrame(frame)
+      clearPreview(signal.reason === true)
+    })
     function update(event: PointerEvent) {
       if (event.pointerId !== e.pointerId) return
-      start()
-      move(event)
+      const write = preview(event)
+      if (!write) return
+      pending = write
+      frame ??= requestAnimationFrame(flush)
     }
     window.addEventListener('pointermove', update, { signal })
     window.addEventListener(
       'pointerup',
       (event) => {
-        if (event.pointerId === e.pointerId) finish(false)
+        if (event.pointerId !== e.pointerId) return
+        if (frame !== undefined) cancelAnimationFrame(frame)
+        flush()
+        finish(false)
       },
       { signal },
     )

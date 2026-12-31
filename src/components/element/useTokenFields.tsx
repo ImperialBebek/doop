@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import {
   aliasOf,
-  effectiveValue,
   frameTheme,
   resolveToken,
   tokenLabel,
@@ -14,7 +13,8 @@ import type { ElementInfo, StylePatch } from '../../lib/frameBridge'
 import { useStore } from '../../lib/store'
 import type { FieldToken } from '../ui/property-field'
 import type { PaintInfo } from './paint'
-import { TokenMenu } from './TokenMenu'
+import type { ColorLibrary } from '../ui/picker-tools'
+import { createFieldToken, TokenMenu } from './TokenMenu'
 
 /** The token a property is bound to inline, if any. */
 function boundToken(
@@ -27,7 +27,7 @@ function boundToken(
 }
 
 /** The bound token's name and value in the frame's theme. */
-export function fieldToken(
+function fieldToken(
   token: DesignToken | undefined,
   tokens: readonly DesignToken[],
   theme: string | undefined,
@@ -38,13 +38,31 @@ export function fieldToken(
   return {
     name: tokenLabel(token.name),
     value,
-    ...(token.type === 'color' ? { swatch: value ?? effectiveValue(token, theme) } : {}),
     ...actions,
   }
 }
 
 /* a stable empty list, so a canvas without tokens does not re-render the panel on every store update */
 export const NO_TOKENS: readonly DesignToken[] = []
+
+export function colorLibrary(
+  frame: Frame,
+  tokens: readonly DesignToken[],
+  bound: string | undefined,
+  literal: string | null,
+  onPick: (name: string) => void,
+  onDetach: () => void,
+): ColorLibrary {
+  return {
+    tokens,
+    theme: frameTheme(frame.html) ?? undefined,
+    bound,
+    literal,
+    onPick,
+    onDetach,
+    onCreate: (name, value) => createFieldToken(frame.canvasId, name, 'color', value),
+  }
+}
 
 /** The token a field shows in place of its value (`chip`), and the menu that picks one (`menu`). */
 export function useTokenFields<T extends PaintInfo>(
@@ -61,7 +79,7 @@ export function useTokenFields<T extends PaintInfo>(
   /* the property whose token menu is open: its button or the bound token's name opens it */
   const [picking, setPicking] = useState<string | null>(null)
   const detach = (property: string, literal: (info: T) => string | null) => () =>
-    apply((el) => ({ [property]: literal(el) }))
+    apply((el) => ({ [property]: property === 'fill' && el.vector ? el.vector.fill : literal(el) }))
   const chip = (property: string, literal: (info: T) => string | null) =>
     fieldToken(bound(property), tokens, theme, {
       onDetach: detach(property, literal),
@@ -88,7 +106,21 @@ export function useTokenFields<T extends PaintInfo>(
       onDetach={detach(property, literal)}
     />
   )
-  return { chip, menu }
+  const colors = (
+    property: string,
+    literal: (info: T) => string | null,
+    extra: StylePatch = {},
+    createLiteral = literal,
+  ) =>
+    colorLibrary(
+      frame,
+      tokens,
+      bound(property)?.name,
+      commonValue(selection, createLiteral),
+      (name) => apply(() => ({ [property]: `var(${name})`, ...extra })),
+      detach(property, literal),
+    )
+  return { chip, menu, colors, tokens }
 }
 
 export type TokenFields = ReturnType<typeof useTokenFields<ElementInfo>>

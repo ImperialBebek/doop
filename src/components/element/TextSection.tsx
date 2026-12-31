@@ -1,5 +1,6 @@
+import { withPaintAlpha } from '../fill/gradient'
 import { familyWeights, libraryFamilies } from '../../../shared/fonts'
-import { rgbToHex } from '../../lib/cssValues'
+import { colorAlpha, colorWithAlpha } from '../../lib/cssValues'
 import { useCanvasFonts } from '../../lib/customFonts'
 import type { ElementInfo } from '../../lib/frameBridge'
 import { useT, type PlainMessageKey } from '../../lib/i18n'
@@ -8,7 +9,7 @@ import { ColorField, NumberField, PropertyRow, PropertySection, SelectField } fr
 import { Segmented, SegmentedItem } from '../ui/segmented'
 import { useCommonValues, type DesignSectionProps } from './designSection'
 import { fontName, fontOptions } from './fontOptions'
-import { colorLiteral } from './paint'
+import { swatchHex, replaceRgb, colorLiteral } from './paint'
 import type { TokenFields } from './useTokenFields'
 
 const WEIGHTS = ['100', '200', '300', '400', '500', '600', '700', '800', '900']
@@ -23,7 +24,7 @@ export function TextSection({
   selection,
   info,
   apply,
-  fields: { chip, menu },
+  fields: { chip, menu, colors },
   commitOnEnd,
 }: DesignSectionProps & { fields: TokenFields; commitOnEnd: boolean }) {
   const t = useT()
@@ -100,13 +101,19 @@ export function TextSection({
       </PropertyRow>
       <PropertyRow label={t('inspector.rowColor')}>
         <ColorField
-          value={textMixed('color') ? null : rgbToHex(info.color)}
-          picker={{ commitOnEnd }}
+          value={textMixed('color') ? null : swatchHex(info.color)}
+          picker={{
+            commitOnEnd,
+            library: colors('color', textLiteral, {}, (el) => (el.textMixed?.color ? null : textLiteral(el))),
+            alpha: colorAlpha(info.color),
+            onAlpha: selection.some((el) => el.textMixed?.color)
+              ? undefined
+              : (a) => apply((el) => ({ color: withPaintAlpha(el.color, a) })),
+            onPaint: (hex, a) => apply({ color: colorWithAlpha(hex, a) }),
+          }}
           mixed={multiple && textMixed('color')}
           placeholder={t('inspector.mixed')}
-          token={chip('color', textLiteral)}
-          trailing={menu('color', ['color'], textLiteral)}
-          onCommit={(v) => apply({ color: v })}
+          onCommit={(v) => apply((el) => ({ color: replaceRgb(v, el.color) }))}
         />
       </PropertyRow>
       <PropertyRow label={t('inspector.rowAlign')}>

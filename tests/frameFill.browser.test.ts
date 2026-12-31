@@ -61,6 +61,18 @@ describe.skipIf(!findBrowserPath())('frame fill', () => {
     await page.setViewport({ width: 1000, height: 800 })
     await page.setRequestInterception(true)
     page.on('request', async (request) => {
+      if (new URL(request.url()).pathname === '/api/canvases/c/tokens' && request.method() === 'POST') {
+        const { tokens }: { tokens: Pick<DesignToken, 'name' | 'type' | 'value'>[] } = JSON.parse(request.postData()!)
+        await request.respond({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            results: tokens.map(({ name }) => ({ name, result: 'created' })),
+            tokens,
+          }),
+        })
+        return
+      }
       if (new URL(request.url()).pathname === '/api/frames/f' && request.method() === 'PATCH') {
         saved = { ...saved, ...JSON.parse(request.postData()!) }
         await holdSave
@@ -71,8 +83,8 @@ describe.skipIf(!findBrowserPath())('frame fill', () => {
     await page.waitForFunction(() => 'elementPanelHarness' in window)
   }, 60_000)
 
-  async function format(name: 'Hex' | 'RGB' | 'HSL') {
-    await page.click('[aria-label="Color format"]')
+  async function choose(label: string, name: string) {
+    await page.click(`[role="combobox"][aria-label="${label}"]`)
     const option = await page.waitForSelector(`[role="option"] ::-p-text(${name})`)
     await option!.click()
     await page.waitForSelector('[role="listbox"]', { hidden: true })
@@ -85,6 +97,228 @@ describe.skipIf(!findBrowserPath())('frame fill', () => {
     await page.keyboard.press('Enter')
   }
 
+  it('creates and binds a token from the current picker value', async () => {
+    const frame = await open('<body style="--accent:#336699;background-color:#336699"><div id="content"></div></body>')
+    await page.evaluate(() =>
+      window.elementPanelHarness.tokens([
+        { name: '--brand', type: 'color', value: '#336699', order: 0, updatedAt: 0, updatedBy: 'Tester' },
+      ]),
+    )
+    await page.click('[aria-label="Edit fill"]')
+    await page.click('[aria-label="Create color token"]')
+    expect(await page.$eval('[data-slot="popover-content"] h3', (el) => el.textContent)).toBe('Create color token')
+    expect(await page.$eval('input[aria-label="Value"]', (el) => el.value)).toBe('#336699')
+    await page.click('input[aria-label="Name"]', { count: 3 })
+    await page.keyboard.type('accent')
+    await page.click('input[aria-label="Value"]', { count: 3 })
+    await page.keyboard.type('var(--brand)')
+    await page.click('[data-slot="popover-content"] button[type="submit"]')
+    await frame.waitForFunction(() => document.body.style.backgroundColor === 'var(--accent)')
+    await expect.poll(() => saved.html).toContain('var(--accent)')
+  })
+
+  it('rotates a gradient, changes its blend and edits its CSS without replacing the base', async () => {
+    const frame = await open(
+      '<body style="--brand:red;background-image:linear-gradient(90deg,var(--brand),blue),linear-gradient(black,white);background-color:white"><div id="content"></div></body>',
+    )
+    await page.click('[aria-label="Edit fill"]')
+    await page.click('[aria-label="Rotate 90° counterclockwise"]')
+    await frame.waitForFunction(() =>
+      getComputedStyle(document.body).backgroundImage.startsWith('linear-gradient(0deg'),
+    )
+    await page.click('[aria-label="Blend"]')
+    await page.locator('::-p-aria(Multiply[role="menuitemradio"])').click()
+    await frame.waitForFunction(() => getComputedStyle(document.body).backgroundBlendMode === 'multiply, normal')
+    expect(await page.$('input[aria-label="Gradient CSS"]')).toBeNull()
+    await page.click('[data-slot="collapsible-trigger"]::-p-text(Gradient CSS)')
+    const input = 'input[aria-label="Gradient CSS"]'
+    const gradient = () => page.$eval(input, (el) => el.value)
+    async function typeGradient(value: string) {
+      await page.focus(input)
+      await page.$eval(input, (el) => el.select())
+      await page.keyboard.type(value)
+      expect(await gradient()).toBe(value)
+    }
+    const warning = '[role="alert"]::-p-text(Gradient not applied)'
+    const pickerHeight = () => page.$eval(input, (el) => el.closest('[data-slot="popover-content"]')!.scrollHeight)
+    const before = await gradient()
+    for (const invalid of [
+      'linear-gradient(red,)',
+      'linear-gradient(var(--missing, red), blue)',
+      'linear-gradient(var(--brand), bleu)',
+      'linear-gradient(red,blue',
+      'linear-gradient(var(--a),rgb(0,0,0)',
+    ]) {
+      await typeGradient(invalid)
+      expect(await page.$(warning)).toBeNull()
+      const height = await pickerHeight()
+      await page.keyboard.press('Enter')
+      await page.waitForSelector(warning)
+      expect(await pickerHeight()).toBe(height)
+      expect(await gradient()).toBe(before)
+    }
+    await page.locator('[aria-label="Rotate 90° counterclockwise"]').click()
+    await frame.waitForFunction(() => getComputedStyle(document.body).backgroundImage.includes('270deg'))
+    await page.waitForSelector(warning, { hidden: true })
+    await typeGradient('radial-gradient(circle, var(--brand), blue)')
+    await page.keyboard.press('Enter')
+    await frame.waitForFunction(() =>
+      getComputedStyle(document.body).backgroundImage.startsWith('radial-gradient(circle'),
+    )
+    await choose('Radial shape', 'Ellipse')
+    // Chromium omits ellipse, the default radial shape, when serializing CSS.
+    await frame.waitForFunction(() => getComputedStyle(document.body).backgroundImage.startsWith('radial-gradient(rgb'))
+    await expect.poll(() => saved.html).toContain('var(--brand) 0%')
+    expect(saved.html).toMatch(/linear-gradient\(black,\s*white\)/)
+    expect(saved.html).toContain('background-blend-mode: multiply')
+    expect(await frame.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(255, 255, 255)')
+  })
+
+  it('previews a snapped angle during a drag and restores both controls and canvas on Escape', async () => {
+    const frame = await open('<body style="background:linear-gradient(45deg,red,blue)"><div id="content"></div></body>')
+    await page.click('[aria-label="Edit fill"]')
+    const area = (await page.waitForSelector('[title="Drag to set the angle"]'))!
+    const rect = (await area.boundingBox())!
+    const angle = () => page.$eval('input[aria-label="Gradient angle"]', (el) => el.value)
+    const background = () => frame.evaluate(() => getComputedStyle(document.body).backgroundImage)
+    const original = await background()
+    await page.mouse.move(rect.x + rect.width / 2, rect.y + 8)
+    await page.mouse.down()
+    await page.keyboard.down('Shift')
+    await page.mouse.move(rect.x + rect.width - 8, rect.y + rect.height / 2 + 5, { steps: 5 })
+    await expect.poll(angle).toBe('90')
+    await expect.poll(background).toContain('90deg')
+    await page.keyboard.press('Escape')
+    await page.keyboard.up('Shift')
+    await page.mouse.up()
+    await expect.poll(angle).toBe('45')
+    await expect.poll(background).toBe(original)
+  })
+
+  it('previews an opacity drag and commits one undo step on release', async () => {
+    const frame = await open('<body style="background:#123456"><div id="content"></div></body>')
+    await page.click('[aria-label="Edit fill"]')
+    const slider = (await page.waitForSelector('input[type="range"][aria-label="Opacity"]'))!
+    const box = (await slider.boundingBox())!
+    const color = () => frame.evaluate(() => getComputedStyle(document.body).backgroundColor)
+    const y = box.y + box.height / 2
+    await page.mouse.move(box.x + box.width - 6, y)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width / 2, y, { steps: 4 })
+    await expect.poll(color).toBe('rgba(18, 52, 86, 0.5)')
+    expect(saved.html).not.toContain('rgba')
+    await page.mouse.up()
+    await expect.poll(() => saved.html).toContain('rgba(18, 52, 86, 0.5)')
+    await page.evaluate(() => window.elementPanelHarness.undo())
+    await expect.poll(color).toBe('rgb(18, 52, 86)')
+  })
+
+  it('includes named and modern page colors without matching ID selectors', async () => {
+    await open(
+      '<style>#fab {color:red; /* Brand */ --brand:#123456;filter:drop-shadow(0 0 2px #ABCDEF)}</style><body style="background:#112233"><p id="content" style="color:oklch(100% 0 0);background-image:url(&quot;logo.png&quot;),linear-gradient(#556677,#445566)">Hi</p></body>',
+    )
+    await page.click('[aria-label="Edit fill"]')
+    await page.waitForSelector('button[aria-label="#112233"]')
+    for (const color of ['#FF0000', '#FFFFFF', '#123456', '#ABCDEF', '#556677', '#445566']) {
+      expect(await page.$(`button[aria-label="${color}"]`), color).toBeTruthy()
+    }
+    expect(await page.$('button[aria-label="#FFAABB"]')).toBeNull()
+  })
+
+  it('batches stop movement before paint and flushes the final position on release', async () => {
+    const frame = await open(
+      '<body style="background:linear-gradient(red,green 40%,blue 70%)"><div id="content"></div></body>',
+    )
+    await page.click('[aria-label="Edit fill"]')
+    const handle = (await page.waitForSelector('[aria-label="Stop 2"]'))!
+    const rect = await handle.evaluate((el) => {
+      const { left, top, width, height } = el.parentElement!.getBoundingClientRect()
+      return { left, top, width, height }
+    })
+    await frame.evaluate(() => {
+      let writes = 0
+      window.addEventListener('message', (e) => {
+        if (e.data?.type === 'doop:style') document.documentElement.dataset.writes = String(++writes)
+      })
+    })
+    await page.mouse.move(rect.left + 0.4 * rect.width, rect.top + rect.height / 2)
+    await page.evaluate(() =>
+      window.addEventListener(
+        'pointerdown',
+        (e) => {
+          for (let i = 1; i <= 100; i++)
+            window.dispatchEvent(
+              new PointerEvent('pointermove', { pointerId: e.pointerId, clientX: e.clientX + i * 0.4, buttons: 1 }),
+            )
+        },
+        { once: true },
+      ),
+    )
+    await page.mouse.down()
+    await page.mouse.up()
+    const last = Math.round(40 + 4000 / rect.width)
+    await expect.poll(() => saved.html).toContain(last + '%')
+    expect(await frame.evaluate(() => document.documentElement.dataset.writes)).toBe('1')
+  })
+
+  it('edits HSB, CSS and opacity and remembers the preferred format', async () => {
+    const frame = await open(
+      '<body style="background:#ff0000"><a id="content" href="#add" style="color:#112233;border-color:#123">it&#8217;s</a></body>',
+    )
+    await page.click('[aria-label="Edit fill"]')
+    const color = () => frame.evaluate(() => getComputedStyle(document.body).backgroundColor)
+    await (await page.waitForSelector('[aria-label="#112233"]'))!.click()
+    await expect.poll(color).toBe('rgb(17, 34, 51)')
+    expect(await page.$('[aria-label="#AADDDD"]')).toBeNull()
+    await choose('Color format', 'CSS')
+    await channel('CSS', 'not-a-color')
+    expect(await page.$eval('input[aria-label="CSS"]', (el) => el.value)).toBe('#112233')
+    await channel('CSS', 'rgb(255 0 0 / 50%)')
+    await expect.poll(color).toBe('rgba(255, 0, 0, 0.5)')
+    await choose('Color format', 'HSB')
+    await channel('Brightness', '60')
+    await expect.poll(color).toBe('rgba(153, 0, 0, 0.5)')
+    await page.focus('input[type=range][aria-label="Opacity"]')
+    for (let i = 0; i < 5; i++) await page.keyboard.down('ArrowRight')
+    await page.keyboard.up('ArrowRight')
+    await expect.poll(color).toBe('rgba(153, 0, 0, 0.55)')
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('.react-colorful', { hidden: true })
+    await page.click('[aria-label="Edit fill"]')
+    await page.waitForSelector('input[aria-label="Brightness"]')
+  })
+
+  it('searches and binds a library color from a gradient stop', async () => {
+    const frame = await open(
+      '<body style="--brand:#123456;background:linear-gradient(red,blue)"><div id="content"></div></body>',
+    )
+    await page.evaluate(() =>
+      window.elementPanelHarness.tokens([
+        { name: '--brand', type: 'color', value: '#123456', order: 0, updatedAt: 0, updatedBy: 'Tester' },
+        { name: '--other', type: 'color', value: '#222222', order: 1, updatedAt: 0, updatedBy: 'Tester' },
+      ]),
+    )
+    await page.click('[aria-label="Edit fill"]')
+    await (await page.waitForSelector('[aria-label="Pick stop color"]'))!.click()
+    await page.locator('[aria-label="Swatches"] [role="tab"]::-p-text(Tokens)').click()
+    await page.waitForSelector('[aria-label="brand"]')
+    await page.locator('[aria-label="Color picker"] [role="tab"]::-p-text(Libraries)').click()
+    await page.type('[aria-label="Search tokens"]', 'brand')
+    await page.click('[aria-label="Grid view"]')
+    expect(await page.$('[aria-label="other"]')).toBeNull()
+    await page.click('[aria-label="brand"]')
+    await frame.waitForFunction(() => document.body.style.backgroundImage.includes('var(--brand)'))
+    await expect.poll(() => saved.html).toContain('var(--brand)')
+    await page.locator('[data-token-chip]').click()
+    await page.locator('[aria-label="Color picker"] [role="tab"]::-p-text(Custom)').click()
+    await page.focus('[aria-label="Use a token"] input[type="range"][aria-label="Opacity"]')
+    await page.keyboard.press('ArrowLeft')
+    await expect.poll(() => saved.html).not.toContain('var(--brand)')
+    await frame.waitForFunction(() =>
+      getComputedStyle(document.body).backgroundImage.includes('rgba(18, 52, 86, 0.99)'),
+    )
+  })
+
   it('edits a translucent gradient stop with the shared picker and keeps the gradient open on Escape', async () => {
     const frame = await open(
       '<body style="background:linear-gradient(rgba(255,0,0,.4),blue)"><div id="content"></div></body>',
@@ -92,14 +326,14 @@ describe.skipIf(!findBrowserPath())('frame fill', () => {
     await page.click('[aria-label="Edit fill"]')
     await (await page.waitForSelector('[aria-label="Pick stop color"]'))!.click()
     await page.waitForSelector('.react-colorful')
-    await format('RGB')
+    await choose('Color format', 'RGB')
     await channel('Green', '255')
     const gradient = () => frame.evaluate(() => getComputedStyle(document.body).backgroundImage)
     await expect.poll(gradient).toMatch(/rgba\(255, 255, 0, 0.4\).*rgb\(0, 0, 255\)/)
-    await format('HSL')
+    await choose('Color format', 'HSL')
     await channel('Hue', '120')
     await expect.poll(gradient).toMatch(/rgba\(0, 255, 0, 0.4\).*rgb\(0, 0, 255\)/)
-    await format('Hex')
+    await choose('Color format', 'Hex')
     await page.waitForSelector('input[aria-label="Hex color"]')
     expect(await page.$eval('input[aria-label="Hex color"]', (el) => el.value)).toBe('#00ff00')
     const opacity = await page.waitForSelector(
@@ -118,7 +352,7 @@ describe.skipIf(!findBrowserPath())('frame fill', () => {
     const frame = await open('<body style="background:rgba(255,255,255,.5)"><div id="content"></div></body>')
     await page.click('[aria-label="Edit fill"]')
     await page.waitForSelector('.react-colorful')
-    await format('HSL')
+    await choose('Color format', 'HSL')
     await channel('Hue', '240')
     await channel('Saturation', '100')
     await channel('Lightness', '50')
@@ -165,6 +399,37 @@ describe.skipIf(!findBrowserPath())('frame fill', () => {
     await expect.poll(() => saved.html).toMatch(/<html style="background-color: (rgb\(0, 0, 255\)|#0000ff);?"/)
   }, 30_000)
 
+  it('keeps a fill token while browsing Custom and detaches only on a paint edit', async () => {
+    const frame = await open(
+      '<body style="--brand:#123456;background-color:var(--brand)"><p id="content" style="color:#ff8800">Hi</p></body>',
+    )
+    await page.evaluate(() =>
+      window.elementPanelHarness.tokens([
+        { name: '--brand', type: 'color', value: '#123456', order: 0, updatedAt: 0, updatedBy: 'Tester' },
+      ]),
+    )
+    const fill = () => frame.evaluate(() => document.body.style.backgroundColor)
+    const tab = (name: string) => page.locator(`[aria-label="Color picker"] [role="tab"]::-p-text(${name})`).click()
+    await page.locator('[data-token-chip]').click()
+    await page.waitForSelector('input[aria-label="Search tokens"]')
+    await tab('Custom')
+    await choose('Color format', 'RGB')
+    await tab('Libraries')
+    await tab('Custom')
+    expect(await fill()).toBe('var(--brand)')
+    await channel('Red', '200')
+    await expect.poll(fill).toBe('rgb(200, 52, 86)')
+    await page.waitForSelector('[data-token-chip]', { hidden: true })
+    await tab('Libraries')
+    await page.locator('[data-slot="popover-content"] button[aria-label="brand"]').click()
+    await page.locator('[data-token-chip]').click()
+    await tab('Custom')
+    await page.locator('button[aria-label="#FF8800"]').click()
+    await frame.waitForFunction(() => getComputedStyle(document.body).backgroundColor === 'rgb(255, 136, 0)')
+    await expect.poll(() => saved.html).not.toContain('var(--brand)')
+    expect(await frame.evaluate(() => document.body.style.getPropertyValue('--brand'))).toBe('#123456')
+  })
+
   it('keeps the color text aligned when binding and detaching a frame fill token', async () => {
     const frame = await open(
       '<!doctype html><html><head><style>:root { --brand: #123456 }</style></head><body style="background-color: #ffffff"><p id="content">Hi</p></body></html>',
@@ -175,14 +440,14 @@ describe.skipIf(!findBrowserPath())('frame fill', () => {
       ]),
     )
     await page.click('label:has(input[aria-label="Fill color"]) button[aria-label="Use a token"]')
-    await (await page.waitForSelector('[data-slot="popover-content"] [role="option"]'))!.click()
+    await page.locator('[data-slot="popover-content"] button[aria-label="brand"]').click()
     await frame.waitForFunction(() => document.body.style.backgroundColor === 'var(--brand)')
     await expect.poll(() => saved.html).toContain('background-color: var(--brand)')
     await page.click('[aria-label="Edit fill"]')
     await page.waitForSelector('.react-colorful')
-    await format('RGB')
-    await format('HSL')
-    await format('Hex')
+    await choose('Color format', 'RGB')
+    await choose('Color format', 'HSL')
+    await choose('Color format', 'Hex')
     expect(await frame.evaluate(() => document.body.style.backgroundColor)).toBe('var(--brand)')
     await page.keyboard.press('Escape')
     await page.waitForSelector('.react-colorful', { hidden: true })
@@ -379,6 +644,7 @@ describe.skipIf(!findBrowserPath())('frame fill', () => {
     await page.keyboard.press('Escape')
     await page.mouse.up()
     await frame.waitForFunction(() => getComputedStyle(document.body).backgroundImage.endsWith('rgb(0, 128, 0) 90%)'))
+    expect(await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe('Stop 3')
     await page.click('[aria-label="Remove stop"]')
     await page.waitForSelector('[aria-label="Stop 3"]', { hidden: true })
     await page.click('[aria-label="Remove stop"]')
@@ -593,6 +859,39 @@ describe.skipIf(!findBrowserPath())('frame fill', () => {
     await page.click('[data-fill="gradient"] [aria-label="Remove fill"]')
     await frame.waitForFunction(() => getComputedStyle(document.body).backgroundSize === 'contain')
     expect(await frame.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(17, 34, 51)')
+  })
+
+  it('edits blend on a single solid and carries it through gradient and image settings', async () => {
+    const frame = await open('<body style="background-color:#123456"><p id="content">Hi</p></body>')
+    const blend = async (name: string) => {
+      await page.locator('[aria-label="Blend"]').click()
+      await page.locator(`::-p-aria(${name}[role="menuitemradio"])`).click()
+    }
+    const mode = () => frame.evaluate(() => getComputedStyle(document.body).backgroundBlendMode)
+    const type = (name: string) => page.locator(`[aria-label="Fill type"] ::-p-text(${name})`).click()
+
+    await page.click('[aria-label="Edit fill"]')
+    await blend('Multiply')
+    await expect.poll(mode).toBe('multiply')
+    await blend('Normal')
+    await expect.poll(mode).toBe('normal')
+    await blend('Overlay')
+    await expect.poll(mode).toBe('overlay')
+    await type('Gradient')
+    await page.waitForSelector('[aria-label="Gradient type"]')
+    expect(await mode()).toBe('overlay')
+    await type('Image')
+    await blend('Screen')
+    expect(await mode()).toBe('overlay')
+    await page.click('::-p-text(Use image link)')
+    await page.type('[aria-label="Image URL"]', new URL('/logo.png', page.url()).href)
+    await page.keyboard.press('Enter')
+    await page.waitForSelector('[aria-label="Image sizing"]')
+    await expect.poll(mode).toBe('screen')
+    expect(await frame.evaluate(() => getComputedStyle(document.body).backgroundSize)).toBe('cover')
+    await blend('Darken')
+    await expect.poll(mode).toBe('darken')
+    await expect.poll(() => saved.html).toContain('background-blend-mode: darken')
   })
 
   it('keeps sizing, blend and opacity when switching between gradient and image', async () => {

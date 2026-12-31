@@ -136,6 +136,7 @@ export interface ElementInfo {
     /** `fill-opacity`, which the panel folds into the fill's alpha */
     fillOpacity: number | null
     stroke: string
+    strokeOpacity: number | null
     strokeWidth: number | null
     inline: Record<string, string>
   } | null
@@ -495,8 +496,13 @@ export interface FrameFill {
 }
 
 /** Read the frame's fill, or null when the frame is not mounted. */
-export async function readFrameFill(frameId: string): Promise<FrameFill | null> {
-  const reply = await requestFrame(frameId, 'doop:root-fill', {})
+export async function readFrameFill(
+  frameId: string,
+  edit?: { selector: string; styles: StylePatch },
+): Promise<FrameFill | null> {
+  const reply = edit
+    ? await requestFrame(frameId, 'doop:style', { ...edit, uniformText: false, rootFillOnly: true })
+    : await requestFrame(frameId, 'doop:root-fill', {})
   return reply && typeof reply.fill === 'object' ? reply.fill : null
 }
 

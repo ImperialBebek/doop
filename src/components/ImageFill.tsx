@@ -292,7 +292,15 @@ export function ImagePicker({
     </Popover>
   )
 }
-export function ImageSettings({ canvasId, src, disabled, onPick, onClear, children }: ImageSettingsProps) {
+export function ImageSettings({
+  canvasId,
+  src,
+  disabled,
+  onPick,
+  onClear,
+  children,
+  actions,
+}: ImageSettingsProps & { actions?: ReactNode }) {
   const t = useT()
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState<'upload' | 'url' | null>(null)
@@ -322,6 +330,68 @@ export function ImageSettings({ canvasId, src, disabled, onPick, onClear, childr
     }
   }
 
+  const link =
+    draft === null ? (
+      <Button
+        variant="bare"
+        size="sm"
+        className={cn('h-7 w-full gap-1.5 bg-sub font-normal text-ink', actions && 'h-[26px]')}
+        disabled={!!busy || disabled}
+        onClick={() => setDraft('')}
+      >
+        <LinkIcon size="rail" />
+        {t('inspector.useImageLink')}
+      </Button>
+    ) : (
+      <form
+        className="flex items-center gap-1.5"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (draft.trim()) void pick(draft.trim())
+        }}
+      >
+        <Input
+          autoFocus
+          inputSize="sm"
+          aria-label={t('inspector.imageUrl')}
+          value={draft}
+          onChange={(event) => {
+            const value = event.target.value
+            const embedded = /^\s*data:/i.test(value)
+            setDraft(embedded ? '' : value)
+            setError(embedded ? t('inspector.imageUrlProtocol') : null)
+          }}
+          disabled={!!busy || disabled}
+          spellCheck={false}
+          placeholder="https://…"
+        />
+        <Button
+          type="submit"
+          variant="bare"
+          size="icon-sm"
+          className="size-8 flex-none rounded-row bg-sub"
+          aria-label={t('inspector.applyImageUrl')}
+          title={t('inspector.applyImageUrl')}
+          disabled={!!busy || disabled || !draft.trim()}
+        >
+          <ArrowRightIcon size="rail" />
+        </Button>
+        <Button
+          variant="bare"
+          size="icon-sm"
+          className="size-6 flex-none text-ink-soft"
+          aria-label={t('common.cancel')}
+          disabled={!!busy}
+          onClick={() => {
+            setDraft(null)
+            setError(null)
+          }}
+        >
+          <XIcon size="rail" />
+        </Button>
+      </form>
+    )
+
   return (
     <>
       <Input
@@ -337,6 +407,12 @@ export function ImageSettings({ canvasId, src, disabled, onPick, onClear, childr
         }}
       />
       <div className="space-y-3 p-3">
+        {actions && (
+          <fieldset className="flex min-w-0 items-center gap-1.5" disabled={!!busy || disabled}>
+            <div className="min-w-0 flex-1">{link}</div>
+            {actions}
+          </fieldset>
+        )}
         <Button
           variant="bare"
           className="group relative flex h-44 w-full overflow-hidden rounded-control bg-sub p-0"
@@ -360,66 +436,7 @@ export function ImageSettings({ canvasId, src, disabled, onPick, onClear, childr
             </span>
           </span>
         </Button>
-        {draft === null ? (
-          <Button
-            variant="bare"
-            size="sm"
-            className="h-7 w-full gap-1.5 bg-sub font-normal text-ink"
-            disabled={!!busy || disabled}
-            onClick={() => setDraft('')}
-          >
-            <LinkIcon size="rail" />
-            {t('inspector.useImageLink')}
-          </Button>
-        ) : (
-          <form
-            className="flex items-center gap-1.5"
-            onSubmit={(event) => {
-              event.preventDefault()
-              if (draft.trim()) void pick(draft.trim())
-            }}
-          >
-            <Input
-              autoFocus
-              inputSize="sm"
-              aria-label={t('inspector.imageUrl')}
-              value={draft}
-              onChange={(event) => {
-                const value = event.target.value
-                const embedded = /^\s*data:/i.test(value)
-                setDraft(embedded ? '' : value)
-                setError(embedded ? t('inspector.imageUrlProtocol') : null)
-              }}
-              disabled={!!busy || disabled}
-              spellCheck={false}
-              placeholder="https://…"
-            />
-            <Button
-              type="submit"
-              variant="bare"
-              size="icon-sm"
-              className="size-8 flex-none rounded-row bg-sub"
-              aria-label={t('inspector.applyImageUrl')}
-              title={t('inspector.applyImageUrl')}
-              disabled={!!busy || disabled || !draft.trim()}
-            >
-              <ArrowRightIcon size="rail" />
-            </Button>
-            <Button
-              variant="bare"
-              size="icon-sm"
-              className="size-6 flex-none text-ink-soft"
-              aria-label={t('common.cancel')}
-              disabled={!!busy}
-              onClick={() => {
-                setDraft(null)
-                setError(null)
-              }}
-            >
-              <XIcon size="rail" />
-            </Button>
-          </form>
-        )}
+        {!actions && link}
         {onClear && src && (
           <Button
             variant="bare"

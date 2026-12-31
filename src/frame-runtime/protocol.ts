@@ -61,8 +61,8 @@ export interface FrameRequests {
     reply: { info?: ElementInfo | null; patches?: StylePatch[] }
   }
   'doop:style': {
-    send: { selector: string; styles: StylePatch; uniformText: boolean }
-    reply: { ok: boolean; info: ElementInfo | null }
+    send: { selector: string; styles: StylePatch; uniformText: boolean; rootFillOnly?: boolean }
+    reply: { ok: boolean; info: ElementInfo | null; fill?: FrameFill | null }
   }
   'doop:replace-image': {
     send: { selector: string; image: NonNullable<ElementInfo['image']>; url: string }

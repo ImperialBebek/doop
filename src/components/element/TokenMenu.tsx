@@ -1,11 +1,9 @@
 import { useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 import {
-  effectiveValue,
   isTokenName,
   nextTokenName,
   normalizeTokenName,
-  sortTokens,
   tokenLabel,
   type DesignToken,
   type TokenType,
@@ -13,13 +11,22 @@ import {
 import { api } from '../../lib/api'
 import { useT } from '../../lib/i18n'
 import { useStore } from '../../lib/store'
-import { TOKEN_TYPE_LABEL, TokenSwatch } from '../TokensPanel'
-import { BracesIcon, CheckIcon, PlusIcon, UnlinkIcon } from '../ui/icons'
+import { TOKEN_TYPE_LABEL } from '../TokensPanel'
+import { IconButton } from '../ui/icon-button'
+import { BracesIcon, PlusIcon, UnlinkIcon, XIcon } from '../ui/icons'
 import { Input } from '../ui/input'
-import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '../ui/popover'
+import { TokenBrowser } from '../ui/picker-tools'
+import { Popover, PopoverAnchor, PopoverClose, PopoverContent, PopoverTrigger } from '../ui/popover'
 import { Pressable } from '../ui/pressable'
 
-/** The button in a field that binds it to a token: the tokens that fit, and a form for a new one. */
+export async function createFieldToken(canvasId: string, name: string, type: TokenType, value: string) {
+  const { results, tokens: next } = await api.createTokens(canvasId, [{ name, type, value }])
+  const [result] = results
+  if (result?.result === 'error') throw new Error(result.message)
+  const state = useStore.getState()
+  if (state.canvas?.id === canvasId) state.setTokensLocal(next, state.canvas.tokenThemes ?? [])
+}
+
 export function TokenMenu({
   canvasId,
   types,
@@ -65,7 +72,6 @@ export function TokenMenu({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const type = types[0]!
-  const options = sortTokens(tokens.filter((token) => types.includes(token.type)))
   const typed = normalizeTokenName(name)
   const canCreate = isTokenName(typed) && value.trim() !== '' && !busy
 
@@ -86,12 +92,7 @@ export function TokenMenu({
     setBusy(true)
     setError(null)
     try {
-      const { results, tokens: next } = await api.createTokens(canvasId, [{ name: typed, type, value: value.trim() }])
-      const [result] = results
-      if (result?.result === 'error') throw new Error(result.message)
-      /* the room will send the same list; applying it now shows the chip at once */
-      const state = useStore.getState()
-      if (state.canvas?.id === canvasId) state.setTokensLocal(next, state.canvas.tokenThemes ?? [])
+      await createFieldToken(canvasId, typed, type, value.trim())
       onPick(typed)
       close()
     } catch (e) {
@@ -101,7 +102,6 @@ export function TokenMenu({
     }
   }
 
-  const swatch = type === 'color' && /^(#|rgb|hsl|oklch|oklab|color\()/i.test(value.trim())
   return (
     <Popover
       open={open}
@@ -130,7 +130,8 @@ export function TokenMenu({
       {open && <PopoverAnchor virtualRef={fieldEdge} />}
       <PopoverContent
         align="end"
-        className="w-[220px] p-1.5"
+        aria-label={t('inspector.tokenPick')}
+        className="flex flex-col"
         /* a press on the field's own token name is that name's click, which keeps the list open */
         onInteractOutside={(e) => {
           const chip = e.target instanceof Element ? e.target.closest('[data-token-chip]') : null
@@ -150,24 +151,29 @@ export function TokenMenu({
           chip.focus()
         }}
       >
-        <div className="flex h-6 items-center justify-between pr-1 pl-2">
-          <span className="text-caption text-ink-faint">{t('inspector.tokenHeading')}</span>
+        <div className="flex shrink-0 items-center gap-1 py-1.5 pr-2 pl-3">
+          <h3 className="flex-1 text-body font-medium">{t('colorPicker.tokens')}</h3>
           {literal !== null && (
             <Popover open={creating} onOpenChange={(next) => (next ? startCreating() : setCreating(false))}>
               <PopoverTrigger asChild>
-                <Pressable
-                  layout="inline"
-                  focus="ring"
+                <IconButton
+                  className="size-7"
                   aria-label={t('inspector.tokenCreate')}
                   title={t('inspector.tokenCreate')}
-                  className="grid size-5 place-items-center rounded-tag text-ink-faint hover:bg-paper-deep hover:text-ink data-[state=open]:bg-paper-deep data-[state=open]:text-ink"
+                  on={creating}
                 >
-                  <PlusIcon size={12} />
-                </Pressable>
+                  <PlusIcon size="rail" />
+                </IconButton>
               </PopoverTrigger>
               {/* beside the list, Figma's "create variable" sheet; a nested
                   popover so it stays inside the viewport like the list does */}
-              <PopoverContent side="left" align="start" sideOffset={14} className="w-[220px] p-2.5">
+              <PopoverContent
+                side="left"
+                align="start"
+                sideOffset={14}
+                className="p-3"
+                onEscapeKeyDown={(e) => e.stopPropagation()}
+              >
                 <form
                   className="flex flex-col gap-2"
                   onSubmit={(e) => {
@@ -175,9 +181,9 @@ export function TokenMenu({
                     void create()
                   }}
                 >
-                  <span className="px-0.5 text-caption text-ink-faint">
+                  <h3 className="pb-1 text-body font-medium">
                     {t('inspector.tokenNewTitle', { type: t(TOKEN_TYPE_LABEL[type]).toLowerCase() })}
-                  </span>
+                  </h3>
                   <label className="flex h-7 items-center gap-1.5 rounded-row bg-sub px-2 focus-within:bg-surface focus-within:shadow-elevation-1-focus">
                     <span className="w-10 flex-none text-micro text-ink-faint">{t('inspector.tokenName')}</span>
                     <Input
@@ -185,7 +191,7 @@ export function TokenMenu({
                       inputSize="auto"
                       aria-label={t('inspector.tokenNewName')}
                       autoFocus
-                      className="font-mono text-caption desktop:text-caption"
+                      className="font-mono desktop:text-caption"
                       value={name}
                       disabled={busy}
                       onChange={(e) => setName(e.target.value)}
@@ -193,14 +199,11 @@ export function TokenMenu({
                   </label>
                   <label className="flex h-7 items-center gap-1.5 rounded-row bg-sub px-2 focus-within:bg-surface focus-within:shadow-elevation-1-focus">
                     <span className="w-10 flex-none text-micro text-ink-faint">{t('inspector.tokenValue')}</span>
-                    {swatch && (
-                      <span className="size-3 flex-none rounded-tag border border-line" style={{ background: value }} />
-                    )}
                     <Input
                       variant="bare"
                       inputSize="auto"
                       aria-label={t('inspector.tokenValue')}
-                      className="font-mono text-caption desktop:text-caption"
+                      className="font-mono desktop:text-caption"
                       value={value}
                       disabled={busy}
                       onChange={(e) => setValue(e.target.value)}
@@ -219,58 +222,36 @@ export function TokenMenu({
               </PopoverContent>
             </Popover>
           )}
+          <PopoverClose asChild>
+            <IconButton className="size-7" aria-label={t('common.close')}>
+              <XIcon size="rail" />
+            </IconButton>
+          </PopoverClose>
         </div>
-        {options.length === 0 ? (
-          <p className="px-2 py-1.5 text-caption text-ink-faint">
-            {literal === null ? t('inspector.tokenNone') : t('inspector.tokenNoneCreate')}
-          </p>
-        ) : (
-          <div
-            role="listbox"
-            aria-label={t('inspector.tokenPick')}
-            className="flex max-h-[220px] flex-col overflow-y-auto"
-          >
-            {options.map((token) => (
-              <Pressable
-                key={token.name}
-                role="option"
-                aria-selected={token.name === bound?.name}
-                className="flex h-7 items-center gap-2 rounded-row px-2 hover:bg-sub aria-selected:bg-sub"
-                onClick={() => {
-                  onPick(token.name)
-                  close()
-                }}
-              >
-                {/* only a color has a swatch to show: an empty square reads as a broken one */}
-                {token.type === 'color' && <TokenSwatch token={token} tokens={tokens} size={12} theme={theme} />}
-                <span className="min-w-0 flex-1 truncate font-mono text-caption text-ink">
-                  {tokenLabel(token.name)}
-                </span>
-                <span className="max-w-[40%] flex-none truncate font-mono text-micro text-ink-faint">
-                  {/* a font stack by its first family: the fallbacks after it are much the same */}
-                  {token.type === 'fontFamily'
-                    ? effectiveValue(token, theme).split(',')[0]!.trim()
-                    : effectiveValue(token, theme)}
-                </span>
-                {/* every row keeps the tick's room, so the values line up whichever is ticked */}
-                <span className="grid w-3 flex-none place-items-center">
-                  {token.name === bound?.name && <CheckIcon size={12} className="text-ink" />}
-                </span>
-              </Pressable>
-            ))}
-          </div>
-        )}
+        <TokenBrowser
+          types={types}
+          library={{
+            tokens,
+            theme,
+            bound: bound?.name,
+            onPick: (name) => {
+              onPick(name)
+              close()
+            },
+          }}
+          emptyMessage={literal === null ? t('inspector.tokenNone') : t('inspector.tokenNoneCreate')}
+        />
         {bound && (
-          <div className="mt-1 border-t border-line-soft pt-1">
+          <div className="shrink-0 border-t border-line-soft p-1.5">
             <Pressable
-              className="flex h-7 w-full items-center gap-2 rounded-row px-2 text-caption text-ink-soft hover:bg-sub hover:text-ink"
+              className="flex h-8 items-center gap-2.5 rounded-row px-2 text-body text-ink-soft hover:bg-sub hover:text-ink"
               onClick={() => {
                 onDetach()
                 close()
               }}
             >
-              <UnlinkIcon size={12} className="flex-none" />
-              {t('inspector.tokenDetach', { name: tokenLabel(bound.name) })}
+              <UnlinkIcon size={14} className="flex-none" />
+              <span className="truncate">{t('inspector.tokenDetach', { name: tokenLabel(bound.name) })}</span>
             </Pressable>
           </div>
         )}

@@ -1,18 +1,28 @@
-import { useState, type ReactNode } from 'react'
-import { frameTheme } from '../../../shared/designTokens'
+import type { ReactNode } from 'react'
+import type { DesignToken } from '../../../shared/designTokens'
 import type { Frame } from '../../../shared/types'
 import { commonValue } from '../../lib/cssValues'
 import type { ElementInfo, StylePatch } from '../../lib/frameBridge'
 import { useT } from '../../lib/i18n'
 import { useStore } from '../../lib/store'
 import { BackgroundFill } from '../fill/BackgroundFill'
-import { paint as stopPaint, type Stop } from '../fill/gradient'
+import { paint as stopPaint, stopColor, withPaintAlpha, type Stop } from '../fill/gradient'
 import { StopOpacity } from '../fill/GradientEditor'
 import { DropletIcon } from '../ui/icons'
 import { ColorField, NumberField, PropertySection } from '../ui/property-field'
 import { COLOR_ROW, fillOf, fillPatch, paintProperties, type PaintInfo } from './paint'
-import { TokenMenu } from './TokenMenu'
-import { fieldToken, NO_TOKENS, useTokenFields } from './useTokenFields'
+import { colorLibrary, NO_TOKENS, useTokenFields } from './useTokenFields'
+
+function stopLibrary(frame: Frame, tokens: readonly DesignToken[], stop: Stop, edit: (patch: Partial<Stop>) => void) {
+  return colorLibrary(
+    frame,
+    tokens,
+    stop.token && tokens.some((token) => token.name === stop.token) ? stop.token : undefined,
+    stopPaint(stop, true),
+    (token) => edit({ token, overrideAlpha: stop.alpha !== 1 }),
+    () => edit({ token: undefined, overrideAlpha: false }),
+  )
+}
 
 function StopColor({
   frame,
@@ -29,34 +39,21 @@ function StopColor({
 }) {
   const t = useT()
   const tokens = useStore((state) => state.canvas?.tokens ?? NO_TOKENS)
-  const theme = frameTheme(frame.html) ?? undefined
-  const bound = tokens.find((token) => token.name === stop.token)
-  const [open, setOpen] = useState(false)
-  const detach = () => edit({ token: undefined, overrideAlpha: false })
   return (
     <ColorField
       swatch={swatch}
       label={swatch ? t('inspector.fillColor') : t('inspector.stopColor')}
-      picker={{ commitOnEnd, sideOffset: 85, opacity: <StopOpacity stop={stop} edit={edit} /> }}
+      picker={{
+        commitOnEnd,
+        library: stopLibrary(frame, tokens, stop, edit),
+        alpha: stop.alpha,
+        onAlpha: (alpha) => edit({ alpha, token: undefined, overrideAlpha: true }),
+        onPaint: (color, alpha) => edit({ color, alpha, token: undefined, literal: undefined, overrideAlpha: false }),
+        sideOffset: 85,
+        opacity: <StopOpacity stop={stop} edit={(patch) => edit({ ...patch, token: undefined })} />,
+      }}
       value={stop.color}
-      className={
-        bound ? '[&>span:last-child]:pointer-events-none' : '[&>span:last-child]:right-1 [&>input]:group-hover:pr-4'
-      }
-      token={fieldToken(bound, tokens, theme, { onPick: () => setOpen(true), onDetach: detach, picking: open })}
-      trailing={
-        <TokenMenu
-          canvasId={frame.canvasId}
-          types={['color']}
-          tokens={tokens}
-          theme={theme}
-          literal={stopPaint(stop, true)}
-          bound={bound}
-          open={open}
-          onOpenChange={setOpen}
-          onPick={(token) => edit({ token, overrideAlpha: stop.alpha !== 1 })}
-          onDetach={detach}
-        />
-      }
+      className="[&>span:last-child]:right-1 [&>input]:group-hover:pr-4"
       onCommit={(color) =>
         edit(color ? { color, literal: undefined, token: undefined } : { alpha: 0, overrideAlpha: true })
       }
@@ -64,6 +61,9 @@ function StopColor({
   )
 }
 
+/** The Fill section: the paint's color and opacity, token-bindable, and an
+ *  image fill when the layer has one. The frame Inspector shows the same
+ *  section for the frame's own fill. */
 export function FillSection({
   frame,
   selector,
@@ -95,28 +95,33 @@ export function FillSection({
   /* the fill as the document has it: a translucent one keeps its alpha */
   const fillLiteral = (el: PaintInfo) => {
     const { fill, fillAlpha, fillColor } = fillOf(el)
-    return fill && fillAlpha < 1 ? fillColor : fill
+    if (fillColor === 'none' || fillColor.startsWith('url(')) return null
+    if (el.vector && el.vector.fillOpacity !== 1) return withPaintAlpha(fillColor, fillAlpha)
+    return fillAlpha < 1 ? fillColor : (fill ?? fillColor)
   }
-  const { chip, menu } = useTokenFields(frame, selection, editPaint)
+  const { colors, tokens } = useTokenFields(frame, selection, editPaint)
+  const setFillAlpha = (a: number) =>
+    editPaint((item) => {
+      const { fill, fillColor } = fillOf(item)
+      if (!item.vector) return { 'background-color': withPaintAlpha(fillColor, a) }
+      if (fill) return fillPatch(item, fill, a)
+      if (stopColor(fillColor)) return { fill: withPaintAlpha(fillColor, a), 'fill-opacity': '1' }
+      return { 'fill-opacity': String(a) }
+    })
   const solid = (
     <div className={COLOR_ROW}>
       <ColorField
         label={t('inspector.fillColor')}
-        picker={{ commitOnEnd: !!picked }}
+        picker={{
+          commitOnEnd: !!picked,
+          library: samePaint ? colors(paint.fill, fillLiteral, info.vector ? { 'fill-opacity': '1' } : {}) : undefined,
+          alpha: alpha === null ? 1 : alpha / 100,
+          onAlpha: setFillAlpha,
+          onPaint: (hex, a) => editPaint((item) => fillPatch(item, hex, a)),
+        }}
         value={shown || null}
         mixed={shown === null}
         placeholder={shown === null ? t('inspector.mixed') : undefined}
-        token={samePaint ? chip(paint.fill, fillLiteral) : undefined}
-        trailing={
-          samePaint &&
-          menu(
-            paint.fill,
-            ['color'],
-            fillLiteral,
-            /* a token carries its own alpha: a vector's earlier fill-opacity goes */
-            info.vector ? { 'fill-opacity': '1' } : {},
-          )
-        }
         onCommit={(v) =>
           editPaint((item) => {
             const { fill, fillAlpha } = fillOf(item)
@@ -132,14 +137,7 @@ export function FillSection({
         value={alpha}
         placeholder={t('inspector.mixed')}
         unit="%"
-        onCommit={(v) =>
-          editPaint((item) => {
-            const { fill, fillColor } = fillOf(item)
-            return item.vector && !fill
-              ? { 'fill-opacity': String(v / 100) }
-              : fillPatch(item, fill ?? fillColor, v / 100)
-          })
-        }
+        onCommit={(v) => setFillAlpha(v / 100)}
       />
     </div>
   )
@@ -154,6 +152,7 @@ export function FillSection({
         info={info}
         apply={apply}
         guarded={!!picked}
+        libraryFor={(stop, edit) => stopLibrary(frame, tokens, stop, edit)}
         renderColor={(stop, edit, swatch) => (
           <StopColor frame={frame} stop={stop} edit={edit} swatch={swatch} commitOnEnd={!!picked} />
         )}

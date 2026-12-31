@@ -14,6 +14,7 @@ import { skills } from './skills'
 import { models } from './models'
 import { canvas } from './canvas'
 import { stage } from './stage'
+import { colorPicker } from './colorPicker'
 import { inspector } from './inspector'
 import { panels } from './panels'
 import { automations } from './automations'
@@ -61,6 +62,7 @@ export const en = {
   canvas,
   stage,
   inspector,
+  colorPicker,
   panels,
   automations,
   workspace,
