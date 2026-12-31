@@ -158,9 +158,7 @@ function trackGuide(
     let snapLine: SnapGuide | null = null
     const removing = overRuler(axis, ev.clientX, ev.clientY)
     if (useStore.getState().viewOptions.canvasSnapping && !ev.altKey && !removing) {
-      const boxes: Rect[] = overUnrotated
-        ? boxesForFrame(overUnrotated)
-        : canvasSnapTargets().all
+      const boxes: Rect[] = overUnrotated ? boxesForFrame(overUnrotated) : canvasSnapTargets().all
       const snapped = snapGuideAt(at, axis, boxes, vp.zoom)
       at = snapped.at
       if (snapped.box) {

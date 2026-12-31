@@ -7,7 +7,7 @@ import { useCamera } from '../../lib/camera'
 import type { ResizeHandle } from '../../lib/elementResize'
 import { canvasSnapTargets, spacingPeers } from '../../lib/canvasSnap'
 import { keepRatioAfterSnap, resizeFrameRect } from '../../lib/frameResize'
-import { visibleGuides } from '../../lib/guides'
+import { snapGuidesFor } from '../../lib/guides'
 import { ARROW_NUDGE, replayWithKeys, snapBypassHeld } from '../../lib/keys'
 import { snapDrawing, snapFrame, type SnapGuide } from '../../lib/snap'
 import { gesture } from '../../lib/gesture'
@@ -85,7 +85,7 @@ export function useSectionDrag(stage: RefObject<HTMLDivElement | null>) {
         const free =
           !useStore.getState().viewOptions.canvasSnapping || snapBypassHeld(ev) || (ev.altKey && (!section || !!handle))
         const targets = free ? null : canvasSnapTargets(moving, ev.altKey ? contents?.sections : undefined)
-        const rulers = free ? [] : visibleGuides()
+        const rulers = free ? [] : snapGuidesFor(null)
         if (!section) return snapDrawing(origin, p, targets?.all ?? [], zoom, rulers)
 
         const dx = p.x - origin.x

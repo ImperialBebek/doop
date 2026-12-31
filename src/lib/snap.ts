@@ -124,7 +124,7 @@ export function snapDrawing(
   pointer: Point,
   others: readonly Rect[],
   zoom: number,
-  guides: readonly CanvasGuide[],
+  guides: readonly Pick<CanvasGuide, 'axis' | 'at'>[],
 ) {
   const tol = SNAP_PX / zoom
   function span(key: 'x' | 'y', axis: SnapGuide['axis']) {
