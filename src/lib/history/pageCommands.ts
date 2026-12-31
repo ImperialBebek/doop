@@ -1,5 +1,5 @@
 import { installSavedPages } from '../sectionEdits'
-import { applyPageChanges, canvasPages, samePages } from '../../../shared/pages'
+import { applyPageChanges, canvasPages, framePageId, samePages } from '../../../shared/pages'
 import { pageBackground } from '../../../shared/pageBackground'
 import type { ClientCanvas, CanvasGuide, CanvasPageInfo } from '../../../shared/types'
 import { api } from '../api'
@@ -141,12 +141,21 @@ export async function applyGuide(e: Command<'guide'>, direction: Direction) {
   const canvas = useStore.getState().canvas
   if (!canvas || canvas.id !== e.canvasId) throw new Error('ClientCanvas changed')
   const id = (e.after ?? e.before)!.id
-  if (target && !canvasPages(canvas).some((page) => page.id === target.pageId)) throw new Error('Page removed')
+  let next = target
+  if (target) {
+    if (target.frameId !== undefined) {
+      const frame = canvas.frames.find((f) => f.id === target.frameId)
+      if (!frame) throw new Error('Frame removed')
+      next = { ...target, pageId: framePageId(canvas, frame) }
+    } else if (!canvasPages(canvas).some((page) => page.id === target.pageId)) {
+      throw new Error('Page removed')
+    }
+  }
   const current = canvas.guides?.find((guide) => guide.id === id) ?? null
-  useStore.getState().setGuideLocal(id, target)
+  useStore.getState().setGuideLocal(id, next)
   const session = editorSession()
   try {
-    if (target) await api.putGuide(canvas.id, target)
+    if (next) await api.putGuide(canvas.id, next)
     else await api.deleteGuide(canvas.id, id)
   } catch (err) {
     if (useStore.getState().canvas?.id === canvas.id && !session.disposed)

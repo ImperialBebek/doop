@@ -107,14 +107,21 @@ export function mountPageRoutes(app: express.Express): void {
     return { page, pages, frames: frames.map(written.whole) }
   })
 
-  on('PUT /api/canvases/:id/guides/:guideId', editor, ({ canvas, params, body, actor }) => {
+  on('PUT /api/canvases/:id/guides/:guideId', editor, async ({ canvas, params, body, actor }) => {
     const { axis, at, pageId, frameId } = body
     if (!isGuideId(params.guideId)) return refuse(400, 'A guide id is 1–40 letters, digits, dashes or underscores.')
-    if (!hasPage(canvas, pageId)) return refuse(400, 'page not found')
-    if (frameId !== undefined && store.getFrame(frameId)?.canvasId !== canvas.id) return refuse(400, 'frame not found')
+    let resolvedPageId = pageId
+    if (frameId !== undefined) {
+      await store.loadPages(canvas.id, [])
+      const frame = store.getFrame(frameId)
+      if (!frame || frame.canvasId !== canvas.id) return refuse(400, 'frame not found')
+      resolvedPageId = framePageId(canvas, frame)
+    } else if (!hasPage(canvas, pageId)) {
+      return refuse(400, 'page not found')
+    }
     const guide = actions.setGuide(
       canvas.id,
-      { id: params.guideId, pageId, axis, at, ...(frameId !== undefined ? { frameId } : {}) },
+      { id: params.guideId, pageId: resolvedPageId, axis, at, ...(frameId !== undefined ? { frameId } : {}) },
       actor,
     )
     return guide ?? refuse(404, 'canvas not found')

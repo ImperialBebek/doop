@@ -137,7 +137,18 @@ export async function canvasOverview(
   const guides = c.guides ?? []
   const topGuides = canvasRulerGuides(page_id ? guides.filter((g) => g.pageId === page_id) : guides)
   const ownGuides = guides.filter((g) => g.frameId !== undefined)
-  const frameGuidesOf = (f: Frame) => frameRulerGuides(ownGuides, { ...f, pageId: framePageId(c, f) })
+  const frameGuidesOf = (f: Frame) =>
+    ownGuides.length
+      ? frameRulerGuides(ownGuides, {
+          id: f.id,
+          x: f.x,
+          y: f.y,
+          width: f.width,
+          height: f.height,
+          rotation: f.rotation,
+          pageId: framePageId(c, f),
+        })
+      : []
   if (isCompactCanvasView(view)) {
     const selected = page_id ? pages.filter((page) => page.id === page_id) : pages
     if (view === 'pages') {

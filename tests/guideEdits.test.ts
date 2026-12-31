@@ -14,10 +14,12 @@ const api = vi.hoisted(() => ({
 vi.mock('../src/lib/api', () => ({ api, ApiError: class extends Error {} }))
 vi.mock('../src/lib/posthog', () => ({ posthog: { capture: vi.fn() } }))
 const { useStore } = await import('../src/lib/store')
-const { commitGuide, snapGuidesFor, visibleGuides } = await import('../src/lib/guides')
+const { commitGuide, copyFrameGuides, snapGuidesFor, visibleGuides } = await import('../src/lib/guides')
 const { savePages, duplicatePage, setPageBackground } = await import('../src/lib/pageEdits')
 const { duplicateFrames } = await import('../src/lib/frameClipboard')
 const { clearHistory, deleteFrameTracked, guidesLeaving, undo, redo } = await import('../src/lib/history')
+const { applyGuide } = await import('../src/lib/history/pageCommands')
+const { createDragCopies } = await import('../src/components/frame/frameDuplicate')
 
 const pages = [
   { id: 'first', name: 'Main' },
@@ -532,4 +534,95 @@ it('leaves frame guides out of guidesLeaving so page undo does not try to restor
   expect(api.putGuide).toHaveBeenCalledTimes(1)
   expect(api.putGuide).toHaveBeenCalledWith('c', onSecond)
   expect(useStore.getState().notice).toBe(noticeBefore)
+})
+
+it('undoes a frame guide after its frame moved to another page and the old page was deleted', async () => {
+  const frameGuide: CanvasGuide = { id: 'gf', pageId: 'first', axis: 'v', at: 40, frameId: 'f1' }
+  useStore.getState().setCanvas({
+    ...structuredClone(canvas),
+    frames: [sampleFrame],
+    guides: [frameGuide],
+  })
+
+  await commitGuide('c', frameGuide, { ...frameGuide, at: 80 })
+  await commitGuide('c', { ...frameGuide, at: 80 }, null)
+
+  useStore.getState().upsertFrame({ ...sampleFrame, pageId: 'second' })
+  useStore.getState().setPages([pages[1]!])
+  api.putGuide.mockClear()
+
+  await undo()
+  expect(api.putGuide).toHaveBeenLastCalledWith('c', { ...frameGuide, pageId: 'second', at: 80 })
+  expect(guides()).toContainEqual({ ...frameGuide, pageId: 'second', at: 80 })
+
+  await undo()
+  expect(api.putGuide).toHaveBeenLastCalledWith('c', { ...frameGuide, pageId: 'second', at: 40 })
+  expect(guides()).toContainEqual({ ...frameGuide, pageId: 'second', at: 40 })
+})
+
+it('refuses to apply a frame guide when its frame has been removed', async () => {
+  const frameGuide: CanvasGuide = { id: 'gf', pageId: 'first', axis: 'v', at: 40, frameId: 'f1' }
+  useStore.getState().setCanvas({
+    ...structuredClone(canvas),
+    frames: [],
+    guides: [],
+  })
+
+  await expect(applyGuide({ type: 'guide', canvasId: 'c', before: frameGuide, after: null }, 'undo')).rejects.toThrow(
+    'Frame removed',
+  )
+  expect(api.putGuide).not.toHaveBeenCalled()
+})
+
+it('falls back to the source frame page when copying guides before the new frame is in the store', async () => {
+  const movedFrame = { ...sampleFrame, pageId: 'second' }
+  const frameGuide: CanvasGuide = { id: 'gf', pageId: 'first', axis: 'v', at: 40, frameId: 'f1' }
+  useStore.getState().setCanvas({
+    ...structuredClone(canvas),
+    frames: [movedFrame],
+    guides: [frameGuide],
+  })
+
+  await copyFrameGuides('c', 'f1', 'f2', false)
+  expect(api.putGuide).toHaveBeenCalledTimes(1)
+  expect(api.putGuide.mock.calls[0]![1]).toMatchObject({
+    pageId: 'second',
+    axis: 'v',
+    at: 40,
+    frameId: 'f2',
+  })
+})
+
+it('copies frame guides on alt-drag duplicate and makes immediate undo wait for them', async () => {
+  const frameGuide: CanvasGuide = { id: 'gf', pageId: 'first', axis: 'v', at: 40, frameId: 'f1' }
+  useStore.getState().setCanvas({
+    ...structuredClone(canvas),
+    frames: [sampleFrame],
+    guides: [frameGuide],
+  })
+  const created = { ...sampleFrame, id: 'f1-drag-copy', x: 250, y: 200, updatedAt: 1 }
+  api.createFrame.mockResolvedValueOnce(created)
+  api.deleteFrame.mockResolvedValue({ ok: true })
+  const guideSave = deferred<CanvasGuide>()
+  api.putGuide.mockReturnValueOnce(guideSave.promise)
+
+  const drag = createDragCopies(
+    [sampleFrame],
+    [{ id: 'f1', orig: { x: 100, y: 200, width: 300, height: 150 } }],
+    () => {},
+  )
+  drag.commit([{ ...sampleFrame, x: 250, y: 200 }])
+
+  await vi.waitFor(() => expect(api.putGuide).toHaveBeenCalledTimes(1))
+  const copied = api.putGuide.mock.calls[0]![1]
+  expect(copied).toMatchObject({ pageId: 'first', axis: 'v', at: 40, frameId: 'f1-drag-copy' })
+  expect(copied.id).not.toBe('gf')
+
+  const undone = undo()
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(api.deleteFrame).not.toHaveBeenCalled()
+
+  guideSave.resolve(copied)
+  await undone
+  expect(api.deleteFrame).toHaveBeenCalledWith('f1-drag-copy')
 })

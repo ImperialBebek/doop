@@ -269,6 +269,17 @@ it('keeps a frame guide when its frame has left the page the guide was made on',
 
   const after: ClientCanvas = await (await owner.get(`/api/canvases/${canvas.id}`)).json()
   expect(after.guides).toEqual([{ id: 'fg', pageId: first.id, axis: 'v', at: 48, frameId: frame.id }])
+
+  const restored = await put(owner, canvas.id, { id: 'fg', pageId: first.id, axis: 'v', at: 64, frameId: frame.id })
+  expect(restored.status).toBe(200)
+  expect(await restored.json()).toEqual({ id: 'fg', pageId: second.id, axis: 'v', at: 64, frameId: frame.id })
+
+  const updated: ClientCanvas = await (await owner.get(`/api/canvases/${canvas.id}`)).json()
+  expect(updated.guides).toEqual([{ id: 'fg', pageId: second.id, axis: 'v', at: 64, frameId: frame.id }])
+
+  const staleCanvasGuide = await put(owner, canvas.id, { id: 'cg', pageId: first.id, axis: 'h', at: 20 })
+  expect(staleCanvasGuide.status).toBe(400)
+  expect((await staleCanvasGuide.json()).error).toBe('page not found')
 }, 60_000)
 
 it('reports ruler guides to MCP agents on get_canvas and get_frame', async () => {

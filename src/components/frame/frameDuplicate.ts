@@ -2,6 +2,7 @@ import { editorSession } from '../../lib/editorSession'
 import { frontOf } from '../../../shared/frameStack'
 import type { Frame } from '../../../shared/types'
 import { createFrameCopies } from '../../lib/copiedFrames'
+import { copyFrameGuides } from '../../lib/guides'
 import { recordCreates, trackSave } from '../../lib/history'
 import { posthog } from '../../lib/posthog'
 import { useStore } from '../../lib/store'
@@ -108,19 +109,21 @@ export function createDragCopies(frames: Frame[], group: { id: string; orig: Rec
             ...rect,
           },
         })),
-      ).then(({ results, retryHtml }) => {
+      ).then(async ({ results, retryHtml }) => {
         if (session.disposed) {
           for (const copy of dropping) ephemeralFrames.delete(copy.temp)
           return
         }
         const now = useStore.getState()
         const created: Frame[] = []
+        const copiedPairs: { canvasId: string; fromId: string; toId: string }[] = []
         const fallbacks: { frameId: string; before: Rect; after: Rect }[] = []
         results.forEach((result, i) => {
           const d = dropping[i]!
           if (result.status === 'fulfilled') {
             if (now.canvas?.id === d.srcFrame.canvasId) {
               created.push(result.value)
+              copiedPairs.push({ canvasId: d.srcFrame.canvasId, fromId: d.srcFrame.id, toId: result.value.id })
               /* the new frame first, then its stand-in out: one repaint */
               const liveCopy = now.canvas.frames.find((f) => f.id === result.value.id)
               if (!liveCopy || liveCopy.updatedAt < result.value.updatedAt) now.upsertFrame(result.value)
@@ -160,6 +163,11 @@ export function createDragCopies(frames: Frame[], group: { id: string; orig: Rec
           if (after.activePageId === pageAtRelease && sameSelection) after.selectMany(created.map((f) => f.id))
         }
         commitFrameGesture(fallbacks)
+        if (copiedPairs.length && !session.disposed) {
+          await Promise.all(
+            copiedPairs.map(({ canvasId, fromId, toId }) => copyFrameGuides(canvasId, fromId, toId, false)),
+          )
+        }
       }),
     )
   }

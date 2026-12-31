@@ -101,8 +101,8 @@ export async function copyFrameGuides(
   if (!canvas || canvas.id !== canvasId) return
   const source = (canvas.guides ?? []).filter((g) => g.frameId === fromId)
   if (!source.length) return
-  const target = canvas.frames.find((f) => f.id === toId)
-  const pageId = target ? framePageId(canvas, target) : undefined
+  const host = canvas.frames.find((f) => f.id === toId) ?? canvas.frames.find((f) => f.id === fromId)
+  const pageId = host ? framePageId(canvas, host) : undefined
   const copies = source.map((guide) => ({
     ...guide,
     id: reuseIds ? guide.id : nanoid(10),
