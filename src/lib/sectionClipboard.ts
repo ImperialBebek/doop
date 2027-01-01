@@ -220,7 +220,13 @@ function createCopy(clip: Clip, at: Point | { inside: string }, explicitDrag = f
       else live.selectMany(created.map((f) => f.id))
       if (!explicitDrag)
         useStore.setState({
-          flyTo: { section: { ...(sections[0] ?? parent!), ...bounds, ...dest }, reveal: true, at: Date.now() },
+          flyTo: {
+            section: { ...(sections[0] ?? parent!), ...bounds, ...dest },
+            reveal(before, after) {
+              edit.reveal = { before, after }
+            },
+            at: Date.now(),
+          },
         })
     }
     /* Inside the tracked save, so undo waits before it deletes the frames. */

@@ -46,3 +46,35 @@ it('saves the color a quick drag ends on', () => {
   act(() => void window.dispatchEvent(mouse('mouseup', 0, 100)))
   expect(saved).toEqual(['#000000'])
 })
+
+it('accumulates rapid arrow presses before the new opacity reaches the inspector', () => {
+  const commit = vi.fn()
+  const render = (alpha: number) =>
+    act(() => root.render(<ColorPicker color="#112233" alpha={alpha} onAlpha={commit} onChange={vi.fn()} />))
+  render(0.5)
+  const slider = container.querySelector<HTMLInputElement>('input[type=range]')!
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+  function press(step = 1) {
+    const key = step === 1 ? 'ArrowRight' : 'ArrowLeft'
+    act(() => void slider.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })))
+    act(() => {
+      set.call(slider, String(Number(slider.value) + step))
+      slider.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    act(() => void slider.dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true })))
+  }
+  for (let i = 0; i < 8; i++) press()
+  expect(commit).toHaveBeenLastCalledWith(0.58)
+  render(0.54)
+  act(() => void slider.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', bubbles: true })))
+  press()
+  expect(commit).toHaveBeenLastCalledWith(0.59)
+  render(0.59)
+  press()
+  press(-1)
+  render(0.6)
+  expect(slider.value).toBe('59')
+  press()
+  render(0.72)
+  expect(slider.value).toBe('72')
+})

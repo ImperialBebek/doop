@@ -1,10 +1,12 @@
 import { z } from 'zod'
+import { isTokenName } from './designTokens.ts'
 import { validSectionMoves } from './sectionMoves.ts'
 import { finite } from './schemaFields.ts'
 import { MAX_SECTION_RADIUS } from './sectionGeometry.ts'
 import { MAX_SECTIONS } from './sectionWrites.ts'
 
 const position = finite.min(-1_000_000).max(1_000_000)
+const token = z.string().refine(isTokenName)
 const hex = z.string().regex(/^#[0-9a-f]{6}$/i)
 export const sectionDisplayName = z
   .string()
@@ -20,8 +22,11 @@ export const section = z.object({
   width: position.positive(),
   height: position.positive(),
   color: hex.optional(),
+  colorToken: token.optional(),
+  colorTokenOpacity: finite.min(0).max(100).optional(),
   fillOpacity: finite.min(0).max(100).optional(),
   stroke: hex.optional(),
+  strokeToken: token.optional(),
   strokeWidth: finite.min(0).max(20).optional(),
   borderRadius: finite.min(0).max(MAX_SECTION_RADIUS).optional(),
   padding: finite.min(0).max(10_000).optional(),

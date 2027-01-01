@@ -1,4 +1,7 @@
 import { parseColor, swatchValue } from './colorModel'
+import { pageSections } from './sectionEdits'
+import { sectionPaint, sectionSwatch } from './sectionPaint'
+import { useStore } from './store'
 import { currentPageCanvas } from './pages'
 
 const PAINT_SOURCE =
@@ -53,7 +56,9 @@ function palette(groups: Counts[], limit: number) {
 }
 
 export function loadPageColors(show: (colors: string[]) => void) {
-  const frames = currentPageCanvas()?.frames ?? []
+  const canvas = currentPageCanvas()
+  const frames = canvas?.frames ?? []
+  const sections = pageSections(useStore.getState()) ?? []
   const groups: Counts[] = []
   function scan() {
     const start = performance.now()
@@ -70,6 +75,16 @@ export function loadPageColors(show: (colors: string[]) => void) {
         return
       }
     }
+    const paints: Counts = new Map()
+    for (const section of sections) {
+      const { color, stroke, fillOpacity } = sectionPaint(section, canvas?.tokens)
+      for (const hex of [sectionSwatch(color, fillOpacity), stroke]) {
+        if (!hex) continue
+        const key = hex.toLowerCase()
+        paints.set(key, (paints.get(key) ?? 0) + 1)
+      }
+    }
+    groups.push(paints)
     show(palette(groups, 32))
   }
   let timer = window.setTimeout(scan, 0)

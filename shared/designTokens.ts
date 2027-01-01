@@ -164,6 +164,11 @@ export function resolveToken(tokens: readonly DesignToken[], name: string, theme
   }
 }
 
+export function resolveColorToken(tokens: readonly DesignToken[] | undefined, name: string | undefined) {
+  if (!name || !tokens?.some((token) => token.name === name && token.type === 'color')) return null
+  return resolveToken(tokens, name)
+}
+
 /** Order for the panel and the exports: by group, then by `order`. */
 export function sortTokens(tokens: readonly DesignToken[]): DesignToken[] {
   const rank = new Map<TokenType, number>()

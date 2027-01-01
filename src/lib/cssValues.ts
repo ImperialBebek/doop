@@ -1,3 +1,5 @@
+import { parseColorAlpha } from '../../shared/color'
+
 /**
  * Value helpers for the element properties panel: what the runtime reports
  * (computed styles) turned into what a field shows, and what a person types
@@ -14,12 +16,8 @@ export function rgbToHex(color: string, includeTransparent = false): string | nu
   return `#${hex(m[1] ?? '0')}${hex(m[2] ?? '0')}${hex(m[3] ?? '0')}`
 }
 
-/** Alpha is independent of element opacity; keep the RGB channels at zero alpha. */
 export function colorAlpha(color: string): number {
-  if (color === 'transparent') return 0
-  const alpha =
-    /^rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\s*\)$/.exec(color)?.[1] ?? /\/\s*([\d.]+%?)\s*\)$/.exec(color)?.[1]
-  return alpha === undefined ? 1 : parseFloat(alpha) / (alpha.endsWith('%') ? 100 : 1)
+  return parseColorAlpha(color) ?? 1
 }
 
 export function colorWithAlpha(color: string, alpha: number): string {
