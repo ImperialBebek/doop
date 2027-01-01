@@ -1,6 +1,6 @@
 import { beginMutation } from './editorMutation'
 import { nanoid } from 'nanoid'
-import type { CanvasGuide } from '../../shared/types'
+import type { CanvasGuide, Frame } from '../../shared/types'
 import { placeGuides, roundGuidePosition, sameGuide, type PlacedGuide } from '../../shared/guides'
 import { framePageId } from '../../shared/pages'
 import { readCanvasLayout } from '../hooks/use-mobile'
@@ -100,8 +100,19 @@ export async function copyFrameGuides(
   const canvas = useStore.getState().canvas
   if (!canvas || canvas.id !== canvasId) return
   const source = (canvas.guides ?? []).filter((g) => g.frameId === fromId)
-  if (!source.length) return
   const host = canvas.frames.find((f) => f.id === toId) ?? canvas.frames.find((f) => f.id === fromId)
+  await putFrameGuides(canvasId, source, host, toId, reuseIds)
+}
+
+export async function putFrameGuides(
+  canvasId: string,
+  source: readonly Pick<CanvasGuide, 'id' | 'pageId' | 'axis' | 'at'>[],
+  host: Frame | undefined,
+  toId: string,
+  reuseIds: boolean,
+): Promise<void> {
+  const canvas = useStore.getState().canvas
+  if (!canvas || canvas.id !== canvasId || !source.length) return
   const pageId = host ? framePageId(canvas, host) : undefined
   const copies = source.map((guide) => ({
     ...guide,

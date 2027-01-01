@@ -187,6 +187,41 @@ it('pastes a snapshot on another page and lets an ordinary copy replace the sect
   expect(hasSectionClip()).toBe(false)
 })
 
+const frameGuide = { id: 'g', pageId: 'p', axis: 'v' as const, at: 10, frameId: screen.id }
+
+it('finishes saving copied guides before an immediate undo, and restores them on redo', async () => {
+  state().setGuideLocal(frameGuide.id, frameGuide)
+  const order: string[] = []
+  vi.spyOn(api, 'putGuide').mockImplementation(async (_canvasId, guide) => {
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    order.push('guide ' + guide.frameId)
+    return guide
+  })
+  vi.mocked(api.deleteFrame).mockImplementation(async (id) => {
+    order.push('delete ' + id)
+    return { ok: true }
+  })
+  duplicateSections()
+  await undo()
+  expect(order[0]).toBe('guide new1')
+  expect(order).toContain('delete new1')
+  await redo()
+  await settleSaves(editorSession())
+  expect(order.at(-1)).toBe('guide new3')
+})
+
+it('pastes the guides as they were when the section was copied, without the source frames', async () => {
+  state().setGuideLocal(frameGuide.id, frameGuide)
+  const put = vi.spyOn(api, 'putGuide').mockImplementation(async (_canvasId, guide) => guide)
+  copySections(new DataTransfer())
+  state().setGuideLocal(frameGuide.id, null)
+  state().removeFrame(screen.id)
+  state().setActivePage('q')
+  pasteSections({ x: 80, y: 100 })
+  await settleSaves(editorSession())
+  expect(put.mock.calls.map(([, guide]) => guide)).toMatchObject([{ pageId: 'q', axis: 'v', at: 10, frameId: 'new1' }])
+})
+
 it('removes successful copies when a sibling fails, leaving the source and history untouched', async () => {
   vi.mocked(api.createFrame).mockRejectedValueOnce(new Error('Offline'))
   duplicateSections({ x: 650, y: 90 })
