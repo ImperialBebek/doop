@@ -91,10 +91,6 @@ export function changeSection(section: CanvasSection, patch: Partial<CanvasSecti
   if (!sameSection(section, after)) editSections([{ before: section, after }])
 }
 
-export function sectionOpacity(section: CanvasSection) {
-  return section.fillOpacity ?? (section.color ? 16 : 5)
-}
-
 export function commitSectionMove(move: NonNullable<ReturnType<typeof fitSectionContents>>) {
   if (move === 'conflict') return useStore.getState().pushNotice(t('stage.sectionFitConflict'))
   if (move.changes.some(({ before, after }) => !sameSection(before, after))) editSections(move.changes, move.frames)

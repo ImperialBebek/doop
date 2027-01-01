@@ -1,3 +1,4 @@
+import type { Viewport } from '../camera'
 import type { Box } from '../../../shared/bounds'
 import type { SectionChange } from '../../../shared/sectionWrites'
 import type { SectionFrameMove } from '../../../shared/sectionMoves'
@@ -17,7 +18,14 @@ export type SectionPaste = { pageId: string; parent: CanvasSection; placement: B
 export type Replacement = { cleanup: Pick<Frame, 'id' | 'updatedAt'>[]; paste?: SectionPaste }
 
 export type Entry =
-  | { type: 'sections'; canvasId: string; pageId: string; changes: SectionChange[]; frames: SectionFrameMove[] }
+  | {
+      type: 'sections'
+      canvasId: string
+      pageId: string
+      changes: SectionChange[]
+      frames: SectionFrameMove[]
+      reveal?: { before: Viewport; after: Viewport }
+    }
   | {
       type: 'property'
       canvasId: string

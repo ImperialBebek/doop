@@ -16,8 +16,11 @@ export function sameSection(a: CanvasSection | null, b: CanvasSection | null): b
       a.width === b.width &&
       a.height === b.height &&
       a.color === b.color &&
+      a.colorToken === b.colorToken &&
+      a.colorTokenOpacity === b.colorTokenOpacity &&
       a.fillOpacity === b.fillOpacity &&
       a.stroke === b.stroke &&
+      a.strokeToken === b.strokeToken &&
       a.strokeWidth === b.strokeWidth &&
       a.borderRadius === b.borderRadius &&
       a.padding === b.padding)

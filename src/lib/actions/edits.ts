@@ -1,3 +1,4 @@
+import { isTokenName } from '../../../shared/designTokens'
 import { isRecord } from '../../../shared/isRecord'
 import type { CanvasSection, Frame } from '../../../shared/types'
 import { MAX_SECTION_RADIUS } from '../../../shared/sectionGeometry'
@@ -716,10 +717,29 @@ const VISUAL_PROPERTIES = [
 
 const STYLE_CLIP_KEY = 'doop:style-clip'
 
-type SectionStyle = Pick<CanvasSection, 'color' | 'fillOpacity' | 'stroke' | 'strokeWidth' | 'borderRadius'>
+type SectionStyle = Pick<
+  CanvasSection,
+  | 'color'
+  | 'colorToken'
+  | 'colorTokenOpacity'
+  | 'fillOpacity'
+  | 'stroke'
+  | 'strokeToken'
+  | 'strokeWidth'
+  | 'borderRadius'
+>
 
-function sectionStyle({ color, fillOpacity, stroke, strokeWidth, borderRadius }: SectionStyle) {
-  return { color, fillOpacity, stroke, strokeWidth, borderRadius }
+function sectionStyle({
+  color,
+  colorToken,
+  colorTokenOpacity,
+  fillOpacity,
+  stroke,
+  strokeToken,
+  strokeWidth,
+  borderRadius,
+}: SectionStyle) {
+  return { color, colorToken, colorTokenOpacity, fillOpacity, stroke, strokeToken, strokeWidth, borderRadius }
 }
 
 interface LayerStyle {
@@ -764,9 +784,10 @@ export async function copyProperties(): Promise<boolean> {
 function validSectionStyle(style: unknown): style is SectionStyle {
   if (!isRecord(style)) return false
   return Object.entries(style).every(([key, value]) => {
+    if (key === 'colorToken' || key === 'strokeToken') return isTokenName(value)
     if (key === 'color' || key === 'stroke') return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)
     if (typeof value !== 'number' || value < 0) return false
-    if (key === 'fillOpacity') return value <= 100
+    if (key === 'fillOpacity' || key === 'colorTokenOpacity') return value <= 100
     if (key === 'strokeWidth') return value <= 20
     return key === 'borderRadius' && value <= MAX_SECTION_RADIUS
   })

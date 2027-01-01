@@ -74,6 +74,38 @@ describe.skipIf(!findBrowserPath())('the canvas page', () => {
     })
   })
 
+  it.each(['solid', 'stacked'])('keeps the %s frame picker within the phone viewport', async (type) => {
+    const page = await pages.open()
+    await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true })
+    const gradient = type === 'stacked' ? 'background-image:linear-gradient(red,blue)' : ''
+    await openCanvasPage(page, [
+      { ...board, html: '<body style="background-color:#f5f5f5;' + gradient + '">Card</body>' },
+    ])
+    await page.tap('[data-frame-title]')
+    await page.locator('button[aria-label="Edit fill"]').click()
+    if (type === 'stacked') await page.locator('[aria-label="Pick stop color"]').click()
+    await page.waitForSelector('[data-slot=popover-content] .react-colorful', { visible: true })
+    await expect
+      .poll(() =>
+        page.$$eval(
+          '[data-slot="popover-content"]',
+          (els) =>
+            els.length > 0 &&
+            els.every((el) => {
+              const rect = el.getBoundingClientRect()
+              return (
+                rect.width > 0 &&
+                rect.left >= 0 &&
+                rect.right <= innerWidth &&
+                rect.top >= 0 &&
+                rect.bottom <= innerHeight
+              )
+            }),
+        ),
+      )
+      .toBe(true)
+  })
+
   it("opens a phone's properties as a sheet, which closes without letting the frame go", async () => {
     const page = await pages.open()
     await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true })

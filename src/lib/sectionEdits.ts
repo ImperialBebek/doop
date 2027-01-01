@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { isTokenName } from '../../shared/designTokens'
 import { isRecord } from '../../shared/isRecord'
 import { canvasPages, framePageId } from '../../shared/pages'
 import { MAX_SECTIONS, applySectionChanges, type SectionChange } from '../../shared/sectionWrites'
@@ -195,7 +196,13 @@ export function isSectionList(value: unknown): value is CanvasSection[] {
     if (typeof id !== 'string' || !id || ids.has(id) || typeof name !== 'string') return false
     if (![x, y, width, height].every(Number.isFinite) || Number(width) <= 0 || Number(height) <= 0) return false
     if (![color, stroke].every((paint) => paint === undefined || typeof paint === 'string')) return false
-    if (![fillOpacity, strokeWidth, borderRadius, padding].every((n) => n === undefined || Number.isFinite(n)))
+    if (![section.colorToken, section.strokeToken].every((name) => name === undefined || isTokenName(name)))
+      return false
+    if (
+      ![section.colorTokenOpacity, fillOpacity, strokeWidth, borderRadius, padding].every(
+        (n) => n === undefined || Number.isFinite(n),
+      )
+    )
       return false
     ids.add(id)
   }

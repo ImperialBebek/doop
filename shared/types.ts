@@ -132,8 +132,11 @@ export interface CanvasSection {
   width: number
   height: number
   color?: string
+  colorToken?: string
+  colorTokenOpacity?: number
   fillOpacity?: number
   stroke?: string
+  strokeToken?: string
   strokeWidth?: number
   borderRadius?: number
   padding?: number

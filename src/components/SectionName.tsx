@@ -3,13 +3,16 @@ import { flushSync } from 'react-dom'
 import type { CanvasSection } from '../../shared/types'
 import { useT } from '../lib/i18n'
 import { isComposingEnter } from '../lib/keys'
+import { sectionPaint } from '../lib/sectionPaint'
 import { changeSection } from '../lib/sections'
 import { useStore } from '../lib/store'
 import { SectionIcon } from './ui/icons'
 import { Input } from './ui/input'
 
 export const SectionMarker = memo(function SectionMarker({ section }: { section: CanvasSection }) {
-  const color = section.color && `color-mix(in srgb, ${section.color} 60%, var(--ink))`
+  const tokens = useStore((s) => s.canvas?.tokens)
+  const fill = sectionPaint(section, tokens).color
+  const color = fill && `color-mix(in srgb, ${fill} 60%, var(--ink))`
   return <SectionIcon size="rail" className="flex-none text-ink-faint" style={{ color }} />
 })
 

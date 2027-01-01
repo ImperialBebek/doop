@@ -155,7 +155,7 @@ export interface State {
   allowanceVersion: number
   flyTo:
     | { frameId: string; at: number }
-    | { section: CanvasSection; reveal?: boolean; at: number }
+    | { section: CanvasSection; reveal?: true | ((before: Viewport, after: Viewport) => void); at: number }
     | { point: { x: number; y: number }; at: number }
     | null
   openCommentThreadId: string | null

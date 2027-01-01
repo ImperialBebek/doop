@@ -2,6 +2,8 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { fitSectionContents, translateSection } from '../../shared/sectionGeometry'
 import { sameSection } from '../../shared/sectionWrites'
 import type { CanvasSection } from '../../shared/types'
+import { colorLibrary, NO_TOKENS } from '../components/element/useTokenFields'
+import { sectionPaint, sectionSwatch, sectionToken } from '../lib/sectionPaint'
 import { beginSectionPreview, selectedSection } from '../lib/sectionEdits'
 import { changeSection, commitSectionMove, type contentsOf } from '../lib/sections'
 import { useStore } from '../lib/store'
@@ -24,6 +26,9 @@ function fieldEdit(section: CanvasSection, contents: Contents, key: Field, value
 }
 
 export function useSectionFields(section: CanvasSection, pageId: string, contents: Contents) {
+  const canvasId = useStore((s) => s.canvas?.id)
+  const tokens = useStore((s) => s.canvas?.tokens) ?? NO_TOKENS
+  const paint = sectionPaint(section, tokens)
   const [paddingRevision, setPaddingRevision] = useState(0)
   const scrubbing = useRef(false)
   const active = useRef<{
@@ -53,10 +58,17 @@ export function useSectionFields(section: CanvasSection, pageId: string, content
       if (move && !revert) commitSectionMove(move)
     },
   }
+  function current() {
+    const state = useStore.getState()
+    return (
+      state.canvas?.id === canvasId &&
+      state.activePageId === pageId &&
+      sameSection(selectedSection(state) ?? null, section)
+    )
+  }
   function number(key: Field) {
     return (value: number) => {
-      const s = useStore.getState()
-      if (s.activePageId !== pageId || !sameSection(selectedSection(s) ?? null, section)) return cancel()
+      if (!current()) return cancel()
       const drag = active.current
       if (scrubbing.current && !drag) return
       const move = fieldEdit(section, contents, key, value)
@@ -69,20 +81,55 @@ export function useSectionFields(section: CanvasSection, pageId: string, content
     }
   }
   function color(key: 'color' | 'stroke') {
+    const binding = key === 'color' ? 'colorToken' : 'strokeToken'
+    const value = paint[key] ?? null
+    function commit(patch: Partial<CanvasSection>) {
+      cancel()
+      if (current()) changeSection(section, patch)
+    }
+    function literal(hex: string | null) {
+      if (key === 'stroke') return { stroke: hex ?? undefined, strokeToken: undefined }
+      return {
+        color: hex ?? undefined,
+        colorToken: undefined,
+        colorTokenOpacity: undefined,
+        fillOpacity: section.fillOpacity ?? (hex ? paint.tokenOpacity : undefined),
+      }
+    }
     return {
-      value: section[key] ?? null,
+      value,
       picker: {
         commitOnEnd: true,
-        onPreview(value: string | null) {
-          if (!value) return cancel()
+        library: canvasId
+          ? colorLibrary(
+              { canvasId },
+              tokens,
+              section[binding],
+              key === 'color' ? sectionSwatch(paint.color, section.fillOpacity ?? paint.tokenOpacity ?? 100) : value,
+              (name) => {
+                const resolved = sectionToken(useStore.getState().canvas?.tokens, name)
+                if (!resolved) return
+                commit(
+                  key === 'color'
+                    ? { color: resolved.hex, colorToken: name, colorTokenOpacity: resolved.opacity }
+                    : { stroke: resolved.hex, strokeToken: name },
+                )
+              },
+              () => commit(literal(value)),
+            )
+          : undefined,
+        ...(key === 'color' && {
+          alpha: paint.fillOpacity / 100,
+          onPaint: (hex: string, alpha: number) => commit({ ...literal(hex), fillOpacity: Math.round(alpha * 100) }),
+          onAlpha: (alpha: number) => commit({ fillOpacity: Math.round(alpha * 100) }),
+        }),
+        onPreview(hex: string | null) {
+          if (!hex) return cancel()
           if (!active.current) start()
-          active.current?.preview.move({ changes: [{ after: { ...section, [key]: value } }], frames: [] })
+          active.current?.preview.move({ changes: [{ after: { ...section, ...literal(hex) } }], frames: [] })
         },
       },
-      onCommit(value: string | null) {
-        cancel()
-        changeSection(section, { [key]: value ?? undefined })
-      },
+      onCommit: (hex: string | null) => commit(literal(hex)),
     }
   }
   return { scrub, number, color, paddingRevision }

@@ -23,6 +23,151 @@ describe.skipIf(!findBrowserPath())('section navigation', { timeout: 25_000 }, (
   const clipboard = () => page.evaluate(() => navigator.clipboard.readText())
   const row = '[data-section-link="checkout"]'
 
+  async function shortcut(key: 'd' | 'z', count: number, redo = false) {
+    const saved = page.waitForResponse(
+      (response) => response.url().endsWith('/sections') && response.request().method() === 'PUT',
+    )
+    await page.keyboard.down('Meta')
+    if (redo) await page.keyboard.down('Shift')
+    await page.keyboard.press(key)
+    if (redo) await page.keyboard.up('Shift')
+    await page.keyboard.up('Meta')
+    await (await saved).text()
+    await page.evaluate(() => new Promise(requestAnimationFrame))
+    await expect.poll(() => page.$$eval('[data-section]', (items) => items.length)).toBe(count)
+  }
+
+  it('retraces automatic reveals on undo and redo and respects a subsequent pan', async () => {
+    await openCanvasPage(page, [], '', { pages: [{ ...main, sections: [flow] }] })
+    await page.locator('[data-section-title=flow]').click()
+    const left = () => page.$eval('[data-section=flow]', (el) => el.getBoundingClientRect().left)
+    const start = await left()
+    for (let count = 2; count <= 5; count++) await shortcut('d', count)
+    await expect.poll(left).toBeLessThan(-820)
+    for (let count = 4; count >= 1; count--) await shortcut('z', count)
+    await expect.poll(left).toBeCloseTo(start)
+    await shortcut('z', 2, true)
+    await expect.poll(left).toBeLessThan(start)
+    const before = await left()
+    await page.mouse.move(750, 500)
+    await page.mouse.wheel({ deltaX: 100 })
+    await expect.poll(left).toBeLessThan(before)
+    const panned = await left()
+    await shortcut('z', 1)
+    expect(await left()).toBeCloseTo(panned)
+  })
+
+  it('keeps section shortcuts inside the picker and undoes CSS color and alpha together', async () => {
+    const original = { ...checkout, color: '#29b1cc', fillOpacity: 37 }
+    await openCanvasPage(page, [screen], '', { pages: [{ ...main, sections: [flow, original] }] })
+    const title = '[data-section-title=checkout]'
+    await page.locator(title).click()
+    const left = () => page.$eval('[data-section=checkout]', (el) => el.getBoundingClientRect().left)
+    const before = await left()
+    const value = (label: string) =>
+      page.$eval('input[aria-label="' + label + '"]', (el) => (el as HTMLInputElement).value)
+    await page.locator('[aria-label="Pick fill color"]').click()
+    await page.locator('[aria-label="Color format"]').click()
+    await page.locator('[role=option]::-p-text(CSS)').click()
+    await page.locator('input[aria-label=CSS]').fill('rgb(12 95 190 / 50%)')
+    await page.keyboard.press('Enter')
+    await expect.poll(() => value('Fill color')).toBe('#0c5fbe')
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('Backspace')
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('.react-colorful', { hidden: true })
+    expect(await active()).toEqual(['Checkout'])
+    expect(await left()).toBeCloseTo(before)
+    expect(await value('Fill opacity')).toBe('50')
+    await shortcut('z', 2)
+    await expect.poll(() => value('Fill color')).toBe(original.color)
+    expect(await value('Fill opacity')).toBe('37')
+    await page.locator('[aria-label="Pick fill color"]').click()
+    await page.locator('input[aria-label=CSS]').fill('rgb(255 0 0 / 0%)')
+    await page.keyboard.press('Enter')
+    await expect.poll(() => value('Fill opacity')).toBe('0')
+    expect(await value('Fill color')).toBe('#ff0000')
+  })
+
+  it('keeps translucent bound alpha through custom HSB edits', async () => {
+    const tokens = [
+      { name: '--brand', type: 'color' as const, value: '#ff000080', order: 0, updatedAt: 0, updatedBy: 'Tester' },
+    ]
+    await openCanvasPage(page, [screen], '', { pages: [{ ...main, sections: [flow, checkout] }], tokens })
+    await page.locator('[data-section-title=checkout]').click()
+    await page.locator('[aria-label="Pick fill color"]').click()
+    await page.locator('[aria-label="Swatches"] [role=tab]::-p-text(Tokens)').click()
+    await page.locator('[aria-label="brand"]').click()
+    const opacity = () => page.$eval('input[aria-label="Fill opacity"]', (el) => el.value)
+    await expect.poll(opacity).toBe('50')
+    await page.locator('[data-token-chip]').click()
+    await page.locator('[aria-label="Color picker"] [role=tab]::-p-text(Custom)').click()
+    await page.locator('[aria-label="Color format"]').click()
+    await page.locator('[role=option]::-p-text(HSB)').click()
+    await page.locator('input[aria-label=Brightness]').fill('60')
+    await page.keyboard.press('Enter')
+    await expect.poll(() => page.$eval('input[aria-label="Fill color"]', (el) => el.value)).toBe('#990000')
+    expect(await opacity()).toBe('50')
+    await page.keyboard.press('Escape')
+    await shortcut('z', 2)
+    await page.waitForSelector('[data-token-chip]')
+    await page.evaluate((token) => window.canvasPageHarness.setTokens([token], []), {
+      ...tokens[0]!,
+      value: '#ff000040',
+    })
+    await expect.poll(opacity).toBe('25')
+    await page.evaluate(() => window.canvasPageHarness.setTokens([], []))
+    await expect.poll(opacity).toBe('50')
+  })
+
+  it('offers the current translucent fill when creating a token from a bound section', async () => {
+    const tokens = [
+      { name: '--sky', type: 'color' as const, value: '#11223380', order: 0, updatedAt: 0, updatedBy: 'Tester' },
+    ]
+    const styled = { ...checkout, color: '#112233', colorToken: '--sky' }
+    await openCanvasPage(page, [screen], '', { pages: [{ ...main, sections: [flow, styled] }], tokens })
+    await page.locator('[data-section-title=checkout]').click()
+    await page.locator('[data-token-chip]').click()
+    await page.locator('[aria-label="Create a token from this value"]').click()
+    await expect.poll(() => page.$eval('input[aria-label="Value"]', (el) => el.value)).toBe('#11223380')
+  })
+
+  it('lists active section colors, applies a translucent page swatch and follows a library binding', async () => {
+    const styled = { ...checkout, color: '#29b1cc', fillOpacity: 37, stroke: '#75ade1' }
+    const other = { id: 'other', name: 'Other', sections: [{ ...complete, color: '#815533' }] }
+    const brand = {
+      name: '--brand',
+      type: 'color' as const,
+      value: '#123456',
+      order: 0,
+      updatedAt: 0,
+      updatedBy: 'Tester',
+    }
+    await openCanvasPage(page, [{ ...screen, html: '<body style="color:#fa14b4b3">Card</body>' }], '', {
+      pages: [{ ...main, sections: [flow, styled] }, other],
+      tokens: [brand],
+    })
+    await page.locator('[data-section-title=checkout]').click()
+    await page.locator('[aria-label="Pick fill color"]').click()
+    await page.waitForSelector('[aria-label="#75ADE1"]')
+    expect(await page.$('[aria-label="#29B1CC5E"]')).toBeTruthy()
+    expect(await page.$('[aria-label^="#815533"]')).toBeNull()
+    await page.locator('[aria-label="#FA14B4B3"]').click()
+    await expect.poll(() => page.$eval('input[aria-label="Fill opacity"]', (el) => el.value)).toBe('70')
+    await page.locator('[aria-label="Color picker"] [role="tab"]::-p-text(Libraries)').click()
+    await page.type('[aria-label="Search tokens"]', 'brand')
+    await page.locator('[aria-label="Grid view"]').click()
+    await page.locator('[aria-label="brand"]').click()
+    const paint = () =>
+      page.$eval(
+        '[data-section-title=checkout]',
+        (el) => getComputedStyle(el.closest('[data-section-controls]')!).backgroundColor,
+      )
+    await expect.poll(paint).toBe('rgb(18, 52, 86)')
+    await page.evaluate((token) => window.canvasPageHarness.setTokens([token], []), { ...brand, value: '#aa1100' })
+    await expect.poll(paint).toBe('rgb(170, 17, 0)')
+  })
+
   it('opens a copied nested section on its own page and drops the address on a page switch', async () => {
     const other = {
       ...main,

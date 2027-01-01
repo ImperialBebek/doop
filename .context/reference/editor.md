@@ -369,6 +369,11 @@ page: [INDEX.md](INDEX.md).
   Cmd/Ctrl+L, the section menu and Share can link to `?page=<page>&section=<section>`.
   A section link opens its page and zooms to the section. Permissions apply to the entire canvas.
   The section inspector edits position, size, background, opacity, stroke, corner radius and padding.
+  CSS colors and page swatches set the fill and opacity in one undo step. Section fills and borders
+  appear in the page palette and can bind to color tokens by name. They use the canvas default theme
+  and keep the saved color and opacity if the name disappears. An explicit section opacity takes precedence
+  over a translucent token. Borders remain opaque.
+  Undo and redo retrace the automatic pan to a section copy until you move the camera yourself.
   Titles use the section's fill color at full opacity with black or white text for contrast.
   Sections without a custom fill use the theme surface. The corner radius scales with the section
   and defaults to 8 canvas pixels. Set it to 0 for square corners. Open the inspector from the

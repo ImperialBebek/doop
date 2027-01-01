@@ -46,7 +46,7 @@ function fieldToken(
 export const NO_TOKENS: readonly DesignToken[] = []
 
 export function colorLibrary(
-  frame: Frame,
+  { canvasId, html }: { canvasId: string; html?: string },
   tokens: readonly DesignToken[],
   bound: string | undefined,
   literal: string | null,
@@ -55,12 +55,12 @@ export function colorLibrary(
 ): ColorLibrary {
   return {
     tokens,
-    theme: frameTheme(frame.html) ?? undefined,
+    theme: html ? (frameTheme(html) ?? undefined) : undefined,
     bound,
     literal,
     onPick,
     onDetach,
-    onCreate: (name, value) => createFieldToken(frame.canvasId, name, 'color', value),
+    onCreate: (name, value) => createFieldToken(canvasId, name, 'color', value),
   }
 }
 

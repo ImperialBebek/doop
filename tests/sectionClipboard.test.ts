@@ -98,6 +98,37 @@ it('duplicates an ancestor and selected child just once, skips occupied space an
   expect(contentsOf(copy).frames).toMatchObject([{ html: expect.stringContaining('navigate:new4') }, { id: 'new4' }])
 })
 
+it('duplicates a section again once its copied frame has loaded', async () => {
+  state().selectSection(inner.id)
+  vi.mocked(api.createFrame).mockImplementationOnce(async (canvasId, input) => {
+    const frame = { ...screen, ...input, canvasId, id: 'copy' }
+    state().upsertFrameMeta({ ...frame, html: undefined })
+    return frame
+  })
+  duplicateSections()
+  await settleSaves(editorSession())
+  const copy = pageSections(state())![2]!
+  expect(state().selectedSectionId).toBe(copy.id)
+
+  duplicateSections()
+  await settleSaves(editorSession())
+  expect(api.createFrame).toHaveBeenCalledTimes(1)
+  expect(pageSections(state())).toEqual([outer, inner, copy])
+
+  const frame = contentsOf(copy).frames[0]!
+  const html = '<p>Loaded copy</p>'
+  state().adoptActorFrames([{ ...frame, html }])
+  duplicateSections()
+  await settleSaves(editorSession())
+  const sections = pageSections(state())!
+  expect(sections).toHaveLength(4)
+  expect(contentsOf(sections[3]!).frames).toMatchObject([{ html }])
+
+  await undo()
+  expect(pageSections(state())).toEqual([outer, inner, copy])
+  expect(contentsOf(copy).frames).toMatchObject([{ id: 'copy', html }])
+})
+
 it('undoes a saved duplicate when the copy suffix would split an emoji', async () => {
   const prefix = 'x'.repeat(94)
   const named = { ...outer, name: prefix + '🌱' }

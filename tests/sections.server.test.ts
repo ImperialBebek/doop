@@ -59,7 +59,7 @@ it('broadcasts page sections and rejects a stale group change without overwritin
       .poll(() => seen.find((m) => m.type === 'canvas:pages')?.pages)
       .toEqual([{ ...first, sections: [SIGN_IN], sectionHandoffRevisions: { a: expect.any(Number) } }])
     expect(await (await edit([{ before: null, after: CHECKOUT }])).json()).toEqual([SIGN_IN, CHECKOUT])
-    const moved = { ...SIGN_IN, stroke: '#bc1220' }
+    const moved = { ...SIGN_IN, colorToken: '--brand', colorTokenOpacity: 50, strokeToken: '--outline' }
     expect(await (await edit([{ before: SIGN_IN, after: moved }])).json()).toEqual([moved, CHECKOUT])
     const stale = await edit([
       { before: CHECKOUT, after: null },
@@ -116,6 +116,9 @@ it('allows only editors and validates both normal writes and restored pages', as
     { name: '  ' },
     { name: '\u0000' },
     { color: 'red' },
+    { colorToken: 'brand' },
+    { colorTokenOpacity: 101 },
+    { strokeToken: 'var(--brand)' },
     { fillOpacity: 101 },
     { stroke: 'currentColor' },
     { strokeWidth: -1 },

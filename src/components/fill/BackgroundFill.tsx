@@ -1,6 +1,7 @@
 import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { resolveToken } from '../../../shared/designTokens'
 import type { Frame } from '../../../shared/types'
+import { useCanvasLayout } from '@/hooks/use-mobile'
 import { useT } from '@/lib/i18n'
 import type { StylePatch } from '@/lib/frameBridge'
 import { withOpacity, splitCss } from '@/lib/fillOpacity'
@@ -284,6 +285,7 @@ function FillRow({
   renderColor,
 }: RowProps) {
   const t = useT()
+  const phone = useCanvasLayout() === 'phone'
   const [imageBlend, setImageBlend] = useState<string | null>(null)
   const [selected, select] = useState(0)
   const [invalidCss, setInvalidCss] = useState(false)
@@ -420,9 +422,9 @@ function FillRow({
           <div className="flex min-w-0 flex-1">{fields(trigger)}</div>
         </PopoverAnchor>
         <PopoverContent
-          side="left"
-          align="start"
-          sideOffset={multiple ? 40 : 24}
+          side={phone ? 'top' : 'left'}
+          align={phone ? 'center' : 'start'}
+          sideOffset={phone ? 8 : multiple ? 40 : 24}
           aria-label={type === 'image' ? t('inspector.imageFillSettings') : t('inspector.editFill')}
           onEscapeKeyDown={(e) => e.stopPropagation()}
           onCloseAutoFocus={(event) => {

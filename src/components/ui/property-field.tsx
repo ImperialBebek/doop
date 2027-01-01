@@ -10,6 +10,7 @@ import {
   type RefObject,
 } from 'react'
 
+import { useCanvasLayout } from '@/hooks/use-mobile'
 import { PickerTools, stored, remember, type ColorLibrary } from './picker-tools'
 import { parseColor, cssColor, toHex, hsvToRgb, rgbToHsv } from '@/lib/colorModel'
 import { HexColorPicker } from 'react-colorful'
@@ -829,6 +830,7 @@ export function ColorSwatch({
 }) {
   const button = useRef<HTMLButtonElement>(null)
   const [initial, setInitial] = useState('#ffffff')
+  const phone = useCanvasLayout() === 'phone'
   const liveHex = value ? cssHex(value, true) : '#ffffff'
   return (
     <Popover
@@ -854,9 +856,9 @@ export function ColorSwatch({
       </PopoverTrigger>
       <PopoverContent
         aria-label={label}
-        side="left"
-        sideOffset={sideOffset}
-        align="start"
+        side={phone ? 'top' : 'left'}
+        sideOffset={phone ? 8 : sideOffset}
+        align={phone ? 'center' : 'start'}
         className="p-3"
         onEscapeKeyDown={(e) => e.stopPropagation()}
       >
@@ -939,8 +941,11 @@ export function ColorPicker({
   }
   return (
     <div
-      className="grid gap-3"
+      className="grid gap-3 outline-none"
+      tabIndex={-1}
       onKeyDown={(e) => {
+        if (e.key === 'Enter' && document.activeElement === document.body)
+          e.currentTarget.focus({ preventScroll: true })
         // The spectrum has keyboard sliders. Keep their keys off the selected layer.
         if (!e.metaKey && !e.ctrlKey) e.stopPropagation()
       }}
@@ -1057,10 +1062,21 @@ function AlphaSlider({
   const editing = useRef<'pointer' | 'key' | null>(null)
   const endPreview = useRef<((cancel: boolean) => void) | null>(null)
   const [draft, setDraft] = useState<number | null>(null)
+  const [pending, setPending] = useState<{ from: number; steps: number[] } | null>(null)
+  const percent = Math.round(alpha * 100)
+  if (pending && pending.from !== percent) {
+    const index = pending.steps.indexOf(percent)
+    setPending(
+      index < 0 || index === pending.steps.length - 1 ? null : { from: percent, steps: pending.steps.slice(index + 1) },
+    )
+  }
   useLayoutEffect(() => () => endPreview.current?.(true), [])
   function finish(cancel = false) {
     if (endPreview.current) endPreview.current(cancel)
-    else if (!cancel && editing.current && draft !== null) commit(draft / 100)
+    else if (!cancel && editing.current && draft !== null) {
+      if (editing.current === 'key') setPending({ from: percent, steps: [...(pending?.steps ?? []), draft] })
+      commit(draft / 100)
+    }
     endPreview.current = null
     editing.current = null
     setDraft(null)
@@ -1071,7 +1087,7 @@ function AlphaSlider({
       min={0}
       max={100}
       aria-label={t('colorPicker.opacity')}
-      value={draft ?? Math.round(alpha * 100)}
+      value={draft ?? pending?.steps.at(-1) ?? percent}
       className="h-3 w-full cursor-ew-resize appearance-none rounded-pill accent-ink inset-ring inset-ring-line-soft"
       style={{
         background:
@@ -1081,12 +1097,16 @@ function AlphaSlider({
       }}
       onPointerDown={(e) => {
         if (e.button !== 0 || !e.isPrimary || editing.current) return
+        setPending(null)
         editing.current = 'pointer'
         e.currentTarget.setPointerCapture(e.pointerId)
       }}
       onChange={(e) => {
         const n = e.target.valueAsNumber
-        if (!editing.current) return commit(n / 100)
+        if (!editing.current) {
+          setPending(null)
+          return commit(n / 100)
+        }
         setDraft(n)
         if (editing.current === 'pointer' && !commitOnEnd && scrub) {
           if (!endPreview.current) {
@@ -1102,7 +1122,10 @@ function AlphaSlider({
       onKeyUp={(e) => {
         if (e.key.startsWith('Arrow') && editing.current === 'key') finish()
       }}
-      onBlur={() => finish(editing.current !== 'key')}
+      onBlur={() => {
+        finish(editing.current !== 'key')
+        setPending(null)
+      }}
       onPointerUp={() => finish()}
       onLostPointerCapture={() => finish(true)}
       onPointerCancel={() => finish(true)}

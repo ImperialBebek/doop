@@ -11,7 +11,8 @@ import { isControlTarget } from '../../lib/keys'
 import { screenPx } from '../../lib/layoutZoom'
 import { SectionActions } from '../SectionActions'
 import { pageSections, useSectionDraft } from '../../lib/sectionEdits'
-import { removeSelectedSections, fitSection, nextSectionName, sectionOpacity } from '../../lib/sections'
+import { sectionPaint } from '../../lib/sectionPaint'
+import { removeSelectedSections, fitSection, nextSectionName } from '../../lib/sections'
 import { canEditOpenCanvas, useStore } from '../../lib/store'
 import { cn } from '../../lib/utils'
 import type { StageInsets, WorldBox } from '../../lib/viewFit'
@@ -137,7 +138,9 @@ const SectionTitle = memo(function SectionTitle({
     return () => window.removeEventListener('keydown', onKey, true)
   }, [stored, primary, interactive, editable, editing, nudge])
 
-  const tone = section.color && backgroundTone(section.color)
+  const tokens = useStore((s) => s.canvas?.tokens)
+  const { color } = sectionPaint(section, tokens)
+  const tone = color && backgroundTone(color)
   return (
     <div
       ref={controls}
@@ -153,11 +156,11 @@ const SectionTitle = memo(function SectionTitle({
         interactive && 'pointer-events-auto',
         selected && 'z-10 ring-2 ring-brand',
         receiving && 'ring-1 ring-brand',
-        section.color && (selected || receiving) && 'ring-offset-1 ring-offset-surface',
+        color && (selected || receiving) && 'ring-offset-1 ring-offset-surface',
         'hover:z-20 focus-within:z-20',
       )}
       style={{
-        backgroundColor: section.color,
+        backgroundColor: color,
         translate:
           section !== stored
             ? `calc(${section.x - stored.x}px * var(--zoom, 1)) calc(${section.y - stored.y}px * var(--zoom, 1))`
@@ -226,6 +229,7 @@ export const CanvasSections = memo(function CanvasSections({
   insets: StageInsets
 }) {
   const labels = useContext(FrameLabelLayer)
+  const tokens = useStore((s) => s.canvas?.tokens)
   const sections = useStore(pageSections) ?? EMPTY_SECTIONS
   const titleLayer = useSectionTitles(sections, labels, insets)
   const backgrounds = useMemo(() => [...sections].sort((a, b) => b.width * b.height - a.width * a.height), [sections])
@@ -264,8 +268,9 @@ export const CanvasSections = memo(function CanvasSections({
         const section = draft?.sections.get(stored.id) ?? stored
         const selected = selectedIds.includes(section.id)
         const radius = section.borderRadius ?? DEFAULT_SECTION_RADIUS
-        const tint = section.color ?? 'var(--ink)'
-        const stroke = section.stroke ?? `color-mix(in srgb, ${tint} 18%, transparent)`
+        const paint = sectionPaint(section, tokens)
+        const tint = paint.color ?? 'var(--ink)'
+        const stroke = paint.stroke ?? `color-mix(in srgb, ${tint} 18%, transparent)`
         return (
           <div
             key={section.id}
@@ -275,7 +280,7 @@ export const CanvasSections = memo(function CanvasSections({
             style={{
               ...boxStyle(section),
               borderRadius: radius,
-              backgroundColor: `color-mix(in srgb, ${tint} ${sectionOpacity(section)}%, transparent)`,
+              backgroundColor: `color-mix(in srgb, ${tint} ${paint.fillOpacity}%, transparent)`,
               boxShadow: `inset 0 0 0 ${screenPx(section.strokeWidth ?? 1)} ${stroke}`,
               outline: selected
                 ? `${screenPx(2)} solid var(--brand)`

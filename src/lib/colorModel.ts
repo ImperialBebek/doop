@@ -1,4 +1,8 @@
+import { parseHex } from '../../shared/color'
 import { hslToRgb } from './colorChannels'
+
+export { parseHex }
+
 export interface Rgba {
   r: number
   g: number
@@ -15,14 +19,6 @@ export interface Hsva {
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
 const round = (n: number, places = 0) => Number(n.toFixed(places))
-
-export function parseHex(input: string): Rgba | null {
-  const hex = input.trim().replace(/^#/, '').toLowerCase()
-  if (!/^([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/.test(hex)) return null
-  const full = hex.length <= 4 ? [...hex].map((c) => c + c).join('') : hex
-  const at = (i: number) => parseInt(full.slice(i, i + 2), 16)
-  return { r: at(0), g: at(2), b: at(4), a: full.length === 8 ? round(at(6) / 255, 3) : 1 }
-}
 
 function channel(part: string, scale: number): number {
   return part.endsWith('%') ? (parseFloat(part) / 100) * scale : parseFloat(part)

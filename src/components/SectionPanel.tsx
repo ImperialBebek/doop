@@ -4,15 +4,9 @@ import type { CanvasSection } from '../../shared/types'
 import { useSectionFields } from '../hooks/use-section-fields'
 import { useT } from '../lib/i18n'
 import { selectedSection, useSectionDraft } from '../lib/sectionEdits'
+import { sectionPaint } from '../lib/sectionPaint'
 import { duplicateSections } from '../lib/sectionClipboard'
-import {
-  contentsOf,
-  fitSection,
-  focusSection,
-  removeSelectedSections,
-  sectionOpacity,
-  selectableFrameIds,
-} from '../lib/sections'
+import { contentsOf, fitSection, focusSection, removeSelectedSections, selectableFrameIds } from '../lib/sections'
 import { useStore } from '../lib/store'
 import { cn } from '../lib/utils'
 import { ALIGNMENTS, sectionLayout } from './sectionLayout'
@@ -223,7 +217,7 @@ function SectionProperties({
                 />
                 <NumberField
                   label={t('inspector.fillOpacity')}
-                  value={sectionOpacity(shown)}
+                  value={sectionPaint(shown, canvas?.tokens).fillOpacity}
                   unit="%"
                   max={100}
                   slider={[0, 100]}

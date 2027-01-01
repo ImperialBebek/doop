@@ -40,8 +40,11 @@ export function useFlyTo(
           screenY < top + 40 ||
           screenX + width * from.zoom > el.clientWidth - right - 8 ||
           screenY + height * from.zoom > el.clientHeight - bottom - 8
-        )
-          setViewport(fitView(el, flyTo.section, from.zoom))
+        ) {
+          const after = fitView(el, flyTo.section, from.zoom)
+          if (typeof flyTo.reveal === 'function') flyTo.reveal(from, after)
+          setViewport(after)
+        }
         return
       }
       target = fitView(el, flyTo.section, 1.25)

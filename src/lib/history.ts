@@ -1,3 +1,4 @@
+import { useCamera } from './camera'
 import { push } from './history/push'
 import { beginMutation, settleSaves, trackSave } from './editorMutation'
 import { editorSession } from './editorSession'
@@ -546,6 +547,12 @@ async function step(direction: Direction) {
       const to = direction === 'undo' ? history.redo : history.undo
       to.push(applied)
       const branch = applied.type === 'transfer' && applied.entries.find((child) => child.type === 'sections')
+      if (branch && branch.reveal && branch.pageId === useStore.getState().activePageId) {
+        const { before, after } = branch.reveal
+        const undoing = direction === 'undo'
+        if (useCamera.getState().viewport === (undoing ? after : before))
+          useStore.getState().setViewport(undoing ? before : after)
+      }
       if (direction === 'redo' && branch) {
         const sections = branch.changes.flatMap(({ after }) => (after ? [after] : []))
         useStore.getState().setActivePage(branch.pageId)
